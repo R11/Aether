@@ -277,3 +277,65 @@ int om_room_leave(om_room *r, const char *name)
     if (was_host) pass_host(r);
     return OM_RR_OK;
 }
+
+int om_room_can_start(const om_room *r, const char *actor)
+{
+    uint8_t i;
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
+    if (om_room_players(r) < r->g.min_players) return OM_RR_WAIT;
+    for (i = 0; i < r->n; i++)
+        if (i != r->host && r->m[i].role == OM_RM_PLAYER && r->m[i].st != OM_ST_READY) return OM_RR_WAIT;
+    return OM_RR_OK;
+}
+
+int om_room_start(om_room *r, const char *actor)
+{
+    uint8_t i;
+    int rc = om_room_can_start(r, actor);
+    if (rc != OM_RR_OK) return rc;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role == OM_RM_PLAYER) r->m[i].st = OM_ST_PLAYING;
+    r->phase = OM_PH_PLAYING;
+    return OM_RR_OK;
+}
+
+void om_room_game_over(om_room *r)
+{
+    uint8_t i;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role == OM_RM_PLAYER) r->m[i].st = OM_ST_NOT_READY;
+    r->phase = OM_PH_ROOM;
+}
+
+static int mid_game_player(const om_room *r, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->phase != OM_PH_PLAYING || r->m[i].role != OM_RM_PLAYER) return -1;
+    return i;
+}
+
+int om_room_left_game(om_room *r, const char *name)
+{
+    int i = mid_game_player(r, name);
+    if (i < 0 || (uint8_t)i == r->host) return OM_RR_BAD;
+    r->m[i].st = OM_ST_LEFT;
+    return OM_RR_OK;
+}
+
+int om_room_dropped(om_room *r, const char *name)
+{
+    int i = mid_game_player(r, name);
+    if (i < 0) return OM_RR_BAD;
+    if ((uint8_t)i != r->host) { r->m[i].st = OM_ST_IDLE; return OM_RR_OK; }
+    om_room_game_over(r);
+    return om_room_leave(r, name);
+}
+
+int om_room_end(om_room *r, const char *actor)
+{
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (r->phase != OM_PH_PLAYING) return OM_RR_BAD;
+    om_room_game_over(r);
+    return OM_RR_OK;
+}
