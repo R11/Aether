@@ -24,7 +24,12 @@ typedef struct om_onui {
     uint8_t is_host;
     const char *dl_title, *dl_line;        /* the open dialog's words (constants) */
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
+    uint8_t game;                          /* the card row picked for a new room */
+    char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
 } om_onui;
+
+typedef struct { const char *title; uint8_t versions; om_game_rules g; } om_ongame;   /* the card's online games */
+void om_onui_set_card(const om_ongame *games, uint8_t n);
 
 void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (adds the name step) */
 void om_onui_press(om_onui *u, uint16_t pk);
