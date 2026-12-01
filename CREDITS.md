@@ -22,6 +22,7 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | GameHacking.org and its contributors | Sega Saturn Action Replay codes, each code's hacker kept in tools/data/cheats/gh_keymap.json (https://gamehacking.org) | none stated |
 | The erings Authors | Sega Saturn Action Replay cheat lists (https://github.com/user-none/erings) | GPL-3.0-or-later |
 | CMGSCCC.com and its contributors | Sega Saturn Action Replay codes, read from archive.org's copies; each code's contributors kept in tools/data/cheats/cm_keymap.json | none stated |
+| R11 (Rudger) | switchboard (online lobby, rooms and lockstep; our sbhelper variant in online/) and saturn-libs (NetLink I/O) | saturn-libs: MIT; switchboard: none stated (private, used with permission pending) |
 | Felinni Marinas | Saturn Rings cover project: cover art and title data | none stated |
 | libretro-thumbnails contributors | Sega Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn) | none stated |
 
