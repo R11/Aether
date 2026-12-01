@@ -12,9 +12,9 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 - Launch Options for each game: loader, saves, save slot, cheats, In Game Reset
 - CWX and JHL loaders, with Auto picking one per game
 - Saves kept per game on the SD card, plus a save manager for the console, cartridge and card
-- Cheats, with an editor for adding your own
+- About 10,600 public cheats for 600 games, on both loaders, with item checklists and your own cheats
 - In Game Reset: A+B+C+Start in a game goes back to Aether
-- Disc swapping with the console lid
+- Multi-disc games: one row per game, a Disc picker, a multi-disc sort, and disc swapping with the console lid
 - Plays games from any region
 - Themes
 - Card Manager: game library, covers, database edits, PC backups, self-update, and feedback
@@ -57,7 +57,7 @@ SD card
 - A game can also sit loose in a folder, next to other games. It is then listed by its file name.
 - Keep a multi-disc game's discs together and leave "Disc 1", "Disc 2" and so on in their names. **Save changes** in the Card Manager then links them, so the console lid swaps discs.
 - Aether skips `/aether`, the root `/SAVES` folder (Satiator Menu Kai's saves), hidden files and the Satiator's own files (`menu.bin`, `autoboot.iso`, Rings' folders).
-- After you add, remove or move games, open the card in the Card Manager. The main button reads **Update card to 0.1**; click it to bring Aether's list up to date, with covers for the new games and multi-disc sets linked. Hover over the button to see how many games are new or gone.
+- After you add, remove or move games, open the card in the Card Manager. The main button reads **Update card to 0.2**; click it to bring Aether's list up to date, with covers for the new games and multi-disc sets linked. Hover over the button to see how many games are new or gone.
 - A big collection reads faster when it is split into folders. Keep any one folder, especially the root, to a few hundred items.
 
 ### Supported disc images
@@ -114,7 +114,7 @@ On the console, **Settings > Manage / Import Saves > Import from Rings / Kai** c
 
 **6. How do I add games?**
 
-Copy each game's folder onto the card, laid out as in [Putting games on the card](#putting-games-on-the-card). Then open the card in the Card Manager and click **Update card to 0.1**. It adds the new games to Aether's list with their covers.
+Copy each game's folder onto the card, laid out as in [Putting games on the card](#putting-games-on-the-card). Then open the card in the Card Manager and click **Update card to 0.2**. It adds the new games to Aether's list with their covers.
 <img src="docs/images/cm-covers.webp" width="640" alt="Covers view">
 
 **7. A game says "Not in database". How do I fix its name?**
@@ -133,11 +133,12 @@ Select the game, click **Change cover...**, pick one, then **Save changes**.
 
 **10. How do I make a multi-disc game swap discs?**
 
-Keep all its discs on the card, then click **Save changes**. In the game, open and close the lid when it asks for the next disc.
+Keep all its discs on the card, then click **Save changes**. Aether shows the game as one row with an "N discs" tag; Launch Options has a **Disc** picker, and Y sorts multi-disc games together. In the game, open and close the lid when it asks for the next disc.
+<img src="docs/images/multi-disc.webp" width="480" alt="A multi-disc game"> <img src="docs/images/cm-disc-sets.webp" width="640" alt="Disc sets in the Card Manager">
 
 **11. How do I update the card or the Card Manager?**
 
-**Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first.
+**Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). The Card Manager also tells you when a new version is out. When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first and keeps your saves, settings, title edits and your own cheats.
 
 **12. How do backups and restore work?**
 
@@ -149,7 +150,7 @@ Yes: **View > Theme**, or the round button in the toolbar.
 
 **14. How do I report a problem or suggest something?**
 
-Use **Help > Send feedback...**. It fills in a GitHub issue for you, and nothing is sent until you submit it there.
+Use **Help > Send feedback...**. It fills in a GitHub issue for you, including the exact Aether build on your card, and nothing is sent until you submit it there.
 <img src="docs/images/cm-send-feedback.webp" width="400" alt="Send feedback">
 
 ### On the console
@@ -161,7 +162,7 @@ Press A on a game to open Launch Options, then A on **Launch** to start it. The 
 
 **16. Auto, CWX or JHL?**
 
-Leave it on Auto, which picks the right loader for each game. If a game won't boot, try the other one. Cheats need CWX.
+Leave it on Auto, which picks the right loader for each game: JHL for multi-disc games and the games that only run on JHL, CWX for the rest. If a game won't boot, try the other one.
 
 Multi-disc games use JHL so disc swapping works.
 
@@ -175,14 +176,21 @@ Aether is swapping that game's saves into the console's memory. Keep the power o
 
 **19. How do cheats work, and can I add my own?**
 
-In Launch Options, open **Cheats**. A turns a cheat on or off, and X adds your own. Cheats only work with the CWX loader.
+In Launch Options, open **Cheats**. A turns a cheat on or off, and X adds your own. Item lists open as a checklist: tick the items and pick an amount with Left/Right. Codes marked **Required** turn on by themselves with any other cheat.
 
-Cheats need CWX, so they aren't available on multi-disc games for now (they use JHL for disc swapping); you can force CWX per game in Launch Options, but then opening the lid to change discs won't work.
-<img src="docs/images/cheats.webp" width="480" alt="Cheats">
+Cheats work with both loaders.
+
+**Cheats under JHL are experimental.** Some games overwrite the memory the cheats live in. When that happens, Aether switches the cheats off instead of letting the game crash; the game keeps running without them, and the next time you're back in Aether it tells you which game it was ("Cheats stopped in ..."). If a game's cheats keep stopping, try the CWX loader for it. Launch Options also tells you before launch when a game's cheats need CWX or aren't supported.
+
+A few games can't use cheats at all; see [Known issues](#known-issues).
+<img src="docs/images/cheats.webp" width="480" alt="Cheats"> <img src="docs/images/cheat-checklist.webp" width="480" alt="Item checklist with amounts">
+<img src="docs/images/cm-cheats.webp" width="480" alt="Cheats in the Card Manager">
 
 **20. How do I manage saves?**
 
 Open **Manage saves** in Launch Options for one game, or **Manage / Import Saves** in Settings for every game. You can copy saves between the console, the cartridge and the card, back them up, or delete them.
+
+If the loading screen says **UNFORMATTED SAVE MEMORY**, open Manage saves: on the Console tab (or the Cartridge tab, for a cartridge), press A twice to format it. Aether only offers this when the memory isn't formatted, so it never erases saves.
 <img src="docs/images/manage-saves.webp" width="480" alt="Manage saves">
 
 **21. How do I swap discs?**
@@ -204,7 +212,7 @@ Yes. Settings has **Music**, **Sounds** and **Screensaver**.
 
 **25. What is the diagnostics screen?**
 
-Hold L+R and press Start in the game list. It shows your firmware, BIOS, region and controller details, which are useful when you report a problem.
+Hold L+R and press Start in the game list. It shows your firmware, BIOS, region and controller details, which are useful when you report a problem. The top line is your Aether build: include it in reports.
 <img src="docs/images/diagnostics.webp" width="480" alt="Diagnostics">
 
 **26. Can I use a 1MB/4MB RAM cart or an Action Replay?**
@@ -223,17 +231,18 @@ The console's internal battery is flat. Replace it (a CR2032 coin cell) and the 
 
 **29. A game won't boot.**
 
-In Launch Options, set Loader to JHL or CWX. If it still won't boot, turn In Game Reset off for that game. If that doesn't help either, report it with **Help > Send feedback...**.
+In Launch Options, set Loader to JHL or CWX. If it still won't boot, turn its cheats off, then In Game Reset. If that doesn't help either, report it with **Help > Send feedback...**.
 
 **30. Are there known issues?**
 
-In Game Reset can't return from a few games, such as Astal or the Grandia translation. With In Game Reset off, CWX games reset instead of opening the CD player. See [Known issues](#known-issues).
+In Game Reset can't return from a few games, such as the Grandia translation. With In Game Reset off, CWX games reset instead of opening the CD player. See [Known issues](#known-issues).
 
 ## Known issues
 
-- In Game Reset can't return to Aether from a few games, such as Astal and the Grandia English translation; they reset the console instead.
-- A few JHL-only games with a large disc header can't use In Game Reset, for example Daytona USA when it is forced to JHL. In those games, A+B+C+Start goes to the CD player. Use Auto or CWX where the game supports it.
+- In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
+- A few games with a very large disc header can't use In Game Reset when forced to JHL, such as Rise 2, World Series Baseball and Worldwide Soccer. In those games, A+B+C+Start goes to the CD player. Auto runs them under CWX, where it works.
 - With In Game Reset off, CWX games reset the console instead of opening the CD player.
+- Cheats don't work in Saturn Bomberman (USA) or Worldwide Soccer (USA) with either loader: the game overwrites them. Launch Options shows "CHEATS NOT SUPPORTED FOR THIS GAME".
 
 ## Credits and licenses
 
