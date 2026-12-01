@@ -35,6 +35,7 @@ def image(saves):
     return bytes(img)
 
 
+@unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'bupraw.c')), "R11's Saturn C sources are not in our variant yet")
 class BupRaw(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

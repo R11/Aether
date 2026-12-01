@@ -857,6 +857,7 @@ class SlowCallBack(Rooms):
         self.assertEqual(a.lobby_state(), sb.LB_GONE_LEFT)
 
 
+@unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "sbc.c")), "R11's Saturn C sources are not in our variant yet")
 class RoomsC(Rooms):
     """sbc.c's room calls (csbc_main.c) against a real Helper: every page, and the STATE gens."""
     @classmethod

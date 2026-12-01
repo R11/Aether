@@ -114,7 +114,8 @@ class LocalMM(test_e2e.Matchmaker):
     def timeout(self, room, ip):
         self._q(action="timeout", gameID=room, client_ip=sb.ip12(ip))
 
-    def waiting(self, room="-1"):
+    def waiting(self, room=None):
+        room = sb.DEFAULT_ROOM if room is None else room
         """Client IPs findable in room now, oldest first."""
         now = self.clock()
         return [sb.ip_from12(k) for _, k in sorted((r[3], k) for k, r in self.rows.items()
@@ -210,7 +211,7 @@ class Lobby(unittest.TestCase):
         self.assertTrue(all(b - a >= sb.MM_GAP_S - 1e-9 for a, b in zip(ts, ts[1:])), [q["action"] for q in qs])
         st = [q["t"] for q in qs if q["action"] == "status"]
         self.assertTrue(all(b - a >= sb.POLL_S - 1e-9 for a, b in zip(st, st[1:])))
-        self.assertEqual({q["gameID"] for q in qs}, {"-1"})
+        self.assertEqual({q["gameID"] for q in qs}, {sb.DEFAULT_ROOM})
 
 
 class Join(Lobby):
@@ -694,6 +695,7 @@ class CClient:
         os.close(self.c_out)
 
 
+@unittest.skipUnless(os.path.exists(os.path.join(REPO, "sbc.c")), "R11's Saturn C sources are not in our variant yet")
 class MenuClientC(Lobby):
     """MenuClient's exchanges made by sbc.c itself, so a Satiator menu can use it unchanged."""
     pair, idx = Ask.pair, Ask.idx

@@ -372,6 +372,7 @@ class Process(unittest.TestCase):
             shutil.rmtree(d)
 
 
+@unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'sbframe.c')), "R11's Saturn C sources are not in our variant yet")
 class CrossCheckC(unittest.TestCase):
     """sbframe.c (the Saturn's framing) against this file's, built for the host."""
 
