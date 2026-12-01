@@ -19,7 +19,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 - Themes
 - Card Manager: game library, covers, database edits, PC backups, self-update, and feedback
 
-<img src="docs/images/boot-scan.webp" width="400" alt="Loading the library"> <img src="docs/images/loading.webp" width="400" alt="Loading screen">
+<img src="docs/images/boot-scan.webp" width="400" alt="Loading the library"> <img src="docs/images/games.webp" width="400" alt="The game list">
 
 ## Getting started
 
@@ -34,9 +34,9 @@ Give each game its own folder, with all its tracks inside. You can put those fol
 
 ```
 SD card
-├── Panzer Dragoon Saga (USA)/          one disc: one folder
-│   ├── Panzer Dragoon Saga (USA) (Disc 1).cue
-│   ├── Panzer Dragoon Saga (USA) (Disc 1) (Track 1).bin
+├── NiGHTS into Dreams (USA)/           one disc: one folder
+│   ├── NiGHTS into Dreams (USA).cue
+│   ├── NiGHTS into Dreams (USA) (Track 1).bin
 │   └── ...
 ├── Shooters/                           your own folder, shown as a folder in Aether
 │   ├── Radiant Silvergun (Japan)/
@@ -44,10 +44,14 @@ SD card
 │   │   └── Radiant Silvergun (Japan) (Track 1).bin
 │   └── Batsugun (Japan)/
 │       └── Batsugun (Japan).iso
-├── Enemy Zero (USA)/                   several discs: all of them in one folder
+├── Enemy Zero (USA)/                   several discs: all of them in one folder...
 │   ├── Enemy Zero (USA) (Disc 1).cue
 │   ├── Enemy Zero (USA) (Disc 1) (Track 1).bin
 │   ├── Enemy Zero (USA) (Disc 2).cue
+│   └── ...
+├── Panzer Dragoon Saga (USA) (Disc 1)/ ...or one folder per disc
+│   └── Panzer Dragoon Saga (USA) (Disc 1).cue, .bin
+├── Panzer Dragoon Saga (USA) (Disc 2)/
 │   └── ...
 └── aether/                             made by the Card Manager: Aether itself, saves, covers (leave it alone)
 ```
@@ -55,7 +59,7 @@ SD card
 - A folder with exactly one `.cue` or `.iso` in it, and no folders inside, shows as one game, named after the folder.
 - Any other folder shows as a folder you can open. Its games are listed by file name.
 - A game can also sit loose in a folder, next to other games. It is then listed by its file name.
-- Keep a multi-disc game's discs together and leave "Disc 1", "Disc 2" and so on in their names. **Save changes** in the Card Manager then links them, so the console lid swaps discs.
+- A multi-disc game's discs can share one folder or have one folder each, next to each other. Keep "Disc 1", "Disc 2" and so on in their names. The Card Manager links them into a set (it checks each disc's own header, so the right discs are paired); Aether then shows the set as one row with an "N discs" tag, and the console lid swaps discs.
 - Aether skips `/aether`, the root `/SAVES` folder (Satiator Menu Kai's saves), hidden files and the Satiator's own files (`menu.bin`, `autoboot.iso`, Rings' folders).
 - After you add, remove or move games, open the card in the Card Manager. The main button reads **Update card to 0.2**; click it to bring Aether's list up to date, with covers for the new games and multi-disc sets linked. Hover over the button to see how many games are new or gone.
 - A big collection reads faster when it is split into folders. Keep any one folder, especially the root, to a few hundred items.
@@ -72,7 +76,7 @@ SD card
 | A | Open a folder, or open Launch Options for a game (A on Launch starts it) |
 | B | Back |
 | X | Add to or remove from Favorites |
-| Y | Sort (A-Z, genre, region, year) |
+| Y | Sort (A-Z, genre, region, year, multi-disc) |
 | Z | Filter |
 | L / R | Page up / down |
 | Start | Settings |
@@ -92,7 +96,7 @@ A Satiator with firmware 161 or newer, an SD card formatted FAT32 or exFAT, and 
 **2. How do I set up a new SD card?**
 
 Copy your games onto the card, open it in the Card Manager and click **Prepare SD Card for Aether**.
-<img src="docs/images/cm-main.webp" width="640" alt="Card Manager">
+<img src="docs/images/cm-covers.webp" width="640" alt="Card Manager">
 
 **3. Does it replace the Satiator menu?**
 
@@ -115,7 +119,6 @@ On the console, **Settings > Manage / Import Saves > Import from Rings / Kai** c
 **6. How do I add games?**
 
 Copy each game's folder onto the card, laid out as in [Putting games on the card](#putting-games-on-the-card). Then open the card in the Card Manager and click **Update card to 0.2**. It adds the new games to Aether's list with their covers.
-<img src="docs/images/cm-covers.webp" width="640" alt="Covers view">
 
 **7. A game says "Not in database". How do I fix its name?**
 
@@ -162,9 +165,7 @@ Press A on a game to open Launch Options, then A on **Launch** to start it. The 
 
 **16. Auto, CWX or JHL?**
 
-Leave it on Auto, which picks the right loader for each game: JHL for multi-disc games and the games that only run on JHL, CWX for the rest. If a game won't boot, try the other one.
-
-Multi-disc games use JHL so disc swapping works.
+Leave it on Auto, which picks the right loader for each game: JHL for multi-disc games (so disc swapping works), for the games that only run on JHL, and for the games whose cheats only work on JHL; CWX for the rest. Launch Options shows why, for example "JHL (database)". If a game won't boot, try the other one.
 
 **17. How do I get back to Aether from a game?**
 
