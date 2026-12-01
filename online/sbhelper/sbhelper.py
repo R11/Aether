@@ -4586,7 +4586,7 @@ class Rooms:
             self._set_phase(r, PH_IDLE, "its game is over (%s)" % why)
             if not (self.switching and self.switching[0] == r.rid):
                 self._say(r, "Only one Saturn left - back to the room" if why == LS_ALONE else
-                          "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)
+                          "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=why == LS_ALONE)
             self._changed(r)
             if self.cur and self.cur[0] == r.rid:
                 self._unstart("the game is over")
