@@ -138,9 +138,9 @@ DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020B
            "955817183995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF", 16)
 DH_LEN = 256
 
-DEFAULT_UDP_PORT = 20011
-LAN_PORTS = tuple(range(20011, 20020))     # where a LAN announce is broadcast: several helpers on one host
-DEFAULT_ROOM = "-1"         # the server takes any 2-character number; a Saturn dial string can only give 00-99
+DEFAULT_UDP_PORT = 20069   # Aether: 20069 (R11's switchboard: 20011), so both can run on one host
+LAN_PORTS = tuple(range(20069, 20078))     # where a LAN announce is broadcast: several helpers on one host (Aether's own range)
+DEFAULT_ROOM = "69"         # the server takes any 2-character number; a Saturn dial string can only give 00-99
 DEFAULT_STUN = ("stun.l.google.com", 19302)
 MATCH_URL = "https://saturn.dreampipe.net/match_service.php"
 INFO_S = 1.0
@@ -8411,11 +8411,11 @@ class Server:
             self.links.close()
 
 
-def main(argv=None):
+def build_parser():
     here = os.path.dirname(os.path.abspath(__file__))
-    ap = argparse.ArgumentParser(description="switchboard helper")
+    ap = argparse.ArgumentParser(description="Aether Online helper (our variant of R11's switchboard helper)")
     ap.add_argument("--host", default=os.environ.get("SBHELPER_HOST", "127.0.0.1"))
-    ap.add_argument("--port", type=int, default=int(os.environ.get("SBHELPER_PORT", "20011")))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("SBHELPER_PORT", "20069")))
     ap.add_argument("--player-file", default=os.environ.get("SBHELPER_PLAYER_FILE") or
                     os.path.join(here, "netlink_player.txt"))
     ap.add_argument("--state-file", default=os.environ.get("SBHELPER_STATE_FILE"),
@@ -8449,7 +8449,12 @@ def main(argv=None):
                     help="its address: auto (--udp-host if one is set, else this host's private LAN address), or a "
                          "private address; never 0.0.0.0 or a public address")
     ap.add_argument("--log-level", default="info")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None):
+    here = os.path.dirname(os.path.abspath(__file__))
+    a = build_parser().parse_args(argv)
     logging.basicConfig(stream=sys.stdout, level=a.log_level.upper(),
                         format="%(asctime)s sbhelper %(levelname)s %(message)s")
     if not re.fullmatch(r"-1|\d\d", a.room):
