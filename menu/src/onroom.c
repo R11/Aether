@@ -1,0 +1,165 @@
+/* menu/src/onroom.c -- see onroom.h. BSD-3-Clause. */
+#include "onroom.h"
+#include <string.h>
+
+#define SEAT_BIT(s) ((uint16_t)(1u << ((s) - 1)))
+
+static uint8_t clamp(uint8_t v, uint8_t lo, uint8_t hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+static void set_name(char *d, const char *s)
+{
+    uint8_t i = 0;
+    while (s[i] && i < OM_NAME_MAX) { d[i] = s[i]; i++; }
+    d[i] = 0;
+}
+
+static int add(om_room *r, const char *name, uint8_t role, uint16_t seats)
+{
+    om_member *m;
+    if (r->n >= OM_ROOM_SLOTS) return -1;
+    m = &r->m[r->n];
+    memset(m, 0, sizeof *m);
+    set_name(m->name, name);
+    m->role = role;
+    m->seats = seats;
+    m->st = OM_ST_NOT_READY;
+    return r->n++;
+}
+
+static int seat_taken(const om_room *r, uint8_t seat)
+{
+    uint8_t i;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role == OM_RM_PLAYER && (r->m[i].seats & SEAT_BIT(seat))) return 1;
+    return 0;
+}
+
+static void to_watcher(om_member *m)
+{
+    m->role = OM_RM_WATCHER;
+    m->seats = 0;
+    m->st = OM_ST_NOT_READY;
+}
+
+void om_room_init(om_room *r, const char *host, const om_game_rules *g, uint8_t priv)
+{
+    memset(r, 0, sizeof *r);
+    r->g.seats = clamp(g->seats, 1, OM_SEATS_MAX);
+    r->g.min_players = g->min_players;
+    r->g.per_saturn = clamp(g->per_saturn, 1, OM_PER_SATURN_MAX);
+    r->priv = priv ? 1 : 0;
+    r->phase = OM_PH_ROOM;
+    r->host = (uint8_t)add(r, host, OM_RM_PLAYER, SEAT_BIT(1));
+}
+
+int om_room_find(const om_room *r, const char *name)
+{
+    uint8_t i;
+    for (i = 0; i < r->n; i++)
+        if (!strncmp(r->m[i].name, name, OM_NAME_MAX)) return i;
+    return -1;
+}
+
+uint8_t om_member_seat(const om_member *m)
+{
+    uint8_t s;
+    for (s = 1; s <= OM_SEATS_MAX; s++)
+        if (m->seats & SEAT_BIT(s)) return s;
+    return 0;
+}
+
+uint8_t om_member_seat_count(const om_member *m)
+{
+    uint8_t s, k = 0;
+    for (s = 1; s <= OM_SEATS_MAX; s++)
+        if (m->seats & SEAT_BIT(s)) k++;
+    return k;
+}
+
+uint8_t om_room_in_room(const om_room *r)
+{
+    uint8_t i, k = 0;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role != OM_RM_INVITED) k++;
+    return k;
+}
+
+uint8_t om_room_players(const om_room *r)
+{
+    uint8_t i, k = 0;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role == OM_RM_PLAYER) k = (uint8_t)(k + om_member_seat_count(&r->m[i]));
+    return k;
+}
+
+uint8_t om_room_free_seat(const om_room *r)
+{
+    uint8_t s;
+    for (s = 1; s <= r->g.seats; s++)
+        if (!seat_taken(r, s)) return s;
+    return 0;
+}
+
+int om_room_join(om_room *r, const char *name, int watch)
+{
+    int i = om_room_find(r, name);
+    uint8_t seat = 0;
+    if (i >= 0 && r->m[i].role != OM_RM_INVITED) return OM_RR_BAD;
+    if (om_room_in_room(r) >= OM_ROOM_MAX) return OM_RR_FULL;
+    if (r->priv && i < 0) return OM_RR_PRIVATE;
+    if (!watch && r->phase == OM_PH_ROOM) seat = om_room_free_seat(r);
+    if (i < 0) i = add(r, name, OM_RM_WATCHER, 0);
+    if (i < 0) return OM_RR_FULL;
+    to_watcher(&r->m[i]);
+    if (seat) { r->m[i].role = OM_RM_PLAYER; r->m[i].seats = SEAT_BIT(seat); }
+    return OM_RR_OK;
+}
+
+int om_room_take_seat(om_room *r, const char *name, uint8_t seat)
+{
+    int i = om_room_find(r, name);
+    om_member *m;
+    if (i < 0 || r->m[i].role == OM_RM_INVITED) return OM_RR_BAD;
+    if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
+    if (seat < 1 || seat > r->g.seats) return OM_RR_BAD;
+    if (seat_taken(r, seat)) return OM_RR_TAKEN;
+    m = &r->m[i];
+    if (m->role == OM_RM_PLAYER && r->g.per_saturn > 1) {
+        if (om_member_seat_count(m) >= r->g.per_saturn) return OM_RR_FULL;
+        m->seats |= SEAT_BIT(seat);
+    } else {
+        m->seats = SEAT_BIT(seat);
+    }
+    m->role = OM_RM_PLAYER;
+    m->st = OM_ST_NOT_READY;
+    m->queue = 0;
+    return OM_RR_OK;
+}
+
+int om_room_give_up_seat(om_room *r, const char *name, uint8_t seat)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->m[i].role != OM_RM_PLAYER || seat < 1 || seat > OM_SEATS_MAX) return OM_RR_BAD;
+    if (!(r->m[i].seats & SEAT_BIT(seat))) return OM_RR_BAD;
+    if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
+    r->m[i].seats &= (uint16_t)~SEAT_BIT(seat);
+    if (!r->m[i].seats) to_watcher(&r->m[i]);
+    return OM_RR_OK;
+}
+
+int om_room_watch(om_room *r, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->m[i].role == OM_RM_INVITED) return OM_RR_BAD;
+    if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
+    to_watcher(&r->m[i]);
+    return OM_RR_OK;
+}
+
+int om_room_set_ready(om_room *r, const char *name, int ready)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->m[i].role != OM_RM_PLAYER || r->phase != OM_PH_ROOM) return OM_RR_BAD;
+    r->m[i].st = ready ? OM_ST_READY : OM_ST_NOT_READY;
+    return OM_RR_OK;
+}
