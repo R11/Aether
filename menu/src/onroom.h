@@ -50,4 +50,6 @@ int om_room_left_game(om_room *r, const char *name);
 int om_room_dropped(om_room *r, const char *name);
 int om_room_end(om_room *r, const char *actor);
 void om_room_game_over(om_room *r);
+int om_room_wait(om_room *r, const char *name);
+int om_room_unwait(om_room *r, const char *name);
 #endif

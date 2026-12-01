@@ -166,6 +166,44 @@ static void game_phase(void)
     CHECK_STR(om_room_host(&r), "JOE");                           /* JOE has the lowest seat, P2 */
 }
 
+static void rotation(void)
+{
+    static const om_game_rules duel = { 2, 2, 1 };      /* a 1v1 game */
+    om_room r;
+    om_room_init(&r, "ANNA", &duel, 0);                     /* P1 */
+    om_room_join(&r, "BEN", 0);                             /* P2 */
+    om_room_join(&r, "CARL", 0);                            /* seats full: watches */
+    om_room_join(&r, "DORA", 0);                            /* watches */
+    CHECK_INT(r.m[om_room_find(&r, "CARL")].role, OM_RM_WATCHER);
+    CHECK_INT(om_room_wait(&r, "BEN"), OM_RR_BAD);          /* players are not in the line */
+    CHECK_INT(om_room_wait(&r, "CARL"), OM_RR_OK);          /* DORA just watches */
+    om_room_set_ready(&r, "BEN", 1);
+    om_room_start(&r, "ANNA");
+    om_room_end(&r, "ANNA");
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "CARL")]), 1);  /* waited longest: first free seat */
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "ANNA")]), 2);  /* the last players rotate, in seat order */
+    CHECK_INT(r.m[om_room_find(&r, "BEN")].role, OM_RM_WATCHER);   /* BEN is next in line */
+    CHECK(r.m[om_room_find(&r, "BEN")].queue != 0);
+    CHECK_INT(r.m[om_room_find(&r, "DORA")].role, OM_RM_WATCHER);  /* never waited: still just watching */
+    CHECK_INT(r.m[om_room_find(&r, "DORA")].queue, 0);
+    CHECK_STR(om_room_host(&r), "ANNA");                           /* the host rotates too, and stays host */
+    om_room_set_ready(&r, "CARL", 1);
+    om_room_start(&r, "ANNA");
+    om_room_end(&r, "ANNA");
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "BEN")]), 1);
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "CARL")]), 2);
+    CHECK_INT(r.m[om_room_find(&r, "ANNA")].role, OM_RM_WATCHER);
+    CHECK_INT(om_room_unwait(&r, "ANNA"), OM_RR_OK);               /* stops waiting, keeps watching */
+    CHECK_INT(r.m[om_room_find(&r, "ANNA")].queue, 0);
+    om_room_set_ready(&r, "CARL", 1);
+    CHECK_INT(om_room_start(&r, "ANNA"), OM_RR_WAIT);              /* host isn't playing: BEN isn't Ready yet */
+    om_room_set_ready(&r, "BEN", 1);
+    om_room_start(&r, "ANNA");
+    om_room_end(&r, "ANNA");
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "BEN")]), 1);   /* nobody waiting: the same players stay */
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "CARL")]), 2);
+}
+
 int main(void)
 {
     seats_and_watchers();
@@ -173,5 +211,6 @@ int main(void)
     join_checks();
     host_powers();
     game_phase();
+    rotation();
     return th_done("test_onroom");
 }

@@ -300,12 +300,51 @@ int om_room_start(om_room *r, const char *actor)
     return OM_RR_OK;
 }
 
-void om_room_game_over(om_room *r)
+int om_room_wait(om_room *r, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->m[i].role != OM_RM_WATCHER) return OM_RR_BAD;
+    if (!r->m[i].queue) r->m[i].queue = ++r->qseq;
+    return OM_RR_OK;
+}
+
+int om_room_unwait(om_room *r, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->m[i].role != OM_RM_WATCHER) return OM_RR_BAD;
+    r->m[i].queue = 0;
+    return OM_RR_OK;
+}
+
+static int longest_waiting(const om_room *r)
 {
     uint8_t i;
+    int best = -1;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role == OM_RM_WATCHER && r->m[i].queue && (best < 0 || r->m[i].queue < r->m[best].queue)) best = i;
+    return best;
+}
+
+void om_room_game_over(om_room *r)
+{
+    uint8_t i, s;
+    int w;
     for (i = 0; i < r->n; i++)
         if (r->m[i].role == OM_RM_PLAYER) r->m[i].st = OM_ST_NOT_READY;
     r->phase = OM_PH_ROOM;
+    if (longest_waiting(r) < 0) return;
+    for (s = 1; s <= r->g.seats; s++)                       /* the players who just played: back of the line */
+        for (i = 0; i < r->n; i++)
+            if (r->m[i].role == OM_RM_PLAYER && om_member_seat(&r->m[i]) == s) {
+                to_watcher(&r->m[i]);
+                r->m[i].queue = ++r->qseq;
+            }
+    while ((s = om_room_free_seat(r)) != 0 && (w = longest_waiting(r)) >= 0) {
+        r->m[w].role = OM_RM_PLAYER;
+        r->m[w].seats = SEAT_BIT(s);
+        r->m[w].st = OM_ST_NOT_READY;
+        r->m[w].queue = 0;
+    }
 }
 
 static int mid_game_player(const om_room *r, const char *name)
