@@ -96,6 +96,7 @@ A Satiator with firmware 161 or newer, an SD card formatted FAT32 or exFAT, and 
 **2. How do I set up a new SD card?**
 
 Copy your games onto the card, open it in the Card Manager and click **Prepare SD Card for Aether**.
+
 <img src="docs/images/cm-covers.webp" width="640" alt="Card Manager">
 
 **3. Does it replace the Satiator menu?**
@@ -123,6 +124,7 @@ Copy each game's folder onto the card, laid out as in [Putting games on the card
 **7. A game says "Not in database". How do I fix its name?**
 
 Select it and click **Add to database...**, or right-click it and choose **Match to game...**. Then click **Save changes**.
+
 <img src="docs/images/cm-add-to-database.webp" width="400" alt="Add to database">
 
 **8. How do I name homebrew or a translation and give it a cover?**
@@ -132,11 +134,13 @@ Use **Add to database...** for the name. For the cover, use **Change cover... > 
 **9. How do I change or add a cover?**
 
 Select the game, click **Change cover...**, pick one, then **Save changes**.
+
 <img src="docs/images/cm-change-cover.webp" width="440" alt="Choose a cover">
 
 **10. How do I make a multi-disc game swap discs?**
 
 Keep all its discs on the card, then click **Save changes**. Aether shows the game as one row with an "N discs" tag; Launch Options has a **Disc** picker, and Y sorts multi-disc games together. In the game, open and close the lid when it asks for the next disc.
+
 <img src="docs/images/multi-disc.webp" width="480" alt="A multi-disc game"> <img src="docs/images/cm-disc-sets.webp" width="640" alt="Disc sets in the Card Manager">
 
 **11. How do I update the card or the Card Manager?**
@@ -154,6 +158,7 @@ Yes: **View > Theme**, or the round button in the toolbar.
 **14. How do I report a problem or suggest something?**
 
 Use **Help > Send feedback...**. It fills in a GitHub issue for you, including the exact Aether build on your card, and nothing is sent until you submit it there.
+
 <img src="docs/images/cm-send-feedback.webp" width="400" alt="Send feedback">
 
 ### On the console
@@ -161,6 +166,7 @@ Use **Help > Send feedback...**. It fills in a GitHub issue for you, including t
 **15. How do I launch a game, and what are Launch Options?**
 
 Press A on a game to open Launch Options, then A on **Launch** to start it. The other rows set the loader, saves, slot, cheats and In Game Reset for that game. B closes and saves.
+
 <img src="docs/images/launch-options.webp" width="480" alt="Launch Options">
 
 **16. Auto, CWX or JHL?**
@@ -184,6 +190,7 @@ Cheats work with both loaders.
 **Cheats under JHL are experimental.** Some games overwrite the memory the cheats live in. When that happens, Aether switches the cheats off instead of letting the game crash; the game keeps running without them, and the next time you're back in Aether it tells you which game it was ("Cheats stopped in ..."). If a game's cheats keep stopping, try the CWX loader for it. Launch Options also tells you before launch when a game's cheats need CWX or aren't supported.
 
 A few games can't use cheats at all; see [Known issues](#known-issues).
+
 <img src="docs/images/cheats.webp" width="480" alt="Cheats"> <img src="docs/images/cheat-checklist.webp" width="480" alt="Item checklist with amounts">
 <img src="docs/images/cm-cheats.webp" width="480" alt="Cheats in the Card Manager">
 
@@ -192,6 +199,7 @@ A few games can't use cheats at all; see [Known issues](#known-issues).
 Open **Manage saves** in Launch Options for one game, or **Manage / Import Saves** in Settings for every game. You can copy saves between the console, the cartridge and the card, back them up, or delete them.
 
 If the loading screen says **UNFORMATTED SAVE MEMORY**, open Manage saves: on the Console tab (or the Cartridge tab, for a cartridge), press A twice to format it. Aether only offers this when the memory isn't formatted, so it never erases saves.
+
 <img src="docs/images/manage-saves.webp" width="480" alt="Manage saves">
 
 **21. How do I swap discs?**
@@ -209,11 +217,13 @@ Yes.
 **24. Can I change the music, sounds or screensaver?**
 
 Yes. Settings has **Music**, **Sounds** and **Screensaver**.
+
 <img src="docs/images/settings.webp" width="480" alt="Settings">
 
 **25. What is the diagnostics screen?**
 
 Hold L+R and press Start in the game list. It shows your firmware, BIOS, region and controller details, which are useful when you report a problem. The top line is your Aether build: include it in reports.
+
 <img src="docs/images/diagnostics.webp" width="480" alt="Diagnostics">
 
 **26. Can I use a 1MB/4MB RAM cart or an Action Replay?**
