@@ -38,4 +38,10 @@ typedef struct { uint8_t has_game, same_version, reaches_all; } om_joiner;
 int om_room_check(const om_room *r, const char *name, const om_joiner *j);
 int om_room_invite(om_room *r, const char *actor, const char *name);
 int om_room_decline(om_room *r, const char *name);
+int om_room_to_watching(om_room *r, const char *actor, const char *name);
+int om_room_move_seat(om_room *r, const char *actor, const char *name, uint8_t seat);
+int om_room_remove(om_room *r, const char *actor, const char *name);
+int om_room_make_host(om_room *r, const char *actor, const char *name);
+int om_room_leave(om_room *r, const char *name);
+const char *om_room_host(const om_room *r);
 #endif

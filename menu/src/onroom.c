@@ -203,3 +203,77 @@ int om_room_decline(om_room *r, const char *name)
     drop_at(r, i);
     return OM_RR_OK;
 }
+
+static void pass_host(om_room *r)
+{
+    uint8_t i, best = 0xFF, seat = 0xFF;
+    for (i = 0; i < r->n; i++)
+        if (r->m[i].role == OM_RM_PLAYER && om_member_seat(&r->m[i]) < seat) { seat = om_member_seat(&r->m[i]); best = i; }
+    for (i = 0; best == 0xFF && i < r->n; i++)
+        if (r->m[i].role == OM_RM_WATCHER) best = i;
+    r->host = best == 0xFF ? 0 : best;
+}
+
+const char *om_room_host(const om_room *r)
+{
+    return om_room_in_room(r) ? r->m[r->host].name : "";
+}
+
+int om_room_to_watching(om_room *r, const char *actor, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (i < 0 || r->m[i].role != OM_RM_PLAYER || (uint8_t)i == r->host) return OM_RR_BAD;
+    if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
+    to_watcher(&r->m[i]);
+    return OM_RR_OK;
+}
+
+int om_room_move_seat(om_room *r, const char *actor, const char *name, uint8_t seat)
+{
+    int i = om_room_find(r, name);
+    uint8_t k, from;
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (i < 0 || r->m[i].role != OM_RM_PLAYER || seat < 1 || seat > r->g.seats) return OM_RR_BAD;
+    if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
+    from = om_member_seat(&r->m[i]);
+    if (from == seat) return OM_RR_OK;
+    for (k = 0; k < r->n; k++)
+        if ((int)k != i && r->m[k].role == OM_RM_PLAYER && (r->m[k].seats & SEAT_BIT(seat))) {
+            r->m[k].seats = (uint16_t)((r->m[k].seats & ~SEAT_BIT(seat)) | SEAT_BIT(from));
+            r->m[k].st = OM_ST_NOT_READY;
+        }
+    r->m[i].seats = (uint16_t)((r->m[i].seats & ~SEAT_BIT(from)) | SEAT_BIT(seat));
+    r->m[i].st = OM_ST_NOT_READY;
+    return OM_RR_OK;
+}
+
+int om_room_remove(om_room *r, const char *actor, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (i < 0 || (uint8_t)i == r->host) return OM_RR_BAD;
+    drop_at(r, i);
+    return OM_RR_OK;
+}
+
+int om_room_make_host(om_room *r, const char *actor, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (i < 0 || r->m[i].role == OM_RM_INVITED) return OM_RR_BAD;
+    r->host = (uint8_t)i;
+    return OM_RR_OK;
+}
+
+int om_room_leave(om_room *r, const char *name)
+{
+    int i = om_room_find(r, name);
+    int was_host;
+    if (i < 0 || r->m[i].role == OM_RM_INVITED) return OM_RR_BAD;
+    was_host = (uint8_t)i == r->host;
+    drop_at(r, i);
+    if (!om_room_in_room(r)) { r->n = 0; r->host = 0; return OM_RR_CLOSED; }
+    if (was_host) pass_host(r);
+    return OM_RR_OK;
+}
