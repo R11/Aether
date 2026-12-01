@@ -8455,6 +8455,7 @@ def build_parser():
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     a = build_parser().parse_args(argv)
+    env_games = [g for g in os.environ.get("SBHELPER_GAMES", "").split(":") if g]
     logging.basicConfig(stream=sys.stdout, level=a.log_level.upper(),
                         format="%(asctime)s sbhelper %(levelname)s %(message)s")
     if not re.fullmatch(r"-1|\d\d", a.room):
