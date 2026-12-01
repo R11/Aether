@@ -7,7 +7,8 @@
  *   loading GAME FAILED                                -> 1 or 0
  *   gens  -> "ROOMS_GEN ROOM_GEN" (of the last poll) | do OP A B -> R
  *   rooms -> "N|handle flags game seats taken members host idx,idx name|..." or "fail ERR"
- *   room  -> "handle flags game seats my_seat host note N|idx seat flags req name|..." or "fail ERR" */
+ *   room  -> "handle flags game seats my_seat host note N|idx seat flags req name|..." or "fail ERR"
+ *   wait Y -> R (ROOM_DO 17 / 18) | line -> "N|name:place|..." (each row's place in the wait line, 0: none) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -131,6 +132,15 @@ int main(int argc, char** argv)
         } else if (strcmp(cmd, "do") == 0) {
             sscanf(rest, "%lu %lu %lx", &a, &b, &c);
             printf("%d\n", sbc_room_do((uint8_t)a, (uint8_t)b, (uint32_t)c));
+        } else if (strcmp(cmd, "wait") == 0) {
+            sscanf(rest, "%lu", &a);
+            printf("%d\n", sbc_room_wait(a != 0));
+        } else if (strcmp(cmd, "line") == 0) {
+            static sb_room_t r;
+            if (!sbc_room(&r)) { printf("fail %d\n", sbc_error); continue; }
+            printf("%d", r.n);
+            for (int i = 0; i < r.n; i++) printf("|%s:%d", r.row[i].name, r.row[i].line);
+            printf("\n");
         } else if (strcmp(cmd, "rooms") == 0) {
             static sb_rooms_t rs;
             if (!sbc_rooms(&rs)) { printf("fail %d\n", sbc_error); continue; }

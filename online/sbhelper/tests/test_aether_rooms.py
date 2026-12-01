@@ -151,6 +151,65 @@ class Line(Aether):
         self.assertEqual([w["name"] for w in a.rooms.view()["room"]["waiting"]], ["DORA"])
 
 
+class LineC(Aether):
+    """sbc.c (csbc_main.c) sends ROOM_DO 17 / 18 and reads each row's place in the line from ROOM."""
+    setUpClass = classmethod(test_rooms.RoomsC.setUpClass.__func__)
+    tearDownClass = classmethod(test_rooms.RoomsC.tearDownClass.__func__)
+    client = test_rooms.RoomsC.client
+
+    def places(self, c):
+        self.assertEqual(c("poll")[0], "1")
+        return dict(x.split(":") for x in c("line").split("|")[1:])
+
+    def test_the_saturn_waits_unwaits_and_reads_the_line(self):
+        a, b, c3, d = self.group("ANNA", "BEN", "CARL", "DORA")
+        hc, c = self.client(c3)
+        a.rooms.create()
+        a.rooms.set_game(DH)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "BEN in")
+        self.assertEqual(c("poll")[0], "1")
+        self.assertEqual(c("do %d 1 0" % sb.RO_JOIN), "0")
+        self.until(lambda: len(a.rooms.room().members) == 3, 5, "CARL in")
+        d.rooms.join(self.room_of(d, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 4, 5, "DORA in")
+        self.advance(1.0)
+        self.assertEqual(self.places(c), {"ANNA": "0", "BEN": "0", "CARL": "0", "DORA": "0"})
+        self.assertEqual(c("dmode"), str(sb.DM_ADAPTIVE))      # no line: R11's layout, as before
+        self.assertEqual(c("wait 1"), "0")                     # ROOM_DO 17
+        self.assertIn((sb.T_ROOM_DO, bytes([17, 0, 0, 0, 0, 0])), c.sent)
+        self.advance(1.0)
+        d.rooms.wait(True)
+        self.advance(1.0)
+        self.assertEqual(self.line(a), ["CARL", "DORA"])
+        self.assertEqual(self.places(c), {"ANNA": "0", "BEN": "0", "CARL": "1", "DORA": "2"})
+        self.assertEqual(c("dmode"), str(sb.DM_ADAPTIVE))      # the places come after the mode
+        self.assertEqual(c("wait 0"), "0")                     # ROOM_DO 18
+        self.assertIn((sb.T_ROOM_DO, bytes([18, 0, 0, 0, 0, 0])), c.sent)
+        self.advance(1.0)
+        self.assertEqual(self.line(a), ["DORA"])
+        self.assertEqual(self.places(c), {"ANNA": "0", "BEN": "0", "CARL": "0", "DORA": "1"})
+
+    def test_an_older_reader_stops_before_the_places(self):
+        a, b = self.group("ANNA", "BEN")
+        hb, c = self.client(b)
+        a.rooms.create()
+        self.advance(2.5)
+        self.assertEqual(c("poll")[0], "1")
+        self.assertEqual(c("do %d 1 0" % sb.RO_JOIN), "0")
+        self.advance(1.0)
+        a.rooms.seat(b.hid, None)
+        a.rooms.set_delay_mode(sb.DM_BREAKS)
+        b.rooms.wait(True)
+        self.advance(1.0)
+        tail = b.rooms.room_tail()
+        self.assertEqual(tail[-3:], bytes([2, 0, 1]))           # after the mode: two rows, ANNA 0, BEN first
+        self.assertEqual(tail[-4], sb.DM_BREAKS)
+        self.assertEqual(len(tail), 2 + 2 + len(b.rooms.news_now(True)[1]) + 1 + 1 + 3)
+        self.assertEqual(c("dmode"), str(sb.DM_BREAKS))
+
+
 class MidGame(Aether):
     def over(self, *ls):
         box = {l.name: [] for l in ls}

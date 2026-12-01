@@ -5517,8 +5517,14 @@ class Rooms:
             return bytes([PH_IDLE, 0]) + news + bytes([0xFF, DM_ADAPTIVE])
         nxt = self.next_host(r)
         nxt = self._idx(nxt) if nxt is not None else None
-        return (bytes([r.phase, self.used(r) if r.game else ROOM_SEATS_MAX]) + news +
+        tail = (bytes([r.phase, self.used(r) if r.game else ROOM_SEATS_MAX]) + news +
                 bytes([0xFF if nxt is None else nxt, r.dmode]))
+        if not r.line:
+            return tail
+        # then (Aether) each row's place in the wait line, 0: not waiting, in the rows' order
+        rows = [s[0] for s in r.seats if s] + [h for h in r.members if r.seat_of(h) is None] + list(r.invites)
+        places = [r.line.index(h) + 1 if h in r.line else 0 for h in rows[:255]]
+        return tail + bytes([len(places)] + places)
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
