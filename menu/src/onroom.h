@@ -34,4 +34,8 @@ int om_room_take_seat(om_room *r, const char *name, uint8_t seat);
 int om_room_give_up_seat(om_room *r, const char *name, uint8_t seat);
 int om_room_watch(om_room *r, const char *name);
 int om_room_set_ready(om_room *r, const char *name, int ready);
+typedef struct { uint8_t has_game, same_version, reaches_all; } om_joiner;
+int om_room_check(const om_room *r, const char *name, const om_joiner *j);
+int om_room_invite(om_room *r, const char *actor, const char *name);
+int om_room_decline(om_room *r, const char *name);
 #endif

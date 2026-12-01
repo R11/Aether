@@ -163,3 +163,43 @@ int om_room_set_ready(om_room *r, const char *name, int ready)
     r->m[i].st = ready ? OM_ST_READY : OM_ST_NOT_READY;
     return OM_RR_OK;
 }
+
+static void drop_at(om_room *r, int i)
+{
+    uint8_t k;
+    for (k = (uint8_t)i; k + 1 < r->n; k++) r->m[k] = r->m[k + 1];
+    r->n--;
+    if (r->host > i) r->host--;
+}
+
+static int is_host(const om_room *r, const char *actor)
+{
+    int i = om_room_find(r, actor);
+    return i >= 0 && (uint8_t)i == r->host;
+}
+
+int om_room_check(const om_room *r, const char *name, const om_joiner *j)
+{
+    int i = om_room_find(r, name);
+    if (r->priv && (i < 0 || r->m[i].role != OM_RM_INVITED)) return OM_RR_PRIVATE;
+    if (!j->has_game) return OM_RR_NO_GAME;
+    if (!j->same_version) return OM_RR_OTHER_VERSION;
+    if (!j->reaches_all) return OM_RR_NO_LINK;
+    if (om_room_in_room(r) >= OM_ROOM_MAX) return OM_RR_FULL;
+    return OM_RR_OK;
+}
+
+int om_room_invite(om_room *r, const char *actor, const char *name)
+{
+    if (!is_host(r, actor)) return OM_RR_NOT_HOST;
+    if (om_room_find(r, name) >= 0) return OM_RR_BAD;
+    return add(r, name, OM_RM_INVITED, 0) < 0 ? OM_RR_FULL : OM_RR_OK;
+}
+
+int om_room_decline(om_room *r, const char *name)
+{
+    int i = om_room_find(r, name);
+    if (i < 0 || r->m[i].role != OM_RM_INVITED) return OM_RR_BAD;
+    drop_at(r, i);
+    return OM_RR_OK;
+}

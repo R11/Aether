@@ -63,9 +63,35 @@ static void two_per_saturn(void)
     CHECK_INT(om_room_give_up_seat(&r, "GARY", 1), OM_RR_BAD);    /* not GARY's any more */
 }
 
+static void join_checks(void)
+{
+    static const om_game_rules bomber = { 10, 2, 1 };
+    om_room r;
+    om_joiner ok = { 1, 1, 1 }, nogame = { 0, 0, 1 }, other = { 1, 0, 1 }, nolink = { 1, 1, 0 };
+    om_room_init(&r, "RUDGER", &bomber, 1);                       /* private */
+    CHECK_INT(om_room_check(&r, "GARY", &ok), OM_RR_PRIVATE);
+    CHECK_INT(om_room_join(&r, "GARY", 0), OM_RR_PRIVATE);
+    CHECK_INT(om_room_invite(&r, "GARY", "JOE"), OM_RR_NOT_HOST); /* GARY isn't in the room */
+    CHECK_INT(om_room_invite(&r, "RUDGER", "GARY"), OM_RR_OK);
+    CHECK_INT(om_room_in_room(&r), 1);                            /* invited people are not counted */
+    CHECK_INT(r.m[om_room_find(&r, "GARY")].role, OM_RM_INVITED);
+    CHECK_INT(om_room_invite(&r, "RUDGER", "GARY"), OM_RR_BAD);   /* already invited */
+    CHECK_INT(om_room_check(&r, "GARY", &nogame), OM_RR_NO_GAME);
+    CHECK_INT(om_room_check(&r, "GARY", &other), OM_RR_OTHER_VERSION);
+    CHECK_INT(om_room_check(&r, "GARY", &nolink), OM_RR_NO_LINK);
+    CHECK_INT(om_room_check(&r, "GARY", &ok), OM_RR_OK);
+    CHECK_INT(om_room_join(&r, "GARY", 0), OM_RR_OK);             /* the invite becomes a seat */
+    CHECK_INT(r.m[om_room_find(&r, "GARY")].role, OM_RM_PLAYER);
+    CHECK_INT(om_room_invite(&r, "RUDGER", "JOE"), OM_RR_OK);
+    CHECK_INT(om_room_decline(&r, "JOE"), OM_RR_OK);
+    CHECK_INT(om_room_find(&r, "JOE"), -1);
+    CHECK_INT(om_room_decline(&r, "GARY"), OM_RR_BAD);            /* not an invite */
+}
+
 int main(void)
 {
     seats_and_watchers();
     two_per_saturn();
+    join_checks();
     return th_done("test_onroom");
 }
