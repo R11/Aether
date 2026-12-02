@@ -12,6 +12,7 @@
 #include "nlc.h"
 #include "text.h"
 #include "vdp2theme.h"
+#include "hang.h"
 
 extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
@@ -29,7 +30,7 @@ __attribute__((section(".onhdr"), used)) const om_on_hdr om_on_header = {
 /* the client's frame clock (nlc.h: switchboard's main.c owns it there): V-blanks, so a request's wait ends */
 uint32_t g_frames, g_fps = 60;
 void tick(void) { g_frames = om_v2_vblanks(); }
-void tick_quiet(void) { g_frames = om_v2_vblanks(); }
+void tick_quiet(void) { g_frames = om_v2_vblanks(); OM_HANG_BEAT(); }   /* a request waits: not a hang */
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 
 static om_onui s_u;
@@ -67,12 +68,90 @@ static void link_tick(void)
 }
 static void link_pressed(uint8_t st0)
 {
-    if (st0 == OM_SS_OFF && s_u.sess.st == OM_SS_CONNECTING) fk_connect();
-    if (s_u.sess.st == OM_SS_OFF) { om_lfake_init(&s_fk); s_players = 0; }
+    (void)st0;
+    if (s_u.act.kind == OM_LA_CONNECT) fk_connect();
+    if (s_u.act.kind == OM_LA_DISCONNECT) { om_lfake_init(&s_fk); s_players = 0; }
+    memset(&s_u.act, 0, sizeof s_u.act);    /* the fake link has no rooms: the other requests go nowhere */
 }
+static void link_prelaunch(void) { }
+static void link_shutdown(void) { om_lfake_init(&s_fk); }
 #else
-static void link_tick(void) { }
-static void link_pressed(uint8_t st0) { (void)st0; }
+/* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
+#include <saturn_io/net.h>
+#include "onglue.h"
+/* saturn-io's own session steps (src/saturn_io_internal.h; vendored unmodified): the dial, stepped once a frame */
+void saturn_io_session_begin(uint16_t divisor);
+saturn_io_at_state_t saturn_io_session_pump(void);
+
+static om_glue s_g;
+static uint8_t s_io;                        /* saturn_io_init done */
+
+static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
+
+int om_nh_modem(void)
+{
+    saturn_io_config_t c = SATURN_IO_DEFAULTS;
+    om_nh_hangup();
+    c.dial_number = OM_GLUE_CODE;
+    c.profile = SATURN_IO_PROFILE_XBAND;
+    c.dial_timeout_secs = OM_GLUE_DIAL_S;
+    c.on_frame = on_frame;
+    c.advanced.use_irq = false;
+    if (saturn_io_init(&c) != SATURN_IO_OK) return -1;
+    s_io = 1;
+    if (saturn_io_open() != SATURN_IO_OK) { om_nh_hangup(); return -1; }
+    return 0;
+}
+
+int om_nh_dial_begin(void)
+{
+    bool at_ok;
+    nlc_modem_reset(&at_ok);                /* AT, then ATZ: without it a NetLink connects slower (switchboard) */
+    saturn_io_session_begin(0);             /* the XBAND init line, then the dial */
+    return 0;
+}
+
+int om_nh_dial_step(void)
+{   /* a whole frame of pumping: the modem's result line is read as it comes (the UART FIFO is 16 bytes) */
+    const saturn_io_at_t *at = saturn_io_get_at();
+    uint32_t v = om_v2_vblanks();
+    do saturn_io_session_pump(); while (saturn_io_at_busy(at) && om_v2_vblanks() == v);
+    if (saturn_io_at_busy(at)) return 0;
+    if (at->state != SATURN_IO_AT_ONLINE) return -1;
+    return saturn_io_online() == SATURN_IO_OK ? 1 : -1;
+}
+
+void om_nh_hangup(void)
+{
+    if (s_io) saturn_io_shutdown();         /* the call hung up, the modem off, the library released */
+    s_io = 0;
+}
+
+static void link_tick(void)
+{
+    om_glue_step(&s_g, &s_u, g_frames);
+    s_players = om_glue_players(&s_g);
+}
+static void link_pressed(uint8_t st0)
+{
+    (void)st0;
+    if (s_u.act.kind != OM_LA_NONE) link_tick();   /* at once: a Disconnect leaves no tick behind it */
+}
+/* before LAUNCHER.BIN's body is read (plan Task 7 wires it): LOADING to the helper, then the UART quiet with the call
+ * left up (the game's own code redials the helper) */
+static void link_prelaunch(void)
+{
+    if (s_g.st >= OM_GS_NAME) sbc_loading(s_g.load.game, false);
+    if (s_io && saturn_io_handover() != SATURN_IO_OK) saturn_io_release();
+    s_io = 0;
+    om_glue_init(&s_g);
+}
+static void link_shutdown(void)
+{
+    if (s_g.st >= OM_GS_NAME) sbc_bye(0);
+    om_nh_hangup();
+    om_glue_init(&s_g);
+}
 #endif
 
 static uint32_t flags(void)
@@ -167,5 +246,11 @@ static const char *n_badge(void)
     return s_badge;
 }
 
-static void n_prelaunch(void) { }
-static void n_shutdown(void) { }
+static void n_prelaunch(void) { link_prelaunch(); }
+static void n_shutdown(void)
+{
+    char me[OM_NAME_MAX + 1];
+    strcpy(me, s_u.me);
+    link_shutdown();
+    om_onui_init(&s_u, me);
+}

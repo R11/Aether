@@ -105,6 +105,9 @@ EXTRA_test_setup := $(SDW) ../app/sd.c ../app/setupw.c fake_satiator.c
 # CWX hardware debug (2026-11-23): cdblk.c's takes against a model of LIBCD's command gate and the CD block (fake_cdc.c)
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
+# Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
+EXTRA_test_onnet := ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
+CFLAGS_test_onnet := -I../../online -I../../online/sbhelper/tests/stub
 
 .PHONY: run clean
 run: $(addprefix $(GEN)/,$(TESTS))

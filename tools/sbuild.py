@@ -629,7 +629,7 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
 ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onroom.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c"})
-ONLINE_APP = frozenset({"onnet.c"})
+ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
 # until the link glue and the screens call them (plan Tasks 4-6), every global of the client and the screens is a link
 # root, and the library calls the glue will make: the size gate measures the whole overlay, not the stubs' empty one
 ON_IO_ROOTS = ("_saturn_io_init", "_saturn_io_open", "_saturn_io_online", "_saturn_io_poll", "_saturn_io_shutdown",

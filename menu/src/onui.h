@@ -26,6 +26,7 @@ typedef struct om_onui {
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
     uint8_t game;                          /* the card row picked for a new room */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
+    om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
 } om_onui;
 
 typedef struct { const char *title; uint8_t versions; om_game_rules g; } om_ongame;   /* the card's online games */

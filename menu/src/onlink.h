@@ -1,5 +1,6 @@
-/* menu/src/onlink.h -- Aether Online: the events a link delivers to the screens (onui). The real link (sbhelper over
- * the modem call) and the scripted fake (onlink_fake) both produce these. BSD-3-Clause. */
+/* menu/src/onlink.h -- Aether Online: the events a link delivers to the screens (onui), and the requests the screens
+ * leave for it (om_onui.act). The real link (menu/app/onglue.c: sbhelper over the modem call) and the scripted fake
+ * (onlink_fake) both produce the events. BSD-3-Clause. */
 #ifndef OM_ONLINK_H
 #define OM_ONLINK_H
 #include <stdint.h>
@@ -7,4 +8,12 @@ enum { OM_LE_NONE, OM_LE_STEP_OK, OM_LE_STEP_FAIL, OM_LE_NAME_TAKEN, OM_LE_INVIT
        OM_LE_BACK, OM_LE_LINK_LOST, OM_LE_RECONNECTED };
 enum { OM_STEP_MODEM, OM_STEP_PC, OM_STEP_LOBBY, OM_STEP_NAME };
 typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /* who = inviter, room = its host */
+
+/* a request (one a press): CONNECT / DISCONNECT the call; NAME (me); CREATE a room (a 1 = by invite, b = the card's
+ * game row); ANSWER the invite waiting (b 1 = accept); LEAVE; INVITE (b = a player row); SEAT (a = 0-based seat,
+ * OM_LA_SEAT_NONE = watch); START; WAIT / UNWAIT the room's wait line (ROOM_DO 17 / 18) */
+enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_LEAVE,
+       OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT };
+#define OM_LA_SEAT_NONE 0xFFu
+typedef struct { uint8_t kind, a; uint32_t b; } om_lact;
 #endif

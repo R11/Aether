@@ -130,11 +130,60 @@ static void fake_link(void)
     for (k = 1; k < OM_LFAKE_MAX; k++) { om_lfake_pop(&f, &out); CHECK_INT(out.step, k); }
 }
 
+/* plan (Saturn) Task 5: each press that means a link request leaves it in u.act (one slot, taken by the glue) */
+static void act_is(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
+{
+    CHECK_INT(u->act.kind, kind); CHECK_INT(u->act.a, a); CHECK_INT(u->act.b, b);
+    memset(&u->act, 0, sizeof u->act);
+}
+
+static void actions(void)
+{
+    om_onui u;
+    om_lev e;
+    om_onui_set_card(k_card, 2);
+    om_onui_init(&u, "GARY");
+    CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);     /* "Go online?" only */
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_CONNECT, 0, 0);
+    om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_DISCONNECT, 0, 0);   /* cancel while connecting */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_CONNECT, 0, 0);
+    ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
+    CHECK_INT(u.sc, OM_SC_LOBBY);
+    u.sel = 0; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* the game list */
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);     /* Bomberman: its settings */
+    om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_CREATE, 0, 0);  /* the room opens: card row 0, public */
+    om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_START, 0, 0);   /* host Start */
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
+    CHECK_INT(u.sc, OM_SC_LOBBY);
+    memset(&e, 0, sizeof e); e.kind = OM_LE_INVITE; strcpy(e.who, "RUDGER"); strcpy(e.room, "RUDGER");
+    om_onui_event(&u, &e);
+    CHECK_INT(u.dl, OM_DL_INVITE);
+    om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_ANSWER, 0, 0);   /* Decline */
+    om_onui_event(&u, &e);
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_ANSWER, 0, 1);   /* Accept: a guest in RUDGER's room */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 0);
+    om_onui_press(&u, OM_PK_X); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);   /* Watch */
+    om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_SEAT, 1, 0);     /* Seat: the first free one, P2 (0-based 1) */
+    CHECK_INT(om_member_seat(&u.room.m[om_room_find(&u.room, "GARY")]), 2);
+    om_onui_press(&u, OM_PK_X);
+    u.room.g.seats = 2;                                            /* a 2-seat game (OM_LE_ROOM sets the rules) */
+    om_room_join(&u.room, "MAYU", 0);                              /* both seats taken now */
+    CHECK_INT(om_room_free_seat(&u.room), 0);
+    memset(&u.act, 0, sizeof u.act);
+    om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_WAIT, 0, 0);     /* no free seat: the wait line (ROOM_DO 17) */
+    om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_UNWAIT, 0, 0);   /* again: out of it (18) */
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
+    om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_DISCONNECT, 0, 0);
+    CHECK_INT(u.sess.st, OM_SS_OFF);
+}
+
 int main(void)
 {
     fake_link();
     go_online();
     rooms();
     events();
+    actions();
     return th_done("test_onui");
 }

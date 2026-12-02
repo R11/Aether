@@ -23,6 +23,13 @@ void om_onui_init(om_onui *u, const char *name)
     u->sc = OM_SC_LIBRARY;
 }
 
+static void request(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
+{
+    u->act.kind = kind;
+    u->act.a = a;
+    u->act.b = b;
+}
+
 static void dialog(om_onui *u, uint8_t dl, const char *title, const char *line)
 {
     u->dl = dl;
@@ -69,7 +76,10 @@ static void press_dialog(om_onui *u, uint16_t pk)
         return;
     }
     if (pk & OM_PK_B) {
-        if (dl == OM_DL_INVITE && u->badge) u->badge--;   /* Decline */
+        if (dl == OM_DL_INVITE) {                         /* Decline */
+            if (u->badge) u->badge--;
+            request(u, OM_LA_ANSWER, 0, 0);
+        }
         u->dl = OM_DL_NONE;
         return;
     }
@@ -78,18 +88,22 @@ static void press_dialog(om_onui *u, uint16_t pk)
     switch (dl) {
     case OM_DL_GO_ONLINE:
         om_sess_connect(&u->sess);
+        request(u, OM_LA_CONNECT, 0, 0);
         u->check_step = OM_STEP_MODEM;
         u->sc = OM_SC_CONNECT;
         break;
     case OM_DL_DISCONNECT:
     case OM_DL_DISCONNECT_TO_PLAY:
         offline(u);
+        request(u, OM_LA_DISCONNECT, 0, 0);
         break;
     case OM_DL_INVITE:
         accept_invite(u);
+        request(u, OM_LA_ANSWER, 0, 1);
         break;
     case OM_DL_LEAVE_ROOM:
         om_room_leave(&u->room, u->me);
+        request(u, OM_LA_LEAVE, 0, 0);
         u->sess.in_room = 0;
         u->is_host = 0;
         u->sc = OM_SC_LOBBY;
@@ -100,17 +114,33 @@ static void press_dialog(om_onui *u, uint16_t pk)
     }
 }
 
+/* Y Seat (host and guest): out of the wait line if in it, else the first free seat, else into the wait line */
+static void press_seat(om_onui *u)
+{
+    int i = om_room_find(&u->room, u->me);
+    uint8_t s = om_room_free_seat(&u->room);
+    if (i < 0) return;
+    if (u->room.m[i].queue) {
+        if (om_room_unwait(&u->room, u->me) == OM_RR_OK) request(u, OM_LA_UNWAIT, 0, 0);
+    } else if (s && om_room_take_seat(&u->room, u->me, s) == OM_RR_OK)
+        request(u, OM_LA_SEAT, (uint8_t)(s - 1u), 0);      /* the link's seats are 0-based */
+    else if (om_room_wait(&u->room, u->me) == OM_RR_OK)
+        request(u, OM_LA_WAIT, 0, 0);
+}
+
 static void press_room(om_onui *u, uint16_t pk)
 {
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_R) { dialog(u, OM_DL_HELP, "Seat", om_term_line("Seat")); return; }
+    if (pk & OM_PK_Y) { press_seat(u); return; }
     if (u->is_host) {
         if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
-        else if (pk & OM_PK_ST) om_room_start(&u->room, u->me);
+        else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }
         return;
     }
-    if (pk & OM_PK_X) om_room_watch(&u->room, u->me);
-    else if (pk & OM_PK_A) {
+    if (pk & OM_PK_X) {
+        if (om_room_watch(&u->room, u->me) == OM_RR_OK) request(u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+    } else if (pk & OM_PK_A) {
         int i = om_room_find(&u->room, u->me);
         if (i >= 0) om_room_set_ready(&u->room, u->me, u->room.m[i].st != OM_ST_READY);
     }
@@ -128,7 +158,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_CONNECT:
     case OM_SC_NAME:
-        if (pk & OM_PK_B) offline(u);
+        if (pk & OM_PK_B) { offline(u); request(u, OM_LA_DISCONNECT, 0, 0); }
         return;
     case OM_SC_LOBBY:
         if (pk & OM_PK_B) to_library(u);
@@ -153,7 +183,11 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_ROOM_SETTINGS:
         if (pk & OM_PK_B) { u->sc = OM_SC_PICK_GAME; u->sel = u->game; }
-        else if (pk & OM_PK_ST) { om_room_init(&u->room, u->me, &s_card[u->game].g, 0); enter_room(u, 1); }
+        else if (pk & OM_PK_ST) {
+            om_room_init(&u->room, u->me, &s_card[u->game].g, 0);
+            enter_room(u, 1);
+            request(u, OM_LA_CREATE, 0, u->game);
+        }
         return;
     case OM_SC_ROOM:
         press_room(u, pk);
