@@ -186,10 +186,12 @@ static uint8_t s_io;                        /* saturn_io_init done */
  * window (smpcwait.h), SGL's INTBACK asked back after; the modem's power-up and power-off are the only commands --- */
 #define SMPC_IREG0 (*(volatile uint8_t *)0x20100001u)
 #define SMPC_SR    (*(volatile uint8_t *)0x20100061u)
+#define SMPC_SF    (*(volatile uint8_t *)0x20100063u)
 static void sm_vblank(void)
-{
-    uint32_t v = om_v2_vblanks();
-    while (om_v2_vblanks() == v) om_audio_tick_low();   /* the music refilled while it waits (psmpc.c's way) */
+{   /* a whole SGL frame, as launchj.c's op_frame: after slIntBackCancel SGL winds down the INTBACK in flight only in its
+     * frame code; counting V-blanks alone left SF set (hardware test 1, 2026-12-02: "No modem: O16", SMPC timeout) */
+    slSynch();
+    om_audio_tick_low();
 }
 static int sm_cancel(void) { return slIntBackCancel() == OK ? 0 : -1; }
 static void sm_status(void) { slGetStatus(); }
@@ -207,8 +209,8 @@ bool saturn_smpc_issue_hook(void)           /* uart.h, SATURN_SMPC_ISSUE_HOOK */
 }
 
 /* hardware test: why the modem step failed, on the connect screen: a letter (B: SGL's INTBACK not cancelled, I: init,
- * O: open, then its saturn-io status), the UART window's LSR IIR LCR MCR MSR as read now (raw, no quirk), the
- * V-blanks open took and the issue windows missed */
+ * O: open, then its saturn-io status), the UART window's LSR IIR LCR MCR MSR as read now (raw, no
+ * quirk), the V-blanks open took, the issue windows missed and the SMPC's SF and SR */
 static char *put_hex(char *o, uint8_t v)
 {
     static const char k[] = "0123456789ABCDEF";
@@ -229,7 +231,9 @@ static void why(char what, int st, uint32_t v0)
     o = put_hex(o, (uint8_t)(dv > 255 ? 255 : dv));
     *o++ = ' '; *o++ = 'w';
     *o++ = (char)('0' + (s_hookmiss > 9 ? 9 : s_hookmiss));
-    *o = 0;
+    *o++ = ' '; *o++ = 's';
+    o = put_hex(o, SMPC_SF);
+    o = put_hex(o, SMPC_SR);
 }
 
 static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
