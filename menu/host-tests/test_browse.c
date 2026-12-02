@@ -256,5 +256,153 @@ int main(void)
         it = om_browse_items(&b, &n);
         CHECK(n == 0 || it[0].kind != OM_IT_ONLINE);                   /* the Multi-disc list: games only */
     }
+    {   /* 2026-12-02 the online buckets (the user's answers to the buckets design): the card root's AetherOnlineGames and
+         * "XBAND & NetLink" (Japan, USA, Homebrew inside, ordinary folders) pinned under the Online row, in that order,
+         * out of the folders' A-Z (where "AAA Games" sorts above both). Membership is the PATH: a patched copy keeps
+         * the retail product code (11 of 11 retail/patched pairs on the user's card), so the retail copy in Games/
+         * stays there and the patched one in the XBAND bucket, neither merged into the other; both are in A-Z. The
+         * first block (no bucket folders: 8 rows) is the card without them. */
+        static om_lib_entry entbuf[16], e;
+        static uint16_t order[16];
+        static om_lib_folder fold[16];
+        static char pool[2048];
+        static uint8_t out2[8192];
+        static om_tree t2;
+        static om_libidx l2;
+        static om_sortctx s2;
+        static om_browse b2;
+        static om_plist favs2, recent2;
+        uint32_t outlen, k;
+        om_libw w;
+        const om_item *it2;
+        uint16_t n2, retail = 0xFFFF, patched = 0xFFFF, aog = 0xFFFF;
+        char buf2[96];
+        om_lib_entry e2;
+
+#define MKE(p, f, k) do { memset(&e, 0, sizeof e); e.path = (p); e.folder = (f); e.disc = e.disc_total = 1; e.title = ""; \
+                          strcpy(e.key, (k)); e.image_type = 1; CHECK_INT(om_libw_entry(&w, &e), OM_OK); } while (0)
+        om_libw_init(&w, entbuf, 16, order, fold, 16, pool, sizeof pool);
+        CHECK_INT(om_libw_folder(&w, "", 0xFFFF), 0);
+        CHECK_INT(om_libw_folder(&w, "AAA Games", 0), 1);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames", 0), 2);
+        CHECK_INT(om_libw_folder(&w, "Games", 0), 3);
+        CHECK_INT(om_libw_folder(&w, "XBAND & NetLink", 0), 4);
+        CHECK_INT(om_libw_folder(&w, "XBAND & NetLink/Homebrew", 4), 5);
+        CHECK_INT(om_libw_folder(&w, "XBAND & NetLink/Japan", 4), 6);
+        CHECK_INT(om_libw_folder(&w, "XBAND & NetLink/USA", 4), 7);
+        CHECK_INT(om_libw_folder(&w, "Zebra", 0), 8);
+        MKE("AAA Games/Daytona USA.cue", 1, "MK-81200");
+        MKE("AAA Games/Sega Rally.cue", 1, "MK-81207");
+        MKE("AetherOnlineGames/Saturn Bomberman AO/game.cue", 2, "MK-81070");    /* the Aether Online disc */
+        MKE("Games/Saturn Bomberman.cue", 3, "MK-81070");                         /* retail */
+        MKE("Games/Virtua Fighter.cue", 3, "MK-81005");
+        MKE("XBAND & NetLink/USA/Saturn Bomberman XBAND.cue", 7, "MK-81070");      /* patched: the retail key */
+        MKE("XBAND & NetLink/USA/Duke Nukem 3D.cue", 7, "T-12520H");
+        MKE("XBAND & NetLink/Japan/Keriotosse XBAND.cue", 6, "T-30306G");
+        MKE("XBAND & NetLink/Homebrew/Coup/coup.cue", 5, "");
+        MKE("XBAND & NetLink/Homebrew/Disasteroids/d.cue", 5, "");
+        MKE("Zebra/z.cue", 8, "T-99999G");
+#undef MKE
+        CHECK_INT(om_libw_finish(&w, 1, 0, 20261202u, out2, sizeof out2, &outlen), OM_OK);
+        CHECK_INT(om_libidx_open(&l2, out2, outlen), OM_OK);
+        CHECK_INT(om_tree_build(&t2, &l2), OM_OK);
+        om_sortctx_build(&s2, &l2, NULL);
+        for (k = 0; k < l2.count; k++) {
+            om_libidx_entry(&l2, k, &e2);
+            if (!strcmp(e2.path, "Games/Saturn Bomberman.cue")) retail = (uint16_t)k;
+            if (!strcmp(e2.path, "XBAND & NetLink/USA/Saturn Bomberman XBAND.cue")) patched = (uint16_t)k;
+            if (!strcmp(e2.path, "AetherOnlineGames/Saturn Bomberman AO/game.cue")) aog = (uint16_t)k;
+        }
+        CHECK(retail != 0xFFFF && patched != 0xFFFF && aog != 0xFFFF);
+        om_libidx_entry(&l2, retail, &e2); CHECK_STR(e2.key, "MK-81070");
+        om_libidx_entry(&l2, patched, &e2); CHECK_STR(e2.key, "MK-81070");       /* one key, two buckets */
+        om_plist_init(&favs2, OM_FAVS_MAX);
+        om_plist_init(&recent2, OM_RECENT_MAX);
+        om_browse_init(&b2, &t2, &l2, &s2, NULL, &favs2, &recent2);
+        CHECK_INT(b2.bucket[OM_BK_AETHER], 2); CHECK_INT(b2.bucket[OM_BK_XBAND], 4);
+        it2 = om_browse_items(&b2, &n2);                                         /* offline: the buckets first */
+        CHECK_INT(n2, 2 + OM_VR_COUNT + 3);
+        CHECK_INT(it2[0].kind, OM_IT_FOLDER); CHECK_INT(it2[0].idx, 2);
+        CHECK_INT(it2[1].kind, OM_IT_FOLDER); CHECK_INT(it2[1].idx, 4);
+        CHECK_INT(it2[2].kind, OM_IT_VROOT); CHECK_INT(it2[2].idx, OM_VR_FAVS);
+        CHECK_INT(it2[7].kind, OM_IT_FOLDER); CHECK_INT(it2[7].idx, 1);         /* AAA Games, Games, Zebra: A-Z */
+        CHECK_INT(it2[8].kind, OM_IT_FOLDER); CHECK_INT(it2[8].idx, 3);
+        CHECK_INT(it2[9].kind, OM_IT_FOLDER); CHECK_INT(it2[9].idx, 8);
+        om_browse_label(&b2, &it2[0], buf2, sizeof buf2); CHECK_STR(buf2, "AetherOnlineGames/");
+        om_browse_label(&b2, &it2[1], buf2, sizeof buf2); CHECK_STR(buf2, "XBAND & NetLink/");
+        b2.online = 1;                                          /* online: the Online row, then the buckets, the rest */
+        om_browse_refresh(&b2);
+        it2 = om_browse_items(&b2, &n2);
+        CHECK_INT(n2, 1 + 2 + OM_VR_COUNT + 3);
+        CHECK_INT(it2[0].kind, OM_IT_ONLINE);
+        CHECK_INT(it2[1].kind, OM_IT_FOLDER); CHECK_INT(it2[1].idx, 2);
+        CHECK_INT(it2[2].kind, OM_IT_FOLDER); CHECK_INT(it2[2].idx, 4);
+        CHECK_INT(it2[3].kind, OM_IT_VROOT); CHECK_INT(it2[3].idx, OM_VR_FAVS);
+        for (k = 3 + OM_VR_COUNT; k < n2; k++) CHECK(it2[k].idx != 2 && it2[k].idx != 4);   /* not listed twice */
+        om_browse_move(&b2, -20); om_browse_move(&b2, 2);                        /* XBAND & NetLink: Homebrew, Japan, USA */
+        CHECK_INT(om_browse_enter(&b2), 1);
+        om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/XBAND & NetLink");
+        it2 = om_browse_items(&b2, &n2);
+        CHECK_INT(n2, 3);
+        CHECK_INT(it2[0].idx, 5); CHECK_INT(it2[1].idx, 6); CHECK_INT(it2[2].idx, 7);
+        om_browse_move(&b2, 2); CHECK_INT(om_browse_enter(&b2), 1);              /* USA: the patched copy, not retail */
+        it2 = om_browse_items(&b2, &n2);
+        CHECK_INT(n2, 2);
+        CHECK(it2[0].idx == patched || it2[1].idx == patched);
+        CHECK(it2[0].idx != retail && it2[1].idx != retail);
+        CHECK_INT(om_browse_back(&b2), 1); CHECK_INT(om_browse_back(&b2), 1);
+        CHECK_INT(b2.cur, 2);                                                    /* back on the XBAND row */
+        om_browse_move(&b2, 7);                                                  /* Games: the retail copy, not patched */
+        CHECK_INT(om_browse_selected(&b2)->idx, 3);
+        CHECK_INT(om_browse_enter(&b2), 1);
+        it2 = om_browse_items(&b2, &n2);
+        CHECK_INT(n2, 2);
+        CHECK(it2[0].idx == retail || it2[1].idx == retail);
+        CHECK(it2[0].idx != patched && it2[1].idx != patched);
+        om_browse_back(&b2);
+        CHECK_INT(om_browse_reveal(&b2, patched), 1);                            /* each copy found in its own folder */
+        om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/XBAND & NetLink/USA");
+        CHECK_INT(om_browse_reveal(&b2, retail), 1);
+        om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/Games");
+        CHECK_INT(om_browse_reveal(&b2, aog), 1);                                 /* a single-game folder in the bucket */
+        om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/AetherOnlineGames");
+        CHECK_INT(b2.depth, 1);
+        CHECK_INT(om_browse_back(&b2), 1); CHECK_INT(b2.cur, 1);                 /* B: on the AetherOnlineGames row */
+        CHECK_INT(om_browse_games(&b2), 11);                                      /* every disc, the buckets' too */
+        om_browse_move(&b2, 2 + OM_VR_AZ);
+        CHECK_INT(om_browse_selected(&b2)->kind, OM_IT_VROOT); CHECK_INT(om_browse_selected(&b2)->idx, OM_VR_AZ);
+        CHECK_INT(om_browse_enter(&b2), 1);                                        /* A-Z, S: all three Bombermen */
+        it2 = om_browse_items(&b2, &n2);
+        for (k = 0; k < n2 && it2[k].idx != 'S'; k++) ;
+        CHECK(k < n2);
+        om_browse_move(&b2, (int)k - (int)b2.cur);
+        CHECK_INT(om_browse_enter(&b2), 1);
+        it2 = om_browse_items(&b2, &n2);
+        {
+            int hr = 0, hp = 0, ha = 0;
+            for (k = 0; k < n2; k++) { hr += it2[k].idx == retail; hp += it2[k].idx == patched; ha += it2[k].idx == aog; }
+            CHECK_INT(hr, 1); CHECK_INT(hp, 1); CHECK_INT(ha, 1);
+        }
+        CHECK_INT(om_browse_open_bucket(&b2, OM_BK_XBAND), 1);                   /* the Lobby's Classic link */
+        om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/XBAND & NetLink");
+        CHECK_INT(b2.depth, 1);
+        CHECK_INT(om_browse_back(&b2), 1); CHECK_INT(b2.cur, 2);
+        CHECK_INT(om_browse_open_bucket(&b2, OM_BK_AETHER), 1);
+        om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/AetherOnlineGames");
+        CHECK_INT(om_browse_open_bucket(&b2, OM_BK_COUNT), 0);
+        om_browse_set(&b2, OM_SORT_MULTI, OM_FILTER_ANY, 0);                     /* the Multi-disc list: no folders */
+        it2 = om_browse_items(&b2, &n2);
+        CHECK_INT(n2, 0);
+        CHECK_INT(om_browse_open_bucket(&b2, OM_BK_XBAND), 0);
+        om_browse_set(&b2, OM_SORT_AZ, OM_FILTER_ANY, 0);
+        b2.bucket[OM_BK_XBAND] = 0;                                              /* a card without the XBAND folder */
+        CHECK_INT(om_browse_open_bucket(&b2, OM_BK_XBAND), 0);
+        CHECK_INT(b2.depth, 0);
+        om_browse_refresh(&b2);
+        it2 = om_browse_items(&b2, &n2);
+        CHECK_INT(n2, 1 + 1 + OM_VR_COUNT + 4);                                  /* it is then an ordinary folder, A-Z */
+        CHECK_INT(it2[2].kind, OM_IT_VROOT);
+        CHECK_INT(it2[n2 - 2].idx, 4); CHECK_INT(it2[n2 - 1].idx, 8);
+    }
     return th_done("test_browse");
 }

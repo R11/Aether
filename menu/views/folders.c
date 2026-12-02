@@ -624,8 +624,9 @@ static void draw_list(void)
                 if (fl) om_ut_flag_colors(&r->flag, fl, r->flag.bg, fade);
             }
         }
-        if (!game) {                                               /* folder icon (the Online row's globe) + name */
-            om_ut *ic = it->kind == OM_IT_ONLINE ? &s_globe[sel] : &s_folder[sel];
+        if (!game) {                                   /* folder icon (the Online row's and the buckets' globe) + name */
+            om_ut *ic = it->kind == OM_IT_ONLINE || (it->kind == OM_IT_FOLDER && (it->idx == s_b.bucket[OM_BK_AETHER] ||
+                        it->idx == s_b.bucket[OM_BK_XBAND])) ? &s_globe[sel] : &s_folder[sel];
             om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
         } else {
             if (usesel ? s_selflag.key != 0 : (r->item == i && r->has_flag))   /* right-aligned, where the letter was */

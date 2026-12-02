@@ -8,7 +8,22 @@
 static const char *const k_vroot[OM_VR_COUNT] = { "Favorites", "Recently Played", "A-Z", "Genre", "Region" };   /* American spelling (addendum 7) */
 static const char *const k_region[5] = { "Japan", "Asia (NTSC)", "North America", "Europe/PAL", "Brazil" };  /* bits J T U E B */
 
+static const char k_bucket[OM_BK_COUNT][18] = { "AetherOnlineGames", "XBAND & NetLink" };   /* the Card Manager's */
+
 const char *om_vroot_name(uint8_t vr) { return vr < OM_VR_COUNT ? k_vroot[vr] : "?"; }
+
+/* the root's bucket folders, once (the tree does not change under a browser): a name compare each root folder */
+static void find_buckets(om_browse *b)
+{
+    const om_tree *t = b->tree;
+    uint32_t i, k;
+    for (i = t->start[0]; i < (uint32_t)t->start[0] + t->count[0]; i++)
+        for (k = 0; k < OM_BK_COUNT; k++)
+            if (t->items[i].kind == 0 && !b->bucket[k] && !strcmp(t->fpath[t->items[i].idx], k_bucket[k]))
+                b->bucket[k] = t->items[i].idx;
+}
+
+static int is_bucket(const om_browse *b, uint16_t x) { return x == b->bucket[OM_BK_AETHER] || x == b->bucket[OM_BK_XBAND]; }
 
 static void add(om_browse *b, uint8_t kind, uint16_t idx)
 {
@@ -129,12 +144,16 @@ static void rebuild(om_browse *b)
         const om_tree *t = b->tree;
         uint16_t f = b->loc.arg;
         uint32_t nother = 0;
-        if (f == 0 && b->online) add(b, OM_IT_ONLINE, 0);              /* Aether Online: the first row */
-        if (f == 0)
+        if (f == 0) {
+            if (b->online) add(b, OM_IT_ONLINE, 0);                     /* Aether Online: the first row */
+            for (i = 0; i < OM_BK_COUNT; i++)                           /* then the online buckets (2026-12-02) */
+                if (b->bucket[i]) add(b, OM_IT_FOLDER, b->bucket[i]);
             for (i = 0; i < OM_VR_COUNT; i++) add(b, OM_IT_VROOT, (uint16_t)i);   /* spec §7.4: above the card tree */
+        }
         for (i = t->start[f]; i < (uint32_t)t->start[f] + t->count[f]; i++) {   /* the folders */
             uint16_t x = t->items[i].idx, r;
             if (t->items[i].kind == 0) {
+                if (f == 0 && is_bucket(b, x)) continue;               /* pinned above */
                 if ((r = fold_row(b, x)) == 0xFFFF) b->scratch[nother++] = (uint16_t)(OM_MAX_ENTRIES + x);
                 else if (ok(b, r)) b->scratch[nother++] = r;        /* a set's own folder: its game, by the folder */
             } else if (om_sort_is_folder(b->sort, x) && ok(b, x)) b->scratch[nother++] = x;
@@ -260,6 +279,17 @@ int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t 
     return 1;
 }
 
+int om_browse_open_bucket(om_browse *b, uint32_t k)
+{
+    om_item want;
+    to_root(b);
+    if (k >= OM_BK_COUNT || !b->bucket[k] || multi(b)) return 0;
+    want.kind = OM_IT_FOLDER;
+    want.idx = b->bucket[k];
+    reselect(b, want);
+    return om_browse_enter(b);
+}
+
 void om_browse_init(om_browse *b, const om_tree *t, const om_libidx *l, const om_sortctx *s, const om_gamesdb *db,
                     const om_plist *favs, const om_plist *recent)
 {
@@ -267,6 +297,7 @@ void om_browse_init(om_browse *b, const om_tree *t, const om_libidx *l, const om
     b->tree = t; b->lib = l; b->sort = s; b->db = db; b->favs = favs; b->recent = recent;
     b->filter_genre = OM_FILTER_ANY;
     b->loc.kind = OM_LOC_CARD;
+    find_buckets(b);
     rebuild(b);
 }
 

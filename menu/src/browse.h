@@ -12,6 +12,9 @@
 enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3, OM_IT_ONLINE = 4 };   /* ONLINE: Aether Online's row */
 enum { OM_VR_FAVS, OM_VR_RECENT, OM_VR_AZ, OM_VR_GENRE, OM_VR_REGION, OM_VR_COUNT };
 enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB };
+/* 2026-12-02 the online buckets: the card root's folders AetherOnlineGames and "XBAND & NetLink" (the Card Manager's
+ * names, exact), pinned in this order under the Online row when they exist; their games are in A-Z etc. as any */
+enum { OM_BK_AETHER, OM_BK_XBAND, OM_BK_COUNT };
 #define OM_VIEW_CAP    (OM_MAX_FOLDERS + OM_MAX_ENTRIES + OM_VR_COUNT + 1)
 #define OM_SUB_UNKNOWN 0xFFu
 
@@ -25,6 +28,7 @@ typedef struct {
     const om_plist *favs, *recent;
     uint8_t sort_mode, filter_region;
     uint8_t online;                                         /* the root's first row is "Aether Online" (set, then refresh) */
+    uint16_t bucket[OM_BK_COUNT];                           /* the root's online buckets' folders (om_browse_init); 0 none */
     uint16_t filter_genre;
     om_loc loc, stack[OM_MAX_DEPTH + 2];
     uint8_t depth;
@@ -64,4 +68,6 @@ int om_browse_reveal(om_browse *b, uint16_t entry);
  * (path[0..depth]) with its cursor and first row, each level entered as om_browse_enter would (so B climbs the same way
  * back). 1 = there; 0 = a level that is no longer there (the browser at the root, its cursor at the top). */
 int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t cur, uint16_t top);
+/* the root, then into bucket k's folder (the Lobby's Classic link: OM_BK_XBAND). 0 when the card has none */
+int om_browse_open_bucket(om_browse *b, uint32_t k);
 #endif
