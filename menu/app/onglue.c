@@ -260,3 +260,13 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
 }
+
+int om_glue_prelaunch(om_glue *g, uint32_t *game)
+{
+    int up = 0;
+    *game = g->load.game ? g->load.game : g->room.handle ? g->room.game : 0;
+    if (g->st >= OM_GS_NAME && *game) sbc_loading(*game, false);
+    if (g->st >= OM_GS_HELLO) up = om_nh_handover();
+    g->st = OM_GS_OFF;
+    return up;
+}

@@ -1,11 +1,12 @@
 /* menu/app/onglue.h -- Aether Online's link (in ONLINE.BIN): R11's switchboard client (online/sbc.c) driven for the
  * screens (menu/src/onui.c). Connecting: the modem, the call to the helper's code, HELLO (caps 0x35F, title
  * "AETHER"), SET_NAME; then a POLL at least every 2 s. STATE / ROOMS / ROOM / LOAD become onui events, onui's requests
- * (om_onui.act) become ROOM_DO calls. Portable: the modem side is the four om_nh_* calls (onnet.c on the Saturn, fakes
+ * (om_onui.act) become ROOM_DO calls. Portable: the modem side is the om_nh_* calls (onnet.c on the Saturn, fakes
  * in menu/host-tests/test_onnet.c). HELLO, POLL, ROOMS and ROOM wait one try (1 s) at most a call
- * (sbc_step: an unanswered HELLO or POLL is resent next frame with its seq); a press's request (SET_NAME, ROOM_DO, BYE) and
- * the launch's LOADING keep R11's tries in one call. A reply is read as it streams in, so a request holds the frame
- * for its round trip: the UART is polled (16-byte FIFO, ~11 ms at 14,400 bps) and the menu's frame would overrun it.
+ * (sbc_step: an unanswered HELLO or POLL is resent next frame with its seq); a press's request (SET_NAME, ROOM_DO,
+ * BYE) and the launch's LOADING keep R11's tries in one call. A reply is read as it streams in, so a request holds
+ * the frame for its round trip: the UART is polled (16-byte FIFO, ~11 ms at 14,400 bps), the menu's frame would
+ * overrun it.
  * BSD-3-Clause. */
 #ifndef OM_ONGLUE_H
 #define OM_ONGLUE_H
@@ -26,6 +27,7 @@ int om_nh_modem(void);
 int om_nh_dial_begin(void);
 int om_nh_dial_step(void);
 void om_nh_hangup(void);
+int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
 
 enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
@@ -46,6 +48,10 @@ void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
+/* before LAUNCHER.BIN's body is read (plan Task 7): LOADING for the game starting (the helper's LOAD, else our
+ * room's; none: no LOADING), then the UART let go with the call up (om_nh_handover); the link is off after it.
+ * *game: the LOADING game (0: none). 1: a call was left up */
+int om_glue_prelaunch(om_glue *g, uint32_t *game);
 /* sbc's ROOM as onui's room: names, seats (0-based there, 1-based here), watchers and their place in the wait line,
  * the invited, the host; the game's min players / per-Saturn kept from r */
 void om_glue_room_of(const sb_room_t *s, om_room *r);

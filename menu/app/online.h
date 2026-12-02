@@ -19,7 +19,11 @@ uint32_t om_online_tick(uint32_t frame);   /* every frame while OM_ON_F_ON */
 uint32_t om_online_press(uint16_t press, uint16_t rep);   /* OM_ON_KEY_ROW: A on the Online row (opens it first) */
 void om_online_draw(const om_style *s, uint16_t vis, uint32_t frame);   /* while OM_ON_F_SCREEN; s: the theme */
 const char *om_online_badge(void);         /* the Online row's line ("OFF" when not open) */
-void om_online_prelaunch(void);            /* before LAUNCHER.BIN's body read (plan Task 7 wires it) */
+/* a game or tool (onsess.h OM_LK_*) about to start, before LAUNCHER.BIN's body (and any SD read) is read: OM_ON_F_LAUNCH
+ * set = go (online, the overlay's prelaunch is done: LOADING, the UART quiet, the call kept; onabi.h); clear = Online
+ * asks "Disconnect to play this?" (OM_ON_F_SCREEN): the menu waits for the answer, then asks again if Online is off
+ * (its A hung up) */
+uint32_t om_online_launch(uint8_t kind);
 /* after a failed launch: the overlay in OM_LW_ONLINE may be gone; if it was open it is read and started again */
 int om_online_reload(uint8_t *scratch);
 #endif

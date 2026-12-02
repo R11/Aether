@@ -33,6 +33,9 @@ int om_nh_modem(void) { return s_modem ? 0 : -1; }
 int om_nh_dial_begin(void) { s_dial_steps = 0; s_dials++; return 0; }
 int om_nh_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
 void om_nh_hangup(void) { s_hangups++; }
+static int s_handovers, s_loadings, s_loadings_at_handover;
+static uint8_t s_loading[5];                                  /* the last LOADING's body: the game, failed */
+int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; return 1; }
 
 /* --- the helper ---------------------------------------------------------------------------------------------- */
 static sb_decoder_t s_hd;
@@ -72,7 +75,10 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     uint8_t r[SB_MAX_BODY];
     int k = 0;
     memset(r, 0, sizeof r);
-    if ((type == SB_T_HELLO || type == SB_T_POLL) && s_nsent < 16) { s_sent[s_nsent][0] = type; s_sent[s_nsent++][1] = seq; }
+    if ((type == SB_T_HELLO || type == SB_T_POLL) && s_nsent < 16) {
+        s_sent[s_nsent][0] = type;
+        s_sent[s_nsent++][1] = seq;
+    }
     if (s_silent) return;
     switch (type) {
     case SB_T_HELLO:
@@ -133,6 +139,11 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
         reply(SB_T_OK, seq, r, 2);
         break;
+    case SB_T_LOADING:
+        if (n == 5) memcpy(s_loading, b, 5);
+        s_loadings++;
+        reply(SB_T_OK, seq, r, 2);
+        break;
     case SB_T_BYE:
         s_byes++;
         reply(SB_T_OK, seq, r, 2);
@@ -164,6 +175,7 @@ static void reset(const char *name)
 {
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
     s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0;
+    s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
@@ -369,6 +381,52 @@ static void stepping(void)
     s_silent = 0;
 }
 
+/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, else our
+ * room's, none: no LOADING (never game 0) -- and only then is the UART let go with the call up; the link is off */
+static uint32_t loading_game(void)
+{
+    return (uint32_t)s_loading[0] << 24 | (uint32_t)s_loading[1] << 16 | (uint32_t)s_loading[2] << 8 | s_loading[3];
+}
+
+static void prelaunch(void)
+{
+    uint32_t game = 1;
+    /* online, in the lobby, no LOAD: no LOADING, the call kept up */
+    reset("GARY");
+    go_online();
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0); CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 1); CHECK_INT(g.st, OM_GS_OFF);
+    CHECK_INT(s_hangups, 0);                                       /* the call is the game's now */
+    frames(300);
+    CHECK_INT(s_polls, 1);                                         /* the link is off: no POLL after it */
+    /* in a room: its game */
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(g.room.handle, 5);
+    g.room.game = 0xAABBCCDDu;
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0xAABBCCDDu); CHECK_INT(s_loadings, 1); CHECK_INT(loading_game(), 0xAABBCCDDu);
+    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
+    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
+    /* the helper's LOAD wins over the room's game */
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    g.room.game = 0xAABBCCDDu;
+    s_load = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u);
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_loadings_at_handover, 1);
+    /* offline: nothing sent, nothing to hand over */
+    reset("GARY");
+    CHECK_INT(om_glue_prelaunch(&g, &game), 0);
+    CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 0);
+}
+
 static void translate(void)
 {
     sb_room_t s;
@@ -403,5 +461,6 @@ int main(void)
     rooms();
     link_lost();
     stepping();
+    prelaunch();
     return th_done("test_onnet");
 }

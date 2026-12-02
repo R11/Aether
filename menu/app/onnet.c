@@ -27,10 +27,11 @@ static void n_draw(const om_style *s, uint16_t vis, uint32_t frame);
 static const char *n_badge(void);
 static void n_prelaunch(void);
 static void n_shutdown(void);
+static uint32_t n_launch(uint8_t kind);
 
 __attribute__((section(".onhdr"), used)) const om_on_hdr om_on_header = {
     OM_ON_MAGIC, OM_ON_VERSION, (uint32_t)__on_img_len, (uint32_t)__on_bss_start, (uint32_t)__on_bss_end,
-    n_init, n_tick, n_press, n_draw, n_badge, n_prelaunch, n_shutdown };
+    n_init, n_tick, n_press, n_draw, n_badge, n_prelaunch, n_shutdown, n_launch };
 
 /* the client's frame clock (nlc.h: switchboard's main.c owns it there): V-blanks, so a request's wait ends */
 uint32_t g_frames, g_fps = 60;
@@ -161,7 +162,8 @@ static void link_pressed(uint8_t st0)
     if (k == OM_LA_ANSWER && s_u.sc == OM_SC_ROOM) fk_guest("RUDGER", 0);
     if (k == OM_LA_JOIN) fk_guest(om_room_host(&s_u.room), watch);
 }
-static void link_prelaunch(void) { }
+static uint8_t link_prelaunch(uint32_t *game) { *game = 0; return 0; }
+static void link_drop(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); }
 #else
 /* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
@@ -195,8 +197,8 @@ static const om_onsmpc_ops k_smpc = { sm_cancel, sm_vblank, sm_status, sm_pendin
 bool saturn_smpc_issue_hook(void) { return om_onsmpc_window(&k_smpc) != 0; }   /* uart.h, SATURN_SMPC_ISSUE_HOOK */
 
 static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
-/* saturn-io's clock (its AT and detect waits: the hang-up's +++ guards and ATH0 take ~3 s): the menu's V-blanks, the music
- * refilled as a request's wait does */
+/* saturn-io's clock (its AT and detect waits: the hang-up's +++ guards and ATH0 take ~3 s): the menu's V-blanks,
+ * the music refilled as a request's wait does */
 static uint32_t io_clock(void *user)
 {
     (void)user;
@@ -207,10 +209,9 @@ static uint32_t io_clock(void *user)
 static int io_open(void *ctx) { (void)ctx; return saturn_io_open() == SATURN_IO_OK ? 0 : -1; }
 static int io_off(void *ctx) { (void)ctx; saturn_io_shutdown(); return 0; }
 
-int om_nh_modem(void)
+static int io_init(void)
 {
     saturn_io_config_t c = SATURN_IO_DEFAULTS;
-    om_nh_hangup();
     c.dial_number = OM_GLUE_CODE;
     c.profile = SATURN_IO_PROFILE_XBAND;
     c.dial_timeout_secs = OM_GLUE_DIAL_S;
@@ -219,6 +220,13 @@ int om_nh_modem(void)
     c.advanced.clock_ms = io_clock;
     if (saturn_io_init(&c) != SATURN_IO_OK) return -1;
     s_io = 1;
+    return 0;
+}
+
+int om_nh_modem(void)
+{
+    om_nh_hangup();
+    if (io_init() < 0) return -1;
     if (om_onsmpc_run(&k_smpc, io_open, 0) != 0) { om_nh_hangup(); return -1; }
     return 0;
 }
@@ -241,9 +249,17 @@ int om_nh_dial_step(void)
     return saturn_io_online() == SATURN_IO_OK ? 1 : -1;
 }
 
+int om_nh_handover(void)
+{   /* polled: no interrupt to take back; IER 0, the library let go, the call left as it is */
+    int up = s_io && saturn_io_handover() == SATURN_IO_OK;
+    if (s_io && !up) saturn_io_release();
+    s_io = 0;
+    return up;
+}
+
 void om_nh_hangup(void)
-{   /* the call hung up (+++, ATH0: the UART only), then the modem off (NEOFF, the SMPC's turn) and the library released;
-     * no turn at the SMPC: the modem is left on, released */
+{   /* the call hung up (+++, ATH0: the UART only), then the modem off (NEOFF, the SMPC's turn) and the library
+     * released; no turn at the SMPC: the modem is left on, released */
     if (!s_io) return;
     s_io = 0;
     saturn_io_disconnect();
@@ -298,15 +314,12 @@ static void link_pressed(uint8_t st0)
     (void)st0;
     if (s_u.act.kind != OM_LA_NONE) link_tick();   /* at once: a Disconnect leaves no tick behind it */
 }
-/* before LAUNCHER.BIN's body is read (plan Task 7 wires it): LOADING to the helper, then the UART quiet with the call
- * left up (the game's own code redials the helper) */
-static void link_prelaunch(void)
-{
-    if (s_g.st >= OM_GS_NAME) sbc_loading(s_g.load.game, false);
-    if (s_io && saturn_io_handover() != SATURN_IO_OK) saturn_io_release();
-    s_io = 0;
-    om_glue_init(&s_g);
-}
+/* before LAUNCHER.BIN's body is read: LOADING to the helper, then the UART quiet with the call left up (the game's own
+ * code redials the helper) */
+static uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunch(&s_g, game); }
+/* a launch that failed or was canceled left the call up (om_online_keep): it is dropped (the modem off), a known state;
+ * going back to the room after a game is the next step's */
+static void link_drop(void) { if (io_init() == 0) om_nh_hangup(); }
 static void link_shutdown(void)
 {
     if (s_g.st >= OM_GS_NAME) sbc_bye(0);
@@ -337,6 +350,7 @@ static uint32_t flags(void)
 static int n_init(void)
 {
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
+    if (om_online_keep.up) { om_online_keep.up = 0; link_drop(); }
 #ifdef OMSAT_FAKECARD
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
     om_onui_set_classic(k_classic, sizeof k_classic / sizeof k_classic[0]);
@@ -419,7 +433,18 @@ static const char *n_badge(void)
     return s_badge;
 }
 
-static void n_prelaunch(void) { link_prelaunch(); }
+/* (the menu calls it through launch; the header's prelaunch stays for an older menu's sake: ABI 4 checks it) */
+static void n_prelaunch(void)
+{   /* the call across the launch (onabi.h om_on_keep): a failed or canceled one reads this overlay again */
+    om_online_keep.up = link_prelaunch(&om_online_keep.game);
+}
+
+static uint32_t n_launch(uint8_t kind)
+{   /* online, a normal or classic game asks "Disconnect to play this?" first (onsess.h); its A hangs up (onglue.c) */
+    if (!om_onui_launch(&s_u, kind)) return flags();       /* the question shows */
+    n_prelaunch();                                         /* LOADING, the UART quiet, the call kept */
+    return flags() | OM_ON_F_LAUNCH;
+}
 static void n_shutdown(void)
 {
     char me[OM_NAME_MAX + 1];

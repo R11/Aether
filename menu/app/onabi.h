@@ -9,7 +9,7 @@
 #include "uiview.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  3u          /* 3: draw takes the theme's colours (ondraw.c) */
+#define OM_ON_VERSION  4u          /* 4: launch (the launch gate), om_online_keep */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -20,6 +20,7 @@
 #define OM_ON_F_BACK   16u
 #define OM_ON_F_BODY   32u                  /* an Online screen covers the library (not a dialog over it): no panels */
 #define OM_ON_F_ISTL   64u                  /* the connect screen: the start-up interstitial's scene (interstitial.h) */
+#define OM_ON_F_LAUNCH 128u                 /* launch: the game may start now (else "Disconnect to play this?" shows) */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 
 typedef struct {
@@ -32,7 +33,19 @@ typedef struct {
     uint32_t (*press)(uint16_t press, uint16_t rep);   /* fresh presses (SGL PER_DGT_* bits, or OM_ON_KEY_ROW) */
     void (*draw)(const om_style *s, uint16_t vis, uint32_t frame);   /* inside the menu's frame, while OM_ON_F_SCREEN */
     const char *(*badge)(void);             /* the Online row's line: "OFF", "ONLINE . n", "n INVITE" */
-    void (*prelaunch)(void);                /* before LAUNCHER.BIN's body is read: LOADING sent, the UART quiet */
+    void (*prelaunch)(void);                /* before LAUNCHER.BIN's body is read: LOADING sent, the UART quiet (launch
+                                             * runs it when it lets a game start while online) */
     void (*shutdown)(void);                 /* hang up, the UART released */
+    uint32_t (*launch)(uint8_t kind);       /* a game or tool asks to start while online (onsess.h OM_LK_*): flags with
+                                             * OM_ON_F_LAUNCH (prelaunch done), or the question shows (OM_ON_F_SCREEN)
+                                             * and its A hangs up */
 } om_on_hdr;
+
+/* the call across a launch (prelaunch writes it; init reads it after a failed or canceled one: the overlay was read
+ * again): resident in the menu (online.c), so it outlives OM_LW_ONLINE */
+typedef struct {
+    uint32_t game;                          /* the game LOADING named (0: none) */
+    uint8_t up;                             /* a call was left up for the game */
+} om_on_keep;
+extern om_on_keep om_online_keep;
 #endif

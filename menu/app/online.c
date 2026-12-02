@@ -11,6 +11,7 @@
 volatile uint32_t om_online_crc __attribute__((used)) = OM_ON_CRC_UNSET;
 
 #define HDR ((const om_on_hdr *)OM_LW_ONLINE)
+om_on_keep om_online_keep;                 /* onabi.h: the call across a launch */
 static uint8_t s_open;
 static uint32_t s_flags;
 
@@ -40,12 +41,12 @@ int om_online_open(uint8_t *scratch)
     return 0;
 }
 
-uint32_t om_online_flags(void) { return s_open ? s_flags : 0; }
+uint32_t om_online_flags(void) { return s_flags; }   /* 0 while not open (open and reload zero it) */
 
 uint32_t om_online_tick(uint32_t frame)
 {
-    if (s_open && (s_flags & OM_ON_F_ON)) s_flags = HDR->tick(frame);
-    return om_online_flags();
+    if (s_flags & OM_ON_F_ON) s_flags = HDR->tick(frame);
+    return s_flags;
 }
 
 uint32_t om_online_press(uint16_t press, uint16_t rep)
@@ -61,15 +62,15 @@ void om_online_draw(const om_style *s, uint16_t vis, uint32_t frame)
 
 const char *om_online_badge(void) { return s_open ? HDR->badge() : "OFF"; }
 
-void om_online_prelaunch(void)
-{
-    if (s_open) HDR->prelaunch();
+uint32_t om_online_launch(uint8_t kind)
+{   /* s_flags is 0 while not open; offline there is no call to keep (nothing for prelaunch to do) */
+    return s_flags & OM_ON_F_ON ? (s_flags = HDR->launch(kind)) : OM_ON_F_LAUNCH;
 }
 
 int om_online_reload(uint8_t *scratch)
 {
     if (!s_open) return 0;
     s_open = 0;
-    s_flags = 0;
+    s_flags = 0;                                           /* nothing ticks a copy that failed to come back */
     return om_online_open(scratch);
 }

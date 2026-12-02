@@ -78,6 +78,9 @@ COLD_OS = frozenset({
     "menu/src/browse.c", "menu/src/libsort.c",
     # the console setup file /aether/DIAG.TXT (app/setup.h): once a boot, linked only into POPUP.BIN (pop/psetup.c)
     "menu/src/setupid.c", "menu/app/setupw.c",
+    # Aether Online's hook (plan Task 7): wrappers into ONLINE.BIN, a call or two a frame while online, the open and the
+    # launch gate once a press or launch
+    "menu/app/online.c",
     # Aether 0.2 (Launch Options' JHL notices, 2026-11-30; measured -O2 -> -Os, 416 B text+rodata together): the
     # popups' loader (once a popup open; per frame only the two one-line forwards om_pop_key / om_pop_draw) and the
     # CHEATS.PAK writer the cheat editor binds to (once a save)
@@ -711,7 +714,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     elf = out / "menu.elf"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
-         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc", "_om_istl_online_draw") +
+         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep") +
            (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)

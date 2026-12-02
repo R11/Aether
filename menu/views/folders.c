@@ -41,6 +41,7 @@
 #include "msgfmt.h"
 #include "omlayout.h"
 #include "online.h"
+#include "onsess.h"
 #include "overlay.h"
 #include "ovdraw.h"
 #include "pad.h"
@@ -139,6 +140,7 @@ static uint8_t s_v1_named;
 static int32_t s_star_item = -1;
 static uint8_t s_star_add, s_ov_kind_shown, s_held;
 static uint32_t s_on_was;          /* the last Online press flags (the connect screen opening) */
+static om_load_game *s_on_pend;    /* a launch waiting on Online's "Disconnect to play this?" (load_run) */
 static uint8_t s_safe_flush;     /* the Safe area changed: NBG2 redraws every panel cell next frame */
 static uint16_t s_last_top, s_last_cur;
 static char s_dt_text[160], s_dm_text[200], s_crumb_text[200], s_reason_text[OM_TOAST_MSG];
@@ -2030,6 +2032,10 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     fade_ctx fc;
     int ti;
     char theme_msg[OM_TOAST_MSG];
+    if (!(om_online_launch(OM_LK_NORMAL) & OM_ON_F_LAUNCH)) {   /* online: "Disconnect to play this?" first (its A */
+        s_on_pend = g;                                     /* hangs up, then on_pending runs this again); else, */
+        return;                                            /* before any SD read: LOADING, the UART quiet */
+    }
     /* a per-game panel's early read of LOADBG.BIN (its HWRAM part) is adopted here, not read again */
 #ifdef OMSAT_FAKECARD
     {   /* the adoption's cost (lw_verify hashes up to 92 KB of LWRAM), before the fade-out */
@@ -2083,6 +2089,8 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     om_art_invalidate();
     if (out.li.clobbered)
         om_card_reload_lw(c, bufs);
+    om_loading_preload_drop();                             /* the work area: ONLINE.BIN read again if it was open */
+    om_online_reload((uint8_t *)bufs->work);
     ti = om_themes_find(s_ps.set.theme);
     {
         uint32_t ser = s_status_serial;
@@ -2727,6 +2735,16 @@ static void online_sfx(uint32_t f)
     else if (f & OM_ON_F_MOVE) om_sfx(OM_SFX_SCROLL);
 }
 
+/* Online's "Disconnect to play this?" answered (load_run asked it): A hung up, the launch goes on; B, nothing */
+static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs *bufs, uint32_t of)
+{
+    om_load_game *g = s_on_pend;
+    if (!g || (of & OM_ON_F_SCREEN)) return;
+    s_on_pend = 0;
+    if (of & OM_ON_F_ON) om_audio_event(OM_AEV_MUSIC_RESUME);   /* B: still online; the music faded at the launch */
+    else { load_run(c, t, bufs, g); idle_rearm(); }
+}
+
 /* A on the library's Aether Online row (plan Task 4): ONLINE.BIN read from the menu's disc on first use (its window
  * is its own: it stays loaded), then the row's press (Go online? / the Lobby / an invite) */
 static OM_COLD void online_row(const om_card_bufs *bufs)
@@ -2865,6 +2883,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
 #endif
                 om_pad_prime();
             }
+            on_pending(c, t, bufs, of);                        /* a launch's question answered */
             pm = ph_now();                                         /* a link request blocks by design: not charged */
         } else if (om_pop_active()) {                              /* 2026-11-25: a popup takes every key */
             Uint16 pk = phys_ok_back(p, a);
