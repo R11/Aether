@@ -30,7 +30,9 @@ public class OnlineGamesTests
         Assert.Equal(("SATURN BOMBERMAN", 10, 2, 2, "Saturn Bomberman (USA)"), (bm.Title, bm.Seats, bm.MinPlayers, bm.PerSaturn, bm.Folder));
         Assert.Equal(new OnlineBase("MK-81070", "U", "V1.003"), bm.Base.Single());
         var k = b.Games.Single(g => g.Title == "KERIOTOSSE");
-        Assert.Equal((2, 2, 1, "relay"), (k.Seats, k.MinPlayers, k.PerSaturn, k.Mode));
+        Assert.Equal((2, 2, 1, "relay"), (k.Seats, k.MinPlayers, k.PerSaturn, k.Mode));   // the user's relay build
+        var k4 = b.Games.Single(g => g.Title == "KERIOTOSSE 4P");                       // the 4-console port
+        Assert.Equal((4, 2, 1, "lockstep", 0x59224F10u), (k4.Seats, k4.MinPlayers, k4.PerSaturn, k4.Mode, k4.MatchId));
         Assert.All(b.Games, g => Assert.Empty(g.Patches));     // no patch is published: the user decides
     }
 

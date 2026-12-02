@@ -47,12 +47,12 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_VRAM_SAVER          OM_VRAM_BOOTANIM       /* the saver's 152x101 RGB555 logo (30,704 B); shared with the
                                                          boot animation, the interstitial and the loading screen's reflection,
                                                          all idle while the menu runs; re-uploaded at every saver start */
-#define OM_VRAM_VERTAG_L       0x35420u               /* the startup "FARKUS 0.1" tag (menu/ui/vertag.c): its LUT (32 B), */
-#define OM_VRAM_VERTAG_T       0x35440u               /* then its 4 bpp texture; outside the boot-only range both boot */
-#define OM_VRAM_VERTAG_END     0x35640u               /* screens overwrite (0x35420..0x36C1F was free: placeholder tail) */
+#define OM_VRAM_VERTAG_L       0x35420u               /* the startup tag (menu/ui/vertag.c): its LUT (32 B); 0x35440..0x3563F free */
+#define OM_VRAM_VERTAG_T       0x35E10u               /* its two 4 bpp lines ("FARKUS 0.3 BETA", "AETHER ONLINE"), 96 x 16 each, */
+#define OM_VRAM_VERTAG_END     0x36410u               /* in the free gap after LOGO (2026-12-02; 0x36410..0x3694F still free) */
 #define OM_VRAM_LOGO           0x35640u               /* header logo, 40x25 RGB555 = 2,000 B, ..0x35E0F (was 32x22 at 0x36C20;
                                                          2026-11-25: the free gap up to FOOTLOGO holds the bigger mark;
-                                                         0x35E10..0x3694F and 0x36C20..0x371FF are now free) */
+                                                         0x35E10..0x3640F: VERTAG; 0x36410..0x3694F and 0x36C20..0x371FF free) */
 #define OM_VRAM_FOOTLOGO       0x36950u               /* the loading footer's logo, 24x15 RGB555 = 720 B, ends 0x36C1F */
 #define OM_VRAM_UI             0x37200u               /* Task 13a UI pool: text/icon textures + their LUTs (uitext.c) */
 #define OM_VRAM_UI_END         0x60000u               /* 167,424 B; LUTs on 0x20 boundaries (VDP1_Manual.txt 5.2) */

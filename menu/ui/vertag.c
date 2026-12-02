@@ -10,27 +10,33 @@
 
 #define VT_SAFE OM_SAFE_BOOT               /* inside the 24 px safe area at every level (layout.h VERTAG) */
 #define VT_LEVEL 102u                      /* about 40 % of the way from the background to white */
-#define VT_CAP 48                          /* texture width cap: 48 x 13 4 bpp = 312 B (omlayout.h budget 512 B) */
+#define VT_CAP 96                          /* a line's texture width cap: 96 x 16 4 bpp = 768 B a line */
+#define VT_LINE (VT_CAP / 2 * 16)          /* VRAM bytes a line (OM_VRAM_VERTAG_T, then + VT_LINE) */
 static const uint16_t k_ramp[16] = { 0, 17, 34, 51, 68, 85, 102, 119, 137, 154, 171, 188, 205, 222, 239, 256 };
-static uint16_t s_w8, s_w, s_h, s_asc;
-static uint8_t s_ok, s_tex_sent;
+static const char *const k_line[2] = { OM_VERSION_TAG, OM_VERSION_LINE2 };   /* "FARKUS 0.3 BETA" over "AETHER ONLINE" */
+static uint16_t s_w8[2], s_w[2], s_h, s_asc;
+static uint8_t s_ok;
 static uint16_t s_lut_bg;
 static uint32_t s_lut_a = 0xFFFFFFFFu;     /* no LUT sent yet */
-static uint8_t s_ras[VT_CAP / 2 * 16] __attribute__((aligned(4)));
-typedef char vt_fits[OM_VRAM_VERTAG_T + VT_CAP / 2 * 16 <= OM_VRAM_VERTAG_END ? 1 : -1];
+typedef char vt_fits[OM_VRAM_VERTAG_T + 2 * VT_LINE <= OM_VRAM_VERTAG_END ? 1 : -1];
 
 void om_vertag_init(void)
-{
+{   /* each line rasterised on the stack and sent once, here: nothing draws from 0x35E10.. until the first
+     * om_vertag_draw, so no list VDP1 is drawing can read it while it is written (review-final-m3 M10) */
     const om_face *f = &om_face_label8;
-    int ink, h;
+    uint8_t ras[VT_LINE] __attribute__((aligned(4)));
+    int ink, h, k;
     if (s_ok) return;
-    ink = om_uf_width_tracked(f, OM_VERSION_TAG, 0);
     h = om_uf_height(f);
     if (h > 16) h = 16;
-    s_w8 = (uint16_t)((ink + 7) & ~7);
-    if (s_w8 > VT_CAP) s_w8 = VT_CAP;
-    memset(s_ras, 0, sizeof s_ras);
-    s_w = (uint16_t)om_uf_draw_tracked(f, OM_VERSION_TAG, s_ras, s_w8, s_w8, h, 0, f->asc, 0);
+    for (k = 0; k < 2; k++) {
+        ink = om_uf_width_tracked(f, k_line[k], 0);
+        s_w8[k] = (uint16_t)((ink + 7) & ~7);
+        if (s_w8[k] > VT_CAP) s_w8[k] = VT_CAP;
+        memset(ras, 0, sizeof ras);
+        s_w[k] = (uint16_t)om_uf_draw_tracked(f, k_line[k], ras, s_w8[k], s_w8[k], h, 0, f->asc, 0);
+        om_v1_write_bytes(OM_VRAM_VERTAG_T + (uint32_t)k * VT_LINE, ras, (uint32_t)(s_w8[k] / 2 * h));
+    }
     s_h = (uint16_t)h;
     s_asc = f->asc;
     s_ok = 1;
@@ -38,16 +44,10 @@ void om_vertag_init(void)
 
 void om_vertag_draw(uint16_t bg, uint32_t a256, int z)
 {
-    int i, x, base;
+    int i, k, base;
     if (!s_ok || !a256) return;
     if (a256 > 256u) a256 = 256u;
-    /* review-final-m3 M10: each is sent only when it changes (the texture once, the LUT when the backdrop or the fade
-     * level moves), so VDP1 never reads a slot that is being rewritten under a list it is still drawing. Nothing else
-     * writes 0x35420-0x3563F (review-final-m3 "VDP1": between the boot-only range and the header LOGO, which starts there), so neither goes stale. */
-    if (!s_tex_sent) {
-        om_v1_write_bytes(OM_VRAM_VERTAG_T, s_ras, (uint32_t)(s_w8 / 2 * s_h));
-        s_tex_sent = 1;
-    }
+    /* review-final-m3 M10: the LUT is sent only when it changes (the backdrop or the fade level moves) */
     if (bg != s_lut_bg || a256 != s_lut_a) {
         uint16_t lut[16];
         lut[0] = 0;
@@ -57,7 +57,9 @@ void om_vertag_draw(uint16_t bg, uint32_t a256, int z)
         s_lut_bg = bg;
         s_lut_a = a256;
     }
-    x = 320 - VT_SAFE - (int)s_w;                         /* right-aligned on the pen's end */
-    base = 224 - VT_SAFE - (int)om_face_label8.desc;      /* descenders stay inside the safe area */
-    om_v1_sprite(x, base - (int)s_asc, OM_VRAM_VERTAG_T, s_w8, s_h, OM_VRAM_VERTAG_L, 0, z);
+    base = 224 - VT_SAFE - (int)om_face_label8.desc;      /* the second line's descenders stay inside the safe area */
+    for (k = 1; k >= 0; k--, base -= (int)s_h) {            /* right-aligned on each line's pen end, line 1 above */
+        om_v1_sprite(320 - VT_SAFE - (int)s_w[k], base - (int)s_asc, OM_VRAM_VERTAG_T + (uint32_t)k * VT_LINE,
+                     s_w8[k], s_h, OM_VRAM_VERTAG_L, 0, z);
+    }
 }

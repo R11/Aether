@@ -150,11 +150,13 @@ int main(void)
     {   /* VERTAG is the tag's measured extent (menu/ui/vertag.c: right-aligned on the pen's end at
          * OM_SAFE_BOOT, descenders inside it); the interstitial's text box holds its widest line, centered */
         const om_face *f = &om_face_label8;
-        int pen = om_uf_width_tracked(f, OM_VERSION_TAG, 0), wl, wc;
+        int p1 = om_uf_width_tracked(f, OM_VERSION_TAG, 0), p2 = om_uf_width_tracked(f, OM_VERSION_LINE2, 0), wl, wc;
+        int pen = p1 > p2 ? p1 : p2;                               /* two lines (2026-12-02): the wider one's extent */
+        CHECK(p1 <= 96 && p2 <= 96);                               /* each line's texture cap (vertag.c VT_CAP) */
         CHECK_INT(OM_BX(VERTAG)->x0, 320 - OM_SAFE_BOOT - pen);
         CHECK_INT(OM_BX(VERTAG)->x1, 319 - OM_SAFE_BOOT);
         CHECK_INT(OM_BX(VERTAG)->y1, 223 - OM_SAFE_BOOT);
-        CHECK_INT(OM_BX(VERTAG)->y0, 224 - OM_SAFE_BOOT - om_uf_height(f));
+        CHECK_INT(OM_BX(VERTAG)->y0, 224 - OM_SAFE_BOOT - 2 * om_uf_height(f));
         wl = om_uf_width_tracked(&om_face_label8, "LOADING YOUR LIBRARY", OM_ISTL_LAB_TRACK8);
         /* the counts line at four digits each (interstitial.c raster: "n games  \xC2\xB7  n folders ...") */
         wc = om_uf_width(&om_face_small, "9999 games  \xC2\xB7  9999 folders  \xC2\xB7  9999 covers");

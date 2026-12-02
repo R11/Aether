@@ -41,7 +41,7 @@ public static partial class OnlineIndex
         ("DIE HARD", 2, 2, 1),
         ("DEATH TANK", 7, 2, 1),
         ("WINTER HEAT", 4, 2, 1),
-        ("KERIOTOSSE", 2, 2, 1),       // the user's XBAND build, relayed: two consoles
+        ("KERIOTOSSE", 4, 2, 1),       // 4 consoles, one player each (the Aether port of the user's K10a)
     ];
 
     const int Sector = 2352, User = 2048, PayloadSize = 216;

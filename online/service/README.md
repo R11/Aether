@@ -1,0 +1,44 @@
+# Aether Online helper as a service
+
+The helper (`../sbhelper/sbhelper.py`) runs under `aether_service.py`, which starts it at boot or log-on, starts it
+again if it stops, and checks once an hour for a new `sbhelper.py` (`../sbhelper/RELEASE.json` on GitHub's `main`).
+A new helper is used only if its SHA-256 matches the manifest, and the helper is restarted only while it is idle,
+never during a call or a game (it says which in `sbhelper_status.json`). If the new helper fails to start, the
+previous one (`sbhelper.py.prev`) is put back and that release is skipped. Logs: `aether_service.log` in the
+install folder.
+
+| Where | Install | Remove |
+|---|---|---|
+| DreamPi | `sudo bash ../dreampi/install.sh` | `sudo bash ../dreampi/uninstall.sh` |
+| Linux PC | `sudo bash install.sh --netlink-dir ~/netlink/tunnel` | `sudo bash uninstall.sh` |
+| Mac | `bash install.sh --netlink-dir ~/netlink/tunnel` | `bash uninstall.sh` |
+| Windows | `powershell -ExecutionPolicy Bypass -File install.ps1 -NetlinkDir C:\netlink\tunnel` | `powershell -ExecutionPolicy Bypass -File uninstall.ps1` |
+
+All of them take `--dry-run` (`-DryRun` on Windows) to show what they would do.
+
+Needs Python 3.5 or newer. On Windows, install it from python.org (tick "Add python.exe to PATH", or pass
+`-Python C:\path\to\python.exe`); the Store's `python` shortcut is not enough. If Windows asks, allow Python on
+private networks. On a Mac, `python3` comes with the Command Line Tools or Homebrew.
+
+## The PC tunnel
+
+On a PC, the Saturn's NetLink reaches the internet through Joe's `netlink.py` (eaudunord/Netlink, `tunnel/`). It reads
+the dial codes from `netlink_config.ini` beside it (on Linux, `/boot/netlink_config.ini` comes first when there is
+one). `--netlink-dir` / `-NetlinkDir` is that folder: the installer adds this block to the file, and the uninstaller
+takes it out again. `netlink.py` itself is not changed, and its own config updates keep a local `[server:...]` block.
+
+```
+[server:199469]
+name = Aether Online
+host = 127.0.0.1
+port = 20069
+handler = transparent
+```
+
+To do it by hand: `python3 aether_service.py add-dial-code <folder>/netlink_config.ini` (and `remove-dial-code`).
+Restart the tunnel (`netlink.py`) after installing or removing, so it reads the file again.
+
+## Releasing a new helper
+
+After changing `sbhelper.py`, run `python online/service/aether_service.py manifest` and commit `RELEASE.json` with it
+(the tests fail while it is stale). Helpers in the field pick it up within an hour of it reaching `main`.

@@ -280,6 +280,7 @@ LS_AUX = ("hash", "stalls", "drops", "rx_bad")
 LS_SYNC = {1: 0xFF, 2: 0xFFFF}  # a pad no D-pad can press: the console waits at one of its game's sync points
 LS_ABSENT = {1: 0xFE, 2: 0xFFFE}    # another: no console in this seat at the start, so no pad plugged in
 LS_SESSION_FILE = "sbhelper_session.json"
+STATUS_FILE = "sbhelper_status.json"   # (Aether) idle / in call / in game, for the service's updater
 START_LOAD_S = 60.0         # a room's host is asked what to do about the consoles not loaded by then
 START_EXPIRE_S = 300.0      # a room's start that never reaches play is cancelled
 LS_PENDING_S = 20.0         # a START our Saturn never took: the session ends
@@ -8251,6 +8252,7 @@ class Server:
         self.conn = None
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
+        self.status_file, self.status = None, None     # (Aether) STATUS_FILE's path (main), what it says
         self.web = None
         if web is not None and self.links:      # (host, port, udp host)
             self.web = Web(Companion(helper), self.sel, web[0], web[1], self.clock, web[2])
@@ -8471,6 +8473,7 @@ class Server:
         self.links.relay_out(held)
 
     def step(self, timeout=None):
+        self._write_status(self.conn)       # (Aether) before a select that may wait long: the first step says idle
         for due in (self.links.next_due() if self.links else None, self.helper.next_due(),
                     self.web.next_due() if self.web else None):
             if due is not None and (timeout is None or due < timeout):
@@ -8521,11 +8524,32 @@ class Server:
         self.helper.set_presence(bool(c and c["call"].get("hello") and
                                       (c["mode"] in ("relay", "lockstep", "linktest") or
                                        self.clock() - c["last_frame"] < PRESENT_S)))
+        self._write_status(c)
         if self.links:
             self.links.tick()
         self.helper.tick()
         if self.web:
             self.web.tick()
+
+    def _write_status(self, c):
+        """(Aether) STATUS_FILE says idle, in call or in game when that changes: the service's updater restarts us
+        only while it says idle (online/service/aether_service.py)."""
+        L = self.links
+        if (L and ((L.ls and L.ls.sid is not None) or L.patch is not None)) or (
+                c and c["mode"] in ("relay", "lockstep")):
+            s = "in game"
+        else:
+            s = "in call" if c or self.lingering else "idle"
+        if not self.status_file or s == self.status:
+            return
+        tmp = self.status_file + ".tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump({"state": s, "version": VERSION, "pid": os.getpid(), "t": time.time()}, f)
+            os.replace(tmp, self.status_file)
+            self.status = s
+        except OSError as e:
+            log.warning("status file %s: %s", self.status_file, e)
 
     def serve_forever(self):
         while True:
@@ -8614,6 +8638,7 @@ def main(argv=None):
     except OSError as e:
         log.error("cannot listen on %s:%d / UDP %d: %s", a.host, a.port, a.udp_port, e)
         return 1
+    srv.status_file = os.path.join(os.path.dirname(os.path.abspath(state)), STATUS_FILE)
     log.info("version %d listening on %s:%d pid %d; player file %s; links on UDP %d id %s room %s; lobby %s", VERSION,
              a.host, srv.addr[1], os.getpid(), a.player_file, links.port, links.hid.hex(), a.room, a.lobby)
     log.info("games from %s; %s", ", ".join(shelf.searched()) or "(no games folder)",

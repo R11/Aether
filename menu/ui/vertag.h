@@ -1,4 +1,4 @@
-/* menu/ui/vertag.h -- the small "FARKUS 0.1" tag at the bottom right of the startup screen (user decision): drawn
+/* menu/ui/vertag.h -- the small "FARKUS 0.3 BETA" / "AETHER ONLINE" tag at the bottom right of the startup screen: drawn
  * by the boot animation (menu/app/bootplay.c) and the library-loading interstitial (menu/views/interstitial.c), never
  * by the menu. One VDP1 lookup-table sprite in its own VRAM slot (omlayout.h OM_VRAM_VERTAG, outside the boot-only
  * range both of those screens overwrite), rasterised once in the 13a/13d label face (om_face_label8). BSD-3-Clause. */

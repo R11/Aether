@@ -1,4 +1,4 @@
-"""User decision: Aether's version is "0.2" (the user authorized 0.1 -> 0.2 on 2026-11-30) and changes ONLY when the
+"""User decision: Aether's version is "0.3" (the user set "FARKUS 0.3 BETA" on 2026-12-02; 0.1 -> 0.2 on 2026-11-30) and changes ONLY when the
 user says so. menu/src/version.h is its one home; an accidental bump fails here."""
 import re
 from pathlib import Path
@@ -12,14 +12,14 @@ def menu_version() -> str:
     return m.group(1)
 
 
-def test_version_is_0_2():
-    assert menu_version() == "0.2"
+def test_version_is_0_3():
+    assert menu_version() == "0.3"
 
 
 def test_build_string_and_tag_derive_from_the_one_define():
     s = (ROOT / "menu/src/version.h").read_text(encoding="utf-8")
     assert '#define OM_BUILD_STRING "Aether " VIBEMENU_VERSION " " OM_BUILD_ID' in s
-    assert '#define OM_VERSION_TAG "FARKUS " VIBEMENU_VERSION' in s
+    assert '#define OM_VERSION_TAG "FARKUS " VIBEMENU_VERSION " BETA"' in s
 
 
 def test_no_other_hardcoded_version_in_menu_sources():

@@ -204,9 +204,9 @@ static void chip(const om_onui *u, const om_odlobby *l)
     int w, x0;
     if (u->sess.st == OM_SS_OFF) { k = RGB(0x6F86B8); cat(o, "Offline"); }
     else if (u->sess.st != OM_SS_ONLINE && u->sc != OM_SC_NAME) {   /* at the name the lobby has answered (F1.4) */ k = c[C_AMB]; cat(o, u->sess.st == OM_SS_CONNECTING ? "Connecting" ELL : "Reconnecting" ELL); }
-    else if (u->sess.in_room) cat(cat(o, "In room" DOT), game_of(u, l));
+    else if (u->sess.in_room) cat(o, "In room" DOT);     /* the game after it, scrolling (below) */
     else num(cat(o, "Online" DOT), l->online);
-    w = sw(t);
+    w = sw(t) + (u->sess.in_room && u->sess.st == OM_SS_ONLINE ? sw(game_of(u, l)) : 0);
     if (w > 100) w = 100;
     x0 = 272 - w - 20;                                  /* the wordmark ends near 150, the clock starts near 280 */
     f = mix(bgat(x0, 18), BLACK, 110);
@@ -215,7 +215,14 @@ static void chip(const om_onui *u, const om_odlobby *l)
     rect(x0 + 6, 16, x0 + 10, 20, k, ZO_DECO);
     pen(mix(k, 0xFFFF, 150), f);
     s_clip = 100;
-    tx(s_con ? K_W : K_M, t, x0 + 14, 22);              /* the connect screen: a slot past the scene's logo */
+    w = tx(s_con ? K_W : K_M, t, x0 + 14, 22);          /* the connect screen: a slot past the scene's logo */
+    if (u->sess.in_room && u->sess.st == OM_SS_ONLINE) {   /* "In room ·" stays, the game scrolls when cut (hardware
+                                                         * 2026-12-02: "SATURN BO..." cut off) */
+        pen(mix(k, 0xFFFF, 150), f);
+        s_clip = (int16_t)(100 - w);
+        s_mq = 1;
+        tx(K_M, game_of(u, l), x0 + 14 + w, 22);
+    }
 }
 
 static void crumb(const char *a, const char *b)

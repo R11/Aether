@@ -29,6 +29,21 @@
       ],
       "build": { "name": "val6 rc r2", "track01_md5": "b64aef883ceef277aa764575357b142b" },
       "patches": []
+    },
+    {
+      "match_id": "59224F10",
+      "title": "KERIOTOSSE 4P",
+      "title_keys": ["KERIOTOSSE 4P"],
+      "seats": 4,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "lockstep",
+      "folder": "Keriotosse! 4P (Japan)",
+      "base": [
+        { "product": "T-30306G", "region": "J", "version": "V1.003" }
+      ],
+      "build": { "name": "K10a", "track01_md5": "d0fc4bbcf3741c69739ef2a160dfa4fd" },
+      "patches": []
     }
   ]
 }

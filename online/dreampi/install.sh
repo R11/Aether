@@ -2,7 +2,8 @@
 # online/dreampi/install.sh -- Aether Online on a DreamPi. Run it from the folder it came in:
 #   sudo bash install.sh            install or update (safe to run again)
 #   sudo bash install.sh --dry-run  show what it would do, change nothing
-# It adds: ~/aether-sbhelper/ (sbhelper.py), the service aether-sbhelper (starts at boot), and one
+# It adds: ~/aether-sbhelper/ (sbhelper.py and aether_service.py, which runs the helper and updates it hourly, never
+# in a call or a game; see ../service/README.md), the service aether-sbhelper (starts at boot), and one
 # [server:199469] block in netlink_config.ini (a dated backup is kept; an existing block is left alone). Then it
 # restarts DreamPi so netlink.py reads the new block. uninstall.sh undoes all of it.
 set -euo pipefail
@@ -22,6 +23,7 @@ UNIT=$UNITDIR/aether-sbhelper.service
 CODE=199469
 PORT=20069
 STAMP=$(date +%Y%m%d-%H%M%S)
+PY=${AETHER_PYTHON:-/usr/bin/python3}
 CONFIG=${AETHER_CONFIG:-}
 if [ -z "$CONFIG" ]; then
     CONFIG="$DREAMPI/netlink_config.ini"
@@ -31,13 +33,18 @@ fi
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
-[ -f "$HERE/sbhelper.py" ] || { echo "sbhelper.py is missing next to install.sh" >&2; exit 1; }
+# beside install.sh, or where they are in the repo
+SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../sbhelper/sbhelper.py
+SVC=$HERE/aether_service.py; [ -f "$SVC" ] || SVC=$HERE/../service/aether_service.py
+[ -f "$SB" ] || { echo "sbhelper.py is missing next to install.sh" >&2; exit 1; }
+[ -f "$SVC" ] || { echo "aether_service.py is missing next to install.sh" >&2; exit 1; }
 [ -f "$DREAMPI/netlink.py" ] || { echo "no $DREAMPI/netlink.py: this does not look like a DreamPi with NetLink" >&2; exit 1; }
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 5))' || { echo "needs python3 3.5 or newer" >&2; exit 1; }
+"$PY" -c 'import sys; sys.exit(sys.version_info < (3, 5))' || { echo "needs $PY 3.5 or newer" >&2; exit 1; }
 
 # 1. the helper
 do_ mkdir -p "$DEST"
-do_ install -m 0644 "$HERE/sbhelper.py" "$DEST/sbhelper.py"
+do_ install -m 0644 "$SB" "$DEST/sbhelper.py"
+do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
 [ "$DRY" = 1 ] || chown -R "$U:$U" "$DEST"
 say "helper in $DEST"
 
@@ -50,7 +57,7 @@ Wants=network-online.target
 [Service]
 User=$U
 WorkingDirectory=$DEST
-ExecStart=/usr/bin/python3 -u $DEST/sbhelper.py --host 127.0.0.1 --port $PORT --udp-port $PORT --room 69 --web-port 0
+ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room 69 --web-port 0
 Restart=on-failure
 RestartSec=5
 

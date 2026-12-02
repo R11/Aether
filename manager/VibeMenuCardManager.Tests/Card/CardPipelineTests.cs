@@ -22,7 +22,7 @@ public static class ReleaseFixture
         Directory.CreateDirectory(Path.Combine(dir, "compat"));
         File.WriteAllBytes(Path.Combine(dir, "autoboot.iso"),
             [.. SystemIdReader.Make(new Dictionary<string, string> { ["title"] = "AETHER", ["product"] = "OMSAT-MENU" }), .. new byte[2048],
-             .. "Aether 0.2 test\0"u8.ToArray()]);
+             .. "Aether 0.3 test\0"u8.ToArray()]);
         var body = Enumerable.Range(0, 300).Select(i => (byte)i).ToArray();
         var h = new byte[0x1000];
         "OMSATLNC"u8.CopyTo(h);
