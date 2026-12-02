@@ -7268,7 +7268,7 @@ class Helper:
 
 # -- the browser companion: a page on the home network for this helper's player (notes/design.md, "Companion") --
 
-WEB_PORT = 7926
+WEB_PORT = 7969   # Aether (R11's switchboard: 7926), so both can run on one host
 WEB_POLL_S = 0.5            # how often a parked long-poll is checked for a change
 WEB_WAIT_S = 20.0
 WEB_IDLE_S = 10.0           # a connection that has not sent a whole request by then is closed
