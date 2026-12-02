@@ -736,6 +736,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     else if (u->dl != OM_DL_NONE) dialog(u, l);
     s_zl = 0;
     if (u->sc != OM_SC_LIBRARY) chip(u, l);
+    if (u->dl && u->dl != OM_DL_HELP && u->sc > OM_SC_NAME) return;   /* a dialog alone on the body (F3.b3, F5.b7) */
     switch (u->sc) {
     case OM_SC_CONNECT:
     case OM_SC_NAME: connecting(u); break;
