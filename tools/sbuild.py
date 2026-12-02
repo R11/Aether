@@ -630,10 +630,6 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
 ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onroom.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c"})
 ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
-# until the link glue and the screens call them (plan Tasks 4-6), every global of the client and the screens is a link
-# root, and the library calls the glue will make: the size gate measures the whole overlay, not the stubs' empty one
-ON_IO_ROOTS = ("_saturn_io_init", "_saturn_io_open", "_saturn_io_online", "_saturn_io_poll", "_saturn_io_shutdown",
-               "_saturn_io_release", "_saturn_io_get_state", "_saturn_io_is_modem_present", "_saturn_io_at_command")
 
 
 def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
@@ -646,13 +642,10 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os"]
     objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
     objs += _compile([SATIO / "src" / "net.c"], oout, oflags + [f"-I{SATIO / 'src'}"])   # net.c includes at.c
-    screens = _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
-    objs += screens + _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
-    roots = sorted({s for o in objs[:len(ONLINE_CLIENT)] + screens for s in _parse_nm(subprocess.run(
-        [PFX + "nm", "-g", "--defined-only", str(o)], check=True, capture_output=True, text=True).stdout)})
+    objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
+    objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
     elf, mapf, img = oout / "online.elf", oout / "online.map", oout / "ONLINE.BIN"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
-         *[f"-Wl,--undefined={s}" for s in roots + list(ON_IO_ROOTS)],
          f"-Wl,--just-symbols={menu_elf}", *objs, "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_online FAILED: {why}"))
