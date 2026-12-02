@@ -709,7 +709,8 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     elf = out / "menu.elf"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
-         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc",) + (POP_FAKE_KEEP if fake else ())],
+         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc", "_om_istl_online_draw") +
+           (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)

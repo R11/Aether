@@ -13,6 +13,8 @@
 #include "v1.h"
 #include "vdp2theme.h"
 
+void om_istl_online_draw(const char *label, const char *line, uint32_t q12);   /* interstitial.h (it pulls sgl.h) */
+
 #define DOT " \xC2\xB7 "
 #define ARR "\xE2\x80\xBA"
 #define ELL "\xE2\x80\xA6"
@@ -28,6 +30,8 @@ static int s_zl;
 #define POOL0 OM_VRAM_SAVER
 #define POOL1 OM_VRAM_VERTAG_L
 enum { K_T, K_W, K_M, K_S, K_N };
+static const uint8_t k_order[K_N] = { K_T, K_M, K_S, K_W };   /* the pool's order: W 3.. and the badges lie past the
+                                                         * interstitial's logo and lines (0x32A00), the connect screen's */
 #define NT 2
 #define NW 6
 #define NM 16
@@ -42,6 +46,7 @@ typedef char pool_fits[NT * SLOT(224u, 18u) + NW * SLOT(304u, 14u) + NM * SLOT(1
 static uint8_t s_next[K_N], s_alloc;         /* s_alloc: 1 the slots are made, 2 they did not fit */
 static const om_icon *s_bico[7];
 static uint32_t s_last, s_pool;
+static uint8_t s_con;                                   /* the last frame was the connect screen */
 static const om_style *S;
 static uint16_t s_vis, s_base;
 
@@ -199,7 +204,7 @@ static void chip(const om_onui *u, const om_odlobby *l)
     rect(x0 + 6, 16, x0 + 10, 20, k, ZO_DECO);
     pen(mix(k, 0xFFFF, 150), f);
     s_clip = 100;
-    tx(K_M, t, x0 + 14, 22);
+    tx(s_con ? K_W : K_M, t, x0 + 14, 22);              /* the connect screen: a slot past the scene's logo */
 }
 
 static void crumb(const char *a, const char *b)
@@ -287,6 +292,19 @@ static void title(const char *t)
 {
     pen(c[C_TXT], bgat(60, 50));
     tx_face(K_T, OM_FACE_TITLE, t, 50, 58, 0);
+}
+
+/* the connect screen (OM_SC_CONNECT): the start-up interstitial's scene (the resident interstitial.c draws it, the menu
+ * blended its logo when the screen opened), a status line a step, the bar a quarter a step (modem, DreamPi or PC,
+ * lobby, name), a failure in place with A Try again | B Back below */
+static void dialing(const om_onui *u)
+{
+    static const char *const k_busy[3] = { "Looking for the modem" ELL, "Calling your DreamPi or PC" ELL,
+                                           "Joining the lobby" ELL };
+    static const char *const k_ft[3] = { "No modem found", "Your DreamPi or PC didn't answer", "Couldn't join the lobby" };
+    int at = u->check_step > 2 ? 2 : u->check_step, f = u->sess.st == OM_SS_OFF;
+    om_istl_online_draw(f ? "NOT CONNECTED" : "GETTING YOU ONLINE", f ? k_ft[at] : k_busy[at],
+                        (uint32_t)(f ? at : at + 1) * 1024u);
 }
 
 static void connecting(const om_onui *u)
@@ -883,15 +901,20 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     if (!s_alloc) {
         int k, i, e = 0, hs = om_uf_height(&om_face_small);
         s_pool = POOL0;
-        for (k = 0; k < K_N; k++)
-            for (i = 0; i < k_n[k]; i++) e |= alloc(&k_cls[k][i], k_cap8[k] * 8, k ? hs : om_uf_height(&om_face_title));
+        for (k = 0; k < K_N; k++) {
+            int o = k_order[k];
+            for (i = 0; i < k_n[o]; i++) e |= alloc(&k_cls[o][i], k_cap8[o] * 8, o ? hs : om_uf_height(&om_face_title));
+        }
+        if (s_w[3].lut < OM_VRAM_SAVER + 0x85E0u) e = 1;   /* W 3.. past V_END (interstitial.c 0x32A00) */
         for (i = 0; i < 7; i++) e |= alloc(&s_bdg[i], 24, 11);
         s_alloc = e ? 2 : 1;
     }
     if (s_alloc != 1) return;
     S = s;
     s_vis = vis;
-    if (frame != s_last + 1u) {                         /* a gap: the saver range may hold another owner's pixels */
+    if (frame != s_last + 1u || (u->sc == OM_SC_CONNECT) != s_con) {   /* a gap: the saver range may hold another
+                                                         * owner's pixels; the connect screen's logo is there too */
+        s_con = u->sc == OM_SC_CONNECT;
         int k, i;
         for (k = 0; k < K_N; k++)
             for (i = 0; i < k_n[k]; i++) { k_cls[k][i].key = 0; k_cls[k][i].lut_ok = 0; }
@@ -910,14 +933,15 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     /* submitted first what must not be dropped when the command list fills (Z orders them, not submission): the body,
      * the bar, a dialog or the bubble; then the screen */
     if (u->sc != OM_SC_LIBRARY) om_v1_quad(0, 34, 319, 202, s_base, OM_VRAM_GOUR + 8u * OM_G_ON0, 0, ZO_BODY);
-    hintbar(u);
+    if (s_con) s_next[K_W] = 3;                         /* the connect screen: only the wide slots past the scene's */
+    hintbar(u);                                         /* logo and lines (pool order T M S W badges, see alloc) */
     if (u->dl == OM_DL_HELP) bubble(u);
     else if (u->dl != OM_DL_NONE) dialog(u, l);
     s_zl = 0;
     if (u->sc != OM_SC_LIBRARY) chip(u, l);
     if (u->dl && u->dl != OM_DL_HELP && u->sc > OM_SC_NAME) return;   /* a dialog alone on the body (F3.b3, F5.b7) */
     switch (u->sc) {
-    case OM_SC_CONNECT:
+    case OM_SC_CONNECT: dialing(u); break;
     case OM_SC_NAME: connecting(u); break;
     case OM_SC_LOBBY: lobby(u, l); break;
     case OM_SC_PLAYERS: {

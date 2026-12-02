@@ -22,6 +22,7 @@
 #include "vdp2theme.h"
 #include "vertag.h"
 #include "yield.h"
+#include "popup.h"
 
 /* VDP1 VRAM, inside the boot-only range (OM_VRAM_BOOTANIM .. +45,056 B, free after the animation): the logo as RGB555,
  * then two lookup-table text textures, each with its 16-entry LUT on a 0x20 boundary (VDP1_Manual.txt 5.2). */
@@ -49,13 +50,15 @@ typedef char istl_vram_fits[V_LOGO + LOGO_W * LOGO_H * 2u <= V_LAB_L && V_END <=
 #define BAR_Y OM_ISTL_BAR_Y
 #define LAB_TRACK8 OM_ISTL_LAB_TRACK8
 
-/* Z: bigger is further back (v1.h); behind every menu band (uiview.h tops out at 199) */
-#define Z_ORB_BACK 214
-#define Z_COM_BACK 212
-#define Z_BIGLOGO  208
-#define Z_ORB_FRONT 204
-#define Z_COM_FRONT 202
-#define Z_TEXT 200
+/* Z: bigger is further back (v1.h); behind every menu band (uiview.h tops out at 199); Aether Online's connect screen
+ * moves the band forward by s_zs (74: 140..126, in front of the library, under the Online body's 141) */
+static int s_zs;
+#define Z_ORB_BACK (214 - s_zs)
+#define Z_COM_BACK (212 - s_zs)
+#define Z_BIGLOGO  (208 - s_zs)
+#define Z_ORB_FRONT (204 - s_zs)
+#define Z_COM_FRONT (202 - s_zs)
+#define Z_TEXT (200 - s_zs)
 
 /* V-blank counts (59.94 or 50 Hz alike: these are frames, not ms) */
 #define FADE_IN   15u          /* 250 ms: logo + background up from the animation's black */
@@ -106,6 +109,7 @@ static int s_stage = 2;        /* 0 before the menu, 1 the menu's glide and fade
 static uint32_t s_t0, s_last, s_show_at, s_g0, s_slow;
 static uint16_t s_last_frc;    /* the FRC when the last frame's slSynch returned (the pacer's ~9 ms) */
 static int32_t s_bar;          /* the bar as shown, Q12 */
+static int32_t s_bar_to = -1;  /* Aether Online's connect screen: the bar's target, Q12 (-1: the boot steps') */
 static uint32_t s_cnt_shown[3], s_cnt_at;   /* the counts as last rasterized (ticking up), and when */
 static uint32_t s_counts[3];
 static int s_counts_dirty, s_logo_ok, s_dipped;
@@ -291,7 +295,8 @@ static void scene(uint32_t now, uint32_t ui, uint32_t ver, int x0, int y0, int x
     }
     txt_draw(&s_cnt, &om_face_small, CNT_MID, mix(bg(CX, CNT_MID), txt, 158u), ui);
     {   /* the bar: a ~15 % white track and the accent fill, 3 px with the corners cut (mockup radius 1) */
-        int32_t target = s_bar_full ? OM_Q : k_bar_q12[om_boot_done_count()], tf = (int32_t)ui_frac(now);
+        int32_t target = s_bar_to >= 0 ? s_bar_to : s_bar_full ? OM_Q : k_bar_q12[om_boot_done_count()];
+        int32_t tf = (int32_t)ui_frac(now);
         if (target > tf) target = tf;                           /* never ahead of the minimum time */
         int fx;
         uint16_t tc = mix(bg(CX, BAR_Y + 1), 0xFFFF, (40u * ui) >> 8), fc = mix(bg(CX, BAR_Y + 1), acc, ui);
@@ -621,6 +626,44 @@ int om_istl_draw_logo(void)
     ui = p >= OM_Q / 2 ? 0 : (ui * (uint32_t)(OM_Q / 2 - p)) >> 11;   /* by its eased position */
     scene(now, ui, p >= OM_Q / 2 ? 0u : (256u * (uint32_t)(OM_Q / 2 - p)) >> 11, x0, y0, x1, y1);   /* the tag too */
     return 1;
+}
+
+static char s_olab[24], s_oline[64];
+
+int om_istl_online_begin(uint8_t *scratch, uint32_t len)
+{
+    const uint8_t *t;
+    uint32_t n, now = om_v2_vblanks();
+    int rc = 0;
+    if (!s_lrc && om_istl_logo(&t, &n) != 0)                   /* its LWRAM copy is damaged (a launch?): read it again */
+        rc = om_disc_load(scratch, "BIGLOGO.BIN", OM_LW_BIGLOGO, OM_LW_BIGLOGO_MAX);
+    if (!rc) rc = logo_upload(scratch, len);
+    s_logo_ok = rc == 0;
+    s_t0 = now;
+    s_show_at = now - min_ui();                                /* the bar follows its target at once */
+    s_counts[0] = 0xFFFFFFFFu;                                 /* no counts: the line is the status */
+    s_bar = 0;
+    s_olab[0] = s_oline[0] = 0;
+    s_lab.ok = s_cnt.ok = 0;
+    return rc;
+}
+
+void om_istl_online_draw(const char *label, const char *line, uint32_t q12)
+{
+    if (strcmp(label, s_olab)) {
+        strncpy(s_olab, label, sizeof s_olab - 1);
+        raster(&s_lab, &om_face_label8, s_olab, LAB_TRACK8);
+    }
+    if (strcmp(line, s_oline)) {
+        strncpy(s_oline, line, sizeof s_oline - 1);
+        raster(&s_cnt, &om_face_small, s_oline, 0);
+    }
+    s_bar_to = (int32_t)q12;
+    s_zs = 74;
+    scene(om_v2_vblanks(), 256u, 0, CX - LOGO_W / 2, CY - LOGO_H / 2, CX - LOGO_W / 2 + LOGO_W - 1,
+          CY - LOGO_H / 2 + LOGO_H - 1);
+    s_zs = 0;
+    s_bar_to = -1;
 }
 
 uint16_t om_istl_in(int part)

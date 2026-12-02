@@ -104,15 +104,17 @@ SOAKS = {
                + [("", 1, 240), ("Y", 3, 120)] + [("U", 3, 20)] * 5 + [("", 1, 120)],
 }
 # 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c): the Online row, Go online? (A OK | B Cancel), the
-# checklist (a step every 2.5 s), the name GARY typed, the Lobby. 2026-12-02: Down to RUDGER's room, A: the Rooms list
-# (F5.1), R its help, B; Right: a player (A Invite JOE), A: JOE's card (F2.3), B; Start: Online settings (F1.b6, Your
-# name), Down to Online terms (G.3), A: the terms (G.4), scrolled, B, B; Down x12 to the classic row, A: the folder
-# (F11.2), B; X All players, B; A: the Rooms list on Create (F3.1), A Bomberman, A its settings, Start: our room fills
-# (a guest a second, their pings F3.6), R Help, R, X Invite, B; B Leave? (on Stay, F3.b3), Left, A; B to the library:
-# RUDGER's invite 4 s later (the toast, the row's badge); A on the row: the invite, A: RUDGER's room; B Leave?, Left, A;
-# C Disconnect? (on Cancel), Left, A: the library, offline. Then the pad rests.
+# connect screen (the interstitial's scene, a step every 2.5 s; the first call is not answered: A Try again), the name
+# GARY typed, the Lobby. 2026-12-02: Down to RUDGER's room, A: the Rooms list (F5.1), R its help, B; Right: a player
+# (A Invite JOE), A: JOE's card (F2.3), B; Start: Online settings (F1.b6, Your name), Down to Online terms (G.3), A: the
+# terms (G.4), scrolled, B, B; Down x12 to the classic row, A: the folder (F11.2), B; X All players, B; A: the Rooms
+# list on Create (F3.1), A Bomberman, A its settings, Start: our room fills (a guest a second, their pings F3.6), R Help,
+# R, X Invite, B; B Leave? (on Stay, F3.b3), Left, A; B to the library: RUDGER's invite 4 s later (the toast, the row's
+# badge); A on the row: the invite, A: RUDGER's room; B Leave?, Left, A; C Disconnect? (on Cancel), Left, A: the
+# library, offline. Then the pad rests.
 SOAKS["online"] = (
-    [("", 1, 240), ("A", 3, 240), ("A", 3, 255), ("", 1, 255), ("", 1, 120)]          # row, Go online?, checklist
+    [("", 1, 240), ("A", 3, 240), ("A", 3, 150), ("", 1, 255)]                         # row, Go online?, dialing:
+    + [("A", 3, 255), ("", 1, 255), ("", 1, 255)]                                       # no answer; Try again: in
     + [("U", 3, 8)] * 6 + [("R", 3, 8), ("U", 3, 8), ("R", 3, 8)] + [("U", 3, 8)] * 18 + [("R", 3, 8)]
     + [("D", 3, 8)] * 13 + [("", 1, 240), ("A", 3, 200)]                               # G A R Y, then Done
     + [("D", 3, 240), ("A", 3, 240), ("T", 3, 240), ("T", 3, 60), ("B", 3, 120)]     # a room: Rooms list, its help

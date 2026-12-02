@@ -64,4 +64,12 @@ void om_istl_bg_dip(int changes);
 /* after show_theme, if om_istl_bg_dip dipped: the big logo is decoded again (scratch: 15,352 B, handed back
  * zeroed) and its edges re-blended with the new background. Otherwise nothing. */
 void om_istl_rebind(uint8_t *scratch, uint32_t len);
+/* Aether Online's connect screen (ONLINE.BIN's ondraw.c) is this scene, inside the menu's frame and in front of the
+ * library (its Z band moved to 140..126, under the Online body's 141). begin, when the screen opens (the menu, on
+ * OM_ON_F_ISTL rising): BIGLOGO.BIN read again from the disc if its LWRAM copy fails its CRC, the logo blended again
+ * into the boot-only VRAM range (Online's text slots there are remade after); scratch as om_istl_begin's. 0 or the
+ * logo's error (it stays blank). draw, every frame: label (tracked capitals) and line (the status), each rasterised on
+ * a change, the bar at q12 (0..4096), the comet running. */
+int om_istl_online_begin(uint8_t *scratch, uint32_t len);
+void om_istl_online_draw(const char *label, const char *line, uint32_t q12);
 #endif

@@ -94,11 +94,12 @@ static void fk_lobby(void)
     s_l.np = sizeof k_peers / sizeof k_peers[0];
     s_l.online = 23;
 }
+static uint8_t s_fk_tries;
 static void fk_connect(void)
-{
+{   /* the first call is not answered (F1.b2, Try again), the next one gets through */
     om_lfake_init(&s_fk);
     fk_push(OM_LE_STEP_OK, OM_STEP_MODEM, "");
-    fk_push(OM_LE_STEP_OK, OM_STEP_PC, "");
+    fk_push(s_fk_tries++ ? OM_LE_STEP_OK : OM_LE_STEP_FAIL, OM_STEP_PC, "");
     fk_push(OM_LE_STEP_OK, OM_STEP_LOBBY, "");
     s_fk_at = g_frames + FK_GAP;
 }
@@ -286,7 +287,7 @@ static void announce(void)
 static uint32_t flags(void)
 {
     return (s_u.sc != OM_SC_LIBRARY || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) |
-           (s_u.sc != OM_SC_LIBRARY ? OM_ON_F_BODY : 0) |
+           (s_u.sc != OM_SC_LIBRARY ? OM_ON_F_BODY : 0) | (s_u.sc == OM_SC_CONNECT ? OM_ON_F_ISTL : 0) |
            (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0);
 }
 
