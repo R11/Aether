@@ -56,13 +56,25 @@ static const om_ongame k_card[] = {
     { "Guardian Heroes", 1, { 6, 2, 1 }, { 0 } }, { "Winter Heat", 1, { 4, 2, 1 }, { 0 } },
     { "Sega Rally Plus", 2, { 2, 2, 1 }, { "USA", "Japan", 0 } } };
 static const om_odroom k_rooms[] = {
-    { "RUDGER", "Bomberman", 5, 0 }, { "LEO", "Sega Rally Plus", 3, 0 }, { "JOE", "Death Tank Zwei", 3, 0 },
-    { "MAYU", "Guardian Heroes", 8, OM_ODR_PLAYING }, { "", "Fighters Megamix", 2, OM_ODR_PRIVATE } };
-static const om_odpeer k_peers[] = {
-    { "RUDGER", OM_ODP_ROOM, "RUDGER's room \xC2\xB7 Bomberman" }, { "JOE", OM_ODP_LOBBY, 0 },
-    { "MAYU", OM_ODP_PLAYING, "Guardian Heroes" }, { "SAM", OM_ODP_LOBBY, 0 },
-    { "LEO", OM_ODP_ROOM, "LEO's room \xC2\xB7 Sega Rally Plus" }, { "KAZ", OM_ODP_LOBBY, 0 },
-    { "ANNA", OM_ODP_LOBBY, 0 }, { "PETE", OM_ODP_LOBBY, 0 }, { "YUKI", OM_ODP_LOBBY, 0 } };
+    { "RUDGER", "Bomberman", 5, 0, 1, 24 }, { "LEO", "Sega Rally Plus", 3, 0, 2, 31 },
+    { "JOE", "Death Tank Zwei", 3, 0, 3, 40 }, { "MAYU", "Guardian Heroes", 8, OM_ODR_PLAYING, 4, 88 },
+    { "", "Fighters Megamix", 2, OM_ODR_PRIVATE, 5, 0xFFFF } };
+static const om_odpeer k_peers[] = {   /* the boards' pings (F3.6: RUDGER 24, JOE 31, MAYU 88, TOMMY 40) */
+    { "RUDGER", OM_ODP_ROOM, 1, "RUDGER's room \xC2\xB7 Bomberman", 24 }, { "JOE", OM_ODP_LOBBY, 2, 0, 31 },
+    { "MAYU", OM_ODP_PLAYING, 3, "Guardian Heroes", 88 }, { "SAM", OM_ODP_LOBBY, 4, 0, 35 },
+    { "LEO", OM_ODP_ROOM, 5, "LEO's room \xC2\xB7 Sega Rally Plus", 31 }, { "KAZ", OM_ODP_LOBBY, 6, 0, 62 },
+    { "ANNA", OM_ODP_LOBBY, 7, 0, 28 }, { "PETE", OM_ODP_LOBBY, 8, 0, 45 }, { "YUKI", OM_ODP_LOBBY, 9, 0, 140 } };
+static const char *const k_classic[] = { "Sega Rally Plus NetLink Edition", "Daytona USA CCE NetLink Edition",
+                                         "Virtual On NetLink Edition", "Saturn Bomberman", "Duke Nukem 3D" };
+static const struct { const char *n; uint16_t ms; } k_ping[] = {
+    { "RUDGER", 24 }, { "JOE", 31 }, { "MAYU", 88 }, { "TOMMY", 40 }, { "DAN", 52 }, { "NINA", 70 } };
+static void fk_pings(void)
+{   /* the room's members as the helper would ping them (ours unknown) */
+    uint8_t i, k;
+    for (i = 0; i < s_u.room.n; i++)
+        for (k = 0; k < sizeof k_ping / sizeof k_ping[0]; k++)
+            if (!strcmp(s_u.room.m[i].name, k_ping[k].n)) s_u.room.m[i].ping = k_ping[k].ms;
+}
 /* our room's guests as the boards have them (F3.6, F3.5): four take seats and are ready, one watches, one is invited */
 static const char *const k_join[] = { "RUDGER", "JOE", "MAYU", "TOMMY", "DAN", "KAZ" };
 
@@ -90,14 +102,19 @@ static void fk_connect(void)
     fk_push(OM_LE_STEP_OK, OM_STEP_LOBBY, "");
     s_fk_at = g_frames + FK_GAP;
 }
-static void fk_guest(void)
-{   /* the invite's room, RUDGER's (F6.3): RUDGER hosts, JOE, MAYU and TOMMY are ready, NINA watches, we join */
+static void fk_guest(const char *host, int watch)
+{   /* the invite's room, RUDGER's (F6.3): RUDGER hosts, JOE, MAYU and TOMMY are ready, NINA watches, we join; a room
+     * joined from the Rooms list is the same with its own host */
     static const char *const k[] = { "JOE", "MAYU", "TOMMY" };
     uint8_t i;
-    om_room_init(&s_u.room, "RUDGER", &k_bomber, 0);
-    for (i = 0; i < 3; i++) { om_room_join(&s_u.room, k[i], 0); om_room_set_ready(&s_u.room, k[i], 1); }
-    om_room_join(&s_u.room, s_u.me, 0);
+    char h[OM_NAME_MAX + 1];
+    strcpy(h, host);
+    om_room_init(&s_u.room, h, &k_bomber, 0);
+    for (i = 0; i < 3; i++)
+        if (strcmp(k[i], h)) { om_room_join(&s_u.room, k[i], 0); om_room_set_ready(&s_u.room, k[i], 1); }
+    om_room_join(&s_u.room, s_u.me, watch);
     om_room_join(&s_u.room, "NINA", 1);
+    fk_pings();
     s_l.game = "Bomberman";
 }
 static void link_tick(void)
@@ -109,6 +126,7 @@ static void link_tick(void)
         else {
             om_room_join(&s_u.room, n, s_fk_join == 5);
             om_room_set_ready(&s_u.room, n, 1);
+            fk_pings();
         }
         s_fk_at = g_frames + 60u;
     }
@@ -119,7 +137,7 @@ static void link_tick(void)
 }
 static void link_pressed(uint8_t st0)
 {
-    uint8_t k = s_u.act.kind;
+    uint8_t k = s_u.act.kind, watch = (uint8_t)s_u.act.b;
     (void)st0;
     memset(&s_u.act, 0, sizeof s_u.act);
     if (k == OM_LA_CONNECT) fk_connect();
@@ -131,7 +149,8 @@ static void link_pressed(uint8_t st0)
         fk_push(OM_LE_INVITE, 0, "RUDGER");
         s_fk_at = g_frames + 240u;
     }
-    if (k == OM_LA_ANSWER && s_u.sc == OM_SC_ROOM) fk_guest();
+    if (k == OM_LA_ANSWER && s_u.sc == OM_SC_ROOM) fk_guest("RUDGER", 0);
+    if (k == OM_LA_JOIN) fk_guest(om_room_host(&s_u.room), watch);
 }
 static void link_prelaunch(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); }
@@ -203,6 +222,10 @@ static void lobby_of(void)
         for (k = 0; k < s_g.n_ids && k < n; k++)
             if (s_g.ids && s_g.ids[k] == e->game) r->game = card[k].title;
         r->n = e->members;
+        r->handle = e->handle;
+        r->ping = 0xFFFF;                                  /* its host's (host 0: us) */
+        for (k = 0; k < SB_MAX_PEERS && e->host; k++)
+            if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;
         r->flags = (uint8_t)((e->flags & SB_RF_PLAYING ? OM_ODR_PLAYING : 0) |
                              (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0));
     }
@@ -212,6 +235,8 @@ static void lobby_of(void)
         if (!p->idx || !p->name[0]) continue;
         memcpy(o->name, p->name, sizeof o->name);
         o->what = 0;
+        o->idx = p->idx;
+        o->ping = p->ping;
         o->where = p->where == SB_W_MENU ? OM_ODP_LOBBY : p->where == SB_W_SWITCHING || p->where == SB_W_LOADING ||
                    p->where == SB_W_AWAY ? OM_ODP_PLAYING : OM_ODP_ROOM;
         s_l.np++;
@@ -261,6 +286,7 @@ static void announce(void)
 static uint32_t flags(void)
 {
     return (s_u.sc != OM_SC_LIBRARY || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) |
+           (s_u.sc != OM_SC_LIBRARY ? OM_ON_F_BODY : 0) |
            (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0);
 }
 
@@ -269,6 +295,7 @@ static int n_init(void)
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
 #ifdef OMSAT_FAKECARD
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
+    om_onui_set_classic(k_classic, sizeof k_classic / sizeof k_classic[0]);
 #else
     om_onui_set_card(0, 0);                 /* no Aether Online builds on cards yet (their manifests: spec section 8) */
 #endif
@@ -312,6 +339,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
         if (s_u.sc == OM_SC_PICK_GAME && (pk & OM_PK_LEFT) && s_u.sel) s_u.sel--;                       /* tiles */
         if (s_u.sc == OM_SC_PICK_GAME && (pk & OM_PK_RIGHT) && s_u.sel + 1u < n) s_u.sel++;
         if (s_u.sel != s0) sfx = OM_ON_F_MOVE;
+        om_ondraw_hl(&s_u, &s_l);                           /* what A, X or R acts on */
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
     om_onui_press(&s_u, pk);
@@ -321,7 +349,11 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     return flags() | sfx;
 }
 
-static void n_draw(const om_style *st, uint16_t vis, uint32_t frame) { om_ondraw(&s_u, &s_l, st, vis, frame); }
+static void n_draw(const om_style *st, uint16_t vis, uint32_t frame)
+{
+    if (s_u.dl == OM_DL_NONE) om_ondraw_hl(&s_u, &s_l);   /* the hint bar's (A Invite JOE) */
+    om_ondraw(&s_u, &s_l, st, vis, frame);
+}
 
 static char *put_u(char *o, uint32_t v)
 {

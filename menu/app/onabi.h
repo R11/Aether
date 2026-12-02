@@ -18,6 +18,7 @@
 #define OM_ON_F_MOVE   4u                   /* the press's sound */
 #define OM_ON_F_OK     8u
 #define OM_ON_F_BACK   16u
+#define OM_ON_F_BODY   32u                  /* an Online screen covers the library (not a dialog over it): no panels */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 
 typedef struct {

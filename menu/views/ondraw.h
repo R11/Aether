@@ -12,10 +12,11 @@
 
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
-typedef struct { char host[OM_NAME_MAX + 1]; const char *game; uint8_t n, flags; } om_odroom;
+/* handle: the link's; ping: its host's, ms (0 or 0xFFFF: unknown) */
+typedef struct { char host[OM_NAME_MAX + 1]; const char *game; uint8_t n, flags, handle; uint16_t ping; } om_odroom;
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
 /* where: in the lobby, in a room ("In <what>", e.g. "RUDGER's room . Bomberman"), playing ("Playing <what>") */
-typedef struct { char name[OM_NAME_MAX + 1]; uint8_t where; const char *what; } om_odpeer;
+typedef struct { char name[OM_NAME_MAX + 1]; uint8_t where, idx; const char *what; uint16_t ping; } om_odpeer;   /* idx: sbc's */
 #define OM_OD_ROOMS 8
 #define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
 typedef struct {
@@ -30,6 +31,8 @@ typedef struct {
 uint8_t om_ondraw_rows(const om_onui *u, const om_odlobby *l);
 /* the Lobby's first player row (Right jumps to it, Left back to the rooms) */
 uint8_t om_ondraw_lobby_players(const om_odlobby *l);
+/* what the highlighted row is (u->hl), from the screen showing and its lists: before each press and draw */
+void om_ondraw_hl(om_onui *u, const om_odlobby *l);
 /* once a frame while an Online screen or dialog shows; frame: the menu's frame counter (a gap: the textures, which a
  * popup, the saver or the loading screen may have overwritten, are made again) */
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame);

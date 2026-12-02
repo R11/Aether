@@ -103,20 +103,29 @@ SOAKS = {
                                                      ("B", 3, 120)] + [("Y", 3, 30)] * 4
                + [("", 1, 240), ("Y", 3, 120)] + [("U", 3, 20)] * 5 + [("", 1, 120)],
 }
-# 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c): the Online row, Go online?, the checklist (a
-# step every 2.5 s), the name GARY typed, the Lobby (a room, then the players), All players, back; Create a room,
-# Bomberman, the room settings, Start: our room fills (a guest a second), R Help, R, X Invite, B; B Leave?, A; B to the
-# library: RUDGER's invite 4 s later (the toast, the row's badge); A on the row: the invite, A: RUDGER's room; B Leave?,
-# A; C Disconnect?, A: the library, offline. Then the pad rests.
+# 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c): the Online row, Go online? (A OK | B Cancel), the
+# checklist (a step every 2.5 s), the name GARY typed, the Lobby. 2026-12-02: Down to RUDGER's room, A: the Rooms list
+# (F5.1), R its help, B; Right: a player (A Invite JOE), A: JOE's card (F2.3), B; Start: Online settings (F1.b6, Your
+# name), Down to Online terms (G.3), A: the terms (G.4), scrolled, B, B; Down x12 to the classic row, A: the folder
+# (F11.2), B; X All players, B; A: the Rooms list on Create (F3.1), A Bomberman, A its settings, Start: our room fills
+# (a guest a second, their pings F3.6), R Help, R, X Invite, B; B Leave? (on Stay, F3.b3), Left, A; B to the library:
+# RUDGER's invite 4 s later (the toast, the row's badge); A on the row: the invite, A: RUDGER's room; B Leave?, Left, A;
+# C Disconnect? (on Cancel), Left, A: the library, offline. Then the pad rests.
 SOAKS["online"] = (
     [("", 1, 240), ("A", 3, 240), ("A", 3, 255), ("", 1, 255), ("", 1, 120)]          # row, Go online?, checklist
     + [("U", 3, 8)] * 6 + [("R", 3, 8), ("U", 3, 8), ("R", 3, 8)] + [("U", 3, 8)] * 18 + [("R", 3, 8)]
     + [("D", 3, 8)] * 13 + [("", 1, 240), ("A", 3, 200)]                               # G A R Y, then Done
-    + [("D", 3, 240), ("R", 3, 240), ("X", 3, 240), ("B", 3, 60), ("L", 3, 60)]       # Lobby, players, All players
-    + [("A", 3, 240), ("A", 3, 240), ("S", 3, 60), ("", 1, 255), ("", 1, 120)]        # pick, settings, Start: fills
-    + [("T", 3, 240), ("T", 3, 60), ("X", 3, 240), ("B", 3, 60), ("B", 3, 240), ("A", 3, 60)]   # Help, Invite, Leave
+    + [("D", 3, 240), ("A", 3, 240), ("T", 3, 240), ("T", 3, 60), ("B", 3, 120)]     # a room: Rooms list, its help
+    + [("R", 3, 240), ("A", 3, 240), ("B", 3, 120)]                                     # a player, their card
+    + [("S", 3, 120), ("D", 3, 240)] + [("D", 3, 30)] * 3 + [("", 1, 180), ("A", 3, 240)]   # settings, the terms
+    + [("D", 3, 30)] * 5 + [("", 1, 180), ("B", 3, 60), ("B", 3, 120)]
+    + [("D", 3, 15)] * 12 + [("A", 3, 240), ("B", 3, 120)]                              # the classic folder
+    + [("X", 3, 240), ("B", 3, 60)]                                                      # All players
+    + [("A", 3, 240), ("A", 3, 240), ("A", 3, 240), ("S", 3, 60), ("", 1, 255), ("", 1, 120)]   # Create: fills
+    + [("T", 3, 240), ("T", 3, 60), ("X", 3, 240), ("B", 3, 60)]                         # Help, Invite
+    + [("B", 3, 240), ("L", 3, 30), ("A", 3, 60)]                                        # Leave? (Stay), Leave
     + [("B", 3, 255), ("", 1, 255), ("A", 3, 240), ("A", 3, 255), ("", 1, 60)]       # library, invite, RUDGER's room
-    + [("B", 3, 240), ("A", 3, 120), ("C", 3, 240), ("A", 3, 240)]                     # Leave, Disconnect
+    + [("B", 3, 240), ("L", 3, 30), ("A", 3, 120), ("C", 3, 240), ("L", 3, 30), ("A", 3, 240)]   # Leave, Disconnect
     + [("", 1, 255)] * 40)
 DISCSET_FOLDER = "Panzer Saga"   # --soak discset: "Panzer Saga/Disc 1/panzer1.cue", ".../Disc 2/panzer2.cue", set 1
 

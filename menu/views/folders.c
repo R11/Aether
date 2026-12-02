@@ -1075,15 +1075,20 @@ static void draw_footer(void)
 }
 
 /* --- panels (NBG2) ------------------------------------------------------------------------------------------- */
+static const om_box k_no_box = { 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 };   /* an absent panel (x1 < x0: om_v2_rect keeps its index) */
 static void draw_panels(const om_card *c, int ov_on)
 {
     const om_box *L = OM_BX(LIST), *D = OM_BX(DETAILS);
+    static uint8_t on_body;
+    int body = (om_online_flags() & OM_ON_F_BODY) != 0;   /* an Aether Online screen: no panels under its body */
+    if (body != on_body) { on_body = (uint8_t)body; s_safe_flush = 1; }   /* (they showed through it faintly) */
     om_v2_rects_begin();
+    if (body) L = D = &k_no_box;
     om_v2_rect(L->x0, L->y0, L->x1, L->y1, OM_V2_COL_PANEL, 0);
     om_v2_rect(D->x0, D->y0, D->x1, D->y1, OM_V2_COL_PANEL, 0);
     /* the cover's soft drop shadow follows its shape; with an overlay open it is empty (the overlay's panel is VDP1,
      * ovdraw.c) */
-    if (!ov_on) {
+    if (!ov_on && !body) {
         const om_box *b;
         int tall, ph;
         cover_box(c, &b, &tall, &ph);
