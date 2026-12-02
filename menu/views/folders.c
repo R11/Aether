@@ -40,6 +40,7 @@
 #include "marquee.h"
 #include "msgfmt.h"
 #include "omlayout.h"
+#include "online.h"
 #include "overlay.h"
 #include "ovdraw.h"
 #include "pad.h"
@@ -717,6 +718,8 @@ static uint32_t view_key(void)
     v[0] = s_b.cur; v[1] = n; v[2] = s_b.depth; v[3] = (uint32_t)s_b.loc.kind << 16 | s_b.loc.arg;
     v[4] = it ? (uint32_t)it->kind << 16 | it->idx : 0xFFFFFFFFu;
     v[5] = it && it->kind == OM_IT_GAME && om_info_find(it->idx) ? 1u : 0u;
+    if (it && it->kind == OM_IT_ONLINE)                            /* the Online row's badge changes by itself */
+        for (const char *b = om_online_badge(); *b; b++) v[5] = v[5] * 31u + (uint8_t)*b;
     v[6] = s_ps.set.anim; v[7] = s_content_serial; v[8] = s_b.top;
     for (i = 0; i < 9; i++)
         h = (h ^ v[i]) * 16777619u;
@@ -836,6 +839,8 @@ static OM_COLD void prepare_details_build(const om_card *c, const om_tree *t, co
         if (k && title[k - 1] == '/') title[k - 1] = 0;
         if (it->kind == OM_IT_FOLDER) {
             om_count_line(0, t->count[it->idx], meta, sizeof s_det_meta);
+        } else if (it->kind == OM_IT_ONLINE) {
+            strncpy(meta, om_online_badge(), sizeof s_det_meta - 1);   /* OFF / ONLINE . n / n INVITE */
         } else if (it->kind == OM_IT_VROOT && (it->idx == OM_VR_FAVS || it->idx == OM_VR_RECENT)) {
             uint32_t vn = visible_n(it->idx == OM_VR_FAVS ? &s_ps.favs : &s_ps.recent);
             om_count_line(vn, vn, meta, sizeof s_det_meta);
@@ -2427,6 +2432,9 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
         s_ps.favs.n = (uint16_t)n;
     }
     om_browse_init(&s_b, t, &c->lib, &s_sort, db, &s_ps.favs, &s_ps.recent);
+    s_b.online = 1;                                        /* Aether Online: the root's first row, selected */
+    om_browse_refresh(&s_b);
+    om_browse_move(&s_b, -1);
     om_boot_step_end(OM_BT_SORT);
 }
 
@@ -2621,7 +2629,9 @@ static void frame_draw(const om_card *c, const om_tree *t)
     draw_list();
     draw_details();
     draw_cover(c, 256 - ovp, ov_on, ov_dx);
-    if (om_pop_active())                                           /* 2026-11-25: the popup in place of the panel */
+    if (om_online_flags() & OM_ON_F_SCREEN)                        /* an Aether Online screen (ONLINE.BIN) */
+        om_online_draw(256, s_frame);
+    else if (om_pop_active())                                      /* 2026-11-25: the popup in place of the panel */
         om_pop_draw(256, s_frame);
     else if (ov_on)
         om_ovdraw(&s_ov, s_ov.kind != OM_OV_NONE ? s_ov.kind : s_ov_kind_shown, &s_ps.set,
@@ -2690,6 +2700,41 @@ static OM_COLD void setup_run(om_card *c, const om_card_bufs *bufs)
     om_art_invalidate();                                   /* the art job re-requests its stage (popup agent) */
 }
 
+/* a popup's or an Online screen's keys: the user's OK and Back (Settings > Controls) are its A and B; the others
+ * stay physical */
+static Uint16 phys_ok_back(Uint16 p, uint16_t a)
+{
+    Uint16 pk = (Uint16)(p & ~(PER_DGT_TA | PER_DGT_TB));
+    if (a & ACT(OM_ACT_OK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_OK, k_btn_mask)) | PER_DGT_TA);
+    if (a & ACT(OM_ACT_BACK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_BACK, k_btn_mask)) | PER_DGT_TB);
+    return pk;
+}
+
+static void online_sfx(uint32_t f)
+{
+    if (f & OM_ON_F_BACK) om_sfx(OM_SFX_BACK);
+    else if (f & OM_ON_F_OK) om_sfx(OM_SFX_SELECT);
+    else if (f & OM_ON_F_MOVE) om_sfx(OM_SFX_SCROLL);
+}
+
+/* A on the library's Aether Online row (plan Task 4): ONLINE.BIN read from the menu's disc on first use (its window
+ * is its own: it stays loaded), then the row's press (Go online? / the Lobby / an invite) */
+static OM_COLD void online_row(const om_card_bufs *bufs)
+{
+    int rc;
+    om_art_invalidate();                                   /* no art file open while the disc image is read */
+    om_loading_preload_drop();                             /* the work area is the directory's */
+    if ((rc = om_online_open((uint8_t *)bufs->work)) != 0) {
+        char msg[OM_TOAST_MSG];
+        om_msg_rc(msg, sizeof msg, "Aether Online: ", rc == OM_POP_E_NONE ? "no ONLINE.BIN" :
+                  rc == OM_POP_E_BUILD ? "ONLINE.BIN is another build's" : "could not start", rc);
+        om_folders_status(msg);
+        om_sfx(OM_SFX_ERROR);
+        return;
+    }
+    online_sfx(om_online_press(OM_ON_KEY_ROW, 0));
+}
+
 void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs)
 {
     uint16_t held_n = 0;
@@ -2751,9 +2796,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             om_return_official();                                  /* review-final-m3 I1: om_audio_handoff first,
                                                                     * through fatal.h's silence hook (main.c) */
         }
+        if (om_online_flags() & OM_ON_F_ON)                        /* Aether Online: the link's poll, every frame */
+            om_online_tick(s_frame);
         {   /* M3.5 decision 8: the idle screensaver, after the soft-reset check (safety first); any button
              * wakes it and does nothing else; the music keeps playing (its 2 KB refills, the clock) */
-            int ev = om_idle_step(&s_idle_t, om_v2_vblanks(), p != 0 || held != 0 || om_pop_active());   /* no saver over a popup */
+            int ev = om_idle_step(&s_idle_t, om_v2_vblanks(), p != 0 || held != 0 || om_pop_active() ||
+                                  (om_online_flags() & OM_ON_F_SCREEN));   /* no saver over a popup or Online */
             if (ev == OM_IDLE_START) saver_start(c, t);
             if (ev == OM_IDLE_WAKE) { saver_stop(c, t); om_pad_prime(); p = 0; a = 0; }
             if (s_idle_t.active) {
@@ -2790,12 +2838,20 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             } else
                 s_ret_wait++;
         }
-        if (om_pop_active()) {                                     /* 2026-11-25: a popup takes every key */
-            /* the user's OK and Back (Settings > Controls) are the popup's A and B; its other keys stay physical */
-            Uint16 pk = (Uint16)(p & ~(PER_DGT_TA | PER_DGT_TB));
+        if (om_online_flags() & OM_ON_F_SCREEN) {                  /* an Aether Online screen takes every key */
+            uint32_t of = om_online_press(phys_ok_back(p, a), om_pad_repeated());
+            online_sfx(of);
+            if (!(of & OM_ON_F_SCREEN)) {                          /* back to the library */
+                om_text_clear();                                   /* the placeholder's NBG0 lines */
+#ifdef OMSAT_FAKECARD
+                s_diag_reset = 1;
+#endif
+                om_pad_prime();
+            }
+            pm = ph_now();                                         /* a link request blocks by design: not charged */
+        } else if (om_pop_active()) {                              /* 2026-11-25: a popup takes every key */
+            Uint16 pk = phys_ok_back(p, a);
             uint32_t pf;
-            if (a & ACT(OM_ACT_OK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_OK, k_btn_mask)) | PER_DGT_TA);
-            if (a & ACT(OM_ACT_BACK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_BACK, k_btn_mask)) | PER_DGT_TB);
             OM_HANG(OM_HT_POPKEY);
             pf = om_pop_key(pk, om_pad_repeated());                /* every frame: it runs an operation a frame late */
             if (pf & OM_POP_SFX_ERR) om_sfx(OM_SFX_ERROR);
@@ -2891,6 +2947,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                         pm = ph_now();                                 /* a launch blocks by design: not charged */
                     }
                 }
+                else if (r == 3) online_row(bufs);                     /* the Aether Online row */
                 else if (r) { list_changed(1); om_sfx(OM_SFX_SELECT); }
             }
             if (a & ACT(OM_ACT_FAV)) toggle_fav(c);

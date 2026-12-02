@@ -9,10 +9,10 @@
 #include "plist.h"
 #include "tree.h"
 
-enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3 };
+enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3, OM_IT_ONLINE = 4 };   /* ONLINE: Aether Online's row */
 enum { OM_VR_FAVS, OM_VR_RECENT, OM_VR_AZ, OM_VR_GENRE, OM_VR_REGION, OM_VR_COUNT };
 enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB };
-#define OM_VIEW_CAP    (OM_MAX_FOLDERS + OM_MAX_ENTRIES + OM_VR_COUNT)
+#define OM_VIEW_CAP    (OM_MAX_FOLDERS + OM_MAX_ENTRIES + OM_VR_COUNT + 1)
 #define OM_SUB_UNKNOWN 0xFFu
 
 typedef struct { uint8_t kind, vroot; uint16_t arg; } om_loc;
@@ -24,6 +24,7 @@ typedef struct {
     const om_gamesdb *db;
     const om_plist *favs, *recent;
     uint8_t sort_mode, filter_region;
+    uint8_t online;                                         /* the root's first row is "Aether Online" (set, then refresh) */
     uint16_t filter_genre;
     om_loc loc, stack[OM_MAX_DEPTH + 2];
     uint8_t depth;
@@ -43,7 +44,7 @@ const om_item *om_browse_selected(const om_browse *b);
 void om_browse_move(om_browse *b, int delta);
 void om_browse_step(om_browse *b, int dir, int wrap);   /* Up/Down: dir -1 or 1; wrap = a fresh press */
 void om_browse_page(om_browse *b, int dir);
-int om_browse_enter(om_browse *b);
+int om_browse_enter(om_browse *b);   /* 0 nothing, 1 entered, 2 a game (launch), 3 the Online row */
 int om_browse_back(om_browse *b);
 void om_browse_label(const om_browse *b, const om_item *it, char *out, uint32_t cap);
 void om_browse_path(const om_browse *b, char *out, uint32_t cap);

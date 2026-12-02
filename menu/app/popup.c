@@ -82,7 +82,7 @@ static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
 static void disc_close(disc *d) { if (d->fd >= 0) s_close(d->fd); d->fd = -1; }
 #endif
 
-static int load(uint8_t *scratch, int diag)
+int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
 {
     disc d;
     uint32_t lba, size, n;
@@ -91,16 +91,20 @@ static int load(uint8_t *scratch, int diag)
     if ((rc = disc_read(&d, OM_ISO_PVD_LBA, scratch, 1)) == 0 && (rc = om_iso_root(scratch, &lba, &size)) == 0) {
         if (size > DIR_MAX) size = DIR_MAX;
         n = (size + OM_SECTOR - 1u) / OM_SECTOR;
-        if ((rc = disc_read(&d, lba, scratch, n)) == 0 &&
-            (rc = om_iso_find(scratch, n * OM_SECTOR, diag ? OM_DIAG_ISO_NAME : OM_POP_ISO_NAME, &lba, &size)) == 0) {
+        if ((rc = disc_read(&d, lba, scratch, n)) == 0 && (rc = om_iso_find(scratch, n * OM_SECTOR, name, &lba, &size)) == 0) {
             n = (size + OM_SECTOR - 1u) / OM_SECTOR;
-            if (n * OM_SECTOR > OM_LW_LBG_MAX) rc = OM_E_RANGE;
-            else rc = disc_read(&d, lba, (uint8_t *)OM_CT(OM_LW_LBG), n);   /* HWF-12: cache-through */
+            if (n * OM_SECTOR > max) rc = OM_E_RANGE;
+            else rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);   /* HWF-12: cache-through */
         }
     }
     disc_close(&d);
     slCashPurge();                            /* no stale line of the code just written (ST-238-R1) */
-    if (rc == OM_ISO_E_NONE) return OM_POP_E_NONE;
+    return rc == OM_ISO_E_NONE ? OM_POP_E_NONE : rc;
+}
+
+static int load(uint8_t *scratch, int diag)
+{
+    int rc = om_disc_load(scratch, diag ? OM_DIAG_ISO_NAME : OM_POP_ISO_NAME, OM_LW_LBG, OM_LW_LBG_MAX);
     if (rc) return rc;
     return img_ok_as(diag) ? 0 : OM_POP_E_BUILD;
 }

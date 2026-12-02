@@ -234,5 +234,27 @@ int main(void)
         om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/!_LEISURE SUIT LARRY/LARRY 6");
         CHECK_INT(om_sort_is_folder(&s2, it2[0].idx), 1); CHECK_INT(om_sort_is_folder(&s2, it2[1].idx), 0);
     }
+    {   /* Aether Online (plan Task 4): with b.online the root's first row; A on it says 3; only at the root */
+        om_browse_init(&b, &t, &l, &s, &db, &favs, &recent);
+        b.online = 1;
+        om_browse_refresh(&b);                                         /* keeps Favorites selected */
+        CHECK_INT(b.cur, 1);
+        om_browse_move(&b, -1);
+        it = om_browse_items(&b, &n);
+        CHECK_INT(n, 9);
+        CHECK_INT(it[0].kind, OM_IT_ONLINE); CHECK_INT(it[1].kind, OM_IT_VROOT); CHECK_INT(it[1].idx, OM_VR_FAVS);
+        lab(buf); CHECK_STR(buf, "Aether Online");                     /* a row, no folder glyph */
+        CHECK_INT(om_browse_enter(&b), 3);
+        CHECK_INT(b.depth, 0);                                         /* nothing entered */
+        om_browse_move(&b, 6);                                         /* Racing */
+        CHECK_INT(om_browse_enter(&b), 1);
+        it = om_browse_items(&b, &n);
+        CHECK(n > 0 && it[0].kind != OM_IT_ONLINE);                    /* not inside a folder */
+        CHECK_INT(om_browse_back(&b), 1);
+        CHECK_INT(b.cur, 6);
+        om_browse_set(&b, OM_SORT_MULTI, OM_FILTER_ANY, b.filter_region);
+        it = om_browse_items(&b, &n);
+        CHECK(n == 0 || it[0].kind != OM_IT_ONLINE);                   /* the Multi-disc list: games only */
+    }
     return th_done("test_browse");
 }

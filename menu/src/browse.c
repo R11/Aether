@@ -129,6 +129,7 @@ static void rebuild(om_browse *b)
         const om_tree *t = b->tree;
         uint16_t f = b->loc.arg;
         uint32_t nother = 0;
+        if (f == 0 && b->online) add(b, OM_IT_ONLINE, 0);              /* Aether Online: the first row */
         if (f == 0)
             for (i = 0; i < OM_VR_COUNT; i++) add(b, OM_IT_VROOT, (uint16_t)i);   /* spec §7.4: above the card tree */
         for (i = t->start[f]; i < (uint32_t)t->start[f] + t->count[f]; i++) {   /* the folders */
@@ -317,6 +318,7 @@ int om_browse_enter(om_browse *b)
     om_loc nl;
     if (!it) return 0;
     if (it->kind == OM_IT_GAME) return 2;
+    if (it->kind == OM_IT_ONLINE) return 3;
     if (b->depth >= sizeof b->stack / sizeof b->stack[0]) return 0;
     save(b);
     nl = b->loc;
@@ -364,6 +366,7 @@ void om_browse_label(const om_browse *b, const om_item *it, char *out, uint32_t 
     if (!it || it->kind == OM_IT_GAME) return;              /* games are titled by the view (om_title) */
     if (it->kind == OM_IT_FOLDER) o = app(out, 0, cap, om_tree_folder_name(b->tree->fpath[it->idx]));
     else if (it->kind == OM_IT_VROOT) o = app(out, 0, cap, om_vroot_name((uint8_t)it->idx));
+    else if (it->kind == OM_IT_ONLINE) { app(out, 0, cap, "Aether Online"); return; }   /* a row, not a folder */
     else o = app(out, 0, cap, sub_name(b, b->loc.vroot, it->idx, letter));
     app(out, o, cap, "/");                                   /* the folder glyph (ASCII font, M2) */
 }

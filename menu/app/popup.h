@@ -19,6 +19,9 @@ extern volatile uint32_t om_diag_crc;       /* the same for DIAG.BIN */
 /* scratch: 4-aligned, >= 8 KB (the disc's directory; the caller's arena). 0 = open, < 0 = closed (why: a line) */
 int om_pop_open(const om_pop_req *r, uint8_t *scratch, char *why, uint32_t why_cap);
 int om_pop_active(void);
+/* the file `name` of the menu's disc into dst (cache-through; at most max bytes, whole sectors): 0, OM_POP_E_NONE (no
+ * disc image or no such file) or an rc. scratch as om_pop_open's. ONLINE.BIN's loader (online.c) uses it too. */
+int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max);
 /* the console setup file (/aether/DIAG.TXT, psetup.c) through DIAG.BIN (0.2; it was POPUP.BIN's), not while a popup
  * is open: loaded (scratch the arena) unless still intact, then run at once; the next popup reads POPUP.BIN. abort is asked between the load's sector reads: 1 stops it
  * (OM_POP_E_ABORT; the caller tries again later). OM_LW_LBG is overwritten: the caller re-requests its art. */
