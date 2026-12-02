@@ -2839,7 +2839,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 s_ret_wait++;
         }
         if (om_online_flags() & OM_ON_F_SCREEN) {                  /* an Aether Online screen takes every key */
-            uint32_t of = om_online_press(phys_ok_back(p, a), om_pad_repeated());
+            uint32_t of = om_online_press((Uint16)(phys_ok_back(p, a) & ~OM_ON_KEY_ROW), om_pad_repeated());
             online_sfx(of);
             if (!(of & OM_ON_F_SCREEN)) {                          /* back to the library */
                 om_text_clear();                                   /* the placeholder's NBG0 lines */
