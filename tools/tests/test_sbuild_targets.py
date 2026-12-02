@@ -201,9 +201,9 @@ def test_online_overlay_sources_stay_out_of_the_menu():
         assert "online.c" in names
     for n in sbuild.ONLINE_MSRC:
         assert (sbuild.MSRC / n).is_file()
-    assert (sbuild.ON_BASE, sbuild.ON_END) == (0x00232000, 0x00232000 + 0xA000)
+    assert (sbuild.ON_BASE, sbuild.ON_END) == (0x00230000, 0x00230000 + 0xC000)
     lay = (sbuild.MSRC / "omlayout.h").read_text()
-    assert "OM_LW_ONLINE           0x00232000u" in lay and "OM_LW_ONLINE_MAX       0x0000A000u" in lay
+    assert "OM_LW_ONLINE           0x00230000u" in lay and "OM_LW_ONLINE_MAX       0x0000C000u" in lay
     assert "ASSERT(___on_bss_end <= 0x0023C000" in (sbuild.APP / "online.ld").read_text()
 
 
