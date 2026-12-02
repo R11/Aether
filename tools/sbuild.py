@@ -632,7 +632,7 @@ POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "
 
 ONLINE = ROOT / "online"
 SATIO = ROOT / "menu" / "lib" / "saturn-io"
-ON_BASE, ON_END = 0x00230000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
+ON_BASE, ON_END = 0x0022F000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
 ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
 # ONLINE.BIN (Aether Online, menu/app/onabi.h): R11's client (online/, from switchboard) over saturn-io (vendored, MIT),
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
@@ -646,7 +646,7 @@ ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, th
 def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     """Aether Online: ONLINE.BIN, linked by menu/app/online.ld to run at OM_LW_ONLINE against menu.elf's symbols
     (--just-symbols: every function the menu has is the menu's), all -Os. Gates: the header first, image + .bss inside
-    OM_LW_ONLINE's 48 KB, only .text/.rodata/.data/.bss, the file the header's length, its CRC not the placeholder.
+    OM_LW_ONLINE's 52 KB, only .text/.rodata/.data/.bss, the file the header's length, its CRC not the placeholder.
     Returns the file and {0.BIN offset: bytes} for om_online_crc."""
     oout = out / "online"
     _fresh(oout)
@@ -663,7 +663,7 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     syms = nm_symbols(elf)
     need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_online FAILED: {why}"))
     need(syms.get("_om_on_header") == ON_BASE, "_om_on_header is not at OM_LW_ONLINE (online.ld .onhdr first)")
-    need(syms.get("___on_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 48 KB")
+    need(syms.get("___on_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 52 KB")
     hdr = subprocess.run([PFX + "objdump", "-h", str(elf)], check=True, capture_output=True, text=True).stdout
     secs = re.findall(r"^\s+\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M)
     stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss")]

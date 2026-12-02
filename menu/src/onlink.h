@@ -14,7 +14,8 @@ typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /*
  * OM_LA_SEAT_NONE = watch); START; WAIT / UNWAIT the room's wait line (ROOM_DO 17 / 18); JOIN a room (a = its
  * handle, b 1 = to watch). INVITE's b is the link's own id of the player (sbc's peer idx), never a screen row. */
 enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_LEAVE,
-       OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT, OM_LA_JOIN };
+       OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT, OM_LA_JOIN, OM_LA_MOVE, OM_LA_KICK };
+/* MOVE: the host seats member b (the room's m[] index) at seat a (OM_LA_SEAT_NONE: watching); KICK: removes member b */
 #define OM_LA_SEAT_NONE 0xFFu
 typedef struct { uint8_t kind, a; uint32_t b; } om_lact;
 #endif

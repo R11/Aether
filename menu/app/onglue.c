@@ -166,6 +166,7 @@ static void poll(om_glue *g, om_onui *u, uint32_t frame)
 static void act(om_glue *g, om_onui *u, uint32_t frame)
 {
     om_lact a = u->act;
+    const char *b_name = (a.kind == OM_LA_MOVE || a.kind == OM_LA_KICK) && a.b < u->room.n ? u->room.m[a.b].name : 0;
     memset(&u->act, 0, sizeof u->act);
     if (a.kind == OM_LA_CONNECT) {
         if (g->st != OM_GS_OFF) hang_up(g);
@@ -197,6 +198,17 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (sbc_room_do(SB_RO_JOIN, a.a, 0) >= 0 && a.b) sbc_room_do(SB_RO_SEAT, OM_LA_SEAT_NONE, 0);
         break;
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
+    case OM_LA_MOVE:                                       /* the host's: member b to seat a (none: watching) */
+    case OM_LA_KICK: {
+        int i;
+        uint8_t peer = 0xFFu;
+        for (i = 0; i < g->room.n && i < SB_ROOM_ROWS; i++)
+            if (b_name && !strcmp(g->room.row[i].name, b_name)) peer = g->room.row[i].idx;
+        if (peer == 0xFFu) break;
+        if (a.kind == OM_LA_MOVE) sbc_room_do(SB_RO_SEAT, a.a, peer);
+        else sbc_room_do(SB_RO_KICK, peer, 0);
+        break;
+    }
     case OM_LA_START: sbc_room_do(SB_RO_START, 0, 0); break;
     case OM_LA_WAIT: sbc_room_wait(true); break;
     case OM_LA_UNWAIT: sbc_room_wait(false); break;

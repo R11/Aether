@@ -31,9 +31,9 @@ int main(void)
     bar(&u, "A Invite JOE|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
-    bar(&u, "+ST Start|A Player|Y Seat|X Invite|Z Settings|R Help|B Leave");
+    bar(&u, "+ST Start|A Choose|X Invite|R Help|B Leave");
     u.is_host = 0;
-    bar(&u, "A Ready|X Watch|R Help|B Leave");               /* F5.3, F6.3 */
+    bar(&u, "A Choose|R Help|B Leave");               /* F5.3, F6.3 */
     u.sc = OM_SC_ROOMS; u.sel = 0;
     bar(&u, "A Create|B Back");                              /* F3.1 */
     u.sel = 2;

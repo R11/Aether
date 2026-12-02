@@ -272,10 +272,11 @@ static void rooms(void)
     i = om_room_find(&u.room, "MAYU");
     CHECK(i >= 0); CHECK_INT(om_member_seat(&u.room.m[i]), 2);
     CHECK_INT(u.room.g.seats, 2);
-    om_onui_press(&u, OM_PK_Y);                                    /* in the wait line: out of it (ROOM_DO 18) */
+    u.sel = (uint8_t)(u.room.g.seats + 0); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* our place
+                                                                   * (watching): Leave the wait line (ROOM_DO 18) */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_UNWAIT);
-    om_onui_press(&u, OM_PK_Y);                                    /* no free seat: into it (17) */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* Join the wait line (17) */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_WAIT);
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* Leave */
@@ -293,7 +294,7 @@ static void rooms(void)
     CHECK_INT(s_do[s_dos - 2][0], SB_RO_GAME);
     CHECK_INT(s_do[s_dos - 2][2], 0x12); CHECK_INT(s_do[s_dos - 2][5], 0x78);   /* the game's id */
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);   /* ROOM_DO 16 */
-    om_onui_press(&u, OM_PK_Y);                                    /* the host takes seat P2: SEAT 1, us */
+    u.sel = 1; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* P2 open: Take this seat: SEAT 1, us */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], 1); CHECK_INT(s_do[s_dos - 1][5], 0);
     om_onui_press(&u, OM_PK_ST);

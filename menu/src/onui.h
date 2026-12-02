@@ -12,7 +12,8 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_PICK_GAME, OM_SC_PICK_VERSION, OM_SC_ROOM_SETTINGS, OM_SC_ROOM, OM_SC_CLASSIC, OM_SC_SETTINGS,
        OM_SC_TERMS };
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
-       OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED };
+       OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
+       OM_DL_ROOM_ACT };
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
 #define OM_ONUI_BLANK ' '                  /* the name editor's empty place: trailing ones are dropped, inner ones refused */
@@ -48,7 +49,17 @@ typedef struct om_onui {
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
     uint8_t dmode;                         /* a new room's input delay (OM_DM_*), its settings' A on the row cycles it */
+    uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
+    int8_t act_m;                          /* their member (-1: an open seat) */
+    uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
+    uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
 } om_onui;
+/* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat (watching, waiting, invited) */
+enum { OM_RA_TAKE, OM_RA_READY, OM_RA_UNREADY, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
+       OM_RA_KICK, OM_RA_CARD };
+uint8_t om_onui_room_rows(const om_onui *u);
+int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
+const char *om_onui_ra_name(uint8_t ra);
 
 /* the card's online games; ver: the versions' names (NULL: "Version n") */
 typedef struct { const char *title; uint8_t versions; om_game_rules g; const char *ver[3]; } om_ongame;

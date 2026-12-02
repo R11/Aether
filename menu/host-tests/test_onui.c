@@ -148,6 +148,27 @@ static void act_is(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
     memset(&u->act, 0, sizeof u->act);
 }
 
+/* the room's place of a member (om_onui_room_at), -1 none */
+static int place(const om_onui *u, const char *name)
+{
+    uint8_t r, seat;
+    int m;
+    for (r = 0; r < om_onui_room_rows(u); r++)
+        if ((m = om_onui_room_at(u, r, &seat)) >= 0 && !strcmp(u->room.m[m].name, name)) return r;
+    return -1;
+}
+/* A on place row, then the action ra from its popup */
+static void choose(om_onui *u, int row, uint8_t ra)
+{
+    uint8_t k;
+    u->sel = (uint8_t)row;
+    om_onui_press(u, OM_PK_A);
+    CHECK_INT(u->dl, OM_DL_ROOM_ACT);
+    for (k = 0; k < u->n_acts && u->acts[k] != ra; k++) om_onui_press(u, OM_PK_DOWN);
+    CHECK_INT(u->acts[u->dl_sel], ra);
+    om_onui_press(u, OM_PK_A);
+}
+
 static void actions(void)
 {
     om_onui u;
@@ -166,6 +187,21 @@ static void actions(void)
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);     /* Bomberman: its settings */
     om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_CREATE, 0, 0);  /* the room opens: card row 0, public */
     om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_START, 0, 0);   /* host Start */
+    {   /* the host on a guest: Move to a seat (then A on an open seat), Move to watching, Remove from room */
+        int j;
+        om_room_join(&u.room, "JOE", 0);
+        j = om_room_find(&u.room, "JOE");
+        memset(&u.act, 0, sizeof u.act);
+        choose(&u, place(&u, "JOE"), OM_RA_MOVE);
+        CHECK_INT(u.mv, j + 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+        u.sel = 5; om_onui_press(&u, OM_PK_A);                     /* P6, open */
+        act_is(&u, OM_LA_MOVE, 5, (uint32_t)j); CHECK_INT(u.mv, 0);
+        CHECK_INT(om_member_seat(&u.room.m[j]), 6);
+        choose(&u, place(&u, "JOE"), OM_RA_MOVE); om_onui_press(&u, OM_PK_B);   /* B: the move canceled */
+        CHECK_INT(u.mv, 0); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+        choose(&u, place(&u, "JOE"), OM_RA_BENCH); act_is(&u, OM_LA_MOVE, OM_LA_SEAT_NONE, (uint32_t)j);
+        choose(&u, place(&u, "JOE"), OM_RA_KICK); act_is(&u, OM_LA_KICK, 0, (uint32_t)j);
+    }
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
     CHECK_INT(u.sc, OM_SC_LOBBY);
     memset(&e, 0, sizeof e); e.kind = OM_LE_INVITE; strcpy(e.who, "RUDGER"); strcpy(e.room, "RUDGER");
@@ -175,16 +211,22 @@ static void actions(void)
     om_onui_event(&u, &e);
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_ANSWER, 0, 1);   /* Accept: a guest in RUDGER's room */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 0);
-    om_onui_press(&u, OM_PK_X); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);   /* Watch */
-    om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_SEAT, 1, 0);     /* Seat: the first free one, P2 (0-based 1) */
+    /* hardware 2026-12-02: the D-pad picks a place, A its actions (no Y Seat) */
+    choose(&u, place(&u, "GARY"), OM_RA_WATCH); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);   /* Watch */
+    choose(&u, 1, OM_RA_TAKE); act_is(&u, OM_LA_SEAT, 1, 0);      /* an open seat, P2 (0-based 1): Take this seat */
     CHECK_INT(om_member_seat(&u.room.m[om_room_find(&u.room, "GARY")]), 2);
-    om_onui_press(&u, OM_PK_X);
+    choose(&u, place(&u, "GARY"), OM_RA_WATCH);
     u.room.g.seats = 2;                                            /* a 2-seat game (OM_LE_ROOM sets the rules) */
     om_room_join(&u.room, "MAYU", 0);                              /* both seats taken now */
     CHECK_INT(om_room_free_seat(&u.room), 0);
     memset(&u.act, 0, sizeof u.act);
-    om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_WAIT, 0, 0);     /* no free seat: the wait line (ROOM_DO 17) */
-    om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_UNWAIT, 0, 0);   /* again: out of it (18) */
+    choose(&u, place(&u, "GARY"), OM_RA_WAIT); act_is(&u, OM_LA_WAIT, 0, 0);     /* the wait line (ROOM_DO 17) */
+    choose(&u, place(&u, "GARY"), OM_RA_UNWAIT); act_is(&u, OM_LA_UNWAIT, 0, 0); /* out of it (18) */
+    {   /* a guest on another player: only their card; on an open seat while watching: Take this seat */
+        u.sel = (uint8_t)place(&u, "MAYU"); om_onui_press(&u, OM_PK_A);
+        CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_INT(u.n_acts, 1); CHECK_INT(u.acts[0], OM_RA_CARD);
+        om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_NONE);
+    }
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
     om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     act_is(&u, OM_LA_DISCONNECT, 0, 0);

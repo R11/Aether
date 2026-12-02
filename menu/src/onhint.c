@@ -19,7 +19,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     }
     if (u->dl != OM_DL_NONE) {
         n = put(out, n, OM_HK_A, OM_HT_PLAIN, "OK");
-        return u->dl == OM_DL_GO_ONLINE ? put(out, n, OM_HK_B, OM_HT_PLAIN, "Cancel") : n;   /* F1.2 */
+        return u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT ? put(out, n, OM_HK_B, OM_HT_PLAIN, "Cancel") : n;
     }
     switch (u->sc) {
     case OM_SC_LIBRARY:
@@ -41,17 +41,14 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         n = put(out, n, OM_HK_X, OM_HT_PLAIN, "Players");   /* "All players" cut the Lobby bar's B Library off (hardware 2026-12-02) */
         n = put(out, n, OM_HK_C, OM_HT_RED, "Disconnect");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, "Library");
-    case OM_SC_ROOM:
-        if (u->is_host) {
-            n = put(out, n, OM_HK_ST, OM_HT_GREEN, "Start");
-            n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Player");
-            n = put(out, n, OM_HK_Y, OM_HT_PLAIN, "Seat");
-            n = put(out, n, OM_HK_X, OM_HT_PLAIN, "Invite");
-            n = put(out, n, OM_HK_Z, OM_HT_PLAIN, "Settings");
-        } else {
-            n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Ready");    /* F5.3, F6.3 (Y still seats) */
-            n = put(out, n, OM_HK_X, OM_HT_PLAIN, "Watch");
+    case OM_SC_ROOM:                                       /* A on a place: its actions (no Y Seat: a seat is a place) */
+        if (u->mv) {
+            n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Move here");
+            return put(out, n, OM_HK_B, OM_HT_PLAIN, "Cancel");
         }
+        if (u->is_host) n = put(out, n, OM_HK_ST, OM_HT_GREEN, "Start");
+        n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Choose");
+        if (u->is_host) n = put(out, n, OM_HK_X, OM_HT_PLAIN, "Invite");
         n = put(out, n, OM_HK_R, OM_HT_PLAIN, "Help");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, "Leave");
     case OM_SC_ROOMS:

@@ -5,9 +5,9 @@
 #define OM_HW_IMAGE_START      0x06004000u            /* 1st Read address, HWF-20 */
 #define OM_HW_END_MAX          0x060F0000u            /* SGL work area start (menu/runtime/workarea.c), HWF-12 */
 #define OM_LW_GAMESDB          0x00200000u            /* HWF-12 */
-#define OM_LW_GAMESDB_MAX      0x00030000u            /* 0x40000 - ONLINE.BIN (48 KB) and VRTILES (16 KB) above it */
-#define OM_LW_ONLINE           0x00230000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
-#define OM_LW_ONLINE_MAX       0x0000C000u            /* image + .bss; ends at OM_LW_VRTILES */
+#define OM_LW_GAMESDB_MAX      0x0002F000u            /* 0x40000 - ONLINE.BIN (52 KB) and VRTILES (16 KB) above it */
+#define OM_LW_ONLINE           0x0022F000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
+#define OM_LW_ONLINE_MAX       0x0000D000u            /* image + .bss; ends at OM_LW_VRTILES */
 #define OM_LW_VRTILES          0x0023C000u            /* HWF-12; docs/ledger.md: VRTILES.BIN, with GAMES.DB */
 #define OM_LW_VRTILES_MAX      0x00004000u            /* ends at OM_LW_ARTTAB; reloaded with it after a launch */
 #define OM_LW_ARTTAB           0x00240000u            /* HWF-12 */
