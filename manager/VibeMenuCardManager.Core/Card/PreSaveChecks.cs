@@ -53,15 +53,15 @@ public static class PreSaveChecks
         // Disc sets: every organize plan checked against the card (names, collisions, path limits), every file it
         // moves free to move (a file open anywhere stops a rename, a folder's included), room for the folders it makes
         // and the set covers it writes. Nothing is moved by a save that fails any of these.
-        bool organizing = load.DiscSets.Any(s => s.Organize && !s.Split);
+        bool organizing = CardEditSession.Moves(load);
         if (organizing && load.PendingRecovery != null)
             problems.Add("an earlier organize was cut off: save once (it puts those files back) before organizing again");
         else if (organizing && DiscSetOrganizer.ReadJournal(root) != null)
             problems.Add("an earlier organize was not finished: reopen the card and save once (it puts those files back) before organizing again");
         else if (organizing)
-            foreach (var plan in CardEditSession.OrganizePlans(root, load))
+            foreach (var plan in CardEditSession.MovePlans(root, load))
             {
-                problems.AddRange(plan.Errors.Select(e => $"organize {plan.SetName}: {e}"));
+                problems.AddRange(plan.Errors.Select(e => $"move {plan.SetName}: {e}"));
                 needed += plan.Steps.Count(st => st.Kind == "mkdir") * DirBytes;
                 foreach (var f in DiscSetOrganizer.HostFilesMoved(root, plan))
                 {
@@ -89,6 +89,19 @@ public static class PreSaveChecks
             if (Directory.Exists(Path.Combine(root, "aether", "THEMES", th.Name)))
                 problems.Add($"a theme called {th.Name} is already on the card: give the new one another name (Ctrl+Z, then make it again)");
         }
+        // the online buckets' adds: every file copied from the PC, a folder each, and nothing at their new names yet
+        foreach (var add in load.PendingAdds)
+        {
+            var missing = new List<string>();
+            var files = OnlineBuckets.AddFiles(add.Source, missing);
+            if (!File.Exists(add.Source) || missing.Count > 0)
+                problems.Add($"{add.Source}: {(missing.Count > 0 ? string.Join(", ", missing) + " not found beside it" : "not found on this PC any more")}");
+            else needed += files.Sum(f => new FileInfo(f).Length) + DirBytes;
+            string dest = Path.Combine(root, add.To.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(dest) || Directory.Exists(dest)) problems.Add($"/{add.To} already exists on the card: nothing is copied onto it (Ctrl+Z, then add it again)");
+        }
+        if (load.PendingAdds.Select(a => a.To).Distinct(StringComparer.OrdinalIgnoreCase).Count() < load.PendingAdds.Count)
+            problems.Add("two added games would land in the same folder");
         foreach (var set in load.DiscSets.Where(s => s.Cover != null && !s.Split))
             needed += Art.TgaEncoder.Encode(set.Cover!).LongLength * set.Members.Count + Art.CoverEncoder.EncodePng(set.Cover!).LongLength;
         long margin = Math.Max(1_000_000, needed / 20);     // 5%, at least 1 MB headroom

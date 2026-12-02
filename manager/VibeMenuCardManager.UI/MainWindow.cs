@@ -6,7 +6,9 @@
 // Apply) with progress and Cancel. Game and folder file management (adding, removing, moving, new folders) stays in
 // Explorer, same as Satiator Rings, but for one thing: the disc-set editor's "Organize on card" moves a set's own images
 // into one folder at Save changes (DiscSetOrganizer: renames on the card, never a copy or a delete, journaled and
-// undone on any failure). Refresh (and every OpenCard) rescans so anything added or removed there shows up here.
+// undone on any failure); and the online buckets (MainWindow.Buckets.cs) move games into /XBAND & NetLink and
+// /AetherOnlineGames and copy disc images in from the PC, the same staged, journaled way. Refresh (and every OpenCard)
+// rescans so anything added or removed there shows up here.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -30,7 +32,7 @@ using System.Diagnostics;
 
 namespace VibeMenuCardManager.UI;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     // ---- the legacy/test surface (ShellSmokeTests): Build and CardWriteGuard keep working unchanged ----
     public readonly TextBox CardPath = new() { PlaceholderText = "The SD card's root folder" };
@@ -242,7 +244,7 @@ public sealed class MainWindow : Window
     /// views, not a folder browser -- what you want to see, not where files live. All replaces the old folder-tree
     /// browsing (now the library list's own expand-in-place, still _collapsed-driven); the others are flat,
     /// cross-folder filters, same idea as the old "\0FAV"/"\0RECENT" sentinels but named instead of stringly typed.</summary>
-    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups }
+    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, XbandBucket, OutsideBucket }
     LibraryView _activeView = LibraryView.All;
     List<object> _view = [];
     /// <summary>A game's indent level in the "All games" view's recursive folder tree (its real folder depth);
@@ -515,6 +517,7 @@ public sealed class MainWindow : Window
             FolderListRow f => BuildFolderRowView(f),
             DiscSetListRow d => BuildDiscSetRowView(d),
             GameRow r => BuildGameRowView(r),
+            PendingAddRow p => BuildPendingAddRowView(p),
             _ => new TextBlock(),
         }, supportsRecycling: true);
         GameList.SelectionChanged += (_, _) => OnGameSelectionChanged();
@@ -570,6 +573,9 @@ public sealed class MainWindow : Window
         var centerContent = new DockPanel();
         DockPanel.SetDock(libraryHeader, Dock.Top);
         centerContent.Children.Add(libraryHeader);
+        var bucketBar = BuildBucketBar();
+        DockPanel.SetDock(bucketBar, Dock.Top);
+        centerContent.Children.Add(bucketBar);
         centerContent.Children.Add(centerSwitch);
 
         var side = BuildSidePanel();
@@ -968,6 +974,7 @@ public sealed class MainWindow : Window
         if (row.Key != "" && CheatsOnFor(row.Key) is int on and > 0)
             panel.Children.Add(StatusPill($"{on} cheat{(on == 1 ? "" : "s")} on", "Acc2"));
         if (row.Dirty) panel.Children.Add(StatusPill("Edited", "Acc2"));
+        AddBucketPills(row, panel);
         if (row.Favorite) panel.Children.Add(new TextBlock { Text = "★", [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Gold"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0) });
         return panel;
     }
@@ -1181,6 +1188,7 @@ public sealed class MainWindow : Window
         dbItem.Click += async (_, _) => await EditDatabaseEntry();
         matchItem.Click += async (_, _) => await MatchToGame();
         list.ContextMenu = new ContextMenu { Items = { matchItem, dbItem } };
+        foreach (var c in BucketMenuItems()) list.ContextMenu.Items.Add(c);
         list.AddHandler(Control.ContextRequestedEvent, (_, e) =>
         {
             for (var v = e.Source as Visual; v != null; v = v.GetVisualParent())
@@ -1272,6 +1280,7 @@ public sealed class MainWindow : Window
             DiscSetLines, discSetButtons,
         } };
         inner.Children.Add(_discSetCard);
+        inner.Children.Add(BuildOnlineCard());
         EditDiscSetButton.Click += async (_, _) => await EditDiscSet();
         SplitDiscSetButton.Click += (_, _) => SplitDiscSet();
         KeepDiscSetButton.Click += (_, _) => KeepDiscSet();
@@ -1454,6 +1463,7 @@ public sealed class MainWindow : Window
         ShowDetails(null);
         UpdateStatusCounts();
         RefreshPrepareCardState();
+        StartOnlineScan();
         if (AutoBackupOnOpen && Load.Problem == null) TriggerPcBackup(root);
     }
 
@@ -1837,7 +1847,11 @@ public sealed class MainWindow : Window
     /// <summary>One row of the Views pane (consolidation round): a fixed, named view, never a folder path. Count is
     /// shown muted, or in the warn color (Warn) for "Needs attention". Backups is not a filter at all -- selecting
     /// it opens the restore window (ShowRestoreWindow) and leaves whatever view was showing alone.</summary>
-    public sealed record NavViewItem(string Icon, string Text, LibraryView Kind, int Count, bool Warn);
+    public sealed record NavViewItem(string Icon, string Text, LibraryView Kind, int Count, bool Warn)
+    {
+        /// <summary>A picture in place of the icon glyph (the online buckets' logos).</summary>
+        public Bitmap? Logo { get; init; }
+    }
 
     static bool Under(string rowFolder, string treeFolder) => treeFolder == "" || rowFolder == treeFolder || rowFolder.StartsWith(treeFolder + "/", StringComparison.Ordinal);
 
@@ -1902,12 +1916,14 @@ public sealed class MainWindow : Window
             items.Add(new NavViewItem("🎮", "All games", LibraryView.All, rows.Count, false));
             items.Add(new NavViewItem("★", "Favorites", LibraryView.Favorites, rows.Count(r => r.Favorite), false));
             items.Add(new NavViewItem("⏱", "Recently played", LibraryView.Recent, recent, false));
+            AddBucketViews(items, check: false);
             items.Add(new NavViewItem("◎", "Disc sets", LibraryView.DiscSets, DiscSetList.Count, false));
             items.Add("CHECK");
             items.Add(new NavViewItem("⚠", "Needs attention", LibraryView.Attention, attention, true));
             items.Add(new NavViewItem("🖼", "No cover", LibraryView.NoCover, noCover, false));
             items.Add(new NavViewItem("?", "Not in database", LibraryView.NotInDb, notInDb, false));
             items.Add(new NavViewItem("◎", "Disc sets to review", LibraryView.DiscSetsReview, DiscSetList.Count(v => v.NeedsReview), true));
+            AddBucketViews(items, check: true);
             items.Add("CARD");
             string backupNote = _lastBackup is BackupResult { Created: true } r2 ? $"today, {DateTime.Now:h:mm tt}"
                                : _lastBackup != null ? "no changes since" : "not yet";
@@ -1934,8 +1950,10 @@ public sealed class MainWindow : Window
         // Foreground set explicitly here, not left to inherit from the ListBoxItem container (the restyle round's
         // own lesson: a few TextBlocks nested that way still rendered Fluent's black regardless of the ListBoxItem-
         // level Style fix, for reasons not fully root-caused there either -- explicit is what actually works).
-        var icon = new TextBlock { Text = item.Icon, Width = 18, Margin = new Thickness(0, 0, 8, 0), TextAlignment = Avalonia.Media.TextAlignment.Center,
-                                   VerticalAlignment = VerticalAlignment.Center, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
+        Control icon = item.Logo is Bitmap logo
+            ? new Image { Source = logo, Width = 18, Height = 18, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }
+            : new TextBlock { Text = item.Icon, Width = 18, Margin = new Thickness(0, 0, 8, 0), TextAlignment = Avalonia.Media.TextAlignment.Center,
+                              VerticalAlignment = VerticalAlignment.Center, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
         var label = new TextBlock { Text = item.Text, VerticalAlignment = VerticalAlignment.Center, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
         var count = new Border
         {
@@ -2107,6 +2125,10 @@ public sealed class MainWindow : Window
         {
             _view = BuildDiscSetTree(db);
         }
+        else if (IsBucketView(_activeView))
+        {
+            _view = BuildBucketList(db);
+        }
         else
         {
             var problems = FindProblems();
@@ -2129,6 +2151,7 @@ public sealed class MainWindow : Window
         // filter/collapsed-folder state left in it.
         CoversList.ItemsSource = _view.OfType<GameRow>().ToList();
         RefreshLibraryHeader(q);
+        RefreshBucketBar();
         UpdateStatusCounts();
         // A folder expanding/collapsing changes the deepest visible row's own indent without the window itself
         // resizing (centerScroll.SizeChanged, which this would otherwise rely on alone) -- re-check here too, but
@@ -2189,6 +2212,7 @@ public sealed class MainWindow : Window
             LibraryView.NoCover => "No cover", LibraryView.NotInDb => "Not in database", LibraryView.DiscSets => "Disc sets",
             LibraryView.DiscSetsReview => "Disc sets to review", _ => "All games",
         };
+        if (IsBucketView(_activeView)) { LibraryTitle.Text = BucketTitle(); LibrarySubtitle.Text = BucketSubtitle(); return; }
         if (_activeView is LibraryView.DiscSets or LibraryView.DiscSetsReview)
         {
             int review = DiscSetList.Count(v => v.NeedsReview);
@@ -2395,9 +2419,11 @@ public sealed class MainWindow : Window
                 ToolTip.SetTip(ChangeCoverButton, null);
                 MetaTitleBox.IsEnabled = DetailRegion.IsEnabled = DetailGenre.IsEnabled = DetailYear.IsEnabled = MetaPlayersBox.IsEnabled = false;
                 _discSetCard.IsVisible = false;
+                ShowOnlineCard(null);
                 return;
             }
             ShowDiscSet(row);
+            ShowOnlineCard(row);
             _detailContent.IsVisible = true;
             _emptyHint.IsVisible = false;
             // Advisor round: this had no Click/IsCheckedChanged handler at all (IsEnabled was permanently false from
@@ -2912,20 +2938,33 @@ public sealed class MainWindow : Window
     public async Task MakeOnlineDiscs(string? dir = null)
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (dir == null)
+        {
+            // the list window: every game, which of the user's images matched, then each disc's progress
+            var w = new MakeOnlineWindow(OnlineList, d => Task.Run(() => Core.Online.OnlinePatcher.Find(OnlineList, d)), MakeFoundAsync);
+            await w.ShowDialog(this);
+            return;
+        }
         int listed = OnlineList.Games.Sum(g => g.Patches.Count);
         if (listed == 0) { Status.Text = "The Aether Online games list has no patches yet: there is nothing to make."; return; }
-        dir ??= await PickFolderPath("Your disc images (searched for the ones an Aether Online patch is for)");
-        if (dir == null) return;
-        if (Target(out string root) is not CardTarget target) return;
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
         Status.Text = $"Looking for the images the {listed} Aether Online patch(es) are for...";
         List<Core.Online.OnlineSourceFound> found;
         try { found = await Task.Run(() => Core.Online.OnlinePatcher.Find(OnlineList, dir)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status.Text = $"Could not read {dir}: {e.Message}"; return; }
         if (found.Count == 0) { Status.Text = $"No image in {dir} is one an Aether Online patch is for."; return; }
+        await MakeFoundAsync(found, null);
+    }
+
+    /// <summary>Makes each found disc on the card (after the card write confirmation), reporting each one's progress
+    /// and result, then refreshes ONLINE.IDX and reopens the card.</summary>
+    public async Task MakeFoundAsync(IReadOnlyList<Core.Online.OnlineSourceFound> found, Action<Core.Online.OnlineSourceFound, string, bool?>? report)
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (Target(out string root) is not CardTarget target) return;
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
         var writes = found.Select(f => $"/{OnlineIndex.Folder}/{f.Game.Folder}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append(OnlineIndex.SdPath).ToList();
         string? refused = await CardWriteGuard.Check(this, target, "Make Aether Online discs", writes, Ask);
-        if (refused != null) { Status.Text = refused; return; }
+        if (refused != null) { Status.Text = refused; foreach (var f in found) report?.Invoke(f, "Not made (cancelled)", false); return; }
         Busy(true);
         var done = new List<string>();
         var failed = new List<string>();
@@ -2936,9 +2975,18 @@ public sealed class MainWindow : Window
             foreach (var f in found)
             {
                 Status.Text = $"Making {f.Game.Title}...";
-                try { await Core.Online.OnlinePatcher.MakeAsync(http, fs, f); done.Add(f.Game.Title); }
+                report?.Invoke(f, "Downloading the patch, patching...", null);
+                try
+                {
+                    var made = await Core.Online.OnlinePatcher.MakeAsync(http, fs, f);
+                    done.Add(f.Game.Title);
+                    report?.Invoke(f, "Made: " + made.Folder, true);
+                }
                 catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException or CardChangedException)
-                { failed.Add($"{f.Game.Title}: {e.Message}"); }
+                {
+                    failed.Add($"{f.Game.Title}: {e.Message}");
+                    report?.Invoke(f, "Failed: " + e.Message, false);
+                }
             }
             if (done.Count > 0) await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
         }
@@ -3700,7 +3748,7 @@ public sealed class MainWindow : Window
             if (Load.PendingRestoreFrom != null) unsaved++;
             if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
-                       + Load.PendingThemes.Count;
+                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count;
         }
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";
@@ -3780,7 +3828,7 @@ public sealed class MainWindow : Window
         if (refused != null) { Status.Text = refused; return; }
 
         // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
-        if (Load.DiscSets.Any(s => s.Organize && !s.Split))
+        if (CardEditSession.Moves(Load))
         {
             Status.Text = "Backing up your saves and settings to this PC before moving anything...";
             var bm = Meter();

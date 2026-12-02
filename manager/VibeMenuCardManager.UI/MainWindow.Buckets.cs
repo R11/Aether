@@ -1,0 +1,664 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// The online buckets in the Card Manager (Core/Card/OnlineBuckets.cs): the sidebar's Aether Online and XBAND & NetLink
+// views with their logos and counts, CHECK's "Online games outside their bucket", each bucket's toolbar (Add games...,
+// Make Aether Online discs..., Move to..., Remove, Gather from my folders...), the row menu's moves, drag and drop
+// (files from Explorer onto a bucket = add, a copy; rows onto a bucket = move), and the Gather wizard. Everything is
+// staged on CardLoad (BucketMoves, PendingAdds: one Ctrl+Z each) and written by Save changes through CardWriteGuard,
+// as one journaled MovePlan beside the disc-set organize; nothing moves before then. Remove takes a game out of its
+// bucket to the card root (or drops a staged add): the Card Manager never deletes a game from the card.
+// The detector reads every disc's ISO9660 root once, in the background after the card opens (cached by path, size and
+// time), so a 689-game card opens as fast as before; the bucket counts are by path and need no read.
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using VibeMenuCardManager.Core.Card;
+
+namespace VibeMenuCardManager.UI;
+
+public sealed partial class MainWindow
+{
+    /// <summary>A staged add's own row in a bucket view (not on the card until Save changes).</summary>
+    public sealed record PendingAddRow(PendingAdd Add);
+
+    /// <summary>Each image's detected kind (path -> kind), filled in the background after OpenCard.</summary>
+    readonly Dictionary<string, OnlineKind> _onlineKinds = new(StringComparer.Ordinal);
+    /// <summary>Tests: the background detection OpenCard started.</summary>
+    public Task? OnlineScanTaskForTests;
+    int _onlineScanGen;
+
+    public readonly Button BucketAddButton = new() { Content = "Add games…" };
+    public readonly Button BucketMakeOnlineButton = new() { Content = "Make Aether Online discs…" };
+    public readonly Button BucketMoveButton = new() { Content = "Move to…" };
+    public readonly Button BucketRemoveButton = new() { Content = "Remove" };
+    public readonly Button BucketGatherButton = new() { Content = "Gather from my folders…" };
+    public readonly Button BucketLeaveButton = new() { Content = "Leave it here" };
+    readonly WrapPanel _bucketBar = new() { Margin = new Thickness(14, 0, 14, 8), IsVisible = false };
+    readonly Border _onlineCard = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), IsVisible = false };
+    readonly TextBlock _onlineCardTitle = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _onlineCardText = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap };
+    readonly Button _onlineCardMove = new() { Content = "Move to…" };
+
+    /// <summary>Tests answer "Move to…" without the dialog (null = cancelled).</summary>
+    public Func<MainWindow, IReadOnlyList<BucketTarget>, Task<BucketTarget?>>? MoveToPrompt;
+    /// <summary>Tests answer the Gather wizard without showing it: the items as chosen, null = cancelled.</summary>
+    public Func<MainWindow, IReadOnlyList<GatherItem>, Task<IReadOnlyList<GatherItem>?>>? GatherPrompt;
+    /// <summary>Tests answer "Add games…" without the file picker.</summary>
+    public Func<MainWindow, Task<IReadOnlyList<string>?>>? AddGamesPrompt;
+    /// <summary>Tests answer a yes/no question (a plain disc dropped on Aether Online).</summary>
+    public Func<MainWindow, string, string, Task<bool>>? YesNoPrompt;
+
+    static readonly Lazy<Bitmap?> XbandLogo = new(() => LogoOf(OnlineKind.Xband));
+    static readonly Lazy<Bitmap?> AetherOnlineLogo = new(() => LogoOf(OnlineKind.AetherOnline));
+    static Bitmap? LogoOf(OnlineKind k)
+    {
+        try { using var s = new MemoryStream(OnlineBuckets.FolderArt(k)); return new Bitmap(s); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    static bool IsBucketView(LibraryView v) => v is LibraryView.AetherBucket or LibraryView.XbandBucket or LibraryView.OutsideBucket;
+    static OnlineKind BucketOfView(LibraryView v) => v == LibraryView.XbandBucket ? OnlineKind.Xband : v == LibraryView.AetherBucket ? OnlineKind.AetherOnline : OnlineKind.None;
+
+    /// <summary>A row's path after the staged bucket moves.</summary>
+    string PlannedPath(GameRow r) => Load == null ? r.Path : OnlineBuckets.Planned(r.Path, Load.BucketMoves);
+
+    OnlineKind KindOf(GameRow r) => _onlineKinds.GetValueOrDefault(r.Path);
+
+    // ---------------- "Leave it here" (per card, in the app's data, never on the card) ----------------
+
+    static string LeavePath() => Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "online-leave.json");
+    /// <summary>Tests: a scratch file instead of the per-user one.</summary>
+    public static string? LeavePathOverrideForTests;
+    HashSet<string>? _leave;
+
+    string CardKey() => Load == null ? "" : (VolumeResolver.Resolve(Load.Root).Id ?? Load.Root);
+
+    HashSet<string> LeaveSet()
+    {
+        if (_leave != null) return _leave;
+        _leave = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            string p = LeavePathOverrideForTests ?? LeavePath();
+            if (File.Exists(p) && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(p)) is { } all
+                && all.TryGetValue(CardKey(), out var mine))
+                _leave.UnionWith(mine);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        return _leave;
+    }
+
+    void SaveLeaveSet()
+    {
+        try
+        {
+            string p = LeavePathOverrideForTests ?? LeavePath();
+            var all = File.Exists(p) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(p)) ?? [] : [];
+            all[CardKey()] = [.. LeaveSet().Order(StringComparer.Ordinal)];
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllText(p, System.Text.Json.JsonSerializer.Serialize(all));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+    }
+
+    // ---------------- detection ----------------
+
+    /// <summary>Reads every image's disc root off the UI thread, then refreshes the counts (CHECK, the pills).</summary>
+    void StartOnlineScan()
+    {
+        _onlineKinds.Clear();
+        _leave = null;
+        if (Load is not { Problem: null } load) { OnlineScanTaskForTests = Task.CompletedTask; return; }
+        int gen = ++_onlineScanGen;
+        var paths = load.Rows.Select(r => r.Path).ToList();
+        string root = load.Root;
+        var done = new TaskCompletionSource();
+        OnlineScanTaskForTests = done.Task;
+        Task.Run(() => paths.Select(p => (p, OnlineBuckets.Detect(Path.Combine(root, p.Replace('/', Path.DirectorySeparatorChar))))).ToList())
+            .ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            {
+                try
+                {
+                    if (t.IsFaulted || gen != _onlineScanGen) return;    // another card (or a refresh) since
+                    foreach (var (p, k) in t.Result) _onlineKinds[p] = k;
+                    if (IsBucketView(_activeView)) RefreshGameList(); else UpdateStatusCounts();
+                }
+                finally { done.TrySetResult(); }
+            }), TaskScheduler.Default);
+    }
+
+    /// <summary>Detected online discs that are not in their bucket (planned paths; "Leave it here" ones left out).</summary>
+    List<GameRow> OutsideBucket()
+    {
+        if (Load == null) return [];
+        var leave = LeaveSet();
+        return [.. Load.Rows.Where(r => !r.Removed && KindOf(r) != OnlineKind.None && !leave.Contains(r.Path)
+                                        && OnlineBuckets.BucketOf(PlannedPath(r)) != KindOf(r))];
+    }
+
+    int BucketCount(OnlineKind bucket) =>
+        Load == null ? 0 : Load.Rows.Count(r => !r.Removed && OnlineBuckets.BucketOf(PlannedPath(r)) == bucket)
+                           + Load.PendingAdds.Count(a => OnlineBuckets.BucketOf(a.To) == bucket);
+
+    /// <summary>The sidebar's bucket rows (LIBRARY, after Recently played) and CHECK's row.</summary>
+    void AddBucketViews(List<object> items, bool check)
+    {
+        if (!check)
+        {
+            items.Add(new NavViewItem("◎", "Aether Online", LibraryView.AetherBucket, BucketCount(OnlineKind.AetherOnline), false) { Logo = AetherOnlineLogo.Value });
+            items.Add(new NavViewItem("◎", "XBAND & NetLink", LibraryView.XbandBucket, BucketCount(OnlineKind.Xband), false) { Logo = XbandLogo.Value });
+        }
+        else items.Add(new NavViewItem("⌂", "Outside their bucket", LibraryView.OutsideBucket, OutsideBucket().Count, true));
+    }
+
+    /// <summary>A bucket view's list: its games by planned path (staged moves in, staged moves out), then its staged
+    /// adds; the CHECK view: the online discs outside their bucket.</summary>
+    List<object> BuildBucketList(Dictionary<string, Core.Formats.GameRecord> db)
+    {
+        if (Load == null) return [];
+        if (_activeView == LibraryView.OutsideBucket) return [.. SortGames(OutsideBucket(), db)];
+        var bucket = BucketOfView(_activeView);
+        var rows = Load.Rows.Where(r => !r.Removed && OnlineBuckets.BucketOf(PlannedPath(r)) == bucket).ToList();
+        var adds = Load.PendingAdds.Where(a => OnlineBuckets.BucketOf(a.To) == bucket).ToList();
+        if (bucket == OnlineKind.AetherOnline)
+        {
+            var o = SortGames(rows, db).Cast<object>().ToList();
+            o.AddRange(adds.Select(a => (object)new PendingAddRow(a)));
+            return o;
+        }
+        // XBAND & NetLink: its subfolders (Japan, USA, Homebrew, then any other), each a folder row with its games
+        // under it (collapsible as in All games)
+        static string Sub(string planned) => planned.Split('/') is { Length: > 2 } p ? p[1] : "";
+        var subs = rows.Select(r => Sub(PlannedPath(r))).Concat(adds.Select(a => Sub(a.To + "/x")))
+                       .Distinct(StringComparer.OrdinalIgnoreCase)
+                       .OrderBy(n => Array.FindIndex(SubOrder, x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase)) is int i and >= 0 ? i : 9)
+                       .ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+        var list = new List<object>();
+        foreach (var sub in subs)
+        {
+            var mine = rows.Where(r => string.Equals(Sub(PlannedPath(r)), sub, StringComparison.OrdinalIgnoreCase)).ToList();
+            var myAdds = adds.Where(a => string.Equals(Sub(a.To + "/x"), sub, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (sub == "") { foreach (var g in SortGames(mine, db)) list.Add(g); list.AddRange(myAdds.Select(a => (object)new PendingAddRow(a))); continue; }
+            string path = OnlineBuckets.XbandFolder + "/" + sub;
+            var folder = Load.Folders.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)) ?? new FolderRow { Path = path, IsNew = true };
+            list.Add(new FolderListRow(folder, mine.Count + myAdds.Count, 0));
+            if (_collapsed.Contains(folder.Path)) continue;
+            foreach (var g in SortGames(mine, db)) { _gameDepth[g] = 1; list.Add(g); }
+            list.AddRange(myAdds.Select(a => (object)new PendingAddRow(a)));
+        }
+        return list;
+    }
+
+    static readonly string[] SubOrder = [OnlineBuckets.Japan, OnlineBuckets.Usa, OnlineBuckets.Homebrew];
+
+    void RefreshBucketBar()
+    {
+        bool on = IsBucketView(_activeView) && Load is { Problem: null };
+        _bucketBar.IsVisible = on;
+        BucketAddButton.IsVisible = BucketMakeOnlineButton.IsVisible = _activeView != LibraryView.OutsideBucket;
+        BucketLeaveButton.IsVisible = _activeView == LibraryView.OutsideBucket;
+        BucketGatherButton.IsVisible = _activeView != LibraryView.AetherBucket;
+        BucketMoveButton.Content = _activeView == LibraryView.OutsideBucket ? "Move to its bucket" : "Move to…";
+    }
+
+    string BucketTitle() => _activeView switch
+    {
+        LibraryView.AetherBucket => "Aether Online", LibraryView.XbandBucket => "XBAND & NetLink", _ => "Online games outside their bucket",
+    };
+
+    string BucketSubtitle()
+    {
+        int games = _view.OfType<GameRow>().Count(), adds = _view.OfType<PendingAddRow>().Count();
+        string s = $"{games} game{(games == 1 ? "" : "s")}" + (adds > 0 ? $" + {adds} to add" : "");
+        return _activeView switch
+        {
+            LibraryView.AetherBucket => s + " · /" + OnlineBuckets.AetherFolder,
+            LibraryView.XbandBucket => s + " · /" + OnlineBuckets.XbandFolder + " (Japan, USA, Homebrew)",
+            _ => s + " · found by their disc (XBAND/XBAND.BIN)",
+        };
+    }
+
+    /// <summary>The bucket toolbar and the inspector's Online card (built once, from BuildLayout/BuildSidePanel).</summary>
+    Control BuildBucketBar()
+    {
+        foreach (var b in new[] { BucketAddButton, BucketMakeOnlineButton, BucketMoveButton, BucketRemoveButton, BucketGatherButton, BucketLeaveButton })
+        {
+            b.Margin = new Thickness(0, 0, 6, 4);
+            _bucketBar.Children.Add(b);
+        }
+        BucketAddButton.Click += async (_, _) => await AddGames();
+        BucketMakeOnlineButton.Click += async (_, _) => await MakeOnlineDiscs();
+        BucketMoveButton.Click += async (_, _) =>
+        {
+            if (_activeView == LibraryView.OutsideBucket) MoveSelectedToOwnBucket(); else await MoveSelectedTo();
+        };
+        BucketRemoveButton.Click += (_, _) => RemoveSelectedFromBucket();
+        BucketGatherButton.Click += async (_, _) => await GatherFromMyFolders();
+        BucketLeaveButton.Click += (_, _) => LeaveSelectedHere();
+        ToolTip.SetTip(BucketAddButton, "Copy disc images from this PC into this bucket (on Save changes); you can also drop them here");
+        ToolTip.SetTip(BucketRemoveButton, "Take the selected games out of this bucket to the card root (nothing is deleted), or drop a staged add");
+        ToolTip.SetTip(BucketGatherButton, "Bring your own NetLink folders and the online discs found elsewhere on the card into the buckets");
+        ToolTip.SetTip(BucketLeaveButton, "Keep the selected games where they are and stop listing them here");
+        DragDrop.SetAllowDrop(GameList, true);
+        GameList.AddHandler(DragDrop.DragOverEvent, (_, e) => OnDragOver(e, BucketOfView(_activeView)));
+        GameList.AddHandler(DragDrop.DropEvent, async (_, e) => await OnDrop(e, BucketOfView(_activeView)));
+        DragDrop.SetAllowDrop(ViewsList, true);
+        ViewsList.AddHandler(DragDrop.DragOverEvent, (_, e) => OnDragOver(e, DropBucketAt(e)));
+        ViewsList.AddHandler(DragDrop.DropEvent, async (_, e) => await OnDrop(e, DropBucketAt(e)));
+        GameList.AddHandler(PointerPressedEvent, OnRowPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        GameList.AddHandler(PointerMovedEvent, OnRowPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        return _bucketBar;
+    }
+
+    Control BuildOnlineCard()
+    {
+        _onlineCard.Bind(Border.BorderBrushProperty, "Line");
+        _onlineCardText.Bind(TextBlock.ForegroundProperty, "Muted");
+        _onlineCardMove.Click += async (_, _) => await MoveSelectedTo();
+        _onlineCard.Child = new StackPanel { Spacing = 4, Children =
+        {
+            new TextBlock { Text = "ONLINE", FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 1, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+            _onlineCardTitle, _onlineCardText, _onlineCardMove,
+        } };
+        return _onlineCard;
+    }
+
+    /// <summary>The inspector's Online card: shown for a game that is online (detected) or in a bucket.</summary>
+    void ShowOnlineCard(GameRow? row)
+    {
+        if (row == null || Load == null) { _onlineCard.IsVisible = false; return; }
+        var kind = KindOf(row);
+        string planned = PlannedPath(row);
+        var bucket = OnlineBuckets.BucketOf(planned);
+        if (kind == OnlineKind.None && bucket == OnlineKind.None) { _onlineCard.IsVisible = false; return; }
+        _onlineCard.IsVisible = true;
+        _onlineCardTitle.Text = bucket switch
+        {
+            OnlineKind.Xband => "Bucket: XBAND & NetLink", OnlineKind.AetherOnline => "Bucket: Aether Online",
+            _ => kind == OnlineKind.AetherOnline ? "Aether Online disc, outside its bucket" : "XBAND / NetLink disc, outside its bucket",
+        };
+        string found = kind switch
+        {
+            OnlineKind.AetherOnline => "Found: XBAND/XBAND.BIN with the Aether Online payload",
+            OnlineKind.Xband => "Found: XBAND/XBAND.BIN on the disc",
+            _ => "Placed by you (no XBAND/XBAND.BIN on the disc)",
+        };
+        _onlineCardText.Text = found + "\nPath: /" + planned + (planned != row.Path ? "  (moves at Save changes)" : "");
+    }
+
+    /// <summary>The Status column's online pills, in the bucket views.</summary>
+    void AddBucketPills(GameRow row, WrapPanel panel)
+    {
+        if (!IsBucketView(_activeView)) return;
+        var kind = KindOf(row);
+        if (kind == OnlineKind.AetherOnline) panel.Children.Add(StatusPill("Aether Online", "Green"));
+        else if (kind == OnlineKind.Xband) panel.Children.Add(StatusPill("XBAND found", "Green"));
+        else panel.Children.Add(StatusPill("Added by you", "Acc2"));
+        if (PlannedPath(row) != row.Path) panel.Children.Add(StatusPill("Moves at save", "Acc2"));
+    }
+
+    Control BuildPendingAddRowView(PendingAddRow p)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(ColSpec()), Margin = new Thickness(4, 3, 4, 3), MinWidth = ColSum() };
+        var cover = NoCoverThumb(26, 36);
+        var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children =
+        {
+            new TextBlock { Text = p.Add.Title, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") },
+            new TextBlock { Text = "/" + p.Add.To, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+        } };
+        ToolTip.SetTip(title, $"{p.Add.Source}\ncopied to /{p.Add.To} at Save changes");
+        var status = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { StatusPill("Copies at save", "Acc2") } };
+        if (p.Add.Kind == OnlineKind.Xband) status.Children.Add(StatusPill("XBAND found", "Green"));
+        if (p.Add.Kind == OnlineKind.AetherOnline) status.Children.Add(StatusPill("Aether Online", "Green"));
+        Grid.SetColumn(cover, 0); Grid.SetColumn(title, 1); Grid.SetColumn(status, 5);
+        grid.Children.Add(cover); grid.Children.Add(title); grid.Children.Add(status);
+        return grid;
+    }
+
+    // ---------------- staging ----------------
+
+    void AfterBucketChange(string status)
+    {
+        RefreshGameList();
+        ShowDetails(SelectedGame);
+        UpdateStatusCounts();
+        RefreshUndoRedoMenu();
+        Status.Text = status;
+    }
+
+    IEnumerable<GameRow> SelectedRows() => (GameList.SelectedItems?.Cast<object>() ?? []).Select(i => i switch
+    {
+        GameRow r => r, DiscSetListRow d => d.Lead, _ => null,
+    }).OfType<GameRow>().Distinct();
+
+    /// <summary>Stages moves of `rows` into `target` (one Ctrl+Z). A game that is in the target already, or whose staged
+    /// move already takes it there, is left. A move of a game staged before is replaced, so the last choice wins.</summary>
+    public void StageMove(IEnumerable<GameRow> rows, BucketTarget target) => StageMove(rows, _ => target, stage: true);
+
+    /// <summary>Each row to its own target (one Ctrl+Z for the lot when `stage`).</summary>
+    public void StageMove(IEnumerable<GameRow> rows, Func<GameRow, BucketTarget> targetOf, bool stage)
+    {
+        if (Load is not { Problem: null }) return;
+        var list = rows.Where(r => !r.Removed && OnlineBuckets.FolderOf(targetOf(r)) != null).ToList();
+        if (list.Count == 0) { Status.Text = "Select the games to move first."; return; }
+        if (stage) Stage();
+        var taken = new HashSet<string>(Load.BucketMoves.Select(m => m.To), StringComparer.OrdinalIgnoreCase);
+        taken.UnionWith(Load.PendingAdds.Select(a => a.To));
+        int n = 0;
+        var labels = new HashSet<string>();
+        foreach (var r in list)
+        {
+            var target = targetOf(r);
+            string folder = OnlineBuckets.FolderOf(target)!;
+            labels.Add(OnlineBuckets.Label(target));
+            var mv = OnlineBuckets.MoveFor(r.Path, r.OwnFolder, folder);
+            // an earlier staged move of the same game goes: it moves once, from where it is on the card
+            Load.BucketMoves.RemoveAll(m => m.From == mv.From);
+            taken.RemoveWhere(t => !Load.BucketMoves.Any(m => m.To == t) && !Load.PendingAdds.Any(a => a.To == t));
+            string currentParent = mv.Folder ? (mv.From.LastIndexOf('/') is int i and >= 0 ? mv.From[..i] : "") : (r.Folder);
+            if (string.Equals(currentParent, folder, StringComparison.OrdinalIgnoreCase)) continue;   // there already
+            string parent = mv.To.LastIndexOf('/') is int k and >= 0 ? mv.To[..k] : "";
+            string name = OnlineBuckets.FreeName(Load.Root, parent, mv.To[(parent.Length == 0 ? 0 : parent.Length + 1)..], taken);
+            var staged = mv with { To = parent == "" ? name : parent + "/" + name };
+            Load.BucketMoves.Add(staged);
+            taken.Add(staged.To);
+            n++;
+        }
+        string where = string.Join(", ", labels);
+        AfterBucketChange(n > 0 ? $"Staged: {n} game(s) move to {where} at Save changes (nothing is moved before then)." : $"Already in {where}.");
+    }
+
+    static readonly BucketTarget[] AllTargets = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.Homebrew, BucketTarget.AetherOnline, BucketTarget.Root];
+
+    public async Task MoveSelectedTo()
+    {
+        var rows = SelectedRows().ToList();
+        if (rows.Count == 0) { Status.Text = "Select the games to move first."; return; }
+        var choice = await (MoveToPrompt ?? DefaultMoveToDialog)(this, AllTargets);
+        if (choice is BucketTarget t and not BucketTarget.Leave) StageMove(rows, t);
+    }
+
+    /// <summary>CHECK's "Move to its bucket": each selected game to where its own disc says.</summary>
+    public void MoveSelectedToOwnBucket()
+    {
+        var rows = SelectedRows().Where(r => KindOf(r) != OnlineKind.None).ToList();
+        if (rows.Count == 0) { Status.Text = "Select the games to move first."; return; }
+        StageMove(rows, r => OnlineBuckets.TargetFor(KindOf(r), r.Sid), stage: true);
+    }
+
+    /// <summary>Remove: a staged add is dropped; a game in a bucket goes back to the card root (a move, staged).</summary>
+    public void RemoveSelectedFromBucket()
+    {
+        if (Load is not { Problem: null }) return;
+        var adds = (GameList.SelectedItems?.Cast<object>() ?? []).OfType<PendingAddRow>().ToList();
+        var rows = SelectedRows().Where(r => OnlineBuckets.BucketOf(PlannedPath(r)) != OnlineKind.None).ToList();
+        if (adds.Count == 0 && rows.Count == 0) { Status.Text = "Select the games to take out of the bucket first."; return; }
+        Stage();
+        foreach (var a in adds) Load.PendingAdds.Remove(a.Add);
+        // a game only staged into the bucket: its move is dropped; one on the card in the bucket: moved to the root
+        var staged = rows.Where(r => PlannedPath(r) != r.Path && OnlineBuckets.BucketOf(r.Path) == OnlineKind.None).ToList();
+        if (staged.Count > 0)
+        {
+            foreach (var r in staged) Load.BucketMoves.RemoveAll(m => m.From == r.Path || (m.Folder && (r.Path.StartsWith(m.From + "/", StringComparison.Ordinal))));
+        }
+        var onCard = rows.Except(staged).ToList();
+        if (onCard.Count > 0) StageMove(onCard, _ => BucketTarget.Root, stage: false);
+        else AfterBucketChange($"Removed {adds.Count + staged.Count} staged change(s).");
+    }
+
+    public void LeaveSelectedHere()
+    {
+        var rows = SelectedRows().ToList();
+        if (rows.Count == 0) return;
+        foreach (var r in rows) LeaveSet().Add(r.Path);
+        SaveLeaveSet();
+        AfterBucketChange($"Left {rows.Count} game(s) where they are (kept in this PC's settings for this card).");
+    }
+
+    /// <summary>Stages copies of images from the PC (.cue/.iso, or folders searched for them) into `bucket` (None: where
+    /// each disc's header puts it). A plain disc dropped on Aether Online is offered "Make an Aether Online disc" when a
+    /// listed patch is for it, else XBAND &amp; NetLink instead.</summary>
+    public async Task StageAdds(IEnumerable<string> paths, OnlineKind bucket)
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        var images = new List<string>();
+        foreach (var p in paths)
+        {
+            if (Directory.Exists(p))
+            {
+                var all = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).ToList();
+                var cues = all.Where(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)).ToList();
+                var named = cues.SelectMany(c => OnlineBuckets.AddFiles(c).Skip(1)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                images.AddRange(cues);
+                images.AddRange(all.Where(f => f.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) && !named.Contains(f)));
+            }
+            else images.Add(p);
+        }
+        var taken = new HashSet<string>(Load.BucketMoves.Select(m => m.To), StringComparer.OrdinalIgnoreCase);
+        taken.UnionWith(Load.PendingAdds.Select(a => a.To));
+        var adds = new List<PendingAdd>();
+        var refused = new List<string>();
+        bool askedAether = false, toXband = false;
+        foreach (var img in images)
+        {
+            var kind = await Task.Run(() => OnlineBuckets.Detect(img));
+            BucketTarget? target = null;
+            if (bucket == OnlineKind.AetherOnline && kind != OnlineKind.AetherOnline)
+            {
+                if (!askedAether)
+                {
+                    askedAether = true;
+                    bool patch = false;
+                    try { patch = (await Task.Run(() => Core.Online.OnlinePatcher.Find(OnlineList, Path.GetDirectoryName(img)!))).Count > 0; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    if (patch && await Ask2("Make an Aether Online disc?", $"{Path.GetFileName(img)} is not an Aether Online disc, but an Aether Online patch is for it. Make an Aether Online disc from it now?"))
+                    { await MakeOnlineDiscs(Path.GetDirectoryName(img)); return; }
+                    toXband = await Ask2("Put it in XBAND & NetLink?", "Aether Online holds only Aether Online discs. Put the other disc(s) in XBAND & NetLink instead?");
+                }
+                if (!toXband) { refused.Add($"{Path.GetFileName(img)}: not an Aether Online disc"); continue; }
+            }
+            else if (bucket == OnlineKind.AetherOnline) target = BucketTarget.AetherOnline;
+            if (OnlineBuckets.MakeAdd(Load.Root, img, target, taken, out var why) is PendingAdd a) adds.Add(a);
+            else refused.Add(why ?? img);
+        }
+        if (adds.Count > 0)
+        {
+            Stage();
+            Load.PendingAdds.AddRange(adds);
+        }
+        AfterBucketChange((adds.Count > 0 ? $"Staged: {adds.Count} disc image(s) copied onto the card at Save changes ({string.Join(", ", adds.Take(3).Select(a => "/" + a.To))}{(adds.Count > 3 ? ", ..." : "")})." : "Nothing was added.")
+                          + (refused.Count > 0 ? " Not added: " + string.Join("; ", refused.Take(4)) : ""));
+    }
+
+    Task<bool> Ask2(string title, string text) => (YesNoPrompt ?? DefaultYesNo)(this, title, text);
+
+    async Task<bool> DefaultYesNo(MainWindow owner, string title, string text) => await CardWriteGuardStyleAsk(owner, title, text);
+
+    static async Task<bool> CardWriteGuardStyleAsk(Window owner, string title, string text)
+    {
+        bool result = false;
+        var w = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false };
+        var yes = new Button { Content = "Yes" };
+        var no = new Button { Content = "No", IsDefault = true };
+        yes.Click += (_, _) => { result = true; w.Close(); };
+        no.Click += (_, _) => w.Close();
+        w.Content = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children =
+        {
+            new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } },
+        } };
+        AppTheme.ApplyToWindow(w);
+        await w.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task AddGames()
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        IReadOnlyList<string>? picked;
+        if (AddGamesPrompt != null) picked = await AddGamesPrompt(this);
+        else
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Disc images to add (.cue or .iso)", AllowMultiple = true,
+                FileTypeFilter = [new FilePickerFileType("Disc images") { Patterns = ["*.cue", "*.iso"] }],
+            });
+            picked = [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
+        }
+        if (picked is { Count: > 0 }) await StageAdds(picked, BucketOfView(_activeView));
+    }
+
+    /// <summary>The Gather wizard: the card's online discs outside the buckets and the user's own "!_NET..." folders,
+    /// each with its destination (editable); confirming stages the moves (one Ctrl+Z); Save changes writes them.</summary>
+    public async Task GatherFromMyFolders()
+    {
+        if (Load is not { Problem: null } load) { Status.Text = "Open an Aether card first."; return; }
+        if (OnlineScanTaskForTests != null) await OnlineScanTaskForTests;
+        Status.Text = "Reading the card's online discs...";
+        var staged = load.BucketMoves.Select(m => m.From).ToHashSet(StringComparer.Ordinal);
+        var discs = load.Rows.Where(r => !r.Removed && !staged.Any(s => r.Path == s || r.Path.StartsWith(s + "/", StringComparison.Ordinal)))
+                        .Select(r => new OnlineBuckets.Disc(r.Path, KindOf(r), r.Sid)).ToList();
+        var leave = LeaveSet();
+        var items = (await Task.Run(() => OnlineBuckets.Gather(load.Root, discs))).Where(i => !leave.Contains(i.From)).ToList();
+        if (items.Count == 0) { Status.Text = "Nothing to gather: every online disc is in its bucket already."; return; }
+        var chosen = await (GatherPrompt ?? DefaultGatherDialog)(this, items);
+        if (chosen == null) { Status.Text = "Gather: cancelled, nothing staged."; return; }
+        var go = chosen.Where(i => i.Target != BucketTarget.Leave).ToList();
+        if (go.Count == 0) { Status.Text = "Gather: everything left where it is."; return; }
+        Stage();
+        var taken = new HashSet<string>(load.BucketMoves.Select(m => m.To), StringComparer.OrdinalIgnoreCase);
+        taken.UnionWith(load.PendingAdds.Select(a => a.To));
+        foreach (var i in go)
+        {
+            string parent = OnlineBuckets.FolderOf(i.Target)!;
+            string name = OnlineBuckets.FreeName(load.Root, parent, i.Name, taken);
+            string to = parent == "" ? name : parent + "/" + name;
+            taken.Add(to);
+            load.BucketMoves.Add(new BucketMove(i.From, to, i.Folder));
+        }
+        AfterBucketChange($"Staged: {go.Count} item(s) move into the buckets at Save changes ({chosen.Count - go.Count} left where they are). Nothing has moved yet.");
+    }
+
+    async Task<IReadOnlyList<GatherItem>?> DefaultGatherDialog(MainWindow owner, IReadOnlyList<GatherItem> items)
+    {
+        var w = new GatherWindow(items);
+        await w.ShowDialog(owner);
+        return w.Result;
+    }
+
+    async Task<BucketTarget?> DefaultMoveToDialog(MainWindow owner, IReadOnlyList<BucketTarget> targets)
+    {
+        BucketTarget? result = null;
+        var w = new Window { Title = "Move to", Width = 360, SizeToContent = SizeToContent.Height, CanResize = false };
+        var panel = new StackPanel { Margin = new Thickness(16), Spacing = 6 };
+        panel.Children.Add(new TextBlock { Text = "Move the selected games to:", Margin = new Thickness(0, 0, 0, 6) });
+        foreach (var t in targets)
+        {
+            var b = new Button { Content = OnlineBuckets.Label(t), HorizontalAlignment = HorizontalAlignment.Stretch };
+            b.Click += (_, _) => { result = t; w.Close(); };
+            panel.Children.Add(b);
+        }
+        var cancel = new Button { Content = "Cancel", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        cancel.Click += (_, _) => w.Close();
+        panel.Children.Add(cancel);
+        w.Content = panel;
+        AppTheme.ApplyToWindow(w);
+        await w.ShowDialog(owner);
+        return result;
+    }
+
+    /// <summary>The row menu's move items.</summary>
+    IEnumerable<Control> BucketMenuItems()
+    {
+        MenuItem Item(string text, Func<Task> act) { var m = new MenuItem { Header = text }; m.Click += async (_, _) => await act(); return m; }
+        yield return new Separator();
+        yield return Item("Move to Aether Online", () => { StageMove(SelectedRows(), BucketTarget.AetherOnline); return Task.CompletedTask; });
+        yield return Item("Move to XBAND & NetLink (its region, or Homebrew)", () =>
+        {
+            StageMove(SelectedRows(), r => OnlineBuckets.Region(r.Sid), stage: true);
+            return Task.CompletedTask;
+        });
+        yield return Item("Move to the library root", () => { StageMove(SelectedRows(), BucketTarget.Root); return Task.CompletedTask; });
+        yield return Item("Move to…", MoveSelectedTo);
+    }
+
+    // ---------------- drag and drop ----------------
+
+    static readonly DataFormat<string> RowsFormat = DataFormat.CreateInProcessFormat<string>("aether-card-rows");
+    Point? _dragStart;
+    PointerPressedEventArgs? _dragPress;
+
+    void OnRowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        _dragStart = null;
+        _dragPress = null;
+        if (!e.GetCurrentPoint(GameList).Properties.IsLeftButtonPressed) return;
+        // only a press on a game's own row starts a drag (never in the rename box, a chevron or a folder row)
+        bool onGame = false;
+        for (var v = e.Source as Visual; v != null && v != GameList; v = v.GetVisualParent())
+        {
+            if (v is TextBox) return;
+            if (v is ListBoxItem { DataContext: GameRow or DiscSetListRow }) { onGame = true; break; }
+        }
+        if (!onGame) return;
+        _dragStart = e.GetPosition(GameList);
+        _dragPress = e;
+    }
+
+    async void OnRowPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragStart is not Point start || _dragPress is not { } press || !e.GetCurrentPoint(GameList).Properties.IsLeftButtonPressed) return;
+        var p = e.GetPosition(GameList);
+        if (Math.Abs(p.X - start.X) + Math.Abs(p.Y - start.Y) < 12) return;
+        _dragStart = null;
+        _dragPress = null;
+        var rows = SelectedRows().ToList();
+        if (rows.Count == 0) return;
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(RowsFormat, string.Join("\n", rows.Select(r => r.Path))));
+        try { await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move); }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { }
+    }
+
+    /// <summary>The bucket under the pointer in the sidebar (None when not over a bucket row).</summary>
+    OnlineKind DropBucketAt(DragEventArgs e)
+    {
+        for (var v = e.Source as Visual; v != null; v = v.GetVisualParent())
+            if (v is ListBoxItem { DataContext: NavViewItem item }) return BucketOfView(item.Kind);
+        return OnlineKind.None;
+    }
+
+    void OnDragOver(DragEventArgs e, OnlineKind bucket)
+    {
+        bool files = e.DataTransfer.Contains(DataFormat.File), rows = e.DataTransfer.Contains(RowsFormat);
+        e.DragEffects = bucket != OnlineKind.None && (files || rows) ? (rows ? DragDropEffects.Move : DragDropEffects.Copy) : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    async Task OnDrop(DragEventArgs e, OnlineKind bucket)
+    {
+        e.Handled = true;
+        if (bucket == OnlineKind.None || Load is not { Problem: null }) return;
+        if (e.DataTransfer.TryGetValue(RowsFormat) is string rowText)
+        {
+            var paths = rowText.Split('\n').ToHashSet(StringComparer.Ordinal);
+            await DropRows(Load.Rows.Where(r => paths.Contains(r.Path)).ToList(), bucket);
+        }
+        else if (e.DataTransfer.TryGetFiles() is { } items)
+            await StageAdds([.. items.Select(i => i.TryGetLocalPath()).OfType<string>()], bucket);
+    }
+
+    /// <summary>Rows dropped on a bucket: Aether Online as such; XBAND &amp; NetLink into each disc's own subfolder.</summary>
+    public Task DropRows(IReadOnlyList<GameRow> rows, OnlineKind bucket)
+    {
+        if (bucket == OnlineKind.AetherOnline) StageMove(rows, BucketTarget.AetherOnline);
+        else StageMove(rows, r => OnlineBuckets.Region(r.Sid), stage: true);
+        return Task.CompletedTask;
+    }
+}

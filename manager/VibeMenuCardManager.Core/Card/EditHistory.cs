@@ -28,6 +28,9 @@ public sealed class EditSnapshot
     public required MenuSettings? SettingsEdit;
     public required Dictionary<string, PerGameEntry> PerGameEdits;
     public required List<StagedTheme> PendingThemes;
+    /// <summary>The online buckets' staged moves and adds (immutable records: a shallow copy is a snapshot).</summary>
+    public required List<BucketMove> BucketMoves;
+    public required List<PendingAdd> PendingAdds;
 }
 
 public sealed class EditHistory
@@ -55,6 +58,8 @@ public sealed class EditHistory
         SettingsEdit = load.SettingsEdit,
         PerGameEdits = load.PerGameEdits.ToDictionary(kv => kv.Key, kv => Copy(kv.Value)),
         PendingThemes = [.. load.PendingThemes],
+        BucketMoves = [.. load.BucketMoves],
+        PendingAdds = [.. load.PendingAdds],
     };
 
     static PerGameEntry Copy(PerGameEntry e) => new() { Id = e.Id, Title = e.Title, Loader = e.Loader, Saves = e.Saves, Slot = e.Slot, Cheats = e.Cheats, Igr = e.Igr };
@@ -75,6 +80,8 @@ public sealed class EditHistory
         load.SettingsEdit = s.SettingsEdit;
         load.PerGameEdits = s.PerGameEdits.ToDictionary(kv => kv.Key, kv => Copy(kv.Value));
         load.PendingThemes = [.. s.PendingThemes];
+        load.BucketMoves = [.. s.BucketMoves];
+        load.PendingAdds = [.. s.PendingAdds];
     }
 
     /// <summary>Call before making a change: pushes the current state onto the undo stack (capped at MaxLevels,

@@ -3,7 +3,9 @@
 // cover, match override, metadata, disc sets) changes only this in-memory session until Apply() runs as one
 // transaction. Game and folder file management (adding, removing, creating folders) stays in Explorer -- same as
 // Satiator Rings -- with one exception: the disc-set editor's "Organize on card" moves a set's own images into one
-// folder (DiscSetOrganizer: renames on the card, journaled, never a copy, never a delete, undone on any failure).
+// folder (DiscSetOrganizer: renames on the card, journaled, never a copy, never a delete, undone on any failure), and
+// the online buckets (OnlineBuckets): games moved into and out of /XBAND & NetLink and /AetherOnlineGames the same way,
+// and disc images from the PC copied into them (never over an existing name, undone on any failure).
 // OpenCard()/Refresh rescans the card so anything the user added or removed in Explorer shows up here. Apply() runs
 // those moves first, then writes BOX.TGA/FOLDER.PNG/FAVS.TXT/PERGAME.INI/USEREDIT.INI, then rebuilds GAMES.DB/
 // LIBRARY.IDX/ART.PAK (CardRebuilder) from the card as it now stands, so the menu picks up both the staged edits and
@@ -188,6 +190,11 @@ public sealed class CardLoad
     /// <summary>/aether/DISCSET.JNL's steps when an organize was cut part-way (null: none): the next Save changes puts
     /// them back (DiscSetOrganizer.Recovery) before anything else.</summary>
     public List<MoveStep>? PendingRecovery;
+    /// <summary>The online buckets (OnlineBuckets): staged moves into, out of and between the bucket folders, written
+    /// by Save changes as one more MovePlan beside the disc-set organize, in order.</summary>
+    public List<BucketMove> BucketMoves = [];
+    /// <summary>The online buckets: disc images from the PC staged to be copied onto the card at Save changes.</summary>
+    public List<PendingAdd> PendingAdds = [];
 }
 
 public sealed record StagedTheme(string Name, byte[] ThemeIni, byte[] BgBin);
@@ -406,6 +413,12 @@ public static class CardEditSession
         if (SettingsChanged(load)) o.Add("the menu's settings in /aether/SETTINGS.INI (other lines kept as they are)");
         if (load.PendingThemes.Count > 0) o.Add($"{load.PendingThemes.Count} new theme(s) in /aether/THEMES ({string.Join(", ", load.PendingThemes.Select(t => t.Name))})");
         if (ChangedPerGame(load).Count is int pg and > 0) o.Add($"per-game options for {pg} game(s) in /aether/PERGAME.INI");
+        if (load.BucketMoves.Count > 0)
+            o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.XbandFolder}, Aether Online): " +
+                  "files are MOVED on the card, not copied, nothing is deleted, your saves stay where they are; a PC backup of your saves and settings is taken first");
+        if (load.PendingAdds.Count > 0)
+            o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
+                  string.Join(", ", load.PendingAdds.Take(5).Select(a => "/" + a.To)) + (load.PendingAdds.Count > 5 ? ", ..." : ""));
         if (load.PendingRestoreFrom is string snap) o.Add($"restoring the PC backup from {snap}" +
             (load.PendingRestoreRawFiles.Count > 0 ? $" ({load.PendingRestoreRawFiles.Count} file(s) written as-is: CHEATS.PAK/saves)" : ""));
         o.Add("then rescan the card and rebuild /aether/GAMES.DB, LIBRARY.IDX and ART.PAK so the menu sees the changes");
@@ -415,7 +428,7 @@ public static class CardEditSession
     public static bool HasChanges(CardLoad load) =>
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
-        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0;
+        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -461,6 +474,22 @@ public static class CardEditSession
         return o;
     }
 
+    /// <summary>Every plan of moves this save runs: the disc-set organizes, then the online buckets' moves (one plan),
+    /// each checked against the card and against the others' destinations.</summary>
+    public static List<MovePlan> MovePlans(string root, CardLoad load)
+    {
+        var o = OrganizePlans(root, load);
+        if (load.BucketMoves.Count > 0)
+        {
+            var taken = new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase);
+            o.Add(OnlineBuckets.Plan(root, load.BucketMoves, taken));
+        }
+        return o;
+    }
+
+    /// <summary>True when this save moves anything on the card (a disc-set organize or the online buckets).</summary>
+    public static bool Moves(CardLoad load) => load.DiscSets.Any(s => s.Organize && !s.Split) || load.BucketMoves.Count > 0;
+
     /// <param name="meter">detailed progress: the moves, the covers and settings, the rebuild. Every step can be
     /// cancelled: a cancel undoes whatever this save had written.</param>
     public static ApplyReport Apply(Saves.CardFs fs, CardLoad load, uint date, Action<string>? progress, CancellationToken token,
@@ -479,22 +508,22 @@ public static class CardEditSession
             var organize = load.DiscSets.Where(s => s.Organize && !s.Split).ToList();
             if (load.PendingRecovery != null)
             {
-                if (organize.Count > 0) throw new IOException("an earlier organize was cut off: save once to put it back, then organize again");
+                if (Moves(load)) throw new IOException("an earlier organize was cut off: save once to put it back, then organize again");
                 var rec = DiscSetOrganizer.Recovery(fs.Root, load.PendingRecovery);
                 plans.Add(rec);
                 meter?.Step("Putting back an interrupted organize", rec.Moves);
                 DiscSetOrganizer.Execute(fs, rec, undo, progress, token, meter);
                 report.Steps.Add($"PUT BACK: {rec.Moves} item(s) an interrupted organize had moved");
             }
-            else if (organize.Count > 0)
+            else if (Moves(load))
             {
                 // a journal this session did not read (an earlier save that could not undo every move): never
                 // replaced, it is the only record of those moves -- reopen the card to put them back first
                 if (DiscSetOrganizer.ReadJournal(fs.Root) != null)
                     throw new IOException($"/{DiscSetOrganizer.Journal} is on the card from an organize that was not finished: reopen the card and save once to put it back");
-                var todo = OrganizePlans(fs.Root, load);
+                var todo = MovePlans(fs.Root, load);
                 if (todo.FirstOrDefault(p => !p.Ok) is MovePlan bad)
-                    throw new IOException($"organize {bad.SetName}: {string.Join("; ", bad.Errors)}");
+                    throw new IOException($"move {bad.SetName}: {string.Join("; ", bad.Errors)}");
                 if (todo.Any(p => p.Steps.Count > 0))
                 {
                     token.ThrowIfCancellationRequested();
@@ -502,12 +531,13 @@ public static class CardEditSession
                     fs.WriteReplace("/" + DiscSetOrganizer.Journal, Encoding.UTF8.GetBytes(DiscSetOrganizer.JournalText(todo)));
                     journalOurs = true;
                 }
-                meter?.Step("Moving disc-set files on the card", todo.Sum(p => p.Moves));
+                meter?.Step("Moving files on the card", todo.Sum(p => p.Moves));
                 foreach (var plan in todo)
                 {
                     plans.Add(plan);
                     DiscSetOrganizer.Execute(fs, plan, undo, progress, token, meter);
-                    report.Steps.Add($"ORGANIZED: {plan.SetName} in /{plan.SetFolder} ({plan.Moves} move(s))");
+                    report.Steps.Add(plan.SetFolder != "" ? $"ORGANIZED: {plan.SetName} in /{plan.SetFolder} ({plan.Moves} move(s))"
+                                                          : $"MOVED: {plan.SetName} ({plan.Moves} move(s))");
                 }
                 // the set's new folder is its row in the menu: with no art of its own and no set cover chosen, it takes
                 // a copy of its first disc's BOX.TGA as FOLDER.TGA (a small file; the discs keep their own covers)
@@ -528,6 +558,52 @@ public static class CardEditSession
                     undo.Add(() => { try { File.Delete(dest); } catch (IOException) { } });
                     report.Steps.Add($"FOLDER ART: /{plan.SetFolder} (its first disc's cover)");
                 }
+            }
+
+            // the online buckets' adds: disc images copied from the PC into new folders (never over an existing name),
+            // each copied file and made folder undone on a failure or a cancel
+            if (load.PendingAdds.Count > 0)
+            {
+                meter?.Step("Copying disc images onto the card", load.PendingAdds.Count);
+                foreach (var add in load.PendingAdds)
+                {
+                    token.ThrowIfCancellationRequested();
+                    fs.Verify();
+                    if (!fs.Absent("/" + add.To)) throw new IOException($"/{add.To} already exists on the card: nothing is copied onto it");
+                    var made = new List<string>();
+                    for (string d = add.To; d != "" && fs.Absent("/" + d); d = d.LastIndexOf('/') is int i and >= 0 ? d[..i] : "") made.Insert(0, d);
+                    foreach (var d in made)
+                    {
+                        fs.MkDir("/" + d);
+                        string host = fs.Host("/" + d);
+                        undo.Add(() => { try { if (!Directory.EnumerateFileSystemEntries(host).Any()) Directory.Delete(host); } catch (IOException) { } });
+                    }
+                    foreach (var f in OnlineBuckets.AddFiles(add.Source))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        fs.Verify();
+                        string dest = Path.Combine(fs.Host("/" + add.To), Path.GetFileName(f));
+                        undo.Add(() => { try { File.Delete(dest); } catch (IOException) { } });
+                        CopyFile(f, dest, token);
+                    }
+                    report.Steps.Add($"ADDED: /{add.To}");
+                    progress?.Invoke($"ADDED: /{add.To}");
+                    meter?.Done(add.To);
+                }
+            }
+            // a bucket folder this save filled gets its folder art when it has none yet (made now, or made by hand)
+            foreach (var bucket in new[] { OnlineKind.Xband, OnlineKind.AetherOnline })
+            {
+                string top = OnlineBuckets.RootOf(bucket);
+                bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket);
+                string dir = fs.Host("/" + top);
+                if (!touched || !Directory.Exists(dir)) continue;
+                if (Directory.EnumerateFiles(dir).Any(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()))) continue;
+                fs.Verify();
+                string dest = Path.Combine(dir, "FOLDER.PNG");
+                File.WriteAllBytes(dest, OnlineBuckets.FolderArt(bucket));
+                undo.Add(() => { try { File.Delete(dest); } catch (IOException) { } });
+                report.Steps.Add($"FOLDER ART: /{top}");
             }
 
             meter?.Step("Writing covers and settings");
@@ -771,6 +847,25 @@ public static class CardEditSession
             throw new ApplyStoppedException($"Save changes stopped ({e.Message}); every staged edit before the rebuild was undone." +
                 (report.Stranded.Count > 0 ? $" Could NOT undo: {string.Join("; ", report.Stranded)}" : ""), e);
         }
+    }
+
+    /// <summary>A copy that checks the token between blocks and flushes to the device before it returns; its size is
+    /// checked against the source's.</summary>
+    static void CopyFile(string from, string to, CancellationToken token)
+    {
+        using (var src = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
+        using (var dst = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.WriteThrough))
+        {
+            var buf = new byte[1 << 20];
+            int n;
+            while ((n = src.Read(buf, 0, buf.Length)) > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                dst.Write(buf, 0, n);
+            }
+            dst.Flush(flushToDisk: true);
+        }
+        if (new FileInfo(to).Length != new FileInfo(from).Length) throw new IOException($"the copy of {from} is short");
     }
 
     /// <summary>This save's journal goes once every move is back; it stays (for the next save) when one could not be.</summary>
