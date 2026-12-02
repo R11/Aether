@@ -179,6 +179,25 @@ static void sd_gap(void)
         if (om_frcgap_step(&g, om_ut_frc())) { om_sd_gap_late++; return; }
 }
 
+/* Aether Online: the NetLink modem powered once a boot, before slInitSystem, while nothing else drives the SMPC, as R11's
+ * switchboard powers it (saturn-io's retail NEOFF / NEON, before its own pad INTBACK starts) and the homebrew NetLink
+ * games once at start-up; left on: Go online then opens it with no SMPC command (ONLINE.BIN, onnet.c). Hardware test 1,
+ * 2026-12-02: issued later, beside SGL's per-frame INTBACK, NEON timed out on SF four ways. No ASR0 write (the homebrew
+ * games make none; the modem is CS2). A call a game left up drops here (NEOFF). */
+#define NL_SF     (*(volatile uint8_t *)0x20100063u)
+#define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
+static void netlink_on(void)
+{   /* NEOFF then NEON in the homebrew games' form (saturn_uart16550.h saturn_smpc_command: SF idle, SF = 1, COMREG, SF
+     * idle; bounded here), each followed by saturn-io's retail delay (104,999 passes of a 4-cycle loop) */
+    uint32_t i, k, n;
+    for (k = 0; k < 4; k++) {
+        for (i = 0; i < 2000000u && (NL_SF & 1u); i++)
+            ;
+        if (k == 0 || k == 2) { NL_SF = 1; NL_COMREG = (uint8_t)(k ? 0x0A : 0x0B); }
+        else { n = 0x19A27; __asm__ volatile("1: dt %0\n\tbf.s 1b\n\tnop" : "+r"(n) : : "t"); }
+    }
+}
+
 void ss_main(void)
 {
     char sum[3][41];
@@ -190,8 +209,9 @@ void ss_main(void)
         om_ret_copy16((volatile void *)OM_SND_RETURN, 0);
         g_om_ret_ok = om_ret_take(&raw, &g_om_ret);
     }
+    netlink_on();
     slInitSystem(TV_320x224, om_tex, 1);
-    om_exit_set_silence(om_audio_handoff);               /* review-final-m3 I1: both error-screen exits and the menu's
+    om_exit_set_silence(om_audio_handoff);              /* review-final-m3 I1: both error-screen exits and the menu's
                                                           * A+B+C+Start key every slot off first (guarded until SNDOFF) */
     om_text_clear();
     if ((rc = om_art_init()) != 0)

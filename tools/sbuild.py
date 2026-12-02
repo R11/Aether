@@ -87,6 +87,9 @@ COLD_OS = frozenset({
     "menu/app/popup.c", "menu/src/cheatfile.c",
     # the library tree: built once per card load, moved once per key; per frame only its one-line getters (-240 B)
     "menu/src/tree.c",
+    # the ART.PAK reader: opened once a card load, looked up once an art job (a selection change), never per frame;
+    # Aether Online (hardware test 1, 2026-12-02): room for main.c's boot NEOFF / NEON under the 64 KB floor
+    "menu/src/artpak.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
