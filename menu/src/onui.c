@@ -38,7 +38,7 @@ static void request(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
 /* the button each dialog opens on: the boards' (F3.b3 Stay), Disconnect on Cancel (the user's call) */
 static uint8_t dl_default(uint8_t dl) { return dl == OM_DL_LEAVE_ROOM || dl == OM_DL_DISCONNECT; }
 static int two_buttons(uint8_t dl) { return dl != OM_DL_NAME_TAKEN && dl != OM_DL_CANT_JOIN && dl != OM_DL_HELP &&
-                                              dl != OM_DL_ROOM_ACT; }
+                                              dl != OM_DL_ROOM_ACT && dl != OM_DL_CONNTEST; }
 
 static void dialog(om_onui *u, uint8_t dl, const char *title, const char *line)
 {
@@ -413,6 +413,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
             u->cur = (uint8_t)(strlen(u->edit) - 1u);
             to(u, OM_SC_NAME, 0);
         } else if (u->sel == 2) u->pop_all ^= 1;
+        else if (u->sel == 3) dialog(u, OM_DL_CONNTEST, "Connection test", "");
         else if (u->sel == 4) to(u, OM_SC_TERMS, 0);
         else if (u->sel == 5) dialog(u, OM_DL_DISCONNECT, "Disconnect?", "");
         return;

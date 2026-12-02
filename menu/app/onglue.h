@@ -32,6 +32,7 @@ int om_nh_handover(void);                   /* the UART quiet and let go, the ca
 enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
     uint8_t st, again, tries, misses;       /* again: reconnecting (RECONNECTED, not the checklist) */
+    uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
     uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */
     uint32_t next_poll;

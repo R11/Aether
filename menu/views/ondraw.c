@@ -766,6 +766,12 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         break;
     case OM_DL_NAME_TAKEN: cat(cat(t, u->me[0] ? u->me : u->edit), " is taken"); ti = t; b[0] = "Pick another"; break;
     case OM_DL_RECONNECT_FAILED: ti = "Couldn't reconnect"; b[0] = "Try again"; b[1] = "Stay offline"; break;
+    case OM_DL_CONNTEST:                                /* the modem's link and the DreamPi's answer (frames: ~17 ms) */
+        if (u->sess.st != OM_SS_ONLINE || !l->bps) { ln = "Go online first."; break; }
+        cat(cat(num(cat(cat(num(t2, l->bps), " bps"), DOT "answers in "), l->rtt ? (uint32_t)l->rtt * 17u : 17u),
+                " ms"), l->rtt ? "" : " or less");
+        ln = t2;
+        break;
     case OM_DL_ROOM_ACT: {                              /* a room place's actions: a list, Up / Down, A takes one */
         s_zl = 6;
         box(90, 57, 230, 57 + 26 + 16 * u->n_acts, f, edge);
@@ -887,6 +893,7 @@ static void terms(const om_onui *u)
         tx(K_M, k->term, 22, y + 13);
         pen(c[C_PALE], bg);
         s_clip = 280;
+        s_mq = i == u->sel;                             /* the highlighted term's line scrolls when cut */
         tx(K_W, k->line, 22, y + 28);
     }
 }

@@ -1,6 +1,7 @@
 /* menu/app/onglue.c -- see onglue.h. BSD-3-Clause. */
 #include <string.h>
 #include "onglue.h"
+#include "nlc.h"                           /* g_frames: the client's frame clock (the POLL's round trip) */
 
 typedef char dm_agree[(int)SB_DM_ADAPTIVE == (int)OM_DM_ADAPTIVE && (int)SB_DM_FIXED == (int)OM_DM_FIXED &&
                       (int)SB_DM_BREAKS == (int)OM_DM_BREAKS ? 1 : -1];   /* the helper's delay modes */
@@ -125,7 +126,9 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     sb_start_t start;
     sb_load_t load;
     uint8_t next = 0;
+    uint32_t f0 = frame;
     int r = sbc_poll_menu(&g->state, &start, &load, g->page, false, &next);
+    if (r) g->rtt = (uint8_t)(g_frames - f0 > 255u ? 255u : g_frames - f0);   /* nlc.h's frame clock */
     if (!r) {
         if (sbc_error == SB_E_PENDING) { g->next_poll = frame; return; }   /* unanswered: its next try next frame */
         if (sbc_error == SB_E_CALL_ENDED || ++g->misses >= OM_GLUE_MISSES) { lost(g, u); return; }

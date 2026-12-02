@@ -25,7 +25,9 @@ enum { Z_PCLIP = 141, Z_PBODY = 140, Z_PHDR = 139, Z_PRING = 138, Z_PBAR = 137, 
 /* text slots */
 static om_ut s_label, s_title, s_meter, s_tab[3], s_row[NROW], s_rval[NROW], s_side[NSIDE], s_foot[NFOOT],
     s_badge[NFOOT], s_msg, s_star, s_up, s_dn, s_big;
-static uint32_t s_pool, s_mq_key, s_mq_t;
+static uint32_t s_pool, s_mq_key, s_mq_t, s_fps;    /* s_fps: the request's (x100); 0 = Animations Off, no marquee */
+static uint32_t s_tk, s_tt, s_nk, s_nt, s_rt;        /* the header title's and the list note's marquee keys and clocks;
+                                                     * s_rt the selected row's (s_mq_t is the footer message's) */
 static int16_t s_mq_row;                    /* .bss (om_pd_open sets it): the image's .data never changes */
 static om_style S;
 #define ANROW  OM_PA_ROWS                   /* About: a list line's slot is its index mod ANROW (one raster a step) */
@@ -61,12 +63,16 @@ int om_pd_open(om_pop_state *g)
     S = *g->req.sty;
     s_pool = POOL0;
     s_mq_row = -1;
+    s_fps = g->req.fps;
     if (g->kind == OM_POP_ABOUT) return about_open(g);
     e |= alloc(&s_label, 88, hs);
-    e |= alloc(&s_title, 256, ht);
+    e |= alloc(&s_title, 504, ht);                               /* whole, for its marquee */
     e |= alloc(&s_meter, 128, hs);
     for (i = 0; i < 3; i++) e |= alloc(&s_tab[i], 56, hs);
-    for (i = 0; i < NROW; i++) { e |= alloc(&s_row[i], 168, hs); e |= alloc(&s_rval[i], 48, hs); }
+    for (i = 0; i < NROW; i++) {                                 /* row 0 also holds an empty list's note (note_line) */
+        e |= alloc(&s_row[i], i ? 168 : 336, hs);
+        e |= alloc(&s_rval[i], 48, hs);
+    }
     for (i = 0; i < NSIDE; i++) e |= alloc(&s_side[i], 112, hs);
     for (i = 0; i < NFOOT; i++) { e |= alloc(&s_foot[i], 72, hs); e |= alloc(&s_badge[i], 16, 11); }
     e |= alloc(&s_msg, 288, hs);
@@ -172,9 +178,20 @@ static void header(const om_pop_state *g, const char *label, const char *title, 
         quad(cb->x0 + 2, cb->y0 + 2, cb->x1 - 2, cb->y1 - 2, mix(bg, 0x8000u, 128), Z_PICON - 1);
     }
     tracked(&s_label, label, S.acc2, bg, vis, lx = lb->x0, sbase(lb->y0));
-    text(&s_title, OM_FACE_TITLE, title ? title : g->req.title[0] ? g->req.title : "Every game", tb->x1 - tb->x0 + 1, S.txt, bg, vis,
-         tb->x0, tb->y0 + 1 + om_face_title.asc, 0);
-    ring(frame, tb->x0 + s_title.w + 8);
+    {   /* the game's name: a marquee when wider than its box */
+        int bw = tb->x1 - tb->x0 + 1, base = tb->y0 + 1 + om_face_title.asc;
+        om_ut_text(&s_title, OM_FACE_TITLE, title ? title : g->req.title[0] ? g->req.title : "Every game",
+                   s_fps ? -bw : bw);
+        om_ut_colors(&s_title, S.txt, bg, vis);
+        if (s_title.w > bw) {
+            if (s_tk != s_title.key) { s_tk = s_title.key; s_tt = 0; }
+            om_ut_marquee(&s_title, tb->x0, tb->x0, tb->x1, base - s_title.asc, base - s_title.asc + s_title.h - 1, base,
+                          om_marquee_off(s_tt++, s_title.full_w, bw, s_fps), om_marquee_period(s_title.full_w, bw),
+                          Z_PMQ - 4);
+        } else
+            om_ut_draw_base(&s_title, tb->x0, base, 0, Z_PTXT);
+        ring(frame, tb->x0 + (s_title.w < bw ? s_title.w : bw) + 8);
+    }
     if (meter) {
         int x0 = lb->x0 + s_label.w + 6 > mt->x0 ? lb->x0 + s_label.w + 6 : mt->x0;   /* never under the label */
         text(&s_meter, OM_FACE_SMALL, meter, mt->x1 - x0 + 1, S.txt, bg, vis, mt->x1, sbase(mt->y0), 1);
@@ -220,11 +237,11 @@ static void message(const char *m, uint16_t fg, uint16_t vis)
 {   /* in place of the hints; a marquee when wider than the footer */
     const om_pbox *f = B(PB_FOOT);
     int bw = f->x1 - f->x0 - 7, base = f->y0 + 1 + om_face_small.asc;
-    om_ut_text(&s_msg, OM_FACE_SMALL, m, -bw);
+    om_ut_text(&s_msg, OM_FACE_SMALL, m, s_fps ? -bw : bw);
     om_ut_colors(&s_msg, fg, S.ov_eff, vis);
     if (s_msg.key != s_mq_key) { s_mq_key = s_msg.key; s_mq_t = 0; }
     if (s_msg.full_w > bw && s_msg.w == s_msg.full_w) {
-        int32_t per = om_marquee_period(s_msg.full_w, bw), off = om_marquee_off(s_mq_t++, s_msg.full_w, bw, 5994u);
+        int32_t per = om_marquee_period(s_msg.full_w, bw), off = om_marquee_off(s_mq_t++, s_msg.full_w, bw, s_fps);
         om_ut_marquee(&s_msg, f->x0 + 4, f->x0 + 4, f->x0 + 4 + bw, f->y0, f->y1, base, off, per, Z_PMQ);
     } else
         om_ut_draw_base(&s_msg, f->x0 + 4, base, 0, Z_PTXT);
@@ -244,13 +261,28 @@ static void row_name(int i, const char *s, int x, int x1, int base, int sel, uin
 {
     om_ut *t = &s_row[i];
     int bw = x1 - x + 1;
-    om_ut_text(t, OM_FACE_SMALL, s, sel ? -bw : bw);
+    om_ut_text(t, OM_FACE_SMALL, s, sel && s_fps ? -bw : bw);
     om_ut_colors(t, fg, bg, vis);
     if (sel && t->full_w > bw && t->w == t->full_w) {
         static uint32_t k0;
-        if (s_mq_row != i || k0 != t->key) { s_mq_row = (int16_t)i; k0 = t->key; s_mq_t = 0; }
+        if (s_mq_row != i || k0 != t->key) { s_mq_row = (int16_t)i; k0 = t->key; s_rt = 0; }
         om_ut_marquee(t, x, x, x1, base - om_face_small.asc, base + om_face_small.desc, base,
-                      om_marquee_off(s_mq_t++, t->full_w, bw, 5994u), om_marquee_period(t->full_w, bw), Z_PMQ - 2);
+                      om_marquee_off(s_rt++, t->full_w, bw, s_fps), om_marquee_period(t->full_w, bw), Z_PMQ - 2);
+    } else
+        om_ut_draw_base(t, x, base, 0, Z_PTXT);
+}
+
+/* an empty list's note in row 0's slot (an error can run long): a marquee when wider than x..x1 */
+static void note_line(const char *s, int x, int x1, int base, uint16_t fg, uint16_t vis)
+{
+    om_ut *t = &s_row[0];
+    int bw = x1 - x + 1;
+    om_ut_text(t, OM_FACE_SMALL, s, s_fps ? -bw : bw);
+    om_ut_colors(t, fg, S.ov_eff, vis);
+    if (t->w > bw) {
+        if (s_nk != t->key) { s_nk = t->key; s_nt = 0; }
+        om_ut_marquee(t, x, x, x1, base - t->asc, base - t->asc + t->h - 1, base,
+                      om_marquee_off(s_nt++, t->full_w, bw, s_fps), om_marquee_period(t->full_w, bw), Z_PMQ - 6);
     } else
         om_ut_draw_base(t, x, base, 0, Z_PTXT);
 }
@@ -642,8 +674,7 @@ static void save_rows(om_pop_state *g, uint16_t vis)
         const char *why = p->list_rc ? (om_sv_unformatted(p->v, p->tab) ? "Not formatted, so no saves: A formats it"
                                          : om_sv_why(p->list_rc)) : p->tab == OM_SV_SD && p->sdlev ? "This set is empty"
                         : p->tab == OM_SV_SD ? "No saves on the card for this game" : "No saves here";
-        text(&s_row[0], OM_FACE_SMALL, why, lb->x1 - lb->x0 - 10, S.dim, S.ov_eff, vis, lb->x0 + 6,
-             sbase(lb->y0 + 1), 0);
+        note_line(why, lb->x0 + 6, lb->x0 + 6 + lb->x1 - lb->x0 - 10 - 1, sbase(lb->y0 + 1), S.dim, vis);
     }
 }
 

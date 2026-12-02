@@ -25,6 +25,7 @@ typedef struct {
     uint8_t nr, np;
     uint16_t online;                        /* players online (the chip's n) */
     const char *game;                       /* the game of the room we are in (NULL: unknown) */
+    uint16_t bps, rtt;                      /* Connection test: the modem's link (bps), the helper's answer (frames) */
 } om_odlobby;
 
 /* the rows Up / Down move over on the screen showing (0: none) */

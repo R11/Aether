@@ -93,6 +93,9 @@ COLD_OS = frozenset({
     # 2026-12-02 (Aether Online's room launch, Library chip and Online tile): the card files' common-header check
     # (once a file load) and the music files' header reader (once a track)
     "menu/src/om_fmt.c", "menu/src/sndfmt.c",
+    # room for the menus' marquees: the exits (a fatal error, the console reset: once, slSynch-paced) and the virtual
+    # folders' tiles (opened once a card load, decoded once an art job, as artpak.c)
+    "menu/app/fatal.c", "menu/src/vrtile.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",

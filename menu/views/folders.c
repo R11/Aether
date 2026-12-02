@@ -274,7 +274,7 @@ static void bar_update(uint16_t f256)
                (uint16_t)(om_c555_mix(Sty.list_eff, Sty.bar_r, f256) | 0x8000u), &s_bar_base);
 }
 
-static void style_update(void)
+static OM_COLD void style_update(void)
 {
     const om_theme *t = om_v2_theme();
     uint16_t panel = (uint16_t)(t->panel | 0x8000u), txt = (uint16_t)(t->text | 0x8000u);
@@ -419,7 +419,7 @@ static void rows_invalidate(void)
     s_sel_item = -1;
 }
 
-static void apply_view(const om_card *c)
+static OM_COLD void apply_view(const om_card *c)
 {
     om_browse_set(&s_b, s_ps.set.sort, genre_id(c, s_ps.set.filter_genre), s_ps.set.filter_region);
     rows_invalidate();
@@ -1177,7 +1177,7 @@ static void tool_loaded(void *ctx, char *msg, uint32_t cap)
     om_audio_save_state();
 }
 
-static void recent_written(void *ctx, char *msg, uint32_t cap)
+static OM_COLD void recent_written(void *ctx, char *msg, uint32_t cap)
 {   /* spec §7.1/§7.6: RECENT.TXT at the loading screen's commit point -- LAUNCHER.BIN has loaded and
      * passed its CRC, no cancel is possible any more, and High WRAM (this list, the
      * LIBRARY.IDX path pool in s_libbuf) is forfeit once it runs. The write touches only HWRAM (sd.c s_wbuf, the path
@@ -1504,7 +1504,7 @@ static PG_COLD void pg_header(const char *title, uint32_t nd)
         h[0] = (char)('0' + nd);
     }
     strcat(h, title);
-    om_ovdraw_game_title(h);
+    om_ovdraw_game_title(h, anim_marquee(1));
 }
 
 /* A on a game (user decision 2026-11-23: every launch goes through this panel, "Launch" its highlighted first row); on
@@ -1991,7 +1991,7 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     r.arena_cap = (uint32_t)sizeof *bufs->work;
     r.tables = om_art_lend();                              /* the art job dropped; finished covers stay on screen */
     r.tables_cap = OM_ART_LEND_BYTES;
-    r.fps = s_fps;
+    r.fps = s_ps.set.anim == OM_ANIM_OFF ? 0u : s_fps;          /* 0: Animations Off, the popup's text never scrolls */
     r.pump = pop_pump;
     if ((rc = om_pop_open(&r, (uint8_t *)bufs->work, why, sizeof why)) == 0) return 1;
     pop_closed(bufs, 0);
@@ -2291,7 +2291,7 @@ static const om_icon *badge_of(uint8_t btn)
     return btn < OM_BTN_COUNT ? k[btn] : &om_icon_badge_a;
 }
 
-static void pad_map_changed(void)
+static OM_COLD void pad_map_changed(void)
 {   /* the footer badges, the overlay hints, the auto-repeat (paging) and the launch hold-back follow the map */
     int i;
     for (i = 0; i < OM_NHINTS; i++)
@@ -2303,7 +2303,7 @@ static void pad_map_changed(void)
     om_istl_set_ok(om_remap_mask(&s_ps.set.pad, OM_ACT_OK, k_btn_mask));
 }
 
-static void save_settings(void)
+static OM_COLD void save_settings(void)
 {
     char msg[OM_TOAST_MSG];
     ph_mark pm = ph_now();
@@ -2330,7 +2330,7 @@ static const char *genre_name_at(const om_card *c, int16_t rank)
     return g ? g : "all";
 }
 
-static void show_theme(uint16_t i)
+static OM_COLD void show_theme(uint16_t i)
 {
     char msg[41];
     int rc;
@@ -2549,7 +2549,7 @@ static void track_motion(void)
     s_last_cur = s_b.cur;
 }
 
-static void list_changed(int dir)
+static OM_COLD void list_changed(int dir)
 {   /* folder enter (+1) / back (-1): the new list slides in from the right / left with a fade-in (150 ms) */
     om_tween_run(&s_list_dx, om_anim_dist(dir > 0 ? LIST_SLIDE : dir < 0 ? -LIST_SLIDE : 0, s_ps.set.anim), 0,
                  frames(150));
@@ -2658,7 +2658,7 @@ static void frame_draw(const om_card *c, const om_tree *t)
     else if (ov_on)
         om_ovdraw(&s_ov, s_ov.kind != OM_OV_NONE ? s_ov.kind : s_ov_kind_shown, &s_ps.set,
                   om_themes_name(s_ov.theme), genre_name_at(c, s_ov.genre), &s_ovg, ov_dx,
-                  (uint16_t)(ovp < 0 ? 0 : ovp), s_frame, s_fps, anim_marquee(0));
+                  (uint16_t)(ovp < 0 ? 0 : ovp), s_frame, s_fps, anim_marquee(0) ? 2 : anim_marquee(1));
     om_v1_set_safe(NULL);
     om_v2_set_safe(NULL);
     if (om_v1_dropped() && !s_v1_named) {                          /* M4: a full command list is a named error */
@@ -2751,8 +2751,8 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
 
 /* A on the library's Aether Online row (plan Task 4): ONLINE.BIN read from the menu's disc on first use (its window
  * is its own: it stays loaded), then the row's press (Go online? / the Lobby / an invite) */
-static OM_COLD void online_row(const om_card_bufs *bufs)
-{
+static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key)
+{   /* key: OM_ON_KEY_ROW, or OM_ON_KEY_AUTO at boot (Online settings' "Go online at start", /aether/ONLINE.INI) */
     int rc;
     om_art_invalidate();                                   /* no art file open while the disc image is read */
     om_loading_preload_drop();                             /* the work area is the directory's */
@@ -2764,7 +2764,7 @@ static OM_COLD void online_row(const om_card_bufs *bufs)
         om_sfx(OM_SFX_ERROR);
         return;
     }
-    online_sfx(om_online_press(OM_ON_KEY_ROW, 0));
+    online_sfx(om_online_press(key, 0));
 }
 
 void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs)
@@ -2806,6 +2806,11 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
     if (g_om_ret_ok) {                                             /* back from a tool: its panel, on its row */
         if (g_om_ret.ov_kind == OM_OV_GAME) s_ret_wait = 1;         /* the panel once its cover is in (below) */
         else ret_reopen(c, bufs);
+    }
+    {   /* Online settings' "Go online at start": ONLINE.INI's "at_start=1" (onnet.c writes it) */
+        char b[32];
+        uint32_t n;
+        if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10 && b[9] == '1') online_row(bufs, OM_ON_KEY_AUTO);
     }
     om_boot_step_begin(OM_BT_RASTER);                              /* step 6: this loop's first frame, shown */
     om_v2_hwstat_reset();                                          /* the diag screen's NBG2/VDP1 counters: the menu's */
@@ -3001,7 +3006,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                         pm = ph_now();                                 /* a launch blocks by design: not charged */
                     }
                 }
-                else if (r == 3) online_row(bufs);                     /* the Aether Online row */
+                else if (r == 3) online_row(bufs, OM_ON_KEY_ROW);      /* the Aether Online row */
                 else if (r) { list_changed(1); om_sfx(OM_SFX_SELECT); }
             }
             if (a & ACT(OM_ACT_FAV)) toggle_fav(c);

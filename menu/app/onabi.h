@@ -28,6 +28,7 @@
                                              * om_online_keep.idx); A sends OM_ON_KEY_PICK, B goes to Online */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 #define OM_ON_KEY_PICK 0x0002u              /* press: A on a game while OM_ON_F_PICK (om_online_keep.idx, bit 1 free) */
+#define OM_ON_KEY_AUTO 0x0004u              /* press: at boot, Online settings' "Go online at start" (bit 2 free) */
 
 typedef struct {
     char magic[8];

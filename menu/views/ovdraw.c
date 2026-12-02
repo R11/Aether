@@ -55,7 +55,7 @@ static const uint8_t k_hintcap[4] = { 80, 96, 96, 88 };   /* the hint templates 
 typedef char game_rows_visible[GSLOT(OM_OGR_RESET) < OM_OV_VIS && GSLOT(OM_OGR_PAD) == 7 && GSLOT(OM_OGR_LOADER) == 1 ? 1 : -1];
 static const char *const k_pg3[3] = { "Default", "On", "Off" };                  /* OM_PG_DEFAULT, ON, OFF */
 #define ARROW "\xE2\x80\xBA"
-static uint32_t s_mq[OM_OV_VIS];
+static uint32_t s_mq[OM_OV_VIS], s_gmq;                   /* s_gmq: the game's name's marquee clock */
 static char s_htxt_filter[OM_OVHINT_MAX];
 static uint32_t s_vkey[OM_OV_VIS];                         /* the value texture's key its marquee clock started on */
 static om_style Sty;
@@ -88,7 +88,7 @@ void om_ovdraw_alloc(void (*alloc)(om_ut *t, int cap, int h))
     alloc(&s_flabel, 56, hs);
     for (i = 0; i < 4; i++) alloc(&s_hint[i], k_hintcap[i], hs);
     for (i = 0; i < GL_N; i++) alloc(&s_glabel[i], k_glcap[i], hs);
-    alloc(&s_gtitle, 104, hs);
+    alloc(&s_gtitle, 504, hs);                                      /* whole, for its marquee */
     for (i = 0; i < 5; i++) {
         alloc(&s_rflag[i], OM_FLAG_TEX_W, OM_FLAG_H);
         alloc(&s_rname[i], 48, hs);
@@ -131,9 +131,11 @@ static uint16_t bar_at(int x)
     return om_c555_mix(Sty.ovbar_l, Sty.ovbar_r, (uint32_t)(x - s_bx0) * 256u / (uint32_t)(b->x1 - s_bx0));
 }
 
-void om_ovdraw_game_title(const char *name)
-{   /* at open, not per frame: the game's name after "Launch Options", cut with a fade at the panel's edge */
-    om_ut_text(&s_gtitle, OM_FACE_SMALL, name, om_box_w(OM_B_OV_TITLE) - s_title[3].w - 6);
+void om_ovdraw_game_title(const char *name, int marquee)
+{   /* at open, not per frame: the game's name after "Launch Options" (a marquee when wider than its room) */
+    int w = om_box_w(OM_B_OV_TITLE) - s_title[3].w - 6;
+    om_ut_text(&s_gtitle, OM_FACE_SMALL, name, marquee ? -w : w);
+    s_gmq = 0;
 }
 
 /* dim: drawn in the dim colour even when selected (a game with no id: only Launch applies); it still edits */
@@ -154,6 +156,7 @@ static void row_d(int v, int i, int sel, om_ut *lab, const char *value, int dx, 
     /* the value's box: OV_VALUE, from OM_OV_VGAP px past a label that reaches into it (layout.h om_ov_value_x0) */
     vx = om_ov_value_x0(lx, lab->w);
     vw = vb->x1 + 1 - vx;
+    marquee = marquee > 1 || (marquee && sel);             /* Reduced: only the selected row's value scrolls */
     om_ut_text(&s_value[i], OM_FACE_SMALL, value, marquee ? -vw : vw);
     if (s_value[i].key != s_vkey[i]) {                     /* a new value: its marquee starts over */
         s_vkey[i] = s_value[i].key;
@@ -318,8 +321,10 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
         om_ut_colors(ti, Sty.txt, Sty.ov_eff, vis);
         om_ut_draw_base(ti, OM_BX(OV_TITLE)->x0 + dx, tb, OM_V1_CLIP, Z_OVTXT);
         if (kind == OM_OV_GAME) {                                  /* the game's name, dimmed, after the title */
+            int gx = OM_BX(OV_TITLE)->x0 + ti->w + 6 + dx, gx1 = OM_BX(OV_TITLE)->x1 + dx, gw = gx1 - gx + 1;
             om_ut_colors(&s_gtitle, Sty.dim, Sty.ov_eff, vis);
-            om_ut_draw_base(&s_gtitle, OM_BX(OV_TITLE)->x0 + ti->w + 6 + dx, tb, OM_V1_CLIP, Z_OVTXT);
+            om_ut_draw_box(&s_gtitle, gx, gx1, tb, 0, om_marquee_off(s_gmq++, s_gtitle.full_w, gw, fps),
+                           om_marquee_period(s_gtitle.full_w, gw), OM_V1_CLIP, Z_OVGTITLE, Z_OVGTITLE);
         }
     }
     h0 = &s_hint[0];

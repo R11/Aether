@@ -19,6 +19,7 @@
 #include "hang.h"
 #include "audio.h"
 #include "fatal.h"
+#include "sd.h"
 
 extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
@@ -307,6 +308,8 @@ static void lobby_of(void)
     const om_ongame *card = om_onui_card(&n);
     s_l.nr = s_l.np = 0;
     s_l.online = s_players;
+    s_l.bps = s_io ? (uint16_t)saturn_io_get_stats().baud_rate : 0;
+    s_l.rtt = s_g.rtt;
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS && s_l.nr < OM_OD_ROOMS; i++) {
         const sb_room_entry_t *e = &s_g.rooms.room[i];
         om_odroom *r = &s_l.r[s_l.nr++];
@@ -340,7 +343,6 @@ static void lobby_of(void)
 /* the card's online games: /aether/ONLINE.IDX (tools/omsat/online_idx.py), a line each:
  * "<match id, 8 hex> <seats> <min players> <per Saturn> <folder>	<title>"; the folder is matched against the
  * library's paths when the helper's LOAD names the game */
-#include "sd.h"
 #include "card.h"
 #include "libidx.h"
 extern om_card g_card;
@@ -461,7 +463,12 @@ static void link_shutdown(void)
 static void announce(void)
 {
     char t[40];
-    if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE) {
+    if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE && s_u.pop_all) {
+        s_u.dl = OM_DL_INVITE;                             /* Online settings' "Invites pop up": everywhere */
+        s_u.dl_sel = 0;
+        s_u.dl_title = "Invite";
+        s_u.dl_line = s_u.inv;
+    } else if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE) {
         strcpy(t, s_u.inv);
         strcat(t, " invites you \xC2\xB7 Aether Online");
         om_folders_status_soft(t);
@@ -496,9 +503,27 @@ static uint32_t exit_hook(uint32_t f)
     return f;
 }
 
+/* Online settings' choices: "at_start=1\npop_all=0\n" (folders.c reads byte 9 at boot) */
+static void prefs_save(void)
+{
+    char t[24] = "at_start=0\npop_all=0\n";
+    t[9] = (char)('0' + s_u.at_start);
+    t[19] = (char)('0' + s_u.pop_all);
+    om_sd_replace("/aether/ONLINE.INI", t, 21);
+}
+static void prefs_load(void)
+{
+    char t[32];
+    uint32_t n;
+    if (om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n) || n < 20) return;
+    s_u.at_start = t[9] == '1';
+    s_u.pop_all = t[19] == '1';
+}
+
 static int n_init(void)
 {
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
+    prefs_load();
     if (om_online_keep.up) { om_online_keep.up = 0; link_drop(); }
 #ifdef OMSAT_FAKECARD
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
@@ -532,6 +557,15 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     uint32_t sfx = 0;
     (void)rep;
     if (press & OM_ON_KEY_PICK) return exit_hook(flags()) | picked();   /* A on a game in the library's picker */
+    if ((press & OM_ON_KEY_AUTO) && s_u.at_start && s_u.sess.st == OM_SS_OFF) {   /* at boot: Go online at start */
+        s_u.sc = OM_SC_LIBRARY;
+        s_u.sel = 0;
+        om_onui_press(&s_u, OM_PK_A);                      /* "Go online?" */
+        om_onui_press(&s_u, OM_PK_A);                      /* yes */
+        link_pressed(st0);
+        return exit_hook(flags());
+    }
+    if (press & OM_ON_KEY_AUTO) return exit_hook(flags());
     if (press & OM_ON_KEY_ROW) {            /* the library's Online row */
         s_u.sc = OM_SC_LIBRARY;
         s_u.sel = 0;
@@ -565,7 +599,11 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
         om_ondraw_hl(&s_u, &s_l);                           /* what A, X or R acts on */
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
-    om_onui_press(&s_u, pk);
+    {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
+        uint8_t at = s_u.at_start, pop = s_u.pop_all;
+        om_onui_press(&s_u, pk);
+        if (at != s_u.at_start || pop != s_u.pop_all) prefs_save();
+    }
     link_pressed(st0);
     if (pk & OM_PK_B) sfx = OM_ON_F_BACK;
     else if (pk & (OM_PK_A | OM_PK_ST)) sfx = OM_ON_F_OK;
@@ -619,5 +657,6 @@ static void n_shutdown(void)
     strcpy(me, s_u.me);
     link_shutdown();
     om_onui_init(&s_u, me);
+    prefs_load();
     exit_hook(0);
 }
