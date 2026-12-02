@@ -229,7 +229,7 @@ static void hintbar(const om_onui *u)
     for (i = 0; i < n; i++) tot += k_ico[h[i].key]->w + 4 + sw(h[i].label);
     gap = n > 1 ? (296 - tot) / (n - 1) : 0;
     gap = gap > 16 ? 16 : gap < 4 ? 4 : gap;
-    rect(0, 203, 319, 223, band, ZO_PANEL);
+    rect(0, 199, 319, 217, band, ZO_PANEL);   /* inside the menu's FOOTER (layout.h, ends at 215): 223 bled off */
     for (i = 0; i < n; i++) {
         const om_icon *ic = k_ico[h[i].key];
         uint8_t tone = h[i].tone;
@@ -238,12 +238,12 @@ static void hintbar(const om_onui *u)
         if (s_bico[i] != ic) { om_ut_icon(&s_bdg[i], ic); s_bico[i] = ic; s_bdg[i].lut_ok = 0; }
         om_ut_badge_colors(&s_bdg[i], band, tone == OM_HT_GREEN ? c[C_GRN] : tone == OM_HT_RED ? c[C_RED] : c[C_LIT],
                            tone == OM_HT_GREEN ? RGB(0x06301B) : tone == OM_HT_RED ? RGB(0x3A0B06) : RGB(0x0A1A4D));
-        om_ut_draw(&s_bdg[i], 8 + sw(t) - ic->w - 4, 208, 0, ZZ(ZO_TXT));
+        om_ut_draw(&s_bdg[i], 8 + sw(t) - ic->w - 4, 203, 0, ZZ(ZO_TXT));
         o = cat(o, h[i].label);
     }
     pen(c[C_LIT], band);
     s_clip = 300;
-    tx(K_W, t, 8, 217);
+    tx(K_W, t, 8, 212);
 }
 
 /* --- connecting, the name -------------------------------------------------------------------------------------- */

@@ -179,12 +179,23 @@ saturn_io_at_state_t saturn_io_session_pump(void);
 static om_glue s_g;
 static uint8_t s_io;                        /* saturn_io_init done */
 
-/* --- the SMPC: saturn-io's NEOFF / NEON issued as the homebrew NetLink games and R11's switchboard issue them, with
- * nothing of ours around them: saturn-io waits for SF idle before each command, as the homebrew games do with SGL's
- * per-frame INTBACK left running. Hardware test 1, 2026-12-02: with SGL's INTBACK cancelled (slIntBackCancel)
+/* --- the SMPC: saturn-io's NEOFF / NEON as R11's switchboard issues them, after smpc_free (below) frees the SMPC
+ * the way switchboard does before it hands the SMPC on. Hardware test 1, 2026-12-02: with SGL's INTBACK cancelled (slIntBackCancel)
  * and each command held for an issue window, the power-up timed out on SF ("No modem: O16 ... t 2A"), modem unpowered */
+#define SMPC_IREG0 (*(volatile uint8_t *)0x20100001u)
 #define SMPC_SR    (*(volatile uint8_t *)0x20100061u)
 #define SMPC_SF    (*(volatile uint8_t *)0x20100063u)
+/* the SMPC for our command, R11's way before it gives the SMPC to something else (switchboard main.c launch:
+ * smpc_idle(), pad_collect()'s "if (SR & 0x20) IREG0 = 0x40; break the rest"): SGL's INTBACK left waiting for its
+ * continue holds SF (hardware test 1, 2026-12-02, no cancel: "No modem: O16 ... s 81 6F", SF 1 and SR bit 5 at the
+ * failure), so it is broken and SF waited for (smpcpad.c smpc_idle's 200,000 polls) */
+static void smpc_free(void)
+{
+    uint32_t i;
+    if (SMPC_SR & 0x20u) SMPC_IREG0 = 0x40u;
+    for (i = 0; i < 200000u && (SMPC_SF & 1u); i++)
+        ;
+}
 
 /* hardware test: why the modem step failed, on the connect screen: a letter (I: init,
  * O: open, then its saturn-io status), the UART window's LSR IIR LCR MCR MSR as read now (raw, no
@@ -232,8 +243,10 @@ static int io_open(void *ctx)
     uint32_t v0 = om_v2_vblanks();
     int st;
     (void)ctx;
+    smpc_free();
     if ((st = saturn_io_open()) != SATURN_IO_OK) { why('O', st, v0); return -1; }
     if (saturn_io_modem_dcd() != 1) return 0;
+    smpc_free();
     saturn_io_shutdown();
     if (io_init() < 0) { why('I', 0, v0); return -1; }
     if ((st = saturn_io_open()) != SATURN_IO_OK) { why('R', st, v0); return -1; }
@@ -294,6 +307,7 @@ void om_nh_hangup(void)
     if (!s_io) return;
     s_io = 0;
     saturn_io_disconnect();
+    smpc_free();
     saturn_io_shutdown();
 }
 
@@ -356,6 +370,7 @@ static void link_exit(void)
 {
     if (!s_io) return;
     s_io = 0;
+    smpc_free();
     (void)saturn_netlink_smpc_disable();
 }
 static void link_shutdown(void)
