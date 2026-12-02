@@ -48,6 +48,8 @@ static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, GARY watching and first in
  * the wait line, MAYU P2 */
 static int s_invited, s_in_room;
+static uint8_t s_sent[16][2];                                  /* HELLO and POLL frames as they came: type, seq */
+static int s_nsent;
 
 static void reply(uint8_t type, uint8_t seq, const uint8_t *body, int n)
 {
@@ -70,6 +72,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     uint8_t r[SB_MAX_BODY];
     int k = 0;
     memset(r, 0, sizeof r);
+    if ((type == SB_T_HELLO || type == SB_T_POLL) && s_nsent < 16) { s_sent[s_nsent][0] = type; s_sent[s_nsent++][1] = seq; }
     if (s_silent) return;
     switch (type) {
     case SB_T_HELLO:
@@ -320,6 +323,52 @@ static void link_lost(void)
     CHECK_INT(k, 2 + OM_RECONNECT_TRIES);
 }
 
+/* plan Task 7: a silent helper holds the menu's frame for one try (g_fps frames) at most, not the request's every try;
+ * the next frame resends the same frame with its seq (R11's resend), and the request fails when its tries run out */
+static int step_frames(void)
+{
+    uint32_t f0 = g_frames;
+    frames(1);
+    return (int)(g_frames - f0);
+}
+
+static void stepping(void)
+{
+    int k, worst = 0, n;
+    reset("GARY"); s_silent = 1;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* "Go online?" A */
+    for (k = 0; k < 20 && g.st != OM_GS_HELLO; k++) frames(1);    /* the modem, the call */
+    CHECK_INT(g.st, OM_GS_HELLO);
+    s_nsent = 0;
+    for (k = 0; k < 3; k++) {                                      /* HELLO's tries 1-3: one a frame */
+        if ((n = step_frames()) > worst) worst = n;
+        CHECK_INT(g.st, OM_GS_HELLO); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    }
+    if ((n = step_frames()) > worst) worst = n;                    /* the 4th: the step fails */
+    CHECK_INT(worst, (int)g_fps + 1);
+    CHECK_INT(u.check_step, OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(g.st, OM_GS_OFF);
+    CHECK_INT(s_nsent, 4);
+    for (k = 0; k < s_nsent; k++) {
+        CHECK_INT(s_sent[k][0], SB_T_HELLO); CHECK_INT(s_sent[k][1], s_sent[0][1]);   /* one seq */
+    }
+    /* online, then the helper falls silent: each POLL try a frame, resent with its seq; a POLL whose tries all go
+     * unanswered is one miss, OM_GLUE_MISSES of them the link lost; the rest of the screen ran in between */
+    reset("GARY");
+    go_online();
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    s_silent = 1; s_nsent = 0; worst = 0;
+    for (k = 0; k < 400 && u.sess.st == OM_SS_ONLINE; k++)
+        if ((n = step_frames()) > worst) worst = n;
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    CHECK_INT(worst, (int)g_fps + 1);
+    CHECK_INT(s_nsent, 2 * (int)OM_GLUE_MISSES);
+    for (k = 0; k + 1 < s_nsent; k += 2) {
+        CHECK_INT(s_sent[k][0], SB_T_POLL); CHECK_INT(s_sent[k + 1][1], s_sent[k][1]);   /* a try resent: its seq */
+        if (k) CHECK(s_sent[k][1] != s_sent[k - 1][1]);                                  /* a new POLL: a new seq */
+    }
+    s_silent = 0;
+}
+
 static void translate(void)
 {
     sb_room_t s;
@@ -353,5 +402,6 @@ int main(void)
     failures();
     rooms();
     link_lost();
+    stepping();
     return th_done("test_onnet");
 }

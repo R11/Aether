@@ -2,7 +2,11 @@
  * screens (menu/src/onui.c). Connecting: the modem, the call to the helper's code, HELLO (caps 0x35F, title
  * "AETHER"), SET_NAME; then a POLL at least every 2 s. STATE / ROOMS / ROOM / LOAD become onui events, onui's requests
  * (om_onui.act) become ROOM_DO calls. Portable: the modem side is the four om_nh_* calls (onnet.c on the Saturn, fakes
- * in menu/host-tests/test_onnet.c). Everything here blocks for one request at most (sbc.c's waits). BSD-3-Clause. */
+ * in menu/host-tests/test_onnet.c). HELLO, POLL, ROOMS and ROOM wait one try (1 s) at most a call
+ * (sbc_step: an unanswered HELLO or POLL is resent next frame with its seq); a press's request (SET_NAME, ROOM_DO, BYE) and
+ * the launch's LOADING keep R11's tries in one call. A reply is read as it streams in, so a request holds the frame
+ * for its round trip: the UART is polled (16-byte FIFO, ~11 ms at 14,400 bps) and the menu's frame would overrun it.
+ * BSD-3-Clause. */
 #ifndef OM_ONGLUE_H
 #define OM_ONGLUE_H
 #include <stdint.h>

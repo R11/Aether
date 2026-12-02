@@ -17,6 +17,7 @@
 #include "nlc.h"
 #include "vdp2theme.h"
 #include "hang.h"
+#include "audio.h"
 
 extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
@@ -34,7 +35,14 @@ __attribute__((section(".onhdr"), used)) const om_on_hdr om_on_header = {
 /* the client's frame clock (nlc.h: switchboard's main.c owns it there): V-blanks, so a request's wait ends */
 uint32_t g_frames, g_fps = 60;
 void tick(void) { g_frames = om_v2_vblanks(); }
-void tick_quiet(void) { g_frames = om_v2_vblanks(); OM_HANG_BEAT(); }   /* a request waits: not a hang */
+void tick_quiet(void)
+{   /* a request waits: not a hang; a V-blank gone by, the music's ring refilled if it runs low (under 0.56 s ahead, so
+     * never on a round trip the helper answers: only a silent helper's 1 s try or the modem's AT waits) */
+    uint32_t v = om_v2_vblanks();
+    if (v != g_frames) om_audio_tick_low();
+    g_frames = v;
+    OM_HANG_BEAT();
+}
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 
 static om_onui s_u;
@@ -161,7 +169,6 @@ static void link_shutdown(void) { om_lfake_init(&s_fk); }
 #include "onglue.h"
 #include "onsmpc.h"
 #include "smpcwait.h"
-#include "audio.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
 saturn_io_at_state_t saturn_io_session_pump(void);
@@ -188,6 +195,14 @@ static const om_onsmpc_ops k_smpc = { sm_cancel, sm_vblank, sm_status, sm_pendin
 bool saturn_smpc_issue_hook(void) { return om_onsmpc_window(&k_smpc) != 0; }   /* uart.h, SATURN_SMPC_ISSUE_HOOK */
 
 static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
+/* saturn-io's clock (its AT and detect waits: the hang-up's +++ guards and ATH0 take ~3 s): the menu's V-blanks, the music
+ * refilled as a request's wait does */
+static uint32_t io_clock(void *user)
+{
+    (void)user;
+    tick_quiet();
+    return (*(volatile uint16_t *)0x25F80004u & 1u) ? g_frames * 20u : g_frames * 50u / 3u;   /* TVSTAT PAL bit */
+}
 
 static int io_open(void *ctx) { (void)ctx; return saturn_io_open() == SATURN_IO_OK ? 0 : -1; }
 static int io_off(void *ctx) { (void)ctx; saturn_io_shutdown(); return 0; }
@@ -201,6 +216,7 @@ int om_nh_modem(void)
     c.dial_timeout_secs = OM_GLUE_DIAL_S;
     c.on_frame = on_frame;
     c.advanced.use_irq = false;
+    c.advanced.clock_ms = io_clock;
     if (saturn_io_init(&c) != SATURN_IO_OK) return -1;
     s_io = 1;
     if (om_onsmpc_run(&k_smpc, io_open, 0) != 0) { om_nh_hangup(); return -1; }

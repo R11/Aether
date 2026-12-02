@@ -113,13 +113,14 @@ static void our_room(om_glue *g, om_onui *u)
     emit(u, OM_LE_ROOM, 0, 0);
 }
 
-static void poll(om_glue *g, om_onui *u, uint32_t frame)
+static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
 {
     sb_start_t start;
     sb_load_t load;
     uint8_t next = 0;
     int r = sbc_poll_menu(&g->state, &start, &load, g->page, false, &next);
     if (!r) {
+        if (sbc_error == SB_E_PENDING) { g->next_poll = frame; return; }   /* unanswered: its next try next frame */
         if (sbc_error == SB_E_CALL_ENDED || ++g->misses >= OM_GLUE_MISSES) { lost(g, u); return; }
         g->next_poll = frame + 30u;                        /* again soon */
         return;
@@ -143,6 +144,15 @@ static void poll(om_glue *g, om_onui *u, uint32_t frame)
         g->room_gen = sbc_room_gen;
         our_room(g, u);
     }
+}
+
+/* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
+ * left unanswered is read again at the next POLL */
+static void poll(om_glue *g, om_onui *u, uint32_t frame)
+{
+    sbc_step = true;
+    poll_reads(g, u, frame);
+    sbc_step = false;
 }
 
 /* onui's request: the call, the name, or a room operation (ROOM_DO); the next POLL comes at once to show its result */
@@ -191,7 +201,12 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
 static void hello(om_glue *g, om_onui *u)
 {
     char name[13];
-    if (!sbc_hello_as(OM_GLUE_CAPS, 4, 0, OM_GLUE_TITLE, name) || !(sbc_helper_caps & SB_CAP_ROOMS)) {
+    bool ok;
+    sbc_step = true;                                       /* one try a frame: the connect screen goes on */
+    ok = sbc_hello_as(OM_GLUE_CAPS, 4, 0, OM_GLUE_TITLE, name);
+    sbc_step = false;
+    if (!ok && sbc_error == SB_E_PENDING) return;          /* unanswered: again next frame, its seq kept */
+    if (!ok || !(sbc_helper_caps & SB_CAP_ROOMS)) {
         fail(g, u, OM_STEP_LOBBY);                         /* no answer, or a helper too old for rooms */
         return;
     }
