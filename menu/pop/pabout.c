@@ -30,6 +30,8 @@ const om_pa_credit om_pa_credits[] = {
       "GPL-3.0-or-later"),
     C("CMGSCCC.com and its contributors", "Sega Saturn Action Replay codes, read from archive.org's copies; each "
       "code's contributors kept in tools/data/cheats/cm_keymap.json", "none stated"),
+    C("R11 (Rudger)", "switchboard (online lobby, rooms and lockstep) and saturn-libs (NetLink I/O)",
+      "saturn-libs: MIT; switchboard: none stated"),
     C("Felinni Marinas", "Saturn Rings cover project: cover art and title data", "none stated"),
     C("libretro-thumbnails contributors", "Sega Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
       "none stated"),
