@@ -64,6 +64,9 @@ EXTRA_test_pcheat := $(SDW) ../app/sd.c ../app/cheats.c ../pop/pcheat.c ../launc
 CFLAGS_test_pcheat := -I../pop
 EXTRA_test_popgeom := $(EXTRA_test_psave) ../pop/pgeom.c
 CFLAGS_test_popgeom := -I../pop -DOM_SV_POPUP
+# the popups' text slots in their VDP1 range, and every name at its widest against them (pgeom.c om_pd_slots)
+EXTRA_test_popslots := $(EXTRA_test_popgeom)
+CFLAGS_test_popslots := -I../pop -DOM_SV_POPUP
 # Settings > About as a popup (2026-11-27): its layout, the credits wrapped and scrolled, and CREDITS.md row by row
 EXTRA_test_pabout := ../pop/pabout.c ../pop/pgeom.c
 CFLAGS_test_pabout := -I../pop

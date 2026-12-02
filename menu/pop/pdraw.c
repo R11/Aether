@@ -19,15 +19,18 @@
 enum { Z_PCLIP = 141, Z_PBODY = 140, Z_PHDR = 139, Z_PRING = 138, Z_PBAR = 137, Z_PICON = 136, Z_PTXT = 135,
        Z_PMQ = 128 };
 
-#define NROW   10
-#define NSIDE  10
-#define NFOOT  6
-/* text slots */
-static om_ut s_label, s_title, s_meter, s_tab[3], s_row[NROW], s_rval[NROW], s_side[NSIDE], s_foot[NFOOT],
-    s_badge[NFOOT], s_msg, s_star, s_up, s_dn, s_big;
+#define NROW   OM_PD_NROW
+#define NSIDE  OM_PD_NSIDE
+#define NFOOT  OM_PD_NFOOT
+/* text slots (pgeom.c om_pd_slots: their widths and order) */
+static om_ut s_label, s_title, s_meter, s_tab[3], s_row[NROW], s_rval[NROW], s_side[NSIDE], s_smq[OM_PD_NSMQ],
+    s_foot[NFOOT], s_badge[NFOOT], s_msg, s_star, s_up, s_dn, s_big;
 static uint32_t s_pool, s_mq_key, s_mq_t, s_fps;    /* s_fps: the request's (x100); 0 = Animations Off, no marquee */
-static uint32_t s_tk, s_tt, s_nk, s_nt, s_rt;        /* the header title's and the list note's marquee keys and clocks;
-                                                     * s_rt the selected row's (s_mq_t is the footer message's) */
+static uint32_t s_rt;                               /* the selected row's marquee clock (s_mq_t is the footer message's) */
+/* a printed line's marquee: its texture's key and its clock (mq_line): the header title, row 0's note and the import's
+ * progress lines (rows 0-2), the side panel's wide lines */
+static uint32_t s_mqk[2 + NROW + OM_PD_NSMQ][2];
+enum { MQ_TITLE, MQ_ROW, MQ_SMQ = MQ_ROW + NROW };
 static int16_t s_mq_row;                    /* .bss (om_pd_open sets it): the image's .data never changes */
 static om_style S;
 #define ANROW  OM_PA_ROWS                   /* About: a list line's slot is its index mod ANROW (one raster a step) */
@@ -40,11 +43,9 @@ static int about_open(om_pop_state *g);
 #define POOL1 OM_VRAM_VERTAG_L              /* the saver / boot range ends where the version tag's LUT starts */
 
 static int alloc(om_ut *t, int cap, int h)
-{   /* uitext.c om_ut_alloc's layout, from this range */
-    uint32_t bytes;
+{   /* uitext.c om_ut_alloc's layout (pgeom.c om_pd_slot_bytes), from this range */
+    uint32_t bytes = om_pd_slot_bytes(cap, h);
     cap = (cap + 7) & ~7;
-    bytes = 32u + (((uint32_t)cap / 2u * (uint32_t)h + 31u) & ~31u);
-    if (cap >= 128) bytes += 96u;
     if (s_pool + bytes > POOL1) return OM_E_FULL;
     memset(t, 0, sizeof *t);
     t->lut = s_pool;
@@ -57,30 +58,26 @@ static int alloc(om_ut *t, int cap, int h)
     return 0;
 }
 
+static int slot(void *ctx, int id, int i, int cap, int h)
+{   /* om_pd_slots' slot -> ours */
+    static om_ut *const one[PS_N] = { [PS_LABEL] = &s_label, [PS_TITLE] = &s_title, [PS_METER] = &s_meter,
+                                      [PS_MSG] = &s_msg, [PS_STAR] = &s_star, [PS_UP] = &s_up, [PS_DN] = &s_dn,
+                                      [PS_BIG] = &s_big, [PS_ABY] = &s_aby, [PS_ALINK] = &s_alink, [PS_AHEAD] = &s_ahead };
+    om_ut *t = id == PS_TAB ? &s_tab[i] : id == PS_ROW ? &s_row[i] : id == PS_RVAL ? &s_rval[i] : id == PS_SIDE ? &s_side[i]
+             : id == PS_SMQ ? &s_smq[i] : id == PS_FOOT ? &s_foot[i] : id == PS_BADGE ? &s_badge[i]
+             : id == PS_AROW ? &s_arow[i] : one[id];
+    (void)ctx;
+    return alloc(t, cap, h);
+}
+
 int om_pd_open(om_pop_state *g)
 {
-    int i, hs = om_uf_height(&om_face_small), ht = om_uf_height(&om_face_title), e = 0;
     S = *g->req.sty;
     s_pool = POOL0;
     s_mq_row = -1;
     s_fps = g->req.fps;
     if (g->kind == OM_POP_ABOUT) return about_open(g);
-    e |= alloc(&s_label, 88, hs);
-    e |= alloc(&s_title, 504, ht);                               /* whole, for its marquee */
-    e |= alloc(&s_meter, 128, hs);
-    for (i = 0; i < 3; i++) e |= alloc(&s_tab[i], 56, hs);
-    for (i = 0; i < NROW; i++) {                                 /* row 0 also holds an empty list's note (note_line) */
-        e |= alloc(&s_row[i], i ? 168 : 336, hs);
-        e |= alloc(&s_rval[i], 48, hs);
-    }
-    for (i = 0; i < NSIDE; i++) e |= alloc(&s_side[i], 112, hs);
-    for (i = 0; i < NFOOT; i++) { e |= alloc(&s_foot[i], 72, hs); e |= alloc(&s_badge[i], 16, 11); }
-    e |= alloc(&s_msg, 288, hs);
-    e |= alloc(&s_star, 16, om_icon_star.h);
-    e |= alloc(&s_up, 8, hs);
-    e |= alloc(&s_dn, 8, hs);
-    e |= alloc(&s_big, 248, ht);                                 /* the name and code pages' line, title face */
-    if (e) return OM_E_FULL;
+    if (om_pd_slots(0, slot, 0)) return OM_E_FULL;
     om_ut_icon(&s_star, &om_icon_star);
     return 0;
 }
@@ -108,6 +105,22 @@ static void tracked(om_ut *t, const char *s, uint16_t fg, uint16_t bg, uint16_t 
     om_ut_draw_base(t, x, base, 0, Z_PTXT);
 }
 static int sbase(int y) { return y + 1 + om_face_small.asc; }   /* a small-face line whose box starts at y */
+
+/* a printed line (not a list row) in slot t, x..x1 with the baseline at base: whole, and a marquee when wider (k: its
+ * texture's key and its clock; z its own); with Animations Off, or wider than the slot, cut with a fade at x1 */
+static void mq_line(om_ut *t, uint32_t k[2], int face, const char *s, int x, int x1, int base, uint16_t fg, uint16_t bg,
+                    uint16_t vis, int z)
+{
+    int bw = x1 - x + 1;
+    om_ut_text(t, face, s, s_fps ? -bw : bw);
+    om_ut_colors(t, fg, bg, vis);
+    if (t->w > bw) {
+        if (k[0] != t->key) { k[0] = t->key; k[1] = 0; }
+        om_ut_marquee(t, x, x, x1, base - t->asc, base - t->asc + t->h - 1, base,
+                      om_marquee_off(k[1]++, t->full_w, bw, s_fps), om_marquee_period(t->full_w, bw), z);
+    } else
+        om_ut_draw_base(t, x, base, 0, Z_PTXT);
+}
 
 static void put_u(char **o, uint32_t v)
 {
@@ -179,17 +192,9 @@ static void header(const om_pop_state *g, const char *label, const char *title, 
     }
     tracked(&s_label, label, S.acc2, bg, vis, lx = lb->x0, sbase(lb->y0));
     {   /* the game's name: a marquee when wider than its box */
-        int bw = tb->x1 - tb->x0 + 1, base = tb->y0 + 1 + om_face_title.asc;
-        om_ut_text(&s_title, OM_FACE_TITLE, title ? title : g->req.title[0] ? g->req.title : "Every game",
-                   s_fps ? -bw : bw);
-        om_ut_colors(&s_title, S.txt, bg, vis);
-        if (s_title.w > bw) {
-            if (s_tk != s_title.key) { s_tk = s_title.key; s_tt = 0; }
-            om_ut_marquee(&s_title, tb->x0, tb->x0, tb->x1, base - s_title.asc, base - s_title.asc + s_title.h - 1, base,
-                          om_marquee_off(s_tt++, s_title.full_w, bw, s_fps), om_marquee_period(s_title.full_w, bw),
-                          Z_PMQ - 4);
-        } else
-            om_ut_draw_base(&s_title, tb->x0, base, 0, Z_PTXT);
+        int bw = tb->x1 - tb->x0 + 1;
+        mq_line(&s_title, s_mqk[MQ_TITLE], OM_FACE_TITLE, title ? title : g->req.title[0] ? g->req.title : "Every game",
+                tb->x0, tb->x1, tb->y0 + 1 + om_face_title.asc, S.txt, bg, vis, Z_PMQ - 4);
         ring(frame, tb->x0 + (s_title.w < bw ? s_title.w : bw) + 8);
     }
     if (meter) {
@@ -272,30 +277,28 @@ static void row_name(int i, const char *s, int x, int x1, int base, int sel, uin
         om_ut_draw_base(t, x, base, 0, Z_PTXT);
 }
 
-/* an empty list's note in row 0's slot (an error can run long): a marquee when wider than x..x1 */
-static void note_line(const char *s, int x, int x1, int base, uint16_t fg, uint16_t vis)
+/* an empty list's note in row 0's slot (an error can run long), from 6 px into the list to 4 px before its edge */
+static void note_line(const char *s, const om_pbox *lb, uint16_t fg, uint16_t vis)
 {
-    om_ut *t = &s_row[0];
-    int bw = x1 - x + 1;
-    om_ut_text(t, OM_FACE_SMALL, s, s_fps ? -bw : bw);
-    om_ut_colors(t, fg, S.ov_eff, vis);
-    if (t->w > bw) {
-        if (s_nk != t->key) { s_nk = t->key; s_nt = 0; }
-        om_ut_marquee(t, x, x, x1, base - t->asc, base - t->asc + t->h - 1, base,
-                      om_marquee_off(s_nt++, t->full_w, bw, s_fps), om_marquee_period(t->full_w, bw), Z_PMQ - 6);
-    } else
-        om_ut_draw_base(t, x, base, 0, Z_PTXT);
+    mq_line(&s_row[0], s_mqk[MQ_ROW], OM_FACE_SMALL, s, lb->x0 + 6, lb->x1 - 5, sbase(lb->y0 + 1), fg, S.ov_eff, vis,
+            Z_PMQ - 6);
 }
 
 /* the side panel's lines, one after another, never past its box */
 typedef struct { const om_pbox *b; int y, n; uint16_t vis; } side;
+static int s_smq_n;                         /* this frame's wide side lines (om_pd_draw zeroes it) */
 static int side_line(side *sd, const char *s, uint16_t fg, int track)
 {
     om_ut *t;
+    int bw = sd->b->x1 - sd->b->x0 - 7;
     if (sd->n >= NSIDE || sd->y + OM_PD_ROW_H - 1 > sd->b->y1) return 0;
     t = &s_side[sd->n++];
     if (track) tracked(t, s, fg, S.ov_eff, sd->vis, sd->b->x0 + 4, sbase(sd->y));
-    else text(t, OM_FACE_SMALL, s, sd->b->x1 - sd->b->x0 - 7, fg, S.ov_eff, sd->vis, sd->b->x0 + 4, sbase(sd->y), 0);
+    else if (s_fps && s_smq_n < OM_PD_NSMQ && om_uf_width(&om_face_small, s) > bw) {   /* wider than the panel */
+        mq_line(&s_smq[s_smq_n], s_mqk[MQ_SMQ + s_smq_n], OM_FACE_SMALL, s, sd->b->x0 + 4, sd->b->x0 + 3 + bw, sbase(sd->y),
+                fg, S.ov_eff, sd->vis, Z_PMQ - 12 - 2 * s_smq_n);
+        s_smq_n++;
+    } else text(t, OM_FACE_SMALL, s, bw, fg, S.ov_eff, sd->vis, sd->b->x0 + 4, sbase(sd->y), 0);
     sd->y += OM_PD_ROW_H;
     return 1;
 }
@@ -361,8 +364,7 @@ static void cheat_list(om_pop_state *g, uint16_t vis)
     if (s_top + vis_rows > f->ncheats) s_top = f->ncheats > vis_rows ? f->ncheats - vis_rows : 0;
     top = s_top;
     if (!f->ncheats)
-        text(&s_row[0], OM_FACE_SMALL, e->ro ? "CHEATS.PAK does not read" : "No cheats yet: X adds one",
-             lb->x1 - lb->x0 - 10, S.dim, S.ov_eff, vis, lb->x0 + 6, sbase(lb->y0 + 1), 0);
+        note_line(e->ro ? "CHEATS.PAK does not read" : "No cheats yet: X adds one", lb, S.dim, vis);
     for (i = top; i < f->ncheats && i < top + vis_rows; i++) {
         const om_ch_cheat *c = &f->cheat[i];
         int r = (int)(i - top), y = lb->y0 + r * OM_PD_ROW_H, sel = i == e->row, hd = (c->flags & OM_CH_HEADER) != 0;
@@ -674,7 +676,7 @@ static void save_rows(om_pop_state *g, uint16_t vis)
         const char *why = p->list_rc ? (om_sv_unformatted(p->v, p->tab) ? "Not formatted, so no saves: A formats it"
                                          : om_sv_why(p->list_rc)) : p->tab == OM_SV_SD && p->sdlev ? "This set is empty"
                         : p->tab == OM_SV_SD ? "No saves on the card for this game" : "No saves here";
-        note_line(why, lb->x0 + 6, lb->x0 + 6 + lb->x1 - lb->x0 - 10 - 1, sbase(lb->y0 + 1), S.dim, vis);
+        note_line(why, lb, S.dim, vis);
     }
 }
 
@@ -826,7 +828,7 @@ static void import_scan(om_pop_state *g, uint16_t vis)
     char t[48], *o = t;
     put_of(&o, "Folder ", q->games_done, q->games_total);
     row_val(0, q->game, S.dim, S.ov_eff, x1, y, vis);
-    row_name(0, t, x0, x1 - 8 - s_rval[0].w, sbase(y), 0, S.txt, S.ov_eff, vis);
+    mq_line(&s_row[0], s_mqk[MQ_ROW], OM_FACE_SMALL, t, x0, x1 - 8 - s_rval[0].w, sbase(y), S.txt, S.ov_eff, vis, Z_PMQ - 6);
     meter_bar(x0, x1, y + OM_PD_ROW_H + 1, q->games_done, q->games_total);
     divider(sd.b);
     side_line(&sd, "FROM RINGS / KAI", S.acc2, 1);
@@ -865,9 +867,8 @@ static void import_pick(om_pop_state *g, uint16_t vis)
         }
     }
     if (!p->in && !om_ps_pending(p))
-        text(&s_row[0], OM_FACE_SMALL, p->msgk == OM_PSM_ERR ? "The card did not answer"
-             : "No Kai or Rings saves on the card", lb->x1 - lb->x0 - 10, S.dim, S.ov_eff, vis, lb->x0 + 6,
-             sbase(lb->y0 + 1), 0);
+        note_line(p->msgk == OM_PSM_ERR ? "The card did not answer" : "No Kai or Rings saves on the card", lb, S.dim,
+                  vis);
     divider(sd.b);
     side_line(&sd, "FROM RINGS / KAI", S.acc2, 1);
     if (om_ps_pending(p)) return;
@@ -894,12 +895,12 @@ static void import_run(om_pop_state *g, uint16_t vis)
     o = t;
     put_of(&o, "Game ", q->games_done < q->games_total ? q->games_done + 1u : q->games_done, q->games_total);
     row_val(0, q->game, S.dim, S.ov_eff, x1, y, vis);
-    row_name(0, t, x0, x1 - 8 - s_rval[0].w, sbase(y), 0, S.txt, S.ov_eff, vis);
+    mq_line(&s_row[0], s_mqk[MQ_ROW], OM_FACE_SMALL, t, x0, x1 - 8 - s_rval[0].w, sbase(y), S.txt, S.ov_eff, vis, Z_PMQ - 6);
     meter_bar(x0, x1, y + OM_PD_ROW_H + 1, q->games_done, q->games_total);
     y += 2 * OM_PD_ROW_H;
     o = t;
     put_of(&o, "Saves ", sd_done, p->isaves);
-    row_name(1, t, x0, x1, sbase(y), 0, S.txt, S.ov_eff, vis);
+    mq_line(&s_row[1], s_mqk[MQ_ROW + 1], OM_FACE_SMALL, t, x0, x1, sbase(y), S.txt, S.ov_eff, vis, Z_PMQ - 8);
     meter_bar(x0, x1, y + OM_PD_ROW_H + 1, sd_done, p->isaves);
     y += 2 * OM_PD_ROW_H;
     o = v;
@@ -911,7 +912,8 @@ static void import_run(om_pop_state *g, uint16_t vis)
     row_val(2, q->file_total ? v : "", S.dim, S.ov_eff, x1, y, vis);
     strcpy(t, "Now ");
     strcat(t, q->file[0] ? q->file : "reading the folders");
-    row_name(2, t, x0, x1 - 8 - s_rval[2].w, sbase(y), 0, S.row, S.ov_eff, vis);
+    mq_line(&s_row[2], s_mqk[MQ_ROW + 2], OM_FACE_SMALL, t, x0, x1 - 8 - s_rval[2].w, sbase(y), S.row, S.ov_eff, vis,
+            Z_PMQ - 10);
     meter_bar(x0, x1, y + OM_PD_ROW_H + 1, q->file_done, q->file_total);
     divider(sd.b);
     side_line(&sd, "IMPORTING", S.acc2, 1);
@@ -1063,15 +1065,7 @@ static int about_w(int kind, const char *s, int len)
 
 static int about_open(om_pop_state *g)
 {   /* its own slots, the logo (LUT and texture, written once), the credits wrapped to the list */
-    int i, h = om_uf_height(&om_face_small), e = 0;
-    if (om_uf_height(&om_face_label) > h) h = om_uf_height(&om_face_label);
-    e |= alloc(&s_label, 88, h);
-    e |= alloc(&s_title, 128, om_uf_height(&om_face_title));
-    e |= alloc(&s_aby, 192, h);
-    e |= alloc(&s_alink, 192, h);
-    e |= alloc(&s_ahead, 288, h);
-    for (i = 0; i < (int)ANROW; i++) e |= alloc(&s_arow[i], 288, h);
-    for (i = 0; i < NFOOT; i++) { e |= alloc(&s_foot[i], 72, h); e |= alloc(&s_badge[i], 16, 11); }
+    int e = om_pd_slots(1, slot, 0);
     if (e || s_pool + 32u + LOGO_BYTES > POOL1) return OM_E_FULL;
     s_logo = s_pool;
     s_pool += 32u + ((LOGO_BYTES + 31u) & ~31u);
@@ -1114,6 +1108,7 @@ static void draw_about(om_pop_state *g, uint16_t vis)
 void om_pd_draw(om_pop_state *g, uint16_t vis, uint32_t frame)
 {
     om_ut_budget_us(6000);                                        /* the list behind is still: the popup's frame */
+    s_smq_n = 0;
     if (g->kind == OM_POP_CHEATS) draw_cheats(g, vis, frame);
     else if (g->kind == OM_POP_ABOUT) draw_about(g, vis);
     else draw_saves(g, vis, frame);

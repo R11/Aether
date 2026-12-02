@@ -21,7 +21,8 @@ extern const om_face om_face_item, om_face_sel, om_face_small, om_face_title, om
     om_face_hero, om_face_label8;
 extern const om_icon om_icon_folder, om_icon_star, om_icon_globe, om_icon_badge_a, om_icon_badge_b, om_icon_badge_x,
     om_icon_badge_y, om_icon_badge_z, om_icon_badge_st, om_icon_badge_c, om_icon_badge_l, om_icon_badge_r,
-    om_icon_wordmark, om_icon_wordmark_s;   /* "AETHER" in Montserrat (uifont.py WORDMARKS): header; loading footer */
+    om_icon_wordmark, om_icon_wordmark_s,   /* "AETHER" in Montserrat (uifont.py WORDMARKS): header; loading footer */
+    om_icon_wordmark_online;                /* "ONLINE" in wordmark_s's style: the header's second line while online */
 extern const uint32_t om_uifont_bytes;
 
 /* Region flags (addendum 6): 16x8 4 bpp, the 12x8 flag in columns 4..15 (RGB codes). In

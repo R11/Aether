@@ -96,6 +96,10 @@ COLD_OS = frozenset({
     # room for the menus' marquees: the exits (a fatal error, the console reset: once, slSynch-paced) and the virtual
     # folders' tiles (opened once a card load, decoded once an art job, as artpak.c)
     "menu/app/fatal.c", "menu/src/vrtile.c",
+    # room for the header's "AETHER / ONLINE" and the popups' marquees: the layout table and its once-a-change helpers
+    # (the hint layout and texts, at a key map change; per frame only om_box_w, one subtraction) and the NBG0 text
+    # pages (a fatal error, the slot picker, the controller warning; om_itoa, om_tv_is_pal once)
+    "menu/src/layout.c", "menu/ui/text.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",

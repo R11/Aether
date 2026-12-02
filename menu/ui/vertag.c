@@ -12,6 +12,8 @@
 #define VT_LEVEL 102u                      /* about 40 % of the way from the background to white */
 #define VT_CAP 96                          /* a line's texture width cap: 96 x 16 4 bpp = 768 B a line */
 #define VT_LINE (VT_CAP / 2 * 16)          /* VRAM bytes a line (OM_VRAM_VERTAG_T, then + VT_LINE) */
+#define VT_TIGHT 2                         /* the lines 2 px closer: both are capitals (no descender under line 1), so
+                                            * the tag clears the loading screen's progress bar (layout.h VERTAG) */
 static const uint16_t k_ramp[16] = { 0, 17, 34, 51, 68, 85, 102, 119, 137, 154, 171, 188, 205, 222, 239, 256 };
 static const char *const k_line[2] = { OM_VERSION_TAG, OM_VERSION_LINE2 };   /* "FARKUS 0.3 BETA" over "AETHER ONLINE" */
 static uint16_t s_w8[2], s_w[2], s_h, s_asc;
@@ -58,7 +60,7 @@ void om_vertag_draw(uint16_t bg, uint32_t a256, int z)
         s_lut_a = a256;
     }
     base = 224 - VT_SAFE - (int)om_face_label8.desc;      /* the second line's descenders stay inside the safe area */
-    for (k = 1; k >= 0; k--, base -= (int)s_h) {            /* right-aligned on each line's pen end, line 1 above */
+    for (k = 1; k >= 0; k--, base -= (int)s_h - VT_TIGHT) {   /* right-aligned on each line's pen end, line 1 above */
         om_v1_sprite(320 - VT_SAFE - (int)s_w[k], base - (int)s_asc, OM_VRAM_VERTAG_T + (uint32_t)k * VT_LINE,
                      s_w8[k], s_h, OM_VRAM_VERTAG_L, 0, z);
     }

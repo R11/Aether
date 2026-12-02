@@ -1,5 +1,6 @@
 /* menu/pop/pgeom.c -- see pgeom.h. BSD-3-Clause. */
 #include <string.h>
+#include "pabout.h"
 #include "pgeom.h"
 
 const om_pbox om_pd_box[PB_N] = {
@@ -101,4 +102,43 @@ void om_pd_size(const om_sv_item *x, char out[12])
     char *o = out;
     if (x->d.blocks) { put_u(&o, x->d.blocks); strcpy(o, " blk"); }
     else { put_u(&o, (x->d.datasize + 1023u) / 1024u); strcpy(o, " KB"); }
+}
+
+uint32_t om_pd_slot_bytes(int cap, int h)
+{
+    uint32_t c = ((uint32_t)cap + 7u) & ~7u;
+    return 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
+}
+
+int om_pd_slots(int about, om_pd_slotfn a, void *x)
+{   /* the widths: what each slot's longest text needs (test_popslots.c), within OM_PD_POOL_BYTES */
+    int i, e = 0, hs = om_uf_height(&om_face_small), ht = om_uf_height(&om_face_title);
+    if (about) {
+        int h = om_uf_height(&om_face_label) > hs ? om_uf_height(&om_face_label) : hs;
+        e |= a(x, PS_LABEL, 0, 88, h);
+        e |= a(x, PS_TITLE, 0, 128, ht);
+        e |= a(x, PS_ABY, 0, 192, h);
+        e |= a(x, PS_ALINK, 0, 192, h);
+        e |= a(x, PS_AHEAD, 0, 288, h);
+        for (i = 0; i < (int)OM_PA_ROWS; i++) e |= a(x, PS_AROW, i, 288, h);
+        for (i = 0; i < OM_PD_NFOOT; i++) { e |= a(x, PS_FOOT, i, 72, h); e |= a(x, PS_BADGE, i, 16, 11); }
+        return e;
+    }
+    e |= a(x, PS_LABEL, 0, 88, hs);
+    e |= a(x, PS_TITLE, 0, 320, ht);         /* a game's name whole, for its marquee (GAMES.DB's widest: 283 px) */
+    e |= a(x, PS_METER, 0, 128, hs);
+    for (i = 0; i < 3; i++) e |= a(x, PS_TAB, i, 56, hs);
+    for (i = 0; i < OM_PD_NROW; i++) {                              /* row 0 also holds an empty list's note */
+        e |= a(x, PS_ROW, i, i ? 168 : 336, hs);
+        e |= a(x, PS_RVAL, i, 48, hs);
+    }
+    for (i = 0; i < OM_PD_NSIDE; i++) e |= a(x, PS_SIDE, i, 112, hs);
+    for (i = 0; i < OM_PD_NSMQ; i++) e |= a(x, PS_SMQ, i, 192, hs);
+    for (i = 0; i < OM_PD_NFOOT; i++) { e |= a(x, PS_FOOT, i, 72, hs); e |= a(x, PS_BADGE, i, 16, 11); }
+    e |= a(x, PS_MSG, 0, 288, hs);
+    e |= a(x, PS_STAR, 0, 16, om_icon_star.h);
+    e |= a(x, PS_UP, 0, 8, hs);
+    e |= a(x, PS_DN, 0, 8, hs);
+    e |= a(x, PS_BIG, 0, 248, ht);                                  /* the name and code pages' line, title face */
+    return e;
 }

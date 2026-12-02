@@ -21,10 +21,10 @@
 #define OM_ISTL_HALF_Y     42
 #define OM_ISTL_LOGO_W     152     /* the big logo (BIGLOGO.BIN, menu/src/biglogo.h) */
 #define OM_ISTL_LOGO_H     101
-#define OM_ISTL_LAB_MID    156     /* "LOADING YOUR LIBRARY": the label line's middle */
+#define OM_ISTL_LAB_MID    153     /* "LOADING YOUR LIBRARY": the label line's middle */
 #define OM_ISTL_LAB_TRACK8 13      /* its letter spacing, 1.6 px in 1/8 px */
-#define OM_ISTL_CNT_MID    172     /* the counts line's middle */
+#define OM_ISTL_CNT_MID    166     /* the counts line's middle */
 #define OM_ISTL_BAR_X0     110     /* the progress bar, 3 px tall from OM_ISTL_BAR_Y */
 #define OM_ISTL_BAR_X1     210
-#define OM_ISTL_BAR_Y      186
+#define OM_ISTL_BAR_Y      173
 #endif

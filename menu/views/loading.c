@@ -897,6 +897,8 @@ void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h))
     alloc(&s_noart, 40, hs);
 }
 
+om_ut *om_loading_wordmark(void) { return &s_b1; }
+
 typedef struct {
     const om_load_game *g;
     const om_launch_bufs *lb;

@@ -51,6 +51,8 @@ typedef struct {
 
 /* The UI slots, from the menu's pool (menu/views/folders.c alloc_slots). */
 void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h));
+/* the loading footer's small wordmark (om_icon_wordmark_s, uploaded once): the menu header's top line while online */
+om_ut *om_loading_wordmark(void);
 /* Starts reading /aether/LOADBG.BIN into arena (the card-scan work area, free once the card has loaded) and returns
  * at once; om_loading_preload_tick reads on until until_us after the frame began (the menu's fade to black calls it
  * every frame after drawing, so the read is hidden); the loading screen finishes it if the fade did not. */

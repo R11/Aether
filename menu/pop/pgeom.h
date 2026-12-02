@@ -5,6 +5,7 @@
 #ifndef OM_PGEOM_H
 #define OM_PGEOM_H
 #include <stdint.h>
+#include "omlayout.h"
 #include "svmgr.h"
 #include "uifont.h"
 
@@ -30,6 +31,20 @@ extern const om_pd_footer om_pd_footers[PF_N];
 extern const char *const om_pd_imp_lab[OM_PD_IMP_N];
 /* the pixels a footer takes: badges (w + 3), labels, 9 px between hints, 4 px margins, the right one included */
 int om_pd_footer_w(const om_pd_footer *f);
+
+/* The popups' text slots: om_pd_slots calls a(ctx, id, i, cap, h) for each, in the order pdraw.c allocates them from
+ * the shared VDP1 range (About's own set with about = 1; a nonzero return stops), so test_popslots.c sums exactly what
+ * the popup takes; om_pd_slot_bytes is uitext.c om_ut_alloc's layout (cap rounded up to 8, band LUTs from 128 px). */
+#define OM_PD_NROW  10                     /* list rows (Cheats' OM_PD_CHEAT_ROWS) */
+#define OM_PD_NSIDE 10                     /* side panel lines */
+#define OM_PD_NFOOT 6                      /* footer hints */
+#define OM_PD_NSMQ  2                      /* side lines wider than the panel: their marquee slots */
+#define OM_PD_POOL_BYTES (OM_VRAM_VERTAG_L - OM_VRAM_SAVER)   /* pdraw.c POOL0 .. POOL1 */
+enum { PS_LABEL, PS_TITLE, PS_METER, PS_TAB, PS_ROW, PS_RVAL, PS_SIDE, PS_SMQ, PS_FOOT, PS_BADGE, PS_MSG, PS_STAR,
+       PS_UP, PS_DN, PS_BIG, PS_ABY, PS_ALINK, PS_AHEAD, PS_AROW, PS_N };
+typedef int (*om_pd_slotfn)(void *ctx, int id, int i, int cap, int h);
+int om_pd_slots(int about, om_pd_slotfn a, void *ctx);
+uint32_t om_pd_slot_bytes(int cap, int h);
 
 void om_pd_bup_date(uint32_t minutes, char out[12]);      /* BUP date (minutes since 1980-01-01) -> "11/20 21:04" */
 void om_pd_size(const om_sv_item *x, char out[12]);       /* "12 blk" / "3 KB" */

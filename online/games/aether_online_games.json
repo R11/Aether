@@ -4,45 +4,165 @@
     {
       "match_id": "E5C67C32",
       "title": "SATURN BOMBERMAN",
-      "title_keys": ["BOMBERMAN"],
+      "title_keys": [
+        "BOMBERMAN"
+      ],
       "seats": 10,
       "min_players": 2,
       "per_saturn": 2,
       "mode": "lockstep",
       "folder": "Saturn Bomberman (USA)",
       "base": [
-        { "product": "MK-81070", "region": "U", "version": "V1.003" }
+        {
+          "product": "MK-81070",
+          "region": "U",
+          "version": "V1.003"
+        }
       ],
       "patches": []
     },
     {
       "match_id": "15899F14",
       "title": "KERIOTOSSE",
-      "title_keys": ["KERIOTOSSE"],
+      "title_keys": [
+        "KERIOTOSSE"
+      ],
       "seats": 2,
       "min_players": 2,
       "per_saturn": 1,
       "mode": "relay",
       "folder": "Keriotosse! (Japan)",
       "base": [
-        { "product": "T-30306G", "region": "J", "version": "V1.003" }
+        {
+          "product": "T-30306G",
+          "region": "J",
+          "version": "V1.003"
+        }
       ],
-      "build": { "name": "val6 rc r2", "track01_md5": "b64aef883ceef277aa764575357b142b" },
+      "build": {
+        "name": "val6 rc r2",
+        "track01_md5": "b64aef883ceef277aa764575357b142b"
+      },
       "patches": []
     },
     {
       "match_id": "59224F10",
       "title": "KERIOTOSSE 4P",
-      "title_keys": ["KERIOTOSSE 4P"],
+      "title_keys": [
+        "KERIOTOSSE 4P"
+      ],
       "seats": 4,
       "min_players": 2,
       "per_saturn": 1,
       "mode": "lockstep",
       "folder": "Keriotosse! 4P (Japan)",
       "base": [
-        { "product": "T-30306G", "region": "J", "version": "V1.003" }
+        {
+          "product": "T-30306G",
+          "region": "J",
+          "version": "V1.003"
+        }
       ],
-      "build": { "name": "K10a", "track01_md5": "d0fc4bbcf3741c69739ef2a160dfa4fd" },
+      "build": {
+        "name": "K10a",
+        "track01_md5": "d0fc4bbcf3741c69739ef2a160dfa4fd"
+      },
+      "patches": []
+    },
+    {
+      "match_id": "0FA115A7",
+      "title": "DIE HARD XBAND H8",
+      "title_keys": [
+        "DIE HARD XBAND"
+      ],
+      "seats": 2,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "relay",
+      "folder": "Die Hard Arcade XBAND (USA)",
+      "base": [
+        {
+          "product": "MK-81057",
+          "region": "U",
+          "version": "V1.001"
+        }
+      ],
+      "build": {
+        "name": "H8",
+        "track01_md5": "78937fce2bddd77fb168bd5b39682fc1"
+      },
+      "patches": []
+    },
+    {
+      "match_id": "5A0B5BCF",
+      "title": "WINTER HEAT XBAND W17",
+      "title_keys": [
+        "WINTER HEAT XBAND"
+      ],
+      "seats": 2,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "relay",
+      "folder": "Winter Heat XBAND (USA)",
+      "base": [
+        {
+          "product": "MK-81129",
+          "region": "U",
+          "version": "V1.001"
+        }
+      ],
+      "build": {
+        "name": "W17",
+        "track01_md5": "014aa03e60ce23c03bb9506a32ff8b89"
+      },
+      "patches": []
+    },
+    {
+      "match_id": "0736C3CA",
+      "title": "GUNGRIFFON II XBAND G5",
+      "title_keys": [
+        "GUNGRIFFON II XBAND"
+      ],
+      "seats": 2,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "relay",
+      "folder": "Gungriffon II XBAND (Japan)",
+      "base": [
+        {
+          "product": "T-4511G",
+          "region": "J",
+          "version": "V1.001"
+        }
+      ],
+      "build": {
+        "name": "G5",
+        "track01_md5": "3525980b0686cd79bc37107a49f887ed"
+      },
+      "patches": []
+    },
+    {
+      "match_id": "51311219",
+      "title": "WARCRAFT II XBAND",
+      "title_keys": [
+        "WARCRAFT II XBAND"
+      ],
+      "seats": 2,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "relay",
+      "folder": "WarCraft II XBAND (USA)",
+      "base": [
+        {
+          "product": "T-5023H",
+          "region": "U",
+          "version": "V1.000"
+        }
+      ],
+      "build": {
+        "name": "RC2",
+        "track01_md5": "5c03a0c3748e338d2cadc5173dd3dbe6"
+      },
       "patches": []
     }
   ]

@@ -111,7 +111,7 @@ static rowslot s_row[NSLOT];
 static uint8_t s_sel_nd;               /* the selected row's pill (rowslot nd) */
 static om_ut2 s_sel, s_crumb, s_dtitle, s_dmeta, s_reason;
 static int32_t s_sel_item = -1;
-static om_ut s_brand1, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
+static om_ut s_brand1, s_brand_on, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
 static om_ut s_hint[OM_NHINTS], s_badge[OM_NHINTS], s_folder[2], s_star[2], s_globe[2];   /* globe: the Online row */
 static uint32_t s_status_serial;
 static uint8_t s_status_auto;
@@ -682,8 +682,18 @@ static void draw_header(void)
     /* the Aether rename (user decision D2, supersedes addendum 8's two-tone "VibeMenu"): the wordmark is the logo's
      * "AETHER" in Montserrat Light, the 4 bpp icon uploaded once (om_icon_wordmark: 1 px margin, cap rows 1..11), its
      * capitals centred on the header's text line, faded in with s_word like the text it replaces */
-    om_ut_colors(&s_brand1, Sty.txt, bg, s_word);
-    om_ut_draw(&s_brand1, b->x0, OM_HDR_MID - 6, 0, Z_HDR);
+    if (om_online_flags() & (OM_ON_F_SCREEN | OM_ON_F_BODY | OM_ON_F_CHIP)) {
+        /* online (its screens, and the library while online): "AETHER" over "ONLINE", the loading footer's 7 px caps
+         * (om_icon_wordmark_s, om_icon_wordmark_online), caps rows 11-17 and 23-29: centred on the header's line */
+        om_ut *top = om_loading_wordmark();
+        om_ut_colors(top, Sty.txt, bg, s_word);
+        om_ut_colors(&s_brand_on, Sty.txt, bg, s_word);
+        om_ut_draw(top, b->x0, OM_HDR_MID - 10, 0, Z_HDR);
+        om_ut_draw(&s_brand_on, b->x0, OM_HDR_MID + 2, 0, Z_HDR);
+    } else {
+        om_ut_colors(&s_brand1, Sty.txt, bg, s_word);
+        om_ut_draw(&s_brand1, b->x0, OM_HDR_MID - 6, 0, Z_HDR);
+    }
     om_clock_fmt(&s_clock, s_ps.set.clock24, t);
     om_ut_text(&s_clk, OM_FACE_TITLE, t, 0);
     om_ut_colors(&s_clk, Sty.txt, (uint16_t)(om_v2_bg_at(290, OM_HDR_MID) | 0x8000u), s_word);
@@ -2480,6 +2490,8 @@ static OM_COLD void alloc_slots(void)
     om_ut_icon(&s_pillstar, &om_icon_star);
     alloc_or_fatal(&s_brand1, om_icon_wordmark.w, om_icon_wordmark.h);
     om_ut_icon(&s_brand1, &om_icon_wordmark);
+    alloc_or_fatal(&s_brand_on, om_icon_wordmark_online.w, om_icon_wordmark_online.h);   /* 32 + 256 B */
+    om_ut_icon(&s_brand_on, &om_icon_wordmark_online);
     alloc_or_fatal(&s_clk, 72, ht);
     if (om_ut2_alloc(&s_crumb, 504, hs) || om_ut2_alloc(&s_dtitle, 504, ht) || om_ut2_alloc(&s_dmeta, 504, ht) ||
         om_ut2_alloc(&s_reason, 504, hs))                          /* rewritten while on screen */
