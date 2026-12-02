@@ -64,7 +64,14 @@ static SPRITE *next(int z, uint16_t ctrl)
     return c;
 }
 
-static void submit(SPRITE *c) { slSetSprite(c, toFIXED((Sint32)c->DMMY)); }
+/* was toFIXED((Sint32)c->DMMY), i.e. (FIXED)(65536.0 * z) in soft double (libgcc fp-bit: ~2 KB of HWRAM, this the
+ * menu's only runtime double). Same value for every Uint16: z < 0x8000 is exact (z << 16), larger saturates in
+ * __fixdfsi to 0x7FFFFFFF (normal_exp > 30), kept so. */
+static void submit(SPRITE *c)
+{
+    Uint32 z = c->DMMY;
+    slSetSprite(c, z < 0x8000u ? (FIXED)(z << 16) : (FIXED)0x7FFFFFFF);
+}
 
 void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z)
 {
