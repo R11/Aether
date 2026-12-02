@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "games": [
+    {
+      "match_id": "E5C67C32",
+      "title": "SATURN BOMBERMAN",
+      "title_keys": ["BOMBERMAN"],
+      "seats": 10,
+      "min_players": 2,
+      "per_saturn": 2,
+      "mode": "lockstep",
+      "folder": "Saturn Bomberman (USA)",
+      "base": [
+        { "product": "MK-81070", "region": "U", "version": "V1.003" }
+      ],
+      "patches": []
+    },
+    {
+      "match_id": "15899F14",
+      "title": "KERIOTOSSE",
+      "title_keys": ["KERIOTOSSE"],
+      "seats": 2,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "relay",
+      "folder": "Keriotosse! (Japan)",
+      "base": [
+        { "product": "T-30306G", "region": "J", "version": "V1.003" }
+      ],
+      "build": { "name": "val6 rc r2", "track01_md5": "b64aef883ceef277aa764575357b142b" },
+      "patches": []
+    }
+  ]
+}

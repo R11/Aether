@@ -17,7 +17,8 @@ namespace VibeMenuCardManager.Core.Card;
 
 public sealed record PipelineOptions(string Release, string? CoversZip = null, string? ArtCache = null, bool Download = false,
                                      IReadOnlyDictionary<string, string>? FolderArt = null, IReadOnlyDictionary<string, string>? ArtPrefer = null,
-                                     bool Compat = true, string? FontPath = null, string? CoverPack = null);
+                                     bool Compat = true, string? FontPath = null, string? CoverPack = null,
+                                     Online.OnlineGames? OnlineGames = null);
 
 /// <param name="Migrations">what each CardMigrations step of an in-place upgrade did (empty on a fresh card).</param>
 /// <param name="Folder">the Aether rename's move of a pre-rename /vibemenu to /aether (Moved false: nothing to move).</param>
@@ -162,7 +163,7 @@ public static class CardPipeline
             // the card's online/ discs for the menu's Online rooms (OnlineIndex): written once the install is in, and
             // never undoing it -- a failure here is a warning, and the next build writes the file again
             List<string> online = [];
-            try { online = OnlineIndex.Write(card, confirmedIdentity); }
+            try { online = OnlineIndex.Write(card, confirmedIdentity, p.OnlineGames); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
             { inst.Warnings.Add($"/{CardPaths.Folder}/{OnlineIndex.Name} was not written ({e.Message}): the menu's Online rooms list no games until the next build"); }
             string target = ReleaseAssembler.BuildOf(R("autoboot.iso")).Build is string nb ? Update.AppVersion.Parse(nb) ?? About.Credits.Version : About.Credits.Version;

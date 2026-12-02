@@ -296,6 +296,12 @@ public sealed class MainWindow : Window
         _autoUpdateItem.IsChecked = _settings.CheckForUpdates;
         _autoUpdateItem.Click += (_, _) => { _settings.CheckForUpdates = !_settings.CheckForUpdates; _autoUpdateItem.IsChecked = _settings.CheckForUpdates; _settings.Save(); };
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
+        // the Aether Online games list: the kept copy (else the bundled one) now, the repo's own fetched once the window is up
+        if (checkUpdatesOnStart)
+        {
+            OnlineList = Core.Online.OnlineGames.Load(AppDataDir.Get());
+            if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
+        }
         Title = $"{Credits.Product} {Credits.Version}";
         Width = 1180;
         Height = 760;
@@ -362,6 +368,7 @@ public sealed class MainWindow : Window
                                                             new Separator(),
                                                             MI("Menu settings…", async () => await EditMenuSettings()),
                                                             MI("Convert disc images…", async () => await new ConvertWindow(_settings).ShowDialog(this)),
+                                                            MI("Make Aether Online discs from my images…", async () => await MakeOnlineDiscs()),
                                                             MI("Make a theme from a picture…", async () => await MakeTheme()),
                                                             MI("Export covers…", async () => await ExportCovers()),
                                                             MI("Import covers…", async () => await ImportCovers()),
@@ -2887,6 +2894,61 @@ public sealed class MainWindow : Window
         Status.Text = string.Join("; ", parts) + ".";
     }
 
+    // ----- Aether Online -----
+
+    /// <summary>The Aether Online games list in use: ONLINE.IDX's seats and the patches "Make Aether Online discs" offers.</summary>
+    public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled;
+
+    /// <summary>The list from the repo's main branch, kept for the next start; offline or a 404 keeps the one in use.</summary>
+    public async Task RefreshOnlineList()
+    {
+        using var http = UpdateHttp();
+        if (await Core.Online.OnlineGames.FetchAsync(http, AppDataDir.Get()) is { } got) OnlineList = got;
+    }
+
+    /// <summary>"Make Aether Online discs from my images…": the user's own images that a listed patch applies to (by
+    /// size and CRC32), each made into an online disc in the card's AetherOnlineGames/ folder, then ONLINE.IDX
+    /// refreshed. Only the patches are downloaded, never an image.</summary>
+    public async Task MakeOnlineDiscs(string? dir = null)
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        int listed = OnlineList.Games.Sum(g => g.Patches.Count);
+        if (listed == 0) { Status.Text = "The Aether Online games list has no patches yet: there is nothing to make."; return; }
+        dir ??= await PickFolderPath("Your disc images (searched for the ones an Aether Online patch is for)");
+        if (dir == null) return;
+        if (Target(out string root) is not CardTarget target) return;
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
+        Status.Text = $"Looking for the images the {listed} Aether Online patch(es) are for...";
+        List<Core.Online.OnlineSourceFound> found;
+        try { found = await Task.Run(() => Core.Online.OnlinePatcher.Find(OnlineList, dir)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status.Text = $"Could not read {dir}: {e.Message}"; return; }
+        if (found.Count == 0) { Status.Text = $"No image in {dir} is one an Aether Online patch is for."; return; }
+        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{f.Game.Folder}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append(OnlineIndex.SdPath).ToList();
+        string? refused = await CardWriteGuard.Check(this, target, "Make Aether Online discs", writes, Ask);
+        if (refused != null) { Status.Text = refused; return; }
+        Busy(true);
+        var done = new List<string>();
+        var failed = new List<string>();
+        try
+        {
+            using var http = UpdateHttp();
+            var fs = new CardFs(root, identity);
+            foreach (var f in found)
+            {
+                Status.Text = $"Making {f.Game.Title}...";
+                try { await Core.Online.OnlinePatcher.MakeAsync(http, fs, f); done.Add(f.Game.Title); }
+                catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException or CardChangedException)
+                { failed.Add($"{f.Game.Title}: {e.Message}"); }
+            }
+            if (done.Count > 0) await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException) { failed.Add($"{OnlineIndex.Name}: {e.Message}"); }
+        finally { Busy(false); }
+        if (done.Count > 0) OpenCard(root);
+        Status.Text = (done.Count > 0 ? $"Made {string.Join(", ", done)} in /{OnlineIndex.Folder}." : "No disc was made.") +
+                      (failed.Count > 0 ? " Not made: " + string.Join("; ", failed) : "");
+    }
+
     // ----- Menu settings and per-game options -----
 
     /// <summary>"Menu settings…": SETTINGS.INI with the menu's own keys and values (SettingsWindow), staged.</summary>
@@ -3741,7 +3803,7 @@ public sealed class MainWindow : Window
         {
             var fs = new CardFs(root, identity);
             var meter = Meter();
-            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter); }, CancellationToken.None);
+            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList); }, CancellationToken.None);
             string saved = $"Saved: {string.Join("; ", report.Steps)}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
             OpenCard(root);
             Status.Text = saved;
@@ -3932,7 +3994,7 @@ public sealed class MainWindow : Window
         if (refused != null) { Status.Text = refused; return; }
         Busy(true);
         Status.Text = "Building...";
-        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath);
+        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList);
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; Busy(false); return; }
         // Cancel is offered while the card is only read and the copies are staged; the renames that put the new files
         // in place are never stopped part-way (ShowWork disables it there)

@@ -5,7 +5,8 @@
 // reads them (Track 01's ISO9660, XBAND/XBAND.BIN, the mkdisc.py payload at its end). One ASCII line per disc:
 //     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>\n
 // with <folder> relative to the card root, '/' separated, ending '/'. Seats, minimum and players per Saturn come from
-// Rules (R11's docs/games.md; first prefix of the disc folder's name that matches), else 2 / 2 / 1.
+// the Aether Online games list (Online/OnlineGames.cs: its title keys, then Rules for the keys it does not have; first
+// title that contains a key), else 2 / 2 / 1.
 // Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
 // missing file and an empty one the same: no games); over the menu's 319 bytes (onnet.c s_idx) the last whole lines are
 // left out (online_idx.py refuses and writes nothing); a title byte outside ASCII becomes '?' (online_idx.py fails).
@@ -31,7 +32,7 @@ public static partial class OnlineIndex
     public const string Folder = "AetherOnlineGames";
 
     /// <summary>(title key, seats, min players, players per Saturn): any title containing the key, as the helper's
-    /// ROOM_GAMES; from R11's docs/games.md; first match wins.</summary>
+    /// ROOM_GAMES; from R11's docs/games.md; first match wins. The built-in table, under the games list's own keys.</summary>
     public static readonly (string Key, int Seats, int Min, int Per)[] Rules =
     [
         ("BOMBERMAN", 10, 2, 2),       // Saturn Bomberman: 2-10 players, two pads a console
@@ -160,7 +161,7 @@ public static partial class OnlineIndex
     }
 
     /// <summary>The card's ONLINE.IDX lines, in online_idx.py's order, at most MaxGames (its entries()).</summary>
-    public static List<string> Lines(string card)
+    public static List<string> Lines(string card, Online.OnlineGames? games = null)
     {
         string full = Path.GetFullPath(card);
         string? online = Directory.Exists(full)
@@ -172,13 +173,14 @@ public static partial class OnlineIndex
                             .Select(p => (Path: p, Parts: Path.GetRelativePath(online, p).Split(Path.DirectorySeparatorChar)))
                             .ToList();
         cues.Sort((x, y) => ComparePaths(x.Parts, y.Parts));
+        var rules = (games ?? Online.OnlineGames.Bundled).Rules;
         var lines = new List<string>();
         foreach (var (cue, _) in cues)
         {
             if (ReadDisc(cue) is not { } got) continue;
             string dir = Path.GetDirectoryName(cue)!;
             string title = got.Title.ToUpperInvariant();
-            var (seats, min, per) = Rules.FirstOrDefault(r => title.Contains(r.Key, StringComparison.Ordinal)) is { Key: not null } r
+            var (seats, min, per) = rules.FirstOrDefault(r => title.Contains(r.Key, StringComparison.Ordinal)) is { Key: not null } r
                 ? (r.Seats, r.Min, r.Per) : (2, 2, 1);
             string folder = Path.GetRelativePath(full, dir).Replace(Path.DirectorySeparatorChar, '/') + "/";
             lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{got.Title}\n"));
@@ -187,11 +189,11 @@ public static partial class OnlineIndex
     }
 
     /// <summary>The lines the file gets: Lines, less any last whole lines past MaxBytes.</summary>
-    static List<string> Fitted(string card)
+    static List<string> Fitted(string card, Online.OnlineGames? games)
     {
         var o = new List<string>();
         int total = 0;
-        foreach (var l in Lines(card))
+        foreach (var l in Lines(card, games))
         {
             int n = Encoding.ASCII.GetByteCount(l);
             if (total + n > MaxBytes) break;
@@ -202,13 +204,13 @@ public static partial class OnlineIndex
     }
 
     /// <summary>The file's bytes, or null when the card has no online discs (then there is no file).</summary>
-    public static byte[]? Build(string card) => Fitted(card) is { Count: > 0 } l ? Encoding.ASCII.GetBytes(string.Concat(l)) : null;
+    public static byte[]? Build(string card, Online.OnlineGames? games = null) => Fitted(card, games) is { Count: > 0 } l ? Encoding.ASCII.GetBytes(string.Concat(l)) : null;
 
     /// <summary>Writes /aether/ONLINE.IDX (write-then-replace), or removes it when the card has no online discs; on the
     /// confirmed volume only. Returns the lines written.</summary>
-    public static List<string> Write(string card, string? confirmedIdentity = null)
+    public static List<string> Write(string card, string? confirmedIdentity = null, Online.OnlineGames? games = null)
     {
-        var lines = Fitted(card);
+        var lines = Fitted(card, games);
         var fs = new Saves.CardFs(card, confirmedIdentity);
         fs.Verify();
         if (lines.Count > 0) fs.WriteReplace(SdPath, Encoding.ASCII.GetBytes(string.Concat(lines)));

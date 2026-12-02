@@ -19,6 +19,8 @@
   <ItemGroup>
     <!-- design spec §10: the About dialog shows the repository's CREDITS.md, embedded so it cannot drift -->
     <EmbeddedResource Include="..\..\CREDITS.md" LogicalName="CREDITS.md" Link="CREDITS.md" />
+    <!-- the Aether Online games list as bundled (Online/OnlineGames.cs): the start-up fetch's fallback -->
+    <EmbeddedResource Include="..\..\online\games\aether_online_games.json" LogicalName="aether_online_games.json" Link="aether_online_games.json" />
     <!-- M-art-pack: the Card Manager's bundled GAMES.DB (build/db/GAMES.DB, ~168 KB, built by tools/omsat), for
          "Match to game..." to search. A build artifact, never committed (see .gitignore's build/); conditional so a
          dev checkout without a build/db copy still builds (BuiltInDb.Load() then returns null). -->

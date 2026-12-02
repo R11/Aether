@@ -464,7 +464,7 @@ public static class CardEditSession
     /// <param name="meter">detailed progress: the moves, the covers and settings, the rebuild. Every step can be
     /// cancelled: a cancel undoes whatever this save had written.</param>
     public static ApplyReport Apply(Saves.CardFs fs, CardLoad load, uint date, Action<string>? progress, CancellationToken token,
-                                    Art.CoverPackData? coverPack = null, ProgressMeter? meter = null)
+                                    Art.CoverPackData? coverPack = null, ProgressMeter? meter = null, Online.OnlineGames? onlineGames = null)
     {
         var report = new ApplyReport();
         var undo = new List<Action>();
@@ -735,6 +735,23 @@ public static class CardEditSession
             token.ThrowIfCancellationRequested();
             WriteTracked("/aether/ART.PAK", rb.ArtPak);
             report.Steps.Add("GAMES.DB, LIBRARY.IDX, ART.PAK rebuilt");
+
+            // the menu's Online rooms list (OnlineIndex), as a card build writes it: none when no online discs
+            token.ThrowIfCancellationRequested();
+            fs.Verify();
+            if (OnlineIndex.Build(fs.Root, onlineGames) is byte[] online)
+            {
+                WriteTracked(OnlineIndex.SdPath, online);
+                report.Steps.Add(OnlineIndex.Name);
+            }
+            else if (!fs.Absent(OnlineIndex.SdPath))
+            {
+                string host = fs.Host(OnlineIndex.SdPath);
+                byte[] prev = File.ReadAllBytes(host);
+                fs.Delete(OnlineIndex.SdPath);
+                undo.Add(() => { try { File.WriteAllBytes(host, prev); } catch (IOException) { } });
+                report.Steps.Add(OnlineIndex.Name + " removed (no online discs)");
+            }
 
             // the moves are final: the journal goes last (a failure to remove it undoes the whole save, never leaving
             // a journal that would move a finished organize back)

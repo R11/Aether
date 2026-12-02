@@ -52,28 +52,37 @@ public class GamesDbMutationTests
     [Fact]
     public void A_file_over_the_console_limit_is_refused_by_reader_and_writer()
     {
-        // a GAMES.DB padded past 196,604 B (SPEC 5.9): the reader refuses it before parsing
+        // a GAMES.DB padded past 192,508 B (SPEC 5.9): the reader refuses it before parsing
         var big = new byte[GamesDb.ConsoleMax + 1];
         Tiny().CopyTo(big, 0);
         Assert.StartsWith("size:", Assert.Throws<FormatException>(() => GamesDb.Read(big)).Message);
         // 3,900 records with long titles make a file over the limit: the writer refuses to produce it
         var recs = Enumerable.Range(0, 3900).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6} " + new string('X', 30) });
-        Assert.Contains("over the menu's 196604 B", Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message);
+        Assert.Contains("over the menu's 192508 B", Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message);
+    }
+
+    [Fact]
+    public void The_console_limit_follows_omlayout_h()
+    {
+        // menu/src/omlayout.h's OM_LW_GAMESDB_MAX is the menu's cap; the menu refuses size + 4 > cap (menu/app/sd.c)
+        var lay = File.ReadAllText(Repo.P("menu/src/omlayout.h"));
+        var cap = Convert.ToInt32(System.Text.RegularExpressions.Regex.Match(lay, @"OM_LW_GAMESDB_MAX\s+0x([0-9A-Fa-f]+)u").Groups[1].Value, 16);
+        Assert.Equal(GamesDb.ConsoleMax, cap - 4);
     }
 
     [Fact]
     public void A_file_the_old_limit_took_is_refused_now_that_ONLINE_BIN_sits_above_GAMES_DB()
     {
-        // Aether Online: menu/src/omlayout.h OM_LW_GAMESDB_MAX 0x3C000 -> 0x30000 (ONLINE.BIN's 48 KB at 0x230000); the
-        // menu refuses size + 4 > cap (menu/app/sd.c), so the largest card file is 0x30000 - 4
-        Assert.Equal(0x30000 - 4, GamesDb.ConsoleMax);
-        var recs = Enumerable.Range(0, 2800).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
+        // Aether Online: menu/src/omlayout.h OM_LW_GAMESDB_MAX 0x30000 -> 0x2F000 (ONLINE.BIN's 52 KB at 0x22F000); the
+        // menu refuses size + 4 > cap (menu/app/sd.c), so the largest card file is 0x2F000 - 4
+        Assert.Equal(0x2F000 - 4, GamesDb.ConsoleMax);
+        var recs = Enumerable.Range(0, 2530).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
         var msg = Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message;
         var size = int.Parse(System.Text.RegularExpressions.Regex.Match(msg, @"would be (\d+) B").Groups[1].Value);
-        Assert.InRange(size, 0x30000 - 3, 0x3C000 - 4);    // over the new limit, under the old one
+        Assert.InRange(size, 0x2F000 - 3, 0x30000 - 4);    // over the new limit, under the old one
         var at = new byte[GamesDb.ConsoleMax + 1];
         Tiny().CopyTo(at, 0);
-        Assert.StartsWith("size: 196605 B", Assert.Throws<FormatException>(() => GamesDb.Read(at)).Message);
+        Assert.StartsWith("size: 192509 B", Assert.Throws<FormatException>(() => GamesDb.Read(at)).Message);
     }
 
     [Fact]

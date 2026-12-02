@@ -1,0 +1,101 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// The Aether Online games list: bundled (the repo's online/games/aether_online_games.json), fetched from main at
+// start-up and kept, and the seats it gives ONLINE.IDX.
+using System.Net;
+using System.Text;
+using VibeMenuCardManager.Core.Card;
+using VibeMenuCardManager.Core.Online;
+using VibeMenuCardManager.Tests.Card;
+using VibeMenuCardManager.Tests.Update;
+
+namespace VibeMenuCardManager.Tests.Online;
+
+public class OnlineGamesTests
+{
+    static string Game(string id, string title, int seats, int min, int per, string folder, string patches = "[]") =>
+        $$"""{"match_id":"{{id}}","title":"{{title}}","title_keys":["{{title}}"],"seats":{{seats}},"min_players":{{min}},"per_saturn":{{per}},"mode":"relay","folder":"{{folder}}","base":[],"patches":{{patches}}}""";
+
+    static string List(params string[] games) => $$"""{"version":1,"games":[{{string.Join(",", games)}}]}""";
+
+    static string Patch(string url) =>
+        $$"""[{"url":"{{url}}","patch_crc32":"01020304","source":{"crc32":"0A0B0C0D","size":1000},"target":{"crc32":"11121314","size":1200},"file":"X (Track 01).bin"}]""";
+
+    [Fact]
+    public void The_bundled_list_is_the_repos_file()
+    {
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/games/aether_online_games.json")), OnlineGames.BundledBytes());
+        var b = OnlineGames.Bundled;
+        Assert.Equal("bundled", b.Origin);
+        var bm = b.Games.Single(g => g.MatchId == 0xE5C67C32);
+        Assert.Equal(("SATURN BOMBERMAN", 10, 2, 2, "Saturn Bomberman (USA)"), (bm.Title, bm.Seats, bm.MinPlayers, bm.PerSaturn, bm.Folder));
+        Assert.Equal(new OnlineBase("MK-81070", "U", "V1.003"), bm.Base.Single());
+        var k = b.Games.Single(g => g.Title == "KERIOTOSSE");
+        Assert.Equal((2, 2, 1, "relay"), (k.Seats, k.MinPlayers, k.PerSaturn, k.Mode));
+        Assert.All(b.Games, g => Assert.Empty(g.Patches));     // no patch is published: the user decides
+    }
+
+    [Fact]
+    public void The_list_gives_ONLINE_IDX_its_seats_and_the_built_in_table_the_rest()
+    {
+        using var t = new TempCard();
+        string card = Path.Combine(t.Dir, "card");
+        Directory.CreateDirectory(Path.Combine(card, "aether"));
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBBOMB"), "SBBOMB", 0xE5C67C32, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBGH"), "SBGH", 0x1DC88C5E, "GUARDIAN HEROES");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBNEW"), "SBNEW", 0x1234, "NEW GAME");
+        var games = OnlineGames.Parse(List(Game("E5C67C32", "BOMBERMAN", 8, 2, 2, "SBBOMB"), Game("00001234", "NEW GAME", 4, 3, 1, "SBNEW")), "test")!;
+        Assert.Equal(["E5C67C32 8 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", "1DC88C5E 6 2 1 AetherOnlineGames/SBGH/\tGUARDIAN HEROES\n",
+                      "00001234 4 3 1 AetherOnlineGames/SBNEW/\tNEW GAME\n"], OnlineIndex.Lines(card, games));
+        // with no list given: the bundled one, which agrees with the built-in table (and tools/omsat/online_idx.py)
+        Assert.Equal(["E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", "1DC88C5E 6 2 1 AetherOnlineGames/SBGH/\tGUARDIAN HEROES\n",
+                      "00001234 2 2 1 AetherOnlineGames/SBNEW/\tNEW GAME\n"], OnlineIndex.Lines(card));
+    }
+
+    [Fact]
+    public void A_newer_format_or_a_body_that_does_not_read_is_not_taken()
+    {
+        Assert.Null(OnlineGames.Parse("""{"version":2,"games":[]}""", "x"));
+        Assert.Null(OnlineGames.Parse("<html>404</html>", "x"));
+        Assert.Null(OnlineGames.Parse("""{"games":[]}""", "x"));
+        var g = OnlineGames.Parse(List(Game("E5C67C32", "OK", 2, 2, 1, "OK"), Game("XYZ", "BAD ID", 2, 2, 1, "B"),
+                                       Game("00000002", "BAD FOLDER", 2, 2, 1, "../x"), Game("00000003", "MIN OVER SEATS", 2, 3, 1, "C")), "x")!;
+        Assert.Equal(["OK"], g.Games.Select(x => x.Title));
+    }
+
+    [Fact]
+    public void A_patch_from_anywhere_but_the_repos_online_games_folder_is_left_out()
+    {
+        string ok = OnlineGames.Base + "patches/x.bps";
+        foreach (var bad in new[] { "https://example.com/x.bps", "https://raw.githubusercontent.com/someone/else/main/online/games/x.bps",
+                                    OnlineGames.Base + "../../x.bps", OnlineGames.Base + "x.bps?y" })
+            Assert.Empty(OnlineGames.Parse(List(Game("00000001", "G", 2, 2, 1, "G", Patch(bad))), "x")!.Games.Single().Patches);
+        var p = OnlineGames.Parse(List(Game("00000001", "G", 2, 2, 1, "G", Patch(ok))), "x")!.Games.Single().Patches.Single();
+        Assert.Equal((ok, 0x01020304u, 0x0A0B0C0Du, 1000L, 0x11121314u, 1200L), (p.Url, p.PatchCrc, p.SourceCrc, p.SourceSize, p.TargetCrc, p.TargetSize));
+        Assert.Equal("https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/aether_online_games.json", OnlineGames.Url);
+    }
+
+    [Fact]
+    public async Task A_fetch_keeps_what_reads_and_nothing_else()
+    {
+        using var t = new TempCard();
+        string dir = Path.Combine(t.Dir, "appdata"), kept = Path.Combine(dir, OnlineGames.CacheName);
+        Assert.Equal("bundled", OnlineGames.Load(dir).Origin);
+        string body = List(Game("00000077", "FETCHED", 3, 2, 1, "F"));
+        var fake = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        var got = await OnlineGames.FetchAsync(new HttpClient(fake), dir);
+        Assert.Equal([OnlineGames.Url], fake.Asked);
+        Assert.Equal("FETCHED", got!.Games.Single().Title);
+        Assert.Equal(body, File.ReadAllText(kept));
+        Assert.Equal(("cache", "FETCHED"), (OnlineGames.Load(dir).Origin, OnlineGames.Load(dir).Games.Single().Title));
+        foreach (var answer in new Func<HttpRequestMessage, HttpResponseMessage>[]
+                 { _ => new HttpResponseMessage(HttpStatusCode.NotFound), _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("not json") },
+                   _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"version":9,"games":[]}""") },
+                   _ => throw new HttpRequestException("offline") })
+        {
+            Assert.Null(await OnlineGames.FetchAsync(new HttpClient(new FakeHttp(answer)), dir));
+            Assert.Equal(body, File.ReadAllText(kept));
+        }
+        File.WriteAllText(kept, "damaged");
+        Assert.Equal("bundled", OnlineGames.Load(dir).Origin);
+    }
+}
