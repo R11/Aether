@@ -16,6 +16,17 @@ enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, 
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
 #define OM_ONUI_BLANK ' '                  /* the name editor's empty place: trailing ones are dropped, inner ones refused */
+#define OM_ONUI_SET_ROWS 6                 /* Online settings: at start, name, invites, connection test, terms, Disconnect */
+
+/* what the highlighted row is (the view, ondraw.c om_ondraw_hl, sets it before each press and draw): the Lobby's and
+ * the Rooms list's Create row or a room, a player, the classic games row; id is the link's (a room's handle, a
+ * player's peer idx), flags a room's OM_ODR_* or a player's OM_ODP_* place, name its host or the player */
+enum { OM_HL_NONE, OM_HL_CREATE, OM_HL_ROOM, OM_HL_PEER, OM_HL_CLASSIC };
+typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
+enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
+enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING };  /* a player's place (ondraw.h OM_ODP_* agree) */
+/* a player's card (F2.3, F2.b1, F2.b2): its rows */
+enum { OM_PR_ASK, OM_PR_NEW, OM_PR_MINE };
 
 typedef struct om_onui {
     uint8_t sc, dl, dl_sel, sel, badge;   /* badge: invites waiting (the library's Online row) */
@@ -32,12 +43,23 @@ typedef struct om_onui {
                                             * A-Z 0-9 _ and a blank, Left / Right move; Right past the end adds a blank,
                                             * Left off a trailing blank drops it; A takes it when om_name_valid */
     uint8_t cur;
+    om_onhl hl;                            /* the highlighted row (the view's) */
+    om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
+    uint8_t back;                          /* the screen B returns to from a player's card */
+    uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
 } om_onui;
 
 /* the card's online games; ver: the versions' names (NULL: "Version n") */
 typedef struct { const char *title; uint8_t versions; om_game_rules g; const char *ver[3]; } om_ongame;
 void om_onui_set_card(const om_ongame *games, uint8_t n);
 const om_ongame *om_onui_card(uint8_t *n);   /* what om_onui_set_card gave (NULL, 0: none) */
+/* the card's Classic NetLink / XBAND games (F11.2: their own folder) */
+void om_onui_set_classic(const char *const *titles, uint8_t n);
+const char *const *om_onui_classic(uint8_t *n);
+/* a player's card rows (OM_PR_*): how many */
+uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3]);
+/* the term R explains on the highlighted item (onterms.c), NULL: none there */
+const char *om_onui_term(const om_onui *u);
 
 void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (adds the name step) */
 void om_onui_press(om_onui *u, uint16_t pk);

@@ -191,7 +191,7 @@ static void connect(void)
             if ((int)(s_poll_at[i] - s_poll_at[i - 1]) > worst) worst = (int)(s_poll_at[i] - s_poll_at[i - 1]);
         CHECK(worst <= 100);
     }
-    om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_A);       /* Disconnect */
+    om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* Disconnect */
     frames(1);
     CHECK_INT(s_byes, 1); CHECK_INT(s_hangups, 1); CHECK_INT(g.st, OM_GS_OFF);
     CHECK_INT(u.sess.st, OM_SS_OFF);
@@ -263,12 +263,13 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_Y);                                    /* no free seat: into it (17) */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_WAIT);
-    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_A);       /* Leave */
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* Leave */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE);
     s_in_room = 0; s_room_gen++;
     frames(120);
-    u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Create: the game, its settings */
+    u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Rooms, Create,
+                                                                   * the game: its settings */
     om_onui_press(&u, OM_PK_ST);
     frames(1);
     CHECK(s_dos >= 2);
@@ -281,6 +282,13 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_ST);
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_START);
+    u.act.kind = OM_LA_INVITE; u.act.a = 0; u.act.b = 9;           /* the player's peer idx goes as it is */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_INVITE); CHECK_INT(s_do[s_dos - 1][1], 9);
+    u.act.kind = OM_LA_JOIN; u.act.a = 3; u.act.b = 1;             /* join room 3 to watch: JOIN, then SEAT none */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 2][0], SB_RO_JOIN); CHECK_INT(s_do[s_dos - 2][1], 3);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], OM_LA_SEAT_NONE);
     s_load = 1;                                                    /* the helper: mount it */
     frames(120);
     CHECK_INT(g.load.game, 0x12345678); CHECK_STR(g.load.title, "SEGA RALLY");
@@ -318,7 +326,7 @@ static void translate(void)
     memset(&r, 0, sizeof r);
     r.g.min_players = 3; r.g.per_saturn = 2;
     s.handle = 2; s.seats = 4; s.flags = SB_RF_PRIVATE; s.phase = SB_PH_PLAYING; s.n = 5;
-    s.row[0].seat = 0; s.row[0].flags = SB_M_HOST; strcpy(s.row[0].name, "AL");
+    s.row[0].seat = 0; s.row[0].flags = SB_M_HOST; strcpy(s.row[0].name, "AL"); s.row[0].ping = 24;
     s.row[1].seat = 1; strcpy(s.row[1].name, "BO");
     s.row[2].seat = 2; strcpy(s.row[2].name, "BO");               /* a second seat, the same Saturn */
     s.row[3].seat = SB_SEAT_NONE; s.row[3].line = 2; strcpy(s.row[3].name, "CY");
@@ -331,6 +339,7 @@ static void translate(void)
     CHECK_INT(r.m[2].role, OM_RM_WATCHER); CHECK_INT(r.m[2].queue, 2);
     CHECK_INT(r.m[3].role, OM_RM_INVITED);
     CHECK_INT(r.m[0].st, OM_ST_PLAYING);
+    CHECK_INT(r.m[0].ping, 24);                                    /* the helper's ping for the row */
 }
 
 int main(void)

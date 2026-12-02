@@ -77,6 +77,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
             if (w->line > r->qseq) r->qseq = w->line;
         }
         m->st = r->phase == OM_PH_PLAYING && m->role == OM_RM_PLAYER ? OM_ST_PLAYING : OM_ST_NOT_READY;
+        m->ping = w->ping;
         if (w->flags & SB_M_HOST) r->host = (uint8_t)j;
     }
 }
@@ -168,8 +169,9 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
     case OM_LA_LEAVE: sbc_room_do(SB_RO_LEAVE, 0, 0); break;
-    case OM_LA_INVITE:
-        if (a.b < SB_MAX_PEERS && g->state.peer[a.b].idx) sbc_room_do(SB_RO_INVITE, g->state.peer[a.b].idx, 0);
+    case OM_LA_INVITE: sbc_room_do(SB_RO_INVITE, (uint8_t)a.b, 0); break;   /* b: the player's peer idx */
+    case OM_LA_JOIN:                                       /* a: the room's handle; b 1: then watch */
+        if (sbc_room_do(SB_RO_JOIN, a.a, 0) >= 0 && a.b) sbc_room_do(SB_RO_SEAT, OM_LA_SEAT_NONE, 0);
         break;
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
     case OM_LA_START: sbc_room_do(SB_RO_START, 0, 0); break;

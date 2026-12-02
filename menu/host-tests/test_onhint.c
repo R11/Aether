@@ -27,16 +27,34 @@ int main(void)
     bar(&u, "A Play|B Back");
     u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
     bar(&u, "A Open|X All players|!C Disconnect|B Library");
+    u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "JOE");         /* F2.1: on a player */
+    bar(&u, "A Invite JOE|X All players|!C Disconnect|B Library");
+    u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
     bar(&u, "+ST Start|A Player|Y Seat|X Invite|Z Settings|R Help|B Leave");
     u.is_host = 0;
-    bar(&u, "A Ready|Y Seat|X Watch|R Help|B Leave");
-    u.sc = OM_SC_ROOMS;
-    bar(&u, "A Join|X Watch|B Back");
+    bar(&u, "A Ready|X Watch|R Help|B Leave");               /* F5.3, F6.3 */
+    u.sc = OM_SC_ROOMS; u.sel = 0;
+    bar(&u, "A Create|B Back");                              /* F3.1 */
+    u.sel = 2;
+    bar(&u, "A Join|X Watch|B Back");                        /* F5.1 */
     u.sc = OM_SC_PLAYERS;
     bar(&u, "A Open|Y Free only|B Back");
-    u.sc = OM_SC_SETTINGS;
-    bar(&u, "A Change|B Back");
+    u.sess.in_room = 1;
+    bar(&u, "A Invite|B Done");                              /* F3.5 */
+    u.sess.in_room = 0;
+    u.sc = OM_SC_PLAYER;
+    bar(&u, "A OK|B Back");                                  /* F2.3 */
+    u.sc = OM_SC_SETTINGS; u.sel = 1;
+    bar(&u, "A Change|B Back");                              /* F1.b6 */
+    u.sel = 4;
+    bar(&u, "A Open|B Back");                                /* G.3 */
+    u.sc = OM_SC_TERMS;
+    bar(&u, "B Back");                                       /* G.4 */
+    u.sc = OM_SC_CLASSIC;
+    bar(&u, "A Play|B Back");                                /* F11.2 */
+    u.sc = OM_SC_NAME;
+    bar(&u, "A Done|B Cancel");                              /* F1.b7: renaming, online */
     u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
     bar(&u, "B Cancel");
     u.sess.st = OM_SS_OFF;
@@ -49,5 +67,7 @@ int main(void)
     bar(&u, "R Close|B Close");
     u.dl = OM_DL_DISCONNECT;                                  /* any other dialog: A OK */
     bar(&u, "A OK");
+    u.dl = OM_DL_GO_ONLINE;                                   /* F1.2 */
+    bar(&u, "A OK|B Cancel");
     return th_done("test_onhint");
 }

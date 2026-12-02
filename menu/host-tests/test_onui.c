@@ -42,8 +42,14 @@ static void go_online(void)
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     u.sel = 0; om_onui_press(&u, OM_PK_A);                         /* the Online row while online: the Lobby */
     CHECK_INT(u.sc, OM_SC_LOBBY);
+    memset(&u.act, 0, sizeof u.act);
     om_onui_press(&u, OM_PK_C);
     CHECK_INT(u.dl, OM_DL_DISCONNECT);                            /* F2.b6 */
+    CHECK_INT(u.dl_sel, 1);                                       /* on Cancel: A keeps you online */
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_LEFT);
+    CHECK_INT(u.dl_sel, 0);
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF);    /* F2.b7 */
     om_onui_init(&u, "GARY");                                     /* named: no name step; a failed step */
@@ -65,7 +71,9 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     CHECK_INT(u.sc, OM_SC_LOBBY);
-    u.sel = 0; om_onui_press(&u, OM_PK_A);                         /* "Create a room" */
+    u.sel = 0; om_onui_press(&u, OM_PK_A);                         /* "Create a room": the Rooms list (F3.1) */
+    CHECK_INT(u.sc, OM_SC_ROOMS); CHECK_INT(u.sel, 0);
+    om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_PICK_GAME);
     om_onui_press(&u, OM_PK_A);                                    /* a game with one version: no version step */
     CHECK_INT(u.sc, OM_SC_ROOM_SETTINGS);
@@ -81,8 +89,10 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_B);
     CHECK_INT(u.sc, OM_SC_ROOM);
     om_onui_press(&u, OM_PK_B);
-    CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);
+    CHECK_INT(u.dl, OM_DL_LEAVE_ROOM); CHECK_INT(u.dl_sel, 1);    /* F3.b3: on Stay */
     om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);     /* stayed */
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 0);
 }
 
@@ -103,6 +113,7 @@ static void events(void)
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.badge, 0); CHECK_INT(u.is_host, 0);
     om_onui_press(&u, OM_PK_R);
     CHECK_INT(u.dl, OM_DL_HELP); CHECK(u.dl_line && u.dl_line[0]);  /* Glossary G.1: a term line */
+    CHECK_STR(u.dl_title, "Seat");                                 /* a guest not ready: its seat */
     om_onui_press(&u, OM_PK_R);
     CHECK_INT(u.dl, OM_DL_NONE);
     ev(&u, OM_LE_LINK_LOST, 0);
@@ -150,11 +161,12 @@ static void actions(void)
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_CONNECT, 0, 0);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     CHECK_INT(u.sc, OM_SC_LOBBY);
-    u.sel = 0; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* the game list */
+    u.sel = 0; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* the Rooms list */
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);     /* Create: the game list */
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);     /* Bomberman: its settings */
     om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_CREATE, 0, 0);  /* the room opens: card row 0, public */
     om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_START, 0, 0);   /* host Start */
-    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
     CHECK_INT(u.sc, OM_SC_LOBBY);
     memset(&e, 0, sizeof e); e.kind = OM_LE_INVITE; strcpy(e.who, "RUDGER"); strcpy(e.room, "RUDGER");
     om_onui_event(&u, &e);
@@ -173,8 +185,9 @@ static void actions(void)
     memset(&u.act, 0, sizeof u.act);
     om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_WAIT, 0, 0);     /* no free seat: the wait line (ROOM_DO 17) */
     om_onui_press(&u, OM_PK_Y); act_is(&u, OM_LA_UNWAIT, 0, 0);   /* again: out of it (18) */
-    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
-    om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_DISCONNECT, 0, 0);
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
+    om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    act_is(&u, OM_LA_DISCONNECT, 0, 0);
     CHECK_INT(u.sess.st, OM_SS_OFF);
 }
 
@@ -221,15 +234,120 @@ static void editor(void)
     om_onui_press(&u, OM_PK_A);                                   /* while connecting A does nothing */
     CHECK_INT(u.sess.st, OM_SS_CONNECTING);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
-    u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Create a room, Bomberman */
+    u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Rooms, Create,
+                                                                   * Bomberman */
     CHECK_INT(u.sc, OM_SC_ROOM_SETTINGS);
     u.sel = 1; om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_ROOM_SETTINGS);
     u.sel = 2; om_onui_press(&u, OM_PK_A);                        /* "Open the room" */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
 }
 
+static void online(om_onui *u)
+{
+    om_onui_set_card(k_card, 2);
+    om_onui_init(u, "GARY");
+    om_onui_press(u, OM_PK_A); om_onui_press(u, OM_PK_A);
+    ev(u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(u, OM_LE_STEP_OK, OM_STEP_PC); ev(u, OM_LE_STEP_OK, OM_STEP_LOBBY);
+    memset(&u->act, 0, sizeof u->act);
+}
+
+static void hl(om_onui *u, uint8_t kind, uint8_t id, uint8_t flags, const char *name)
+{
+    u->hl.kind = kind; u->hl.id = id; u->hl.flags = flags; strcpy(u->hl.name, name);
+}
+
+/* 2026-12-02: the Rooms list, a player's card, Online settings and terms, the classic folder; help by the item */
+static void screens(void)
+{
+    static const char *const cl[] = { "Sega Rally Plus NetLink Edition", "Duke Nukem 3D" };
+    om_onui u;
+    uint8_t r[3];
+    online(&u);
+    u.sel = 2; hl(&u, OM_HL_ROOM, 7, 0, "RUDGER");                /* the Lobby's second room */
+    om_onui_press(&u, OM_PK_R);
+    CHECK_INT(u.dl, OM_DL_HELP); CHECK_STR(u.dl_title, "Room");   /* R: the highlighted item's term */
+    om_onui_press(&u, OM_PK_B);
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOMS); CHECK_INT(u.sel, 2);            /* F5.1: the same room highlighted */
+    hl(&u, OM_HL_ROOM, 7, OM_HLF_PRIVATE, "");
+    om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Private"); om_onui_press(&u, OM_PK_R);
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.act.kind, OM_LA_NONE);   /* F5.b1: by invite only */
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOMS);
+    hl(&u, OM_HL_ROOM, 7, 0, "RUDGER");
+    om_onui_press(&u, OM_PK_X);                                    /* Watch: in as a watcher */
+    act_is(&u, OM_LA_JOIN, 7, 1);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 0); CHECK_STR(om_room_host(&u.room), "RUDGER");
+    CHECK_INT(u.room.m[om_room_find(&u.room, "GARY")].role, OM_RM_WATCHER);
+    om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Watching"); om_onui_press(&u, OM_PK_R);
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    act_is(&u, OM_LA_LEAVE, 0, 0);
+    hl(&u, OM_HL_ROOM, 3, 0, "LEO"); u.sel = 1;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_JOIN, 3, 0);   /* Rooms, Join */
+    CHECK_INT(u.room.m[om_room_find(&u.room, "GARY")].role, OM_RM_PLAYER);
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    memset(&u.act, 0, sizeof u.act);
+    /* a player's card from the Lobby: not in a room, they're in the lobby (F2.3) */
+    u.sel = 5; hl(&u, OM_HL_PEER, 9, OM_HLP_LOBBY, "JOE");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_PLAYER); CHECK_STR(u.card.name, "JOE");
+    CHECK_INT(om_onui_card_rows(&u, r), 1); CHECK_INT(r[0], OM_PR_NEW);
+    om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Ping"); om_onui_press(&u, OM_PK_B);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_PICK_GAME);  /* Invite to a new room: the game (F2.4) */
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
+    hl(&u, OM_HL_PEER, 4, OM_HLP_ROOM, "LEO");                    /* F2.b2: they're in a room: Ask to join first */
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(om_onui_card_rows(&u, r), 2); CHECK_INT(r[0], OM_PR_ASK); CHECK_INT(r[1], OM_PR_NEW);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_ROOMS);
+    om_onui_press(&u, OM_PK_B);
+    /* in our own room: Invite to my room (F2.b1), and the invite list's A (F3.5) */
+    u.sel = 0; hl(&u, OM_HL_CREATE, 0, 0, "");
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
+    om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Host"); om_onui_press(&u, OM_PK_R);
+    memset(&u.act, 0, sizeof u.act);
+    om_onui_press(&u, OM_PK_X); CHECK_INT(u.sc, OM_SC_PLAYERS);
+    hl(&u, OM_HL_PEER, 11, OM_HLP_LOBBY, "SAM");
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_INVITE, 0, 11);  /* the link's peer idx, not the row */
+    CHECK_INT(u.room.m[om_room_find(&u.room, "SAM")].role, OM_RM_INVITED);
+    u.card = u.hl; u.back = OM_SC_PLAYERS; u.sc = OM_SC_PLAYER; u.sel = 1;
+    CHECK_INT(om_onui_card_rows(&u, r), 2); CHECK_INT(r[1], OM_PR_MINE);
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_INVITE, 0, 11); CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    memset(&u.act, 0, sizeof u.act);
+    /* Online settings (Start in the Lobby), the name, the terms, Disconnect */
+    om_onui_press(&u, OM_PK_ST); CHECK_INT(u.sc, OM_SC_SETTINGS);
+    CHECK(om_onui_term(&u) == 0);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.at_start, 1);         /* Go online at start: On */
+    u.sel = 2; om_onui_press(&u, OM_PK_A); CHECK_INT(u.pop_all, 0);   /* Invites pop up: in Online only */
+    u.sel = 1; om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_A);   /* GARYA */
+    CHECK_STR(u.me, "GARYA"); act_is(&u, OM_LA_NAME, 0, 0);
+    CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 1); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);      /* Cancel: back, still online */
+    CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    u.sel = 4; om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_TERMS);
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 4);
+    u.sel = 5; om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_DISCONNECT); CHECK_INT(u.dl_sel, 1);
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
+    /* the classic folder: A asks to disconnect first */
+    om_onui_set_classic(cl, 2);
+    u.sel = 9; hl(&u, OM_HL_CLASSIC, 0, 0, "");
+    om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Classic games"); om_onui_press(&u, OM_PK_R);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_CLASSIC); CHECK_INT(u.sel, 0);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_DISCONNECT_TO_PLAY); CHECK_INT(u.dl_sel, 0);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);   /* Cancel */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
+    om_onui_set_classic(0, 0);
+}
+
 int main(void)
 {
+    screens();
     editor();
     fake_link();
     go_online();

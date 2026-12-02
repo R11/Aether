@@ -11,9 +11,10 @@ typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /*
 
 /* a request (one a press): CONNECT / DISCONNECT the call; NAME (me); CREATE a room (a 1 = by invite, b = the card's
  * game row); ANSWER the invite waiting (b 1 = accept); LEAVE; INVITE (b = a player row); SEAT (a = 0-based seat,
- * OM_LA_SEAT_NONE = watch); START; WAIT / UNWAIT the room's wait line (ROOM_DO 17 / 18) */
+ * OM_LA_SEAT_NONE = watch); START; WAIT / UNWAIT the room's wait line (ROOM_DO 17 / 18); JOIN a room (a = its
+ * handle, b 1 = to watch). INVITE's b is the link's own id of the player (sbc's peer idx), never a screen row. */
 enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_LEAVE,
-       OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT };
+       OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT, OM_LA_JOIN };
 #define OM_LA_SEAT_NONE 0xFFu
 typedef struct { uint8_t kind, a; uint32_t b; } om_lact;
 #endif
