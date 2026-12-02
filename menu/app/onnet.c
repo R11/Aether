@@ -159,6 +159,9 @@ static void link_shutdown(void) { om_lfake_init(&s_fk); }
 /* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
 #include <saturn_io/net.h>
 #include "onglue.h"
+#include "onsmpc.h"
+#include "smpcwait.h"
+#include "audio.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
 saturn_io_at_state_t saturn_io_session_pump(void);
@@ -166,7 +169,28 @@ saturn_io_at_state_t saturn_io_session_pump(void);
 static om_glue s_g;
 static uint8_t s_io;                        /* saturn_io_init done */
 
+/* --- the SMPC (onsmpc.h): saturn-io's NEOFF / NEON only while SGL's per-frame INTBACK is cancelled, each in its issue
+ * window (smpcwait.h), SGL's INTBACK asked back after; the modem's power-up and power-off are the only commands --- */
+#define SMPC_IREG0 (*(volatile uint8_t *)0x20100001u)
+#define SMPC_SR    (*(volatile uint8_t *)0x20100061u)
+static void sm_vblank(void)
+{
+    uint32_t v = om_v2_vblanks();
+    while (om_v2_vblanks() == v) om_audio_tick_low();   /* the music refilled while it waits (psmpc.c's way) */
+}
+static int sm_cancel(void) { return slIntBackCancel() == OK ? 0 : -1; }
+static void sm_status(void) { slGetStatus(); }
+static int sm_pending(void) { return (SMPC_SR & 0x20u) != 0; }
+static void sm_brk(void) { SMPC_IREG0 = 0x40u; }
+static uint16_t sm_tv(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }
+static int sm_window(void) { return om_intback_wait(sm_tv, 0); }
+static const om_onsmpc_ops k_smpc = { sm_cancel, sm_vblank, sm_status, sm_pending, sm_brk, sm_window };
+bool saturn_smpc_issue_hook(void) { return om_onsmpc_window(&k_smpc) != 0; }   /* uart.h, SATURN_SMPC_ISSUE_HOOK */
+
 static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
+
+static int io_open(void *ctx) { (void)ctx; return saturn_io_open() == SATURN_IO_OK ? 0 : -1; }
+static int io_off(void *ctx) { (void)ctx; saturn_io_shutdown(); return 0; }
 
 int om_nh_modem(void)
 {
@@ -179,7 +203,7 @@ int om_nh_modem(void)
     c.advanced.use_irq = false;
     if (saturn_io_init(&c) != SATURN_IO_OK) return -1;
     s_io = 1;
-    if (saturn_io_open() != SATURN_IO_OK) { om_nh_hangup(); return -1; }
+    if (om_onsmpc_run(&k_smpc, io_open, 0) != 0) { om_nh_hangup(); return -1; }
     return 0;
 }
 
@@ -202,9 +226,12 @@ int om_nh_dial_step(void)
 }
 
 void om_nh_hangup(void)
-{
-    if (s_io) saturn_io_shutdown();         /* the call hung up, the modem off, the library released */
+{   /* the call hung up (+++, ATH0: the UART only), then the modem off (NEOFF, the SMPC's turn) and the library released;
+     * no turn at the SMPC: the modem is left on, released */
+    if (!s_io) return;
     s_io = 0;
+    saturn_io_disconnect();
+    if (om_onsmpc_run(&k_smpc, io_off, 0) != 0) saturn_io_release();
 }
 
 /* the helper's STATE and ROOMS as the screens' lists */

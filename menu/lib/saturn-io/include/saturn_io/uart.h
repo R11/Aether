@@ -164,6 +164,19 @@ static inline bool saturn_smpc_responding(void) {
 }
 
 /**
+ * The host program's turn at the SMPC, just before each command is issued
+ * (SF = 1, COMREG): false = not now; nothing is issued and the caller sees
+ * an SMPC timeout. Aether's ONLINE.BIN (menu/app/onnet.c) defines it to wait
+ * for the issue window SGL's per-frame INTBACK leaves. Without
+ * SATURN_SMPC_ISSUE_HOOK it is always true.
+ */
+#ifdef SATURN_SMPC_ISSUE_HOOK
+bool saturn_smpc_issue_hook(void);
+#else
+#define saturn_smpc_issue_hook() true
+#endif
+
+/**
  * Send an SMPC command and wait (bounded) for completion.
  *
  * Both the pre-command ready wait and the post-command completion wait
@@ -176,6 +189,7 @@ static inline bool saturn_smpc_responding(void) {
  */
 static inline bool saturn_smpc_command(uint8_t cmd) {
     if (!saturn_smpc_wait_ready()) return false;   /* never went idle */
+    if (!saturn_smpc_issue_hook()) return false;
     SATURN_SMPC_SF = 0x01;
     SATURN_SMPC_COMREG = cmd;
     return saturn_smpc_wait_ready();               /* completion */
@@ -214,6 +228,7 @@ static inline bool saturn_netlink_smpc_enable(void) {
  */
 static inline bool saturn_netlink_smpc_issue(uint8_t cmd) {
     if (!saturn_smpc_wait_ready()) return false;
+    if (!saturn_smpc_issue_hook()) return false;
     SATURN_SMPC_SF = 0x01;
     SATURN_SMPC_IREG(0) = 0x00;
     SATURN_SMPC_IREG(1) = 0x00;

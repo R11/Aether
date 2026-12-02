@@ -628,7 +628,8 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 # ONLINE.BIN (Aether Online, menu/app/onabi.h): R11's client (online/, from switchboard) over saturn-io (vendored, MIT),
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
-ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onroom.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c"})
+ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onroom.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c",
+                         "onsmpc.c"})
 ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
 ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, the menu's text and quads)
 
@@ -643,7 +644,8 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os"]
     objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
     objs += _compile([SATIO / "src" / "net.c"], oout,   # net.c includes at.c; no TX buffer (README.md there)
-                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4"])
+                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4",
+                                "-DSATURN_SMPC_ISSUE_HOOK"])   # NEOFF / NEON in SGL's INTBACK gap (onnet.c, onsmpc.h)
     objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
     objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)
