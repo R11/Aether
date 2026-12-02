@@ -164,6 +164,30 @@
         "track01_md5": "5c03a0c3748e338d2cadc5173dd3dbe6"
       },
       "patches": []
+    },
+    {
+      "match_id": "093B70B6",
+      "title": "THREE DIRTY DWARVES 3P",
+      "title_keys": [
+        "THREE DIRTY DWARVES 3P"
+      ],
+      "seats": 3,
+      "min_players": 2,
+      "per_saturn": 1,
+      "mode": "lockstep",
+      "folder": "Three Dirty Dwarves 3P (USA)",
+      "base": [
+        {
+          "product": "T-30401H",
+          "region": "U",
+          "version": "V1.011"
+        }
+      ],
+      "build": {
+        "name": "val12 3P",
+        "track01_md5": "d9991dd8eee917ab038b87664152fa9b"
+      },
+      "patches": []
     }
   ]
 }
