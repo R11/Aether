@@ -171,10 +171,7 @@ static void link_shutdown(void) { om_lfake_init(&s_fk); }
 /* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
 #include <saturn_io/net.h>
 #include "onglue.h"
-#define SATURN_SMPC_ISSUE_HOOK                  /* saturn_smpc_issue_hook below; NEOFF alone, for the menu's way out */
 #include <saturn_io/uart.h>
-#include "onsmpc.h"
-#include "smpcwait.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
 saturn_io_at_state_t saturn_io_session_pump(void);
@@ -182,35 +179,16 @@ saturn_io_at_state_t saturn_io_session_pump(void);
 static om_glue s_g;
 static uint8_t s_io;                        /* saturn_io_init done */
 
-/* --- the SMPC (onsmpc.h): saturn-io's NEOFF / NEON only while SGL's per-frame INTBACK is cancelled, each in its issue
- * window (smpcwait.h), SGL's INTBACK asked back after; the modem's power-up and power-off are the only commands --- */
-#define SMPC_IREG0 (*(volatile uint8_t *)0x20100001u)
+/* --- the SMPC: saturn-io's NEOFF / NEON issued as the homebrew NetLink games and R11's switchboard issue them, with
+ * nothing of ours around them: saturn-io waits for SF idle before each command, as the homebrew games do with SGL's
+ * per-frame INTBACK left running. Hardware test 1, 2026-12-02: with SGL's INTBACK cancelled (slIntBackCancel)
+ * and each command held for an issue window, the power-up timed out on SF ("No modem: O16 ... t 2A"), modem unpowered */
 #define SMPC_SR    (*(volatile uint8_t *)0x20100061u)
 #define SMPC_SF    (*(volatile uint8_t *)0x20100063u)
-static void sm_vblank(void)
-{   /* a whole SGL frame, as launchj.c's op_frame: after slIntBackCancel SGL winds down the INTBACK in flight only in its
-     * frame code; counting V-blanks alone left SF set (hardware test 1, 2026-12-02: "No modem: O16", SMPC timeout) */
-    slSynch();
-    om_audio_tick_low();
-}
-static int sm_cancel(void) { return slIntBackCancel() == OK ? 0 : -1; }
-static void sm_status(void) { slGetStatus(); }
-static int sm_pending(void) { return (SMPC_SR & 0x20u) != 0; }
-static void sm_brk(void) { SMPC_IREG0 = 0x40u; }
-static uint16_t sm_tv(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }
-static int sm_window(void) { return om_intback_wait(sm_tv, 0); }
-static const om_onsmpc_ops k_smpc = { sm_cancel, sm_vblank, sm_status, sm_pending, sm_brk, sm_window };
-static uint8_t s_hookmiss;                  /* hardware test: issue windows not found (om_ondraw_why) */
-bool saturn_smpc_issue_hook(void)           /* uart.h, SATURN_SMPC_ISSUE_HOOK */
-{
-    if (om_onsmpc_window(&k_smpc)) return true;
-    s_hookmiss++;
-    return false;
-}
 
-/* hardware test: why the modem step failed, on the connect screen: a letter (B: SGL's INTBACK not cancelled, I: init,
+/* hardware test: why the modem step failed, on the connect screen: a letter (I: init,
  * O: open, then its saturn-io status), the UART window's LSR IIR LCR MCR MSR as read now (raw, no
- * quirk), the V-blanks open took, the issue windows missed and the SMPC's SF and SR */
+ * quirk), the V-blanks open took and the SMPC's SF and SR */
 static char *put_hex(char *o, uint8_t v)
 {
     static const char k[] = "0123456789ABCDEF";
@@ -229,8 +207,6 @@ static void why(char what, int st, uint32_t v0)
     for (i = 0; i < 5; i++) o = put_hex(o, *(volatile uint8_t *)(0x25895001u + 4u * k_reg[i]));
     *o++ = ' '; *o++ = 't';
     o = put_hex(o, (uint8_t)(dv > 255 ? 255 : dv));
-    *o++ = ' '; *o++ = 'w';
-    *o++ = (char)('0' + (s_hookmiss > 9 ? 9 : s_hookmiss));
     *o++ = ' '; *o++ = 's';
     o = put_hex(o, SMPC_SF);
     o = put_hex(o, SMPC_SR);
@@ -247,8 +223,6 @@ static uint32_t io_clock(void *user)
 }
 
 static int io_init(void);
-static int io_off(void *ctx) { (void)ctx; saturn_io_shutdown(); return 0; }
-static int io_neoff(void *ctx) { (void)ctx; return saturn_netlink_smpc_disable() ? 0 : -1; }
 
 /* plan Task 7: open keeps a modem left powered as it is (net.h), so a call the program before left up (a game, a reset
  * while online, a failed launch) would take our AT as data: with carrier (DCD), the modem is powered off (the call
@@ -282,16 +256,10 @@ static int io_init(void)
 
 int om_nh_modem(void)
 {
-    int rc;
     om_nh_hangup();
     om_ondraw_why[0] = 0;
-    s_hookmiss = 0;
     if (io_init() < 0) { why('I', 0, om_v2_vblanks()); return -1; }
-    if ((rc = om_onsmpc_run(&k_smpc, io_open, 0)) != 0) {
-        if (rc == OM_ONSMPC_E_BUSY) why('B', 0, om_v2_vblanks());
-        om_nh_hangup();
-        return -1;
-    }
+    if (io_open(0) != 0) { om_nh_hangup(); return -1; }
     return 0;
 }
 
@@ -322,12 +290,11 @@ int om_nh_handover(void)
 }
 
 void om_nh_hangup(void)
-{   /* the call hung up (+++, ATH0: the UART only), then the modem off (NEOFF, the SMPC's turn) and the library
-     * released; no turn at the SMPC: the modem is left on, released */
+{   /* the call hung up (+++, ATH0: the UART only), then the modem off (NEOFF) and the library released */
     if (!s_io) return;
     s_io = 0;
     saturn_io_disconnect();
-    if (om_onsmpc_run(&k_smpc, io_off, 0) != 0) saturn_io_release();
+    saturn_io_shutdown();
 }
 
 /* the helper's STATE and ROOMS as the screens' lists */
@@ -389,7 +356,7 @@ static void link_exit(void)
 {
     if (!s_io) return;
     s_io = 0;
-    om_onsmpc_run(&k_smpc, io_neoff, 0);
+    (void)saturn_netlink_smpc_disable();
 }
 static void link_shutdown(void)
 {

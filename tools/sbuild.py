@@ -647,8 +647,7 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os"]
     objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
     objs += _compile([SATIO / "src" / "net.c"], oout,   # net.c includes at.c; no TX buffer (README.md there)
-                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4",
-                                "-DSATURN_SMPC_ISSUE_HOOK"])   # NEOFF / NEON in SGL's INTBACK gap (onnet.c, onsmpc.h)
+                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4"])
     objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
     objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)
