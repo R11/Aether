@@ -20,7 +20,7 @@
 #include "ui.h"
 #include "xos_launch.h"
 #include "bupraw.h"
-#include "satret.h"
+#include "sathome.h"
 #include "satlaunch.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
@@ -722,7 +722,8 @@ static int8_t g_sat;            /* a Satiator answered (1), did not (-1), not as
 
 static uint32_t hello_caps(void)
 {
-    return SB_CAPS | PANEL_CAPS | (g_save_addr ? SB_CAP_SAVE : 0) | (g_sat > 0 ? SB_CAP_LOADS_DISCS : 0);
+    return SB_CAPS | PANEL_CAPS | (g_save_addr ? SB_CAP_SAVE : 0) |
+           (g_sat > 0 ? SB_CAP_LOADS_DISCS | SB_CAP_HOME : 0);     /* (Aether) a Satiator can go back to Aether */
 }
 
 static bool helper_hello(void)
@@ -857,8 +858,7 @@ static bool to_satiator(void)
     if (g_helper) helper_leave();
     else if (g_open && saturn_io_modem_dcd() == 1) helper_hang_up();
     link_close();
-    int r = satiator_return();
-    return r != -1 && r != -3;
+    return sat_home() == -3;                /* (Aether) igrstub.c's proven sequence; satret.c's reload is -67 on FW158+ */
 }
 
 static bool set_name(const char* t)
@@ -2329,12 +2329,30 @@ static void pn_start(const sb_start_t* s)
     if (g_helper) panel_message(&PN, "Online", g_result);
 }
 
+/* (Aether) The helper's LOAD_HOME: this disc's room game is over (or the room's next game is on another disc), so back
+ * to the Satiator menu, which autoboots Aether, and Aether takes the room from there. LOADING (game 0) first: the
+ * helper holds our room and seat while we are silent; the call is left as it is (no BYE, no ATH0), so Aether can
+ * re-attach to it if it survives the reset. Returns only if it could not. */
+static void pn_home(void)
+{
+    panel_busy(&PN, "Back to Aether...");
+    pn_show();
+    if (!sbc_loading(0, false)) { panel_busy(&PN, 0); return; }
+    g_helper = false;
+    link_close();
+    int r = sat_home();
+    panel_busy(&PN, 0);
+    pn_online();
+    panel_message(&PN, "Online", r == -3 ? "The console did not reset." : "No Satiator answered.");
+}
+
 /* A LOAD (a Satiator): find the game's folder on the SD card, say LOADING, mount and boot it. Returns only if the boot
  * did not happen; this disc is then put back in the drive. */
 static void pn_load(const sb_load_t* l)
 {
     static char dir[SAT_DIR_MAX], own[SAT_DIR_MAX];
     char cap[40], msg[40];
+    if (l->why == SB_LOAD_HOME) { pn_home(); return; }
     pn_caption(cap, "Loading ", l->game, "...", 0);
     panel_busy(&PN, cap);
     pn_show();

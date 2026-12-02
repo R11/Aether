@@ -8,15 +8,22 @@ import sbhelper  # noqa: E402
 
 
 class Defaults(unittest.TestCase):
+    """One household helper shared with R11's switchboard (user, 2026-12-02): his ports and his lobby room."""
+
     def test_defaults(self):
-        for k in ("SBHELPER_PORT", "SBHELPER_UDP_PORT"):
+        for k in ("SBHELPER_PORT", "SBHELPER_UDP_PORT", "SBHELPER_ROOM", "SBHELPER_LAN_PORTS"):
             os.environ.pop(k, None)
         a = sbhelper.build_parser().parse_args([])
-        self.assertEqual(a.port, 20069)          # netlink_config: [server:199469] -> 127.0.0.1:20069
-        self.assertEqual(a.udp_port, 20069)
-        self.assertEqual(a.room, "69")           # lobby ID placeholder until Joe assigns one
-        self.assertEqual(sbhelper.LAN_PORTS[0], 20069)   # never announces into R11's helpers (20011-20019)
-        self.assertNotIn(20011, sbhelper.LAN_PORTS)
+        self.assertEqual(a.port, 20011)          # netlink_config: [server:7926] -> 127.0.0.1:20011
+        self.assertEqual(a.udp_port, 20011)
+        self.assertEqual(a.room, "-1")           # R11's lobby room: no dial string reaches it
+        self.assertEqual(sbhelper.LAN_PORTS, tuple(range(20011, 20020)))   # R11's helpers' announce range
+        self.assertEqual(a.lan_ports, "20011-20019")
+
+    def test_no_aether_only_number_is_left(self):
+        src = open(sbhelper.__file__, encoding="utf-8").read()
+        for old in ("20069", "199469", '"69"'):
+            self.assertNotIn(old, src)
 
     def test_env_still_overrides(self):
         os.environ["SBHELPER_PORT"] = "21001"

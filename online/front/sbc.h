@@ -19,6 +19,8 @@
 #define SB_CAP_ROOMS   0x00000200u    /* helper: ROOMS?, ROOM?, ROOM_DO; client: it shows rooms (never in SB_CAPS) */
 #define SB_CAP_LOBBY_DISC 0x00000400u /* helper: PICK of SB_PICK_LOBBY loads the lobby disc here */
 #define SB_CAP_SAVE    0x00000800u    /* SAVE_PUT and SAVE? (a lockstep session's shared save); client: it sends one */
+#define SB_CAP_HOME    0x00002000u    /* (Aether) client: takes LOAD why SB_LOAD_HOME (back to the menu that launched it) */
+#define SB_LOAD_HOME   3              /* (Aether) LOAD's why: game 0, leave this disc for the Satiator menu (Aether) */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY)
 

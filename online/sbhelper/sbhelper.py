@@ -58,6 +58,7 @@ CAP_ROOMS = 0x200           # ROOMS?, ROOM?, ROOM_DO and the STATE trailer's roo
 CAP_LOBBY_DISC = 0x400      # WELCOME only: PICK of LOBBY_PICK loads the lobby disc here (a MiSTer with one)
 CAP_SAVE = 0x800            # SAVE_PUT and SAVE? (a lockstep session's shared save); a client: it sends its SAVE_PUT
 CAP_LINKTEST = 0x1000       # LT_GO: the link test disc's stream (notes/design.md, Link test)
+CAP_HOME = 0x2000           # (Aether) HELLO only: the client takes LOAD_HOME (a disc's panel goes back to Aether)
 CAPS = CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE | CAP_LINKTEST
 
 SYNC = 0xA5
@@ -138,9 +139,9 @@ DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020B
            "955817183995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF", 16)
 DH_LEN = 256
 
-DEFAULT_UDP_PORT = 20069   # Aether: 20069 (R11's switchboard: 20011), so both can run on one host
-LAN_PORTS = tuple(range(20069, 20078))     # where a LAN announce is broadcast: several helpers on one host (Aether's own range)
-DEFAULT_ROOM = "69"         # the server takes any 2-character number; a Saturn dial string can only give 00-99
+DEFAULT_UDP_PORT = 20011   # R11's: one household helper, shared by Aether and switchboard (user, 2026-12-02)
+LAN_PORTS = tuple(range(20011, 20020))     # where a LAN announce is broadcast: several helpers on one host
+DEFAULT_ROOM = "-1"         # the server takes any 2-character number; a Saturn dial string can only give 00-99
 DEFAULT_STUN = ("stun.l.google.com", 19302)
 MATCH_URL = "https://saturn.dreampipe.net/match_service.php"
 INFO_S = 1.0
@@ -185,6 +186,7 @@ GAME_HERE, GAME_THEIRS, GAME_PLAYABLE, GAME_OTHER_VERSION = 0x01, 0x02, 0x04, 0x
 PICK_PUT_IN, PICK_LOADING, PICK_THIS_DISC, PICK_LOAD_IT = 0, 1, 2, 3     # OK arg to PICK
 LOBBY_PICK = 0xFFFFFFFF     # PICK's game for "back to the lobby disc"
 LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
+LOAD_HOME = 3                   # (Aether) LOAD game 0: back to the menu that launched this disc (a CAP_HOME client)
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 LD_FAILED = 1                   # LOADING status (0: started)
 ONLINE_FOLDER = "online"    # only this folder (any case) under each Saturn games location is read
@@ -308,7 +310,8 @@ K_RELAY, K_LOCKSTEP = 1, 2
 ROOM_GAMES = (("BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6, K_LOCKSTEP, 2, 6),
               ("FIGHTERS MEGAMIX", 2, K_LOCKSTEP, 2, 6), ("DIE HARD ARCADE 2P", 2, K_LOCKSTEP, 2, 6),
               ("DEATH TANK ZWEI", 7, K_LOCKSTEP, 2, 6), ("WINTER HEAT 4P", 4, K_LOCKSTEP, 2, 6),
-              ("KERIOTOSSE", 4, K_LOCKSTEP, 2, 6))     # Keriotosse: to confirm with the Keriotosse Aether port
+              ("KERIOTOSSE 4P", 4, K_LOCKSTEP, 2, 6))  # the 4P disc's title (patches/keriotosse/mkker4.py); the
+                                                       # 2-console relay disc (KERIOTOSSE) takes the default
 LS_ALONE = "only one Saturn is left playing"   # why a room's game ended (Aether)
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
 RF_PRIVATE, RF_PLAYING, RF_MINE, RF_HOST, RF_INVITED, RF_CLOSED = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -3445,10 +3448,14 @@ class Lockstep:
         self.L.set_local(where=W_PLAYING, partner=self.host_hid if not self.host else self.L.hid)
         return True
 
-    def end(self, why, tell=True, over=True):
+    def end(self, why, tell=True, over=True, reset=False):
+        """reset (Aether): our Saturn is still in the game and nobody else plays on with it. A room's game that ends
+        while our Saturn is in it (over) resets it too: every console is back on its disc's panel, then its menu."""
         if self.sid is None:
             return
         sid, stop = self.sid, self.stop
+        if stop is None and (reset or (over and self.rcfg is not None and self.rcfg["sid"] == self.sid)):
+            self._reset_saturn(why)
         log.info("lockstep %08X ended (%s): %s", self.sid, why, self.summary())
         if self.feed and self.feed.keepalive:
             log.info("lockstep %08X: our Saturn's longest silence %.2f s", self.sid, self.feed.max_quiet)
@@ -3568,9 +3575,10 @@ class Lockstep:
             return
         log.info("lockstep %08X: seat %d (%s): %s at frame %d; it plays on as an idle pad", self.sid, port + 1, name, why,
                  self.relay.next)
-        if self.stop is None and self.rcfg is not None and self.rcfg["sid"] == self.sid and \
-                len(set(self.relay._played())) < 2:
-            self.end(LS_ALONE)
+        alone = len(set(self.relay._played())) < 2
+        if self.stop is None and alone and (self._can_reset() or (self.rcfg is not None and
+                                                                   self.rcfg["sid"] == self.sid)):
+            self.end(LS_ALONE, reset=True)
             return
         self.L.rooms.game_news("%s left - playing on as an idle pad" % name, "%s left: an idle pad now" % name)
 
@@ -3999,7 +4007,23 @@ class Lockstep:
         hids, _ = _hids(body, 5, n)
         self.seat_ports([None if h == NO_HID else h for h in hids])
 
+    def _can_reset(self):
+        return bool(self.active and self.feed is not None and self.feed.can_reset)
+
+    def _reset_saturn(self, why):
+        """(Aether) Our Saturn's hook resets the console (LS_RESET, three times) when it takes one: only one Saturn is
+        left in the game, so it ends cleanly there (back to its disc's panel) instead of playing on alone."""
+        if not self._can_reset():
+            return False
+        log.info("lockstep %08X: %s; our Saturn's hook resets the console at run %d", self.sid, why, self.feed.run)
+        for _ in range(3):
+            self.deliver(ls_reset())
+        return True
+
     def _go_solo(self, why):
+        if self._can_reset():
+            self.end(why, tell=False, reset=True)
+            return
         log.info("lockstep %08X: %s; our Saturn plays on with its own pad alone", self.sid, why)
         self.solo = True
         self._solo()
@@ -6592,6 +6616,7 @@ class Helper:
         self.load = None                # (game, LOAD_ why): a LOAD answers the next POLL
         self.loading_until = self.loading_s = None
         self.loaded_t = None            # the pending start (want_t) our Saturn last said LOADING for
+        self.home_game = 0              # (Aether) the game Aether's menu launched: its disc's panel goes back home
         self.away_since = self.clock()
         self.list_key, self.list_gen = None, random.randrange(256)
         self.list_gens = Generations()
@@ -6644,6 +6669,8 @@ class Helper:
             if self.client_games is not None and game not in self.client_games:
                 log.info("%s %08X: not in the list our Saturn sent", what, game)
                 return
+            if self._go_home(what):
+                return
             self.load = (game, LOAD_PARTNER)
             log.info("%s %08X: our Saturn is told to load it", what, game)
             return
@@ -6662,6 +6689,16 @@ class Helper:
         else:
             log.info("%s %08X: %s", what, game, "not in our online folder" if not g else "the player swaps the disc")
 
+    def _go_home(self, why):
+        """(Aether) Our Saturn is on the panel of a disc Aether launched, and that disc's game is not (or no longer)
+        starting: LOAD_HOME on its next POLL sends it back to Aether, which takes the room from there (its own LOAD for
+        the room's next game). Only a panel that says it can (CAP_HOME). True when it was told."""
+        if not (self.home_game and self.game == self.home_game and self.saturn_caps & CAP_HOME):
+            return False
+        self.load = (0, LOAD_HOME)
+        log.info("%s: our Saturn goes back to Aether (LOAD_HOME on its next POLL)", why)
+        return True
+
     def _unstart(self, game):
         """The room's start for game ended before it began here: a load not sent yet stays unsent."""
         if self.launch_at is not None and not self.launch_lobby:
@@ -6671,6 +6708,8 @@ class Helper:
             self.load = None
         if self.links:
             self.links.want_launch = False
+        if game == self.game:
+            self._go_home("the room's start ended")     # (Aether) its panel waits for nothing now: back to Aether
 
     def _game_over(self, game, why):
         """The game our Saturn was in ended (its switchboard came back, or the others left): on a MiSTer, load the
@@ -6907,6 +6946,8 @@ class Helper:
         if not self.load:
             return None
         game, why = self.load
+        if why == LOAD_HOME:
+            return struct.pack(">IB", 0, LOAD_HOME) + _pack_str(AETHER_TITLE, TITLE_MAX) + _pack_str("", 12)
         L = self.links
         p = L.partner_peer() if L else None
         if not ((L is not None and L.want == game) if p is not None or why == LOAD_PARTNER else self.pick == game):
@@ -6963,6 +7004,8 @@ class Helper:
                 self._set_pick(0)
             return self._ok(seq)
         log.info("LOADING %08X %s", game, (self.client_games or {}).get(game, ""))
+        if game and self.title == AETHER_TITLE:
+            self.home_game = game           # (Aether) its disc's panel is sent back to Aether after the game
         if L and L.want == game:
             self.loaded_t = L.want_t
         call["loading"] = True
@@ -7070,7 +7113,12 @@ class Helper:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
             L = self.links
-            if caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
+            if self.title == AETHER_TITLE:
+                self.home_game = 0              # (Aether) home again: a disc booted by hand from here stays on it
+            here = self._pending()
+            if not (here and here[0] == self.game) and self._go_home("its game is over"):
+                pass
+            elif caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
                 if self.loaded_t == L.want_t:
                     log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                              L.want, self.game)
@@ -7150,6 +7198,7 @@ class Helper:
             return encode(T_TITLE, seq, body[:4] + _pack_str(title, TITLE_MAX))
         if ftype == T_BYE:
             log.info("BYE reason %d", body[0] if body else 0)
+            self.home_game = 0                  # (Aether) it goes offline: nothing is sent home later
             call["close"] = "BYE: the Saturn hangs up"
             call["linger"] = True
             return self._ok(seq)
@@ -8572,7 +8621,7 @@ def build_parser():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description="Aether Online helper (our variant of R11's switchboard helper)")
     ap.add_argument("--host", default=os.environ.get("SBHELPER_HOST", "127.0.0.1"))
-    ap.add_argument("--port", type=int, default=int(os.environ.get("SBHELPER_PORT", "20069")))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("SBHELPER_PORT", "20011")))
     ap.add_argument("--player-file", default=os.environ.get("SBHELPER_PLAYER_FILE") or
                     os.path.join(here, "netlink_player.txt"))
     ap.add_argument("--state-file", default=os.environ.get("SBHELPER_STATE_FILE"),

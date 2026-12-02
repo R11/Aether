@@ -1268,11 +1268,11 @@ class Restart(E2E):
 
 
 class Room(unittest.TestCase):
-    """Aether's lobby room is 69 (user, 2026-12-01; R11's is -1, which no dial string can reach). Known risk on
-    the real server: a game whose ID is 69 could land in this lobby."""
+    """The lobby room is R11's -1, which no dial string can reach (user, 2026-12-02: one helper shared with switchboard;
+    Aether's earlier 69 is gone)."""
 
     def test_default_room(self):
-        self.assertEqual(sb.DEFAULT_ROOM, "69")
+        self.assertEqual(sb.DEFAULT_ROOM, "-1")
         mm = Matchmaker()
         try:
             m = sb.HttpMatchmaker(mm.url)

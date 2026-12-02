@@ -27,13 +27,13 @@ VDP1_OBJS = $(addprefix $(BUILDDIR)/vdp1/,saturn_vdp1_core.o saturn_vdp1_hw.o sa
        font.o font_builtin_8x8.o)
 
 OBJS = $(BUILDDIR)/crt0.o $(BUILDDIR)/main.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
-       $(BUILDDIR)/xos_launch.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/ui.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o \
+       $(BUILDDIR)/xos_launch.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/ui.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/sathome.o \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o \
        $(BUILDDIR)/font_8x8.o $(BUILDDIR)/net.o \
        $(BUILDDIR)/saturn_app_core.o $(BUILDDIR)/keyboard.o $(BUILDDIR)/saturn_vdp2_core.o \
        $(BUILDDIR)/panel.o $(BUILDDIR)/screen.o $(BUILDDIR)/aether_mark.o $(VDP1_OBJS)
 
-HDRS = xos_launch.h bupraw.h nlc.h sbc.h sbframe.h ui.h smpcpad.h satret.h satlaunch.h panel/panel.h screen.h aether_mark.h
+HDRS = xos_launch.h bupraw.h nlc.h sbc.h sbframe.h ui.h smpcpad.h sathome.h satlaunch.h panel/panel.h screen.h aether_mark.h
 
 .PHONY: all clean
 all: $(BUILDDIR)/$(NAME).bin
