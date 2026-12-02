@@ -7,6 +7,7 @@ static const om_ongame *s_card;
 static uint8_t s_ncard;
 
 void om_onui_set_card(const om_ongame *games, uint8_t n) { s_card = games; s_ncard = n; }
+const om_ongame *om_onui_card(uint8_t *n) { *n = s_ncard; return s_card; }
 
 static void copy_name(char *d, const char *s)
 {
@@ -68,6 +69,43 @@ static void accept_invite(om_onui *u)
     enter_room(u, 0);
 }
 
+static void connect(om_onui *u)
+{
+    om_sess_connect(&u->sess);
+    request(u, OM_LA_CONNECT, 0, 0);
+    u->check_step = OM_STEP_MODEM;
+    u->sc = OM_SC_CONNECT;
+}
+
+static const char k_cycle[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";   /* Up goes right, Down left, wrapping */
+
+static void press_name(om_onui *u, uint16_t pk)
+{
+    uint8_t n = (uint8_t)strlen(u->edit), i;
+    if (!n) { u->edit[0] = 'A'; u->edit[1] = 0; u->cur = 0; n = 1; }
+    if (u->cur >= n) u->cur = (uint8_t)(n - 1);
+    if (pk & (OM_PK_UP | OM_PK_DOWN)) {
+        const char *p = strchr(k_cycle, u->edit[u->cur]);
+        i = p ? (uint8_t)(p - k_cycle) : 0;
+        i = (uint8_t)((i + ((pk & OM_PK_UP) ? 1u : sizeof k_cycle - 2u)) % (sizeof k_cycle - 1u));
+        u->edit[u->cur] = k_cycle[i];
+    } else if (pk & OM_PK_RIGHT) {
+        if (u->cur + 1u < n) u->cur++;
+        else if (n < OM_NAME_MAX) { u->edit[n] = OM_ONUI_BLANK; u->edit[n + 1] = 0; u->cur++; }
+    } else if (pk & OM_PK_LEFT) {
+        if (!u->cur) return;
+        if (u->cur == n - 1u && u->edit[u->cur] == OM_ONUI_BLANK) u->edit[u->cur] = 0;
+        u->cur--;
+    } else if (pk & OM_PK_A) {
+        char nm[OM_NAME_MAX + 1];
+        strcpy(nm, u->edit);
+        while (n && nm[n - 1] == OM_ONUI_BLANK) nm[--n] = 0;
+        if (!om_name_valid(nm)) return;
+        strcpy(u->me, nm);
+        request(u, OM_LA_NAME, 0, 0);
+    }
+}
+
 static void press_dialog(om_onui *u, uint16_t pk)
 {
     uint8_t dl = u->dl;
@@ -87,10 +125,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
     u->dl = OM_DL_NONE;
     switch (dl) {
     case OM_DL_GO_ONLINE:
-        om_sess_connect(&u->sess);
-        request(u, OM_LA_CONNECT, 0, 0);
-        u->check_step = OM_STEP_MODEM;
-        u->sc = OM_SC_CONNECT;
+        connect(u);
         break;
     case OM_DL_DISCONNECT:
     case OM_DL_DISCONNECT_TO_PLAY:
@@ -157,8 +192,12 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else { u->sc = OM_SC_LOBBY; u->sel = 0; }
         return;
     case OM_SC_CONNECT:
+        if (pk & OM_PK_B) { offline(u); request(u, OM_LA_DISCONNECT, 0, 0); }
+        else if ((pk & OM_PK_A) && u->sess.st == OM_SS_OFF) connect(u);   /* a step failed: Try again */
+        return;
     case OM_SC_NAME:
         if (pk & OM_PK_B) { offline(u); request(u, OM_LA_DISCONNECT, 0, 0); }
+        else press_name(u, pk);
         return;
     case OM_SC_LOBBY:
         if (pk & OM_PK_B) to_library(u);
@@ -183,7 +222,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_ROOM_SETTINGS:
         if (pk & OM_PK_B) { u->sc = OM_SC_PICK_GAME; u->sel = u->game; }
-        else if (pk & OM_PK_ST) {
+        else if ((pk & OM_PK_ST) || ((pk & OM_PK_A) && u->sel == 2)) {   /* row 2: "Open the room" */
             om_room_init(&u->room, u->me, &s_card[u->game].g, 0);
             enter_room(u, 1);
             request(u, OM_LA_CREATE, 0, u->game);
@@ -201,7 +240,13 @@ void om_onui_press(om_onui *u, uint16_t pk)
 static void step_ok(om_onui *u, uint8_t step)
 {
     if (u->sess.st != OM_SS_CONNECTING) return;
-    if (step == OM_STEP_LOBBY && !u->me[0]) { u->check_step = OM_STEP_NAME; u->sc = OM_SC_NAME; return; }
+    if (step == OM_STEP_LOBBY && !u->me[0]) {
+        u->check_step = OM_STEP_NAME;
+        u->sc = OM_SC_NAME;
+        strcpy(u->edit, "A");
+        u->cur = 0;
+        return;
+    }
     if (step == OM_STEP_LOBBY || step == OM_STEP_NAME) {
         om_sess_connected(&u->sess);
         u->sc = OM_SC_LOBBY;

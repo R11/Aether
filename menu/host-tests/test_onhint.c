@@ -37,6 +37,14 @@ int main(void)
     bar(&u, "A Open|Y Free only|B Back");
     u.sc = OM_SC_SETTINGS;
     bar(&u, "A Change|B Back");
+    u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
+    bar(&u, "B Cancel");
+    u.sess.st = OM_SS_OFF;
+    bar(&u, "A Try again|B Back");
+    u.sc = OM_SC_NAME;
+    bar(&u, "A Done|B Back");
+    u.sc = OM_SC_ROOM_SETTINGS;
+    bar(&u, "A Change|B Back");
     u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;
     bar(&u, "R Close|B Close");
     u.dl = OM_DL_DISCONNECT;                                  /* any other dialog: A OK */

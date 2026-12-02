@@ -232,7 +232,7 @@ static void failures(void)
 
 static void rooms(void)
 {
-    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 } } };
+    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 }, { 0 } } };
     static const uint32_t ids[] = { 0x12345678u };
     int i;
     reset("GARY");

@@ -57,7 +57,12 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Change");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, "Back");
     case OM_SC_CONNECT:
-        return put(out, n, OM_HK_B, OM_HT_PLAIN, "Cancel");
+        if (u->sess.st != OM_SS_OFF) return put(out, n, OM_HK_B, OM_HT_PLAIN, "Cancel");
+        n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Try again");      /* a step failed */
+        return put(out, n, OM_HK_B, OM_HT_PLAIN, "Back");
+    case OM_SC_ROOM_SETTINGS:
+        n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Change");
+        return put(out, n, OM_HK_B, OM_HT_PLAIN, "Back");
     case OM_SC_NAME:
         n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Done");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, "Back");
