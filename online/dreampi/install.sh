@@ -108,6 +108,7 @@ After=local-fs.target
 
 [Service]
 Type=oneshot
+TimeoutStartSec=30
 ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG
 
 [Install]
