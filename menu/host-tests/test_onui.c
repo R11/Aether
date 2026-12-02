@@ -238,8 +238,13 @@ static void editor(void)
                                                                    * Bomberman */
     CHECK_INT(u.sc, OM_SC_ROOM_SETTINGS);
     u.sel = 1; om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_ROOM_SETTINGS);
+    CHECK_INT(u.dmode, OM_DM_FIXED);                               /* Input delay: Adaptive -> Fixed -> At breaks */
+    om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Fixed delay"); om_onui_press(&u, OM_PK_R);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.dmode, OM_DM_BREAKS); CHECK_STR(om_onui_dmode_name(u.dmode), "At breaks");
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); CHECK_INT(u.dmode, OM_DM_FIXED);
     u.sel = 2; om_onui_press(&u, OM_PK_A);                        /* "Open the room" */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
+    CHECK_INT(u.room.dmode, OM_DM_FIXED);                          /* the room keeps it */
 }
 
 static void online(om_onui *u)

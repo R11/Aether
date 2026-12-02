@@ -2,6 +2,9 @@
 #include <string.h>
 #include "onglue.h"
 
+typedef char dm_agree[(int)SB_DM_ADAPTIVE == (int)OM_DM_ADAPTIVE && (int)SB_DM_FIXED == (int)OM_DM_FIXED &&
+                      (int)SB_DM_BREAKS == (int)OM_DM_BREAKS ? 1 : -1];   /* the helper's delay modes */
+
 void om_glue_init(om_glue *g) { memset(g, 0, sizeof *g); }
 
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n) { g->ids = ids; g->n_ids = n; }
@@ -57,6 +60,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
     if (!r->g.per_saturn) r->g.per_saturn = 1;
     r->priv = (s->flags & SB_RF_PRIVATE) != 0;
     r->phase = s->phase == SB_PH_PLAYING ? OM_PH_PLAYING : OM_PH_ROOM;
+    r->dmode = s->dmode < OM_DM_COUNT ? s->dmode : OM_DM_ADAPTIVE;   /* SB_DM_NONE (an older helper): adaptive */
     for (i = 0; i < s->n && i < SB_ROOM_ROWS; i++) {
         const sb_member_t *w = &s->row[i];
         om_member *m;
@@ -164,8 +168,10 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (g->st == OM_GS_NAME) { g->st = OM_GS_ONLINE; emit(u, OM_LE_STEP_OK, OM_STEP_NAME, 0); }
         break;
     case OM_LA_CREATE:
-        if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0)
+        if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
             sbc_room_do(SB_RO_GAME, 0, g->ids && a.b < g->n_ids ? g->ids[a.b] : a.b);
+            if (u->dmode != OM_DM_ADAPTIVE) sbc_room_do(SB_RO_DELAY, u->dmode, 0);   /* the room's input delay */
+        }
         break;
     case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
     case OM_LA_LEAVE: sbc_room_do(SB_RO_LEAVE, 0, 0); break;

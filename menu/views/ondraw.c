@@ -467,7 +467,7 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
 {   /* row i of the screen showing; 0: none */
     uint8_t n;
     const om_ongame *g = om_onui_card(&n);
-    static const char *const k_rs[3][2] = { { "Who can join", "Anyone" }, { "Input delay", "Adaptive" },
+    static const char *const k_rs[3][2] = { { "Who can join", "Anyone" }, { "Input delay", 0 },
                                             { "Open the room", "" } };
     static const char *const k_set[OM_ONUI_SET_ROWS] = { "Go online at start", "Your name", "Invites pop up",
                                                          "Connection test", "Online terms", "Disconnect" };
@@ -522,7 +522,7 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
         return 1;
     case OM_SC_ROOM_SETTINGS:
         if (i > 2) return 0;
-        r->a = k_rs[i][0]; r->val = k_rs[i][1];
+        r->a = k_rs[i][0]; r->val = i == 1 ? om_onui_dmode_name(u->dmode) : k_rs[i][1];
         return 1;
     default:
         return 0;
@@ -637,7 +637,7 @@ static void names_row(const om_room *r, int y)
 static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
-    const char *ch[8] = { "ROOM", 0, "INPUT DELAY", "Adaptive", "IN ROOM", 0, "SAVE", "Host's" };
+    const char *ch[8] = { "ROOM", 0, "INPUT DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
     char t[24], in[8];
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, rows = (seats + 1) / 2, s, i, extra = 0, pitch;
     num(cat(num(in, om_room_in_room(r)), " / "), OM_ROOM_MAX);

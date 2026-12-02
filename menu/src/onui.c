@@ -116,6 +116,11 @@ static void invite(om_onui *u, const om_onhl *p)
     request(u, OM_LA_INVITE, 0, p->id);
 }
 
+static const char *const k_dm[OM_DM_COUNT][2] = { { "Adaptive", "Adaptive delay" }, { "Fixed", "Fixed delay" },
+                                                     { "At breaks", "Delay at breaks" } };
+const char *om_onui_dmode_name(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][0]; }
+const char *om_onui_dmode_term(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][1]; }
+
 const char *om_onui_term(const om_onui *u)
 {
     int i;
@@ -133,7 +138,7 @@ const char *om_onui_term(const om_onui *u)
     case OM_SC_PLAYER: return "Ping";
     case OM_SC_PICK_GAME:
     case OM_SC_PICK_VERSION: return "Online version";
-    case OM_SC_ROOM_SETTINGS: return u->sel == 0 ? "Private" : u->sel == 1 ? "Input delay" : "Room";
+    case OM_SC_ROOM_SETTINGS: return u->sel == 0 ? "Private" : u->sel == 1 ? om_onui_dmode_term(u->dmode) : "Room";
     case OM_SC_CLASSIC: return "Classic games";
     default: return 0;
     }
@@ -341,8 +346,10 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_ROOM_SETTINGS:
         if (pk & OM_PK_B) { u->sc = OM_SC_PICK_GAME; u->sel = u->game; }
+        else if ((pk & OM_PK_A) && u->sel == 1) u->dmode = (uint8_t)((u->dmode + 1u) % OM_DM_COUNT);   /* Input delay */
         else if ((pk & OM_PK_ST) || ((pk & OM_PK_A) && u->sel == 2)) {   /* row 2: "Open the room" */
             om_room_init(&u->room, u->me, &s_card[u->game].g, 0);
+            u->room.dmode = u->dmode;
             enter_room(u, 1);
             request(u, OM_LA_CREATE, 0, u->game);
         }

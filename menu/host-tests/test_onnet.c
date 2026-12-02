@@ -270,12 +270,14 @@ static void rooms(void)
     frames(120);
     u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Rooms, Create,
                                                                    * the game: its settings */
+    u.sel = 1; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Input delay: at breaks */
     om_onui_press(&u, OM_PK_ST);
     frames(1);
-    CHECK(s_dos >= 2);
-    CHECK_INT(s_do[s_dos - 2][0], SB_RO_CREATE); CHECK_INT(s_do[s_dos - 2][1], 0);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
-    CHECK_INT(s_do[s_dos - 1][2], 0x12); CHECK_INT(s_do[s_dos - 1][5], 0x78);   /* the game's id */
+    CHECK(s_dos >= 3);
+    CHECK_INT(s_do[s_dos - 3][0], SB_RO_CREATE); CHECK_INT(s_do[s_dos - 3][1], 0);
+    CHECK_INT(s_do[s_dos - 2][0], SB_RO_GAME);
+    CHECK_INT(s_do[s_dos - 2][2], 0x12); CHECK_INT(s_do[s_dos - 2][5], 0x78);   /* the game's id */
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);   /* ROOM_DO 16 */
     om_onui_press(&u, OM_PK_Y);                                    /* the host takes seat P2: SEAT 1, us */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], 1); CHECK_INT(s_do[s_dos - 1][5], 0);
@@ -340,6 +342,8 @@ static void translate(void)
     CHECK_INT(r.m[3].role, OM_RM_INVITED);
     CHECK_INT(r.m[0].st, OM_ST_PLAYING);
     CHECK_INT(r.m[0].ping, 24);                                    /* the helper's ping for the row */
+    s.dmode = SB_DM_NONE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_ADAPTIVE);   /* an older helper's: adaptive */
+    s.dmode = SB_DM_FIXED; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_FIXED);
 }
 
 int main(void)

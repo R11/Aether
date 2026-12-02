@@ -21,7 +21,11 @@ enum { OM_RR_OK, OM_RR_FULL, OM_RR_TAKEN, OM_RR_BAD, OM_RR_NOT_HOST, OM_RR_BUSY,
 typedef struct { uint8_t seats, min_players, per_saturn; } om_game_rules;
 /* ping: the link's round trip to its Saturn's helper, ms (0 or 0xFFFF: unknown; ours is never known) */
 typedef struct { char name[OM_NAME_MAX + 1]; uint8_t role, st; uint16_t seats, queue, ping; } om_member;
-typedef struct { om_member m[OM_ROOM_SLOTS]; om_game_rules g; uint8_t n, host, priv, phase; uint16_t qseq; } om_room;
+/* dmode: the input delay mode (OM_DM_*, the helper's DM_ADAPTIVE / DM_FIXED / DM_BREAKS) */
+enum { OM_DM_ADAPTIVE, OM_DM_FIXED, OM_DM_BREAKS, OM_DM_COUNT };
+typedef struct {
+    om_member m[OM_ROOM_SLOTS]; om_game_rules g; uint8_t n, host, priv, phase, dmode; uint16_t qseq;
+} om_room;
 
 void om_room_init(om_room *r, const char *host, const om_game_rules *g, uint8_t priv);
 int om_room_find(const om_room *r, const char *name);

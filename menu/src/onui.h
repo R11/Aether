@@ -47,6 +47,7 @@ typedef struct om_onui {
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
+    uint8_t dmode;                         /* a new room's input delay (OM_DM_*), its settings' A on the row cycles it */
 } om_onui;
 
 /* the card's online games; ver: the versions' names (NULL: "Version n") */
@@ -58,6 +59,9 @@ void om_onui_set_classic(const char *const *titles, uint8_t n);
 const char *const *om_onui_classic(uint8_t *n);
 /* a player's card rows (OM_PR_*): how many */
 uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3]);
+/* an input delay mode's name (Adaptive, Fixed, At breaks) and its term (onterms.c) */
+const char *om_onui_dmode_name(uint8_t dmode);
+const char *om_onui_dmode_term(uint8_t dmode);
 /* the term R explains on the highlighted item (onterms.c), NULL: none there */
 const char *om_onui_term(const om_onui *u);
 
