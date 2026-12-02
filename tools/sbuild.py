@@ -480,9 +480,11 @@ def _app_sources(fake: bool) -> list[Path]:
     into the shipping --app ELF as dead code and move _end, contradicting "the real --app build must be
     byte-unchanged in behaviour." It is still built for --app-fake (needed there) and for the host tests, which
     pick it up straight off menu/src/*.c (menu/host-tests/Makefile's $(SRCS) wildcard)."""
-    msrc = [p for p in sorted(MSRC.glob("*.c")) if (fake or p.name != "fakefs.c") and not p.name.endswith("_host.c")]
+    msrc = [p for p in sorted(MSRC.glob("*.c")) if (fake or p.name != "fakefs.c") and not p.name.endswith("_host.c")
+            and p.name not in ONLINE_MSRC]   # Aether Online's screens: ONLINE.BIN's (build_online), not the menu's
     # Task 13c round 3: *_host.c holds host-test / tool helpers (menu/src/loadbg_host.c) the menu never calls
-    srcs = [*msrc, *sorted(UI.glob("*.c")), *sorted(VIEWS.glob("*.c")), *sorted(APP.glob("*.c")),
+    srcs = [*msrc, *sorted(UI.glob("*.c")), *sorted(VIEWS.glob("*.c")),
+            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP],
             *sorted(RUNTIME.glob("*.c"))]
     return srcs + (sorted(FAKE.glob("*.c")) if fake else [SAT / "satiator.c"])
 
@@ -619,6 +621,60 @@ POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "
                  "_s_get_bootloader_version")
 
 
+ONLINE = ROOT / "online"
+SATIO = ROOT / "menu" / "lib" / "saturn-io"
+ON_BASE, ON_END = 0x00232000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
+ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
+# ONLINE.BIN (Aether Online, menu/app/onabi.h): R11's client (online/, from switchboard) over saturn-io (vendored, MIT),
+# the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
+ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
+ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onroom.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c"})
+ONLINE_APP = frozenset({"onnet.c"})
+# until the link glue and the screens call them (plan Tasks 4-6), every global of the client and the screens is a link
+# root, and the library calls the glue will make: the size gate measures the whole overlay, not the stubs' empty one
+ON_IO_ROOTS = ("_saturn_io_init", "_saturn_io_open", "_saturn_io_online", "_saturn_io_poll", "_saturn_io_shutdown",
+               "_saturn_io_release", "_saturn_io_get_state", "_saturn_io_is_modem_present", "_saturn_io_at_command")
+
+
+def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
+    """Aether Online: ONLINE.BIN, linked by menu/app/online.ld to run at OM_LW_ONLINE against menu.elf's symbols
+    (--just-symbols: every function the menu has is the menu's), all -Os. Gates: the header first, image + .bss inside
+    OM_LW_ONLINE's 40 KB, only .text/.rodata/.data/.bss, the file the header's length, its CRC not the placeholder.
+    Returns the file and {0.BIN offset: bytes} for om_online_crc."""
+    oout = out / "online"
+    _fresh(oout)
+    oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os"]
+    objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
+    objs += _compile([SATIO / "src" / "net.c"], oout, oflags + [f"-I{SATIO / 'src'}"])   # net.c includes at.c
+    screens = _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
+    objs += screens + _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
+    roots = sorted({s for o in objs[:len(ONLINE_CLIENT)] + screens for s in _parse_nm(subprocess.run(
+        [PFX + "nm", "-g", "--defined-only", str(o)], check=True, capture_output=True, text=True).stdout)})
+    elf, mapf, img = oout / "online.elf", oout / "online.map", oout / "ONLINE.BIN"
+    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
+         *[f"-Wl,--undefined={s}" for s in roots + list(ON_IO_ROOTS)],
+         f"-Wl,--just-symbols={menu_elf}", *objs, "-lc", "-lgcc", "-o", elf])
+    syms = nm_symbols(elf)
+    need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_online FAILED: {why}"))
+    need(syms.get("_om_on_header") == ON_BASE, "_om_on_header is not at OM_LW_ONLINE (online.ld .onhdr first)")
+    need(syms.get("___on_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 40 KB")
+    hdr = subprocess.run([PFX + "objdump", "-h", str(elf)], check=True, capture_output=True, text=True).stdout
+    secs = re.findall(r"^\s+\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M)
+    stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss")]
+    need(not stray, f"sections outside the file's .text/.rodata/.data/.bss: {stray} (online.ld)")
+    run([PFX + "objcopy", "-O", "binary", "-j", ".text", "-j", ".rodata", "-j", ".data", elf, img])
+    data = img.read_bytes()
+    need(len(data) == syms["___on_img_len"], f"ONLINE.BIN is {len(data)} B, its header says {syms['___on_img_len']}")
+    used = syms["___on_bss_end"] - ON_BASE
+    need(used <= ON_END - ON_BASE, f"ONLINE.BIN + .bss is {used} B > {ON_END - ON_BASE} B")
+    crc = zlib.crc32(data) & 0xFFFFFFFF
+    need(crc != ON_CRC_UNSET, "ONLINE.BIN's CRC equals the placeholder: change any byte of the overlay")
+    print(f"ONLINE.BIN: {len(data)} B at {ON_BASE:#x}, .bss to {syms['___on_bss_end']:#x} "
+          f"({ON_END - syms['___on_bss_end']} B free of {ON_END - ON_BASE}), CRC {crc:08x}", flush=True)
+    off = nm_symbols(menu_elf)["_om_online_crc"] - SPK_START
+    return img, {off: (struct.pack(">I", ON_CRC_UNSET), struct.pack(">I", crc))}
+
+
 def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False) -> Path:
     """The menu: SGL app at 0x06004000 (same entry chain and gates as the spikes) -> menu/app/out/autoboot.iso.
     fake=True (plan D6): menu/app/out_fake/autoboot.iso with the OMFAKEFS card and scripted pad; emulator-only.
@@ -657,11 +713,12 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     elf = out / "menu.elf"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
-         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + (POP_FAKE_KEEP if fake else ())],
+         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc",) + (POP_FAKE_KEEP if fake else ())],
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)
     pop_imgs, pop_patch = build_popup(out, elf, flags + APP_GC_CFLAGS)   # POPUP.BIN, DIAG.BIN
+    on_img, on_patch = build_online(out, elf, flags + APP_GC_CFLAGS)     # ONLINE.BIN
     if not fake:   # the fake-card build never calls om_launch_jump (folders.c, OMSAT_FAKECARD)
         dis = subprocess.run([PFX + "objdump", "-d", "-j", ".text", str(elf)], check=True, capture_output=True,
                              text=True).stdout
@@ -670,8 +727,8 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     check_sgl_tables(syms)
     return _make_iso(out, cd, elf, "OMSAT-FAKE" if fake else "OMSAT-SDT" if sdtest else "OMSAT-MENU",
                      ("AETHER FAKE" if fake else "AETHER") + (" SDTEST" if sdtest else ""), "Aether",
-                     extras=[BOOTANIM_BIN, SOUND_BIN, *pop_imgs] + ([] if no_biglogo else [BIGLOGO_BIN])
-                     + ([LOADBG_BIN] if fake else []), patch=pop_patch)
+                     extras=[BOOTANIM_BIN, SOUND_BIN, *pop_imgs, on_img] + ([] if no_biglogo else [BIGLOGO_BIN])
+                     + ([LOADBG_BIN] if fake else []), patch={**pop_patch, **on_patch})
 
 
 _FN = re.compile(r"^[0-9a-f]+ <(_[A-Za-z0-9_.]+)>:$")

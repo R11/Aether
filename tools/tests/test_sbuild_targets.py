@@ -193,6 +193,20 @@ def test_fake_build_swaps_libsatiator_for_the_fake():
     assert {p for p in real if p.name != "satiator.c"} <= set(fake)
 
 
+def test_online_overlay_sources_stay_out_of_the_menu():
+    """ONLINE.BIN's screens and entry are linked only into the overlay; the menu keeps just om_online_crc (online.c)"""
+    for fake in (False, True):
+        names = {p.name for p in sbuild._app_sources(fake)}
+        assert not names & (sbuild.ONLINE_MSRC | sbuild.ONLINE_APP)
+        assert "online.c" in names
+    for n in sbuild.ONLINE_MSRC:
+        assert (sbuild.MSRC / n).is_file()
+    assert (sbuild.ON_BASE, sbuild.ON_END) == (0x00232000, 0x00232000 + 0xA000)
+    lay = (sbuild.MSRC / "omlayout.h").read_text()
+    assert "OM_LW_ONLINE           0x00232000u" in lay and "OM_LW_ONLINE_MAX       0x0000A000u" in lay
+    assert "ASSERT(___on_bss_end <= 0x0023C000" in (sbuild.APP / "online.ld").read_text()
+
+
 def test_check_vectab_alignment_and_symbols():
     sbuild.check_vectab(SYMS, body())
     with pytest.raises(SystemExit, match="4-aligned"):
