@@ -101,9 +101,12 @@ extern struct saturn_io_net_s s_net;
 #define SATURN_IO_NETLINK_UART_STRIDE 4u
 
 /* How long after power-up a silent bus (no candidate answering at all) is
- * polled before detection gives up; a window that answers gets the full wait. */
+ * polled before detection gives up; a window that answers gets the full wait.
+ * Aether: 3000 (upstream 250, marked uncalibrated in saturn-libs 8a6c6d9). A real NetLink read as no modem on hardware
+ * test 1 (2026-12-02): the L39 boots from its EEPROM after NEON before its UART answers (~0.7-2 s per the NetLink
+ * notes), so a cold modem gets the full detect wait too. menu/host-tests/test_onmodem.c */
 #ifndef SATURN_IO_ABSENT_MS
-#define SATURN_IO_ABSENT_MS 250u
+#define SATURN_IO_ABSENT_MS 3000u
 #endif
 
 #define SATURN_IO_DETECT_MS 3000u

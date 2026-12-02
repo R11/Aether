@@ -36,4 +36,6 @@ void om_ondraw_hl(om_onui *u, const om_odlobby *l);
 /* once a frame while an Online screen or dialog shows; frame: the menu's frame counter (a gap: the textures, which a
  * popup, the saver or the loading screen may have overwritten, are made again) */
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame);
+/* hardware test: the modem step's failure code (onnet.c sets it), shown after "No modem found"; "" none */
+extern char om_ondraw_why[40];
 #endif

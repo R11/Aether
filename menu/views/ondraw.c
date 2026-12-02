@@ -24,6 +24,7 @@ void om_istl_online_draw(const char *label, const char *line, uint32_t q12);   /
 enum { ZO_BODY = 141, ZO_PANEL = 140, ZO_BAR = 139, ZO_DECO = 138, ZO_TXT = 137 };
 static int s_zl;
 #define ZZ(z) ((z) - s_zl)
+char om_ondraw_why[40];
 
 /* text slots by width class, handed out in drawing order each frame: a screen draws its strings in the same order
  * every frame, so a slot re-rasterises only when its string changes (uitext.h) */
@@ -302,9 +303,11 @@ static void dialing(const om_onui *u)
     static const char *const k_busy[3] = { "Looking for the modem" ELL, "Calling your DreamPi or PC" ELL,
                                            "Joining the lobby" ELL };
     static const char *const k_ft[3] = { "No modem found", "Your DreamPi or PC didn't answer", "Couldn't join the lobby" };
+    static char t[56];
     int at = u->check_step > 2 ? 2 : u->check_step, f = u->sess.st == OM_SS_OFF;
-    om_istl_online_draw(f ? "NOT CONNECTED" : "GETTING YOU ONLINE", f ? k_ft[at] : k_busy[at],
-                        (uint32_t)(f ? at : at + 1) * 1024u);
+    const char *line = f ? k_ft[at] : k_busy[at];
+    if (f && !at && om_ondraw_why[0]) { strcpy(t, "No modem: "); strcat(t, om_ondraw_why); line = t; }
+    om_istl_online_draw(f ? "NOT CONNECTED" : "GETTING YOU ONLINE", line, (uint32_t)(f ? at : at + 1) * 1024u);
 }
 
 static void connecting(const om_onui *u)

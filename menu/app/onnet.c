@@ -198,7 +198,39 @@ static void sm_brk(void) { SMPC_IREG0 = 0x40u; }
 static uint16_t sm_tv(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }
 static int sm_window(void) { return om_intback_wait(sm_tv, 0); }
 static const om_onsmpc_ops k_smpc = { sm_cancel, sm_vblank, sm_status, sm_pending, sm_brk, sm_window };
-bool saturn_smpc_issue_hook(void) { return om_onsmpc_window(&k_smpc) != 0; }   /* uart.h, SATURN_SMPC_ISSUE_HOOK */
+static uint8_t s_hookmiss;                  /* hardware test: issue windows not found (om_ondraw_why) */
+bool saturn_smpc_issue_hook(void)           /* uart.h, SATURN_SMPC_ISSUE_HOOK */
+{
+    if (om_onsmpc_window(&k_smpc)) return true;
+    s_hookmiss++;
+    return false;
+}
+
+/* hardware test: why the modem step failed, on the connect screen: a letter (B: SGL's INTBACK not cancelled, I: init,
+ * O: open, then its saturn-io status), the UART window's LSR IIR LCR MCR MSR as read now (raw, no quirk), the
+ * V-blanks open took and the issue windows missed */
+static char *put_hex(char *o, uint8_t v)
+{
+    static const char k[] = "0123456789ABCDEF";
+    *o++ = ' '; *o++ = k[v >> 4]; *o++ = k[v & 15u]; *o = 0;
+    return o;
+}
+static void why(char what, int st, uint32_t v0)
+{
+    static const uint8_t k_reg[5] = { 5, 2, 3, 4, 6 };
+    char *o = om_ondraw_why;
+    uint32_t dv = om_v2_vblanks() - v0, i;
+    *o++ = what;
+    if (st < 0) { *o++ = '-'; st = -st; }
+    if (st >= 10) *o++ = (char)('0' + st / 10 % 10);
+    *o++ = (char)('0' + st % 10);
+    for (i = 0; i < 5; i++) o = put_hex(o, *(volatile uint8_t *)(0x25895001u + 4u * k_reg[i]));
+    *o++ = ' '; *o++ = 't';
+    o = put_hex(o, (uint8_t)(dv > 255 ? 255 : dv));
+    *o++ = ' '; *o++ = 'w';
+    *o++ = (char)('0' + (s_hookmiss > 9 ? 9 : s_hookmiss));
+    *o = 0;
+}
 
 static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
 /* saturn-io's clock (its AT and detect waits: the hang-up's +++ guards and ATH0 take ~3 s): the menu's V-blanks,
@@ -219,12 +251,15 @@ static int io_neoff(void *ctx) { (void)ctx; return saturn_netlink_smpc_disable()
  * drops) and on again, and the dial starts from a known state */
 static int io_open(void *ctx)
 {
+    uint32_t v0 = om_v2_vblanks();
+    int st;
     (void)ctx;
-    if (saturn_io_open() != SATURN_IO_OK) return -1;
+    if ((st = saturn_io_open()) != SATURN_IO_OK) { why('O', st, v0); return -1; }
     if (saturn_io_modem_dcd() != 1) return 0;
     saturn_io_shutdown();
-    if (io_init() < 0) return -1;
-    return saturn_io_open() == SATURN_IO_OK ? 0 : -1;
+    if (io_init() < 0) { why('I', 0, v0); return -1; }
+    if ((st = saturn_io_open()) != SATURN_IO_OK) { why('R', st, v0); return -1; }
+    return 0;
 }
 
 static int io_init(void)
@@ -243,9 +278,16 @@ static int io_init(void)
 
 int om_nh_modem(void)
 {
+    int rc;
     om_nh_hangup();
-    if (io_init() < 0) return -1;
-    if (om_onsmpc_run(&k_smpc, io_open, 0) != 0) { om_nh_hangup(); return -1; }
+    om_ondraw_why[0] = 0;
+    s_hookmiss = 0;
+    if (io_init() < 0) { why('I', 0, om_v2_vblanks()); return -1; }
+    if ((rc = om_onsmpc_run(&k_smpc, io_open, 0)) != 0) {
+        if (rc == OM_ONSMPC_E_BUSY) why('B', 0, om_v2_vblanks());
+        om_nh_hangup();
+        return -1;
+    }
     return 0;
 }
 
