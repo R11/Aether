@@ -138,6 +138,7 @@ static uint32_t s_art_serial = 0xFFFFFFFFu, s_cost_acc, s_cost_max, s_v1_max;
 static uint8_t s_v1_named;
 static int32_t s_star_item = -1;
 static uint8_t s_star_add, s_ov_kind_shown, s_held;
+static uint32_t s_on_was;          /* the last Online press flags (the connect screen opening) */
 static uint8_t s_safe_flush;     /* the Safe area changed: NBG2 redraws every panel cell next frame */
 static uint16_t s_last_top, s_last_cur;
 static char s_dt_text[160], s_dm_text[200], s_crumb_text[200], s_reason_text[OM_TOAST_MSG];
@@ -2850,11 +2851,13 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if (om_online_flags() & OM_ON_F_SCREEN) {                  /* an Aether Online screen takes every key */
             uint32_t of = om_online_press((Uint16)(phys_ok_back(p, a) & ~OM_ON_KEY_ROW), om_pad_repeated());
             online_sfx(of);
-            if (of & OM_ON_F_ISTL) {                               /* the connect screen opens (Go online, Try again): */
+            if ((of & OM_ON_F_ISTL) && (!(s_on_was & OM_ON_F_ISTL) || (of & OM_ON_F_OK))) {   /* the connect screen
+                                                                   * opens (Go online, Try again): once, not a frame */
                 om_art_invalidate();                               /* the interstitial's logo, blended again (the work */
                 om_loading_preload_drop();                         /* area; BIGLOGO.BIN may be read from the disc) */
                 om_istl_online_begin((uint8_t *)bufs->work, (uint32_t)sizeof *bufs->work);
             }
+            s_on_was = of;
             if (!(of & OM_ON_F_SCREEN)) {                          /* back to the library */
                 om_text_clear();                                   /* NBG0 (the fake build's HUD is redrawn) */
 #ifdef OMSAT_FAKECARD
