@@ -52,6 +52,8 @@ static om_odlobby s_l;                      /* the lobby as the link knows it (t
 static char s_badge[24];
 static uint8_t s_players;                   /* online, from the link (the badge's n) */
 static uint8_t s_seen;                      /* invites already announced in the library (its toast) */
+static uint8_t s_go;                        /* 1: a LOAD's game is in the library (om_online_keep.idx), the menu
+                                             * launches it (OM_ON_F_GO); 2: asked, the launch is the room's */
 
 #ifdef OMSAT_FAKECARD
 /* the fake link: a script of events, one every FK_GAP frames, and a lobby and rooms out of the canvas boards */
@@ -186,9 +188,8 @@ static uint8_t s_io;                        /* saturn_io_init done */
 #define SMPC_SR    (*(volatile uint8_t *)0x20100061u)
 #define SMPC_SF    (*(volatile uint8_t *)0x20100063u)
 
-/* hardware test: why the modem step failed, on the connect screen: a letter (I: init,
- * O: open, then its saturn-io status), the UART window's LSR IIR LCR MCR MSR as read now (raw, no
- * quirk), the V-blanks open took and the SMPC's SF and SR */
+/* why the modem step failed, after "No modem:" on the connect screen: a letter (I: init, N: no modem answered, O: open,
+ * then its saturn-io status) and the SMPC's SF and SR (hardware test 1, 2026-12-02, read them to find the SF hold) */
 static char *put_hex(char *o, uint8_t v)
 {
     static const char k[] = "0123456789ABCDEF";
@@ -197,19 +198,14 @@ static char *put_hex(char *o, uint8_t v)
 }
 static void why(char what, int st, uint32_t v0)
 {
-    static const uint8_t k_reg[5] = { 5, 2, 3, 4, 6 };
     char *o = om_ondraw_why;
-    uint32_t dv = om_v2_vblanks() - v0, i;
+    (void)v0;
     *o++ = what;
     if (st < 0) { *o++ = '-'; st = -st; }
     if (st >= 10) *o++ = (char)('0' + st / 10 % 10);
     *o++ = (char)('0' + st % 10);
-    for (i = 0; i < 5; i++) o = put_hex(o, *(volatile uint8_t *)(0x25895001u + 4u * k_reg[i]));
-    *o++ = ' '; *o++ = 't';
-    o = put_hex(o, (uint8_t)(dv > 255 ? 255 : dv));
-    *o++ = ' '; *o++ = 's';
     o = put_hex(o, SMPC_SF);
-    o = put_hex(o, SMPC_SR);
+    put_hex(o, SMPC_SR);
 }
 
 static void on_frame(const uint8_t *p, uint16_t n, void *user) { (void)p; (void)n; (void)user; }   /* raw I/O only */
@@ -339,11 +335,81 @@ static void lobby_of(void)
     }
     s_l.game = 0;
 }
+/* the card's online games: /aether/ONLINE.IDX (tools/omsat/online_idx.py), a line each:
+ * "<match id, 8 hex> <seats> <min players> <per Saturn> <folder>	<title>"; the folder is matched against the
+ * library's paths when the helper's LOAD names the game */
+#include "sd.h"
+#include "card.h"
+#include "libidx.h"
+extern om_card g_card;
+#define ON_GAMES 5
+static char s_idx[320];
+static om_ongame s_games[ON_GAMES];
+static uint32_t s_ids[ON_GAMES];
+static const char *s_dirs[ON_GAMES];
+static uint32_t field(char **p, int hex)
+{
+    uint32_t v = 0;
+    char ch;
+    while (**p == ' ') (*p)++;
+    while ((ch = **p) && ch != ' ' && ch != '\t') {
+        v = hex ? v * 16u + (uint32_t)(ch <= '9' ? ch - '0' : (ch | 0x20) - 'a' + 10) : v * 10u + (uint32_t)(ch - '0');
+        (*p)++;
+    }
+    return v;
+}
+static void games_load(void)
+{
+    uint32_t len = 0;
+    uint8_t n = 0;
+    char *p = s_idx, *e;
+    if (om_sd_read_all("/aether/ONLINE.IDX", s_idx, sizeof s_idx - 1u, &len) != 0) len = 0;
+    s_idx[len] = 0;
+    while (*p && n < ON_GAMES) {
+        om_ongame *g = &s_games[n];
+        for (e = p; *e && *e != '\n'; e++)
+            ;
+        if (*e) *e++ = 0;
+        s_ids[n] = field(&p, 1);
+        g->g.seats = (uint8_t)field(&p, 0);
+        g->g.min_players = (uint8_t)field(&p, 0);
+        g->g.per_saturn = (uint8_t)field(&p, 0);
+        while (*p == ' ') p++;
+        s_dirs[n] = p;
+        while (*p && *p != '\t') p++;
+        if (*p == '\t' && s_ids[n] && g->g.seats) {
+            *p++ = 0;
+            g->title = p;
+            g->versions = 1;
+            n++;
+        }
+        p = e;
+    }
+    om_onui_set_card(s_games, n);
+    om_glue_set_games(&s_g, s_ids, n);
+}
+/* the helper's LOAD (onglue.c keeps it in s_g.load): its game's library entry, by folder; none: LOADING "not here" */
+static void load_check(void)
+{
+    uint32_t i;
+    uint8_t k;
+    om_lib_entry e;
+    if (s_go || !s_g.load.game) return;
+    for (k = 0; k < ON_GAMES && k < s_g.n_ids; k++)
+        if (s_ids[k] == s_g.load.game)
+            for (i = 0; i < g_card.lib.count; i++) {
+                om_libidx_entry(&g_card.lib, i, &e);
+                if (strstr(e.path, s_dirs[k])) { om_online_keep.idx = (uint16_t)i; s_go = 1; return; }
+            }
+    sbc_loading(s_g.load.game, true);                      /* not on this card: the helper tells the room */
+    s_g.load.game = 0;
+}
 static void link_tick(void)
 {
     om_glue_step(&s_g, &s_u, g_frames);
     s_players = om_glue_players(&s_g);
     lobby_of();
+    load_check();
 }
 static void link_pressed(uint8_t st0)
 {
@@ -385,7 +451,8 @@ static uint32_t flags(void)
 {
     return (s_u.sc != OM_SC_LIBRARY || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) |
            (s_u.sc != OM_SC_LIBRARY ? OM_ON_F_BODY : 0) | (s_u.sc == OM_SC_CONNECT ? OM_ON_F_ISTL : 0) |
-           (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0);
+           (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0) | (s_go == 1 ? OM_ON_F_GO : 0) |
+           (s_u.sess.st != OM_SS_OFF && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE ? OM_ON_F_CHIP : 0);
 }
 
 /* plan Task 7: the menu's way out (A+B+C+Start's reset, the error screens' reset: fatal.h's silence hook, main.c's
@@ -411,7 +478,7 @@ static int n_init(void)
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
     om_onui_set_classic(k_classic, sizeof k_classic / sizeof k_classic[0]);
 #else
-    om_onui_set_card(0, 0);                 /* no Aether Online builds on cards yet (their manifests: spec section 8) */
+    games_load();                           /* the card's online discs (/aether/ONLINE.IDX) */
 #endif
     exit_hook(0);                           /* read again (a launch came back): main.c's hook */
     g_frames = om_v2_vblanks();
@@ -497,7 +564,9 @@ static void n_prelaunch(void)
 }
 
 static uint32_t n_launch(uint8_t kind)
-{   /* online, a normal or classic game asks "Disconnect to play this?" first (onsess.h); its A hangs up (onglue.c) */
+{   /* online, a normal or classic game asks "Disconnect to play this?" first (onsess.h); its A hangs up (onglue.c);
+     * the room's game (OM_ON_F_GO, the helper's LOAD) is the room's launch: no question, the call kept */
+    if (s_go == 1) { s_go = 2; kind = OM_LK_ROOM; }
     if (!om_onui_launch(&s_u, kind)) return flags();       /* the question shows */
     n_prelaunch();                                         /* LOADING, the UART quiet, the call kept */
     exit_hook(0);                                          /* the overlay is the launch's to overwrite now */

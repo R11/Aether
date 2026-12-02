@@ -60,7 +60,15 @@ int main(void)
         uint16_t px = out[80 * OM_VRT_W + 32];
         CHECK((px & 31u) > 24u && ((px >> 5) & 31u) > 24u && ((px >> 10) & 31u) > 24u);
     }
-    CHECK(om_vrtile_decode(blob, len, 5, roles, out) < 0);             /* no sixth tile */
+    CHECK_INT(om_vrtile_decode(blob, len, OM_VRT_ONLINE, roles, out), OM_OK);   /* the Aether Online row's tile */
+    {   /* its words, white, somewhere on the "Aether Online" line (y 118..130) */
+        int x, y, white = 0;
+        for (y = 118; y <= 130; y++)
+            for (x = 20; x < 140; x++)
+                if ((out[y * OM_VRT_W + x] & 31u) > 24u) white++;
+        CHECK(white > 40);
+    }
+    CHECK(om_vrtile_decode(blob, len, OM_VRT_ONLINE + 1, roles, out) < 0);   /* no seventh tile */
     CHECK(om_vrtile_decode(blob, 40, 4, roles, out) < 0);              /* truncated */
     blob[1] ^= 1;
     CHECK(om_vrtile_decode(blob, len, 0, roles, out) < 0);             /* wrong width */

@@ -89,7 +89,8 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Change");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, "Back");
     case OM_SC_NAME:
-        n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Done");
+        n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Next");
+        n = put(out, n, OM_HK_ST, OM_HT_GREEN, "Done");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, u->sess.st == OM_SS_ONLINE ? "Cancel" : "Back");   /* F1.b7 */
     default:
         n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Pick");

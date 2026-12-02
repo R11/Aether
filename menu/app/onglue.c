@@ -198,6 +198,16 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     g->next_poll = frame;
 }
 
+/* MY_GAMES' entries: the card's online games (om_glue_set_games' ids, om_onui_set_card's titles) */
+static const om_glue *s_mg;
+static const char *game_at(int i, uint32_t *id)
+{
+    uint8_t n;
+    const om_ongame *c = om_onui_card(&n);
+    *id = s_mg->ids[i];
+    return i < n ? c[i].title : "";
+}
+
 static void hello(om_glue *g, om_onui *u)
 {
     char name[13];
@@ -211,6 +221,12 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
+    if ((sbc_helper_caps & SB_CAP_MENU) && g->ids && g->n_ids) {   /* the room games this card can load (R11's
+                                                                    * integrating-a-menu.md step 4); the helper's LOAD
+                                                                    * names one of them */
+        s_mg = g;
+        (void)sbc_my_games(1, g->n_ids, game_at);
+    }
     g->have = 0;
     g->n_inv = 0;
     g->page = 0;

@@ -8,6 +8,7 @@
 #define OM_VRT_W 160u
 #define OM_VRT_H 160u
 #define OM_VRT_ROLES 5            /* 0 base, 1 accent, 2 highlight, 3 gold, 4 white */
+#define OM_VRT_ONLINE 5           /* the tile after the five virtual roots': the Aether Online row (ui/art.c) */
 /* VRTILES.BIN (SPEC §5.18) in file[0, len): checks the common header (magic OMSATVRT, version, CRC-32 of the table,
  * the table inside the file) and that its entry count is the table's tile count; *tiles / *tiles_len = the table, the
  * blob om_vrtile_decode reads. 0 or an OM_E_* code (*tiles untouched then). */

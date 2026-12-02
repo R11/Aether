@@ -161,7 +161,8 @@ static int tile_start(const om_card *c, unsigned vr)
 }
 
 static uint32_t key_of(const om_item *it)
-{
+{   /* the Aether Online row: VRTILES.BIN's tile OM_VRT_ONLINE (the Aether logo, "Aether Online"), as a virtual root's */
+    if (it && it->kind == OM_IT_ONLINE) return ((uint32_t)OM_IT_VROOT << 16) | OM_VRT_ONLINE;
     return it && (it->kind <= OM_IT_GAME || it->kind == OM_IT_VROOT) ? ((uint32_t)it->kind << 16) | it->idx : OM_ART_NONE;
 }
 

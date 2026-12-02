@@ -213,7 +213,10 @@ static void editor(void)
     om_onui_press(&u, OM_PK_LEFT); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);   /* a trailing blank dropped */
     om_onui_press(&u, OM_PK_LEFT); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 2);   /* a letter stays */
     CHECK_INT(u.act.kind, OM_LA_NONE);
-    om_onui_press(&u, OM_PK_A);
+    om_onui_press(&u, OM_PK_A); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);   /* A: the next letter, never the name
+                                                                   * (hardware test 1: A took a one-letter "G") */
+    CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_ST);                                  /* Start takes it */
     CHECK_STR(u.me, "GARY"); CHECK_INT(u.act.kind, OM_LA_NAME);
     ev(&u, OM_LE_STEP_OK, OM_STEP_NAME);
     CHECK_INT(u.sc, OM_SC_LOBBY);
@@ -222,7 +225,7 @@ static void editor(void)
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     u.act.kind = OM_LA_NONE;
     om_onui_press(&u, OM_PK_DOWN); CHECK_STR(u.edit, " ");
-    om_onui_press(&u, OM_PK_A); CHECK_STR(u.me, ""); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_ST); CHECK_STR(u.me, ""); CHECK_INT(u.act.kind, OM_LA_NONE);
     presses(&u, OM_PK_RIGHT, 20); CHECK_INT((int)strlen(u.edit), 12);   /* 12 places at most */
     om_onui_init(&u, "GARY");                                     /* a failed step: A tries again */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
@@ -328,7 +331,7 @@ static void screens(void)
     u.sel = 2; om_onui_press(&u, OM_PK_A); CHECK_INT(u.pop_all, 0);   /* Invites pop up: in Online only */
     u.sel = 1; om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);
-    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_A);   /* GARYA */
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_ST);   /* GARYA */
     CHECK_STR(u.me, "GARYA"); act_is(&u, OM_LA_NAME, 0, 0);
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 1); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);      /* Cancel: back, still online */

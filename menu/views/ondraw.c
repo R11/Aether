@@ -933,6 +933,8 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     c[C_PALE] = RGB(0xD5E2FF); c[C_BOX] = s->list_eff; c[C_EDGE] = mix(s->list_eff, s->acc2, 80);
     c[C_OV] = s->ov_eff;
     om_ut_budget_us(40000);                             /* a new screen's words at once (a frame or two late) */
+    if (u->sc == OM_SC_LIBRARY && u->dl == OM_DL_NONE) { chip(u, l); return; }   /* online in the library (folders.c,
+                                                         * OM_ON_F_CHIP): only the status chip over its header */
     /* submitted first what must not be dropped when the command list fills (Z orders them, not submission): the body,
      * the bar, a dialog or the bubble; then the screen */
     if (u->sc != OM_SC_LIBRARY) om_v1_quad(0, 34, 319, 202, s_base, OM_VRAM_GOUR + 8u * OM_G_ON0, 0, ZO_BODY);

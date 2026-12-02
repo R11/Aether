@@ -9,7 +9,7 @@
 #include "uiview.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  4u          /* 4: launch (the launch gate), om_online_keep */
+#define OM_ON_VERSION  5u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -21,6 +21,9 @@
 #define OM_ON_F_BODY   32u                  /* an Online screen covers the library (not a dialog over it): no panels */
 #define OM_ON_F_ISTL   64u                  /* the connect screen: the start-up interstitial's scene (interstitial.h) */
 #define OM_ON_F_LAUNCH 128u                 /* launch: the game may start now (else "Disconnect to play this?" shows) */
+#define OM_ON_F_GO     256u                 /* the room's game started (the helper's LOAD): launch library entry
+                                             * om_online_keep.idx, with the call kept */
+#define OM_ON_F_CHIP   512u                 /* online in the library: the status chip over the menu's header */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 
 typedef struct {
@@ -46,6 +49,7 @@ typedef struct {
 typedef struct {
     uint32_t game;                          /* the game LOADING named (0: none) */
     uint8_t up;                             /* a call was left up for the game */
+    uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch */
 } om_on_keep;
 extern om_on_keep om_online_keep;
 #endif

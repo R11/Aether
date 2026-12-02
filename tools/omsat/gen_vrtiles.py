@@ -29,7 +29,7 @@ import math
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from . import binfmt as bf
 from .bootanim import decode_frame, encode_frame
@@ -42,7 +42,7 @@ DATE = 20261120             # fixed: the committed file must match make() whatev
 W = H = 160
 SS = 4                      # supersampling
 ACCENT, HI, GOLD, WHITE = 1, 2, 3, 4
-NAMES = ("favorites", "recent", "az", "genre", "region")   # browse.h OM_VR_* order
+NAMES = ("favorites", "recent", "az", "genre", "region", "online")   # browse.h OM_VR_* order, then OM_VRT_ONLINE
 HEAD = struct.Struct(">HHHH")
 THEAD = struct.Struct(">HH")
 LEVELS = 16
@@ -50,6 +50,7 @@ LEVELS = 16
 
 class Tile:
     def __init__(self) -> None:
+        self.levels = LEVELS                      # a tile may quantize coarser (online: its file's 16 KB LWRAM slot)
         self.role = [ACCENT] * (W * H)
         self.level = [0.0] * (W * H)
         # faint accent glow toward the centre, and a thin accent frame inset 6 px
@@ -63,6 +64,9 @@ class Tile:
     def layer(self, role: int, level: float, draw) -> None:
         im = Image.new("L", (W * SS, H * SS), 0)
         draw(ImageDraw.Draw(im))
+        self.layer_im(role, level, im)
+
+    def layer_im(self, role: int, level: float, im) -> None:
         cov = im.resize((W, H), Image.BOX).tobytes()
         for i, c in enumerate(cov):
             if c:
@@ -76,8 +80,8 @@ class Tile:
     def indexed(self) -> tuple[bytes, list[int]]:
         keys = []
         for r, lv in zip(self.role, self.level):
-            q = min(LEVELS - 1, int(lv * (LEVELS - 1) + 0.5))
-            keys.append((r, q * 255 // (LEVELS - 1)) if q else None)
+            q = min(self.levels - 1, int(lv * (self.levels - 1) + 0.5))
+            keys.append((r, q * 255 // (self.levels - 1)) if q else None)
         used = sorted({k for k in keys if k})
         idx = {k: n + 1 for n, k in enumerate(used)}
         return bytes(idx[k] if k else 0 for k in keys), [r << 8 | lv for r, lv in used]
@@ -156,7 +160,32 @@ def globe(t: Tile) -> None:
     t.layer(WHITE, 0.95, lambda d: d.ellipse(box, outline=255, width=5 * SS))
 
 
-DRAW = (star, clock, az, genre, globe)
+def online(t: Tile) -> None:
+    """The Aether Online row (menu/src/vrtile.h OM_VRT_ONLINE): the Aether mark, "Aether Online" under it. Four levels,
+    not 16: at 16 the six tiles overran VRTILES.BIN's 16,380 B LWRAM slot (measured 2026-12-02: 5,012 B for this tile;
+    at 4 levels, an 88 px mark and 14 px words, 2,120 B)."""
+    t.levels = 4
+    src = Image.open(ROOT / "assets" / "logo" / "aether_big_master.png").convert("RGBA")
+    mark = src.getchannel("A").point(lambda v: 255 if v >= 160 else 0)   # the solid mark, not its soft glow: the
+                                                                         # glow's many levels overran 16 KB of LWRAM
+    w = _s(88)
+    h = int(w * mark.height / mark.width)
+    im = Image.new("L", (W * SS, H * SS), 0)
+    im.paste(mark.resize((int(w), h), Image.LANCZOS), (int((W * SS - w) / 2), int(_s(26))))
+    t.layer_im(WHITE, 0.95, im.filter(ImageFilter.MaxFilter(5)))   # strokes as bold as the other tiles' (~2 px)
+    path, why = ensure_font()
+    if path is None:
+        raise SystemExit(f"gen_vrtiles: {why}")
+    font = ImageFont.truetype(str(path), 14 * SS)
+    font.set_variation_by_axes([700])
+    text = "Aether Online"
+    def draw(d):
+        x0, y0, x1, y1 = d.textbbox((0, 0), text, font=font)
+        d.text(((W * SS - (x1 - x0)) / 2 - x0, _s(124) - (y1 - y0) / 2 - y0), text, font=font, fill=255)
+    t.layer(WHITE, 0.95, draw)
+
+
+DRAW = (star, clock, az, genre, globe, online)   # browse.h OM_VR_* order, then OM_VRT_ONLINE
 
 
 def tiles() -> list[tuple[bytes, list[int]]]:
@@ -228,11 +257,11 @@ def expand(data: bytes, i: int) -> list[tuple[int, int]]:
 
 
 def preview(data: bytes, path: Path) -> None:
-    """A PNG of the five tiles in the aether theme's colors (review aid only)."""
+    """A PNG of every tile in the aether theme's colors (review aid only)."""
     roles = {0: (0x20, 0x20, 0x30), ACCENT: (0x3C, 0x8C, 0xF0), HI: (0x9C, 0xD2, 0xFF), GOLD: (0xF5, 0xC5, 0x42),
              WHITE: (0xF0, 0xF0, 0xF5)}
-    img = Image.new("RGB", (W * 5 + 40, H + 8), (10, 10, 16))
-    for i in range(5):
+    img = Image.new("RGB", (W * len(NAMES) + 8 * len(NAMES), H + 8), (10, 10, 16))
+    for i in range(len(NAMES)):
         for k, (r, lv) in enumerate(expand(data, i)):
             b, c = roles[0], roles[r] if r else roles[0]
             px = tuple(b[j] + (c[j] - b[j]) * lv // 255 for j in range(3))

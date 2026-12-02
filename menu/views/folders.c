@@ -2157,14 +2157,15 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     memset(s_ph, 0, sizeof s_ph);                          /* the fades' frame_draw time is not one menu frame's */
 }
 
+static uint16_t s_go_row = 0xFFFFu;        /* Aether Online: the room's game (the helper's LOAD), else the row's */
 static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, const om_card_bufs *bufs)
 {
-    const om_item *it = om_browse_selected(&s_b);
+    uint16_t row = s_go_row != 0xFFFFu ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
     /* the disc to start (2026-11-27): the panel's Disc row's choice for this row, else the row's own image */
-    uint16_t idx = s_launch_pick < c->lib.count && om_discset_row(&c->lib, s_launch_pick) == it->idx
-                   ? s_launch_pick : it->idx;
-    uint32_t nd = set_discs(c, it->idx);
+    uint16_t idx = s_launch_pick < c->lib.count && om_discset_row(&c->lib, s_launch_pick) == row
+                   ? s_launch_pick : row;
+    uint32_t nd = set_discs(c, row);
     om_lib_entry e, e1;
     om_game gm;
     int have;
@@ -2177,7 +2178,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
         have = game_of(c, idx, &e, &gm);
         e1 = e;
         e1.disc_total = 1;                                 /* "Disc n of m" is on the second meta line instead */
-        game_title(c, it->idx, &e1, have ? &gm : NULL, g.title, sizeof g.title);
+        game_title(c, row, &e1, have ? &gm : NULL, g.title, sizeof g.title);
         if (nd) e.disc_total = (uint8_t)nd;                /* "Disc n of N": the set's discs, not IP.BIN's m */
         om_load_meta(&e, have ? &gm : NULL, have ? om_gamesdb_genre(&c->db, gm.genre) : NULL, ip, g.meta1,
                      sizeof g.meta1, g.meta2, sizeof g.meta2);
@@ -2189,6 +2190,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     }
     s_launch_idx = idx;
     s_launch_pick = 0xFFFFu;
+    s_go_row = 0xFFFFu;
     om_audio_event(OM_AEV_SELECT);                         /* Task 15 */
     om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* the music fades out here */
     /* the card-scan work area is free once the card has loaded (main.c); nothing the launch needs lives there: the
@@ -2647,6 +2649,8 @@ static void frame_draw(const om_card *c, const om_tree *t)
     draw_list();
     draw_details();
     draw_cover(c, 256 - ovp, ov_on, ov_dx);
+    if (om_online_flags() & OM_ON_F_CHIP)                          /* online in the library: Online's status chip */
+        om_online_draw(&Sty, 256, s_frame);
     if (om_online_flags() & OM_ON_F_SCREEN)                        /* an Aether Online screen (ONLINE.BIN) */
         om_online_draw(&Sty, 256, s_frame);
     else if (om_pop_active())                                      /* 2026-11-25: the popup in place of the panel */
@@ -2824,8 +2828,11 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             om_return_official();                                  /* review-final-m3 I1: om_audio_handoff first,
                                                                     * through fatal.h's silence hook (main.c) */
         }
-        if (om_online_flags() & OM_ON_F_ON)                        /* Aether Online: the link's poll, every frame */
-            om_online_tick(s_frame);
+        if ((om_online_flags() & OM_ON_F_ON) && (om_online_tick(s_frame) & OM_ON_F_GO)) {   /* the link's poll, every
+                                                                    * frame; the room's game started: launch it */
+            s_go_row = om_online_keep.idx;
+            launch_selected(c, t, area, bufs);
+        }
         {   /* M3.5 decision 8: the idle screensaver, after the soft-reset check (safety first); any button
              * wakes it and does nothing else; the music keeps playing (its 2 KB refills, the clock) */
             int ev = om_idle_step(&s_idle_t, om_v2_vblanks(), p != 0 || held != 0 || om_pop_active() ||

@@ -90,6 +90,9 @@ COLD_OS = frozenset({
     # the ART.PAK reader: opened once a card load, looked up once an art job (a selection change), never per frame;
     # Aether Online (hardware test 1, 2026-12-02): room for main.c's boot NEOFF / NEON under the 64 KB floor
     "menu/src/artpak.c",
+    # 2026-12-02 (Aether Online's room launch, Library chip and Online tile): the card files' common-header check
+    # (once a file load) and the music files' header reader (once a track)
+    "menu/src/om_fmt.c", "menu/src/sndfmt.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",

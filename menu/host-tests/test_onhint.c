@@ -54,13 +54,13 @@ int main(void)
     u.sc = OM_SC_CLASSIC;
     bar(&u, "A Play|B Back");                                /* F11.2 */
     u.sc = OM_SC_NAME;
-    bar(&u, "A Done|B Cancel");                              /* F1.b7: renaming, online */
+    bar(&u, "A Next|+ST Done|B Cancel");                              /* F1.b7: renaming, online */
     u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
     bar(&u, "B Cancel");
     u.sess.st = OM_SS_OFF;
     bar(&u, "A Try again|B Back");
     u.sc = OM_SC_NAME;
-    bar(&u, "A Done|B Back");
+    bar(&u, "A Next|+ST Done|B Back");
     u.sc = OM_SC_ROOM_SETTINGS;
     bar(&u, "A Change|B Back");
     u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;

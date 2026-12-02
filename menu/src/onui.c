@@ -164,14 +164,15 @@ static void press_name(om_onui *u, uint16_t pk)
         i = p ? (uint8_t)(p - k_cycle) : 0;
         i = (uint8_t)((i + ((pk & OM_PK_UP) ? 1u : sizeof k_cycle - 2u)) % (sizeof k_cycle - 1u));
         u->edit[u->cur] = k_cycle[i];
-    } else if (pk & OM_PK_RIGHT) {
+    } else if (pk & (OM_PK_RIGHT | OM_PK_A)) {             /* A: the next letter (hardware test 1, 2026-12-02: A
+                                                            * took a one-letter name at once); Start takes it */
         if (u->cur + 1u < n) u->cur++;
         else if (n < OM_NAME_MAX) { u->edit[n] = OM_ONUI_BLANK; u->edit[n + 1] = 0; u->cur++; }
     } else if (pk & OM_PK_LEFT) {
         if (!u->cur) return;
         if (u->cur == n - 1u && u->edit[u->cur] == OM_ONUI_BLANK) u->edit[u->cur] = 0;
         u->cur--;
-    } else if (pk & OM_PK_A) {
+    } else if (pk & OM_PK_ST) {
         char nm[OM_NAME_MAX + 1];
         strcpy(nm, u->edit);
         while (n && nm[n - 1] == OM_ONUI_BLANK) nm[--n] = 0;
