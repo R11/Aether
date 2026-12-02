@@ -19,7 +19,7 @@ enum { OM_FACE_ITEM, OM_FACE_SEL, OM_FACE_SMALL, OM_FACE_TITLE, OM_FACE_BRAND, O
        OM_FACE_LABEL8, OM_FACE_COUNT };   /* LABEL, HERO: Task 13c's loading screen; LABEL8: Task 13d's interstitial */
 extern const om_face om_face_item, om_face_sel, om_face_small, om_face_title, om_face_brand, om_face_label,
     om_face_hero, om_face_label8;
-extern const om_icon om_icon_folder, om_icon_star, om_icon_badge_a, om_icon_badge_b, om_icon_badge_x,
+extern const om_icon om_icon_folder, om_icon_star, om_icon_globe, om_icon_badge_a, om_icon_badge_b, om_icon_badge_x,
     om_icon_badge_y, om_icon_badge_z, om_icon_badge_st, om_icon_badge_c, om_icon_badge_l, om_icon_badge_r,
     om_icon_wordmark, om_icon_wordmark_s;   /* "AETHER" in Montserrat (uifont.py WORDMARKS): header; loading footer */
 extern const uint32_t om_uifont_bytes;

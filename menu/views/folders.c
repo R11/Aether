@@ -111,7 +111,7 @@ static uint8_t s_sel_nd;               /* the selected row's pill (rowslot nd) *
 static om_ut2 s_sel, s_crumb, s_dtitle, s_dmeta, s_reason;
 static int32_t s_sel_item = -1;
 static om_ut s_brand1, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
-static om_ut s_hint[OM_NHINTS], s_badge[OM_NHINTS], s_folder[2], s_star[2];
+static om_ut s_hint[OM_NHINTS], s_badge[OM_NHINTS], s_folder[2], s_star[2], s_globe[2];   /* globe: the Online row */
 static uint32_t s_status_serial;
 static uint8_t s_status_auto;
 static int16_t s_badge_x[OM_NHINTS], s_label_x[OM_NHINTS];
@@ -621,8 +621,8 @@ static void draw_list(void)
                 if (fl) om_ut_flag_colors(&r->flag, fl, r->flag.bg, fade);
             }
         }
-        if (!game) {                                               /* folder icon + name */
-            om_ut *ic = &s_folder[sel];
+        if (!game) {                                               /* folder icon (the Online row's globe) + name */
+            om_ut *ic = it->kind == OM_IT_ONLINE ? &s_globe[sel] : &s_folder[sel];
             om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
         } else {
             if (usesel ? s_selflag.key != 0 : (r->item == i && r->has_flag))   /* right-aligned, where the letter was */
@@ -2489,6 +2489,8 @@ static OM_COLD void alloc_slots(void)
         om_ut_icon(&s_folder[i], &om_icon_folder);
         alloc_or_fatal(&s_star[i], 8, 8);
         om_ut_icon(&s_star[i], &om_icon_star);
+        alloc_or_fatal(&s_globe[i], 16, 8);
+        om_ut_icon(&s_globe[i], &om_icon_globe);
     }
     om_ovdraw_alloc(alloc_or_fatal);
     om_loading_alloc(alloc_or_fatal);                              /* the loading screen's own slots */
@@ -2504,6 +2506,8 @@ static void icon_colors(void)
     uint16_t bsel_star = om_c555_mix(Sty.bar_l, Sty.bar_r, 143u * 256u / 172u);
     om_ut_colors(&s_folder[0], Sty.folder, Sty.list_eff, s_in);
     om_ut_colors(&s_folder[1], Sty.folder, bsel_icon, s_in);
+    om_ut_colors(&s_globe[0], Sty.folder, Sty.list_eff, s_in);
+    om_ut_colors(&s_globe[1], Sty.folder, bsel_icon, s_in);
     om_ut_colors(&s_star[0], Sty.gold, Sty.list_eff, s_in);
     om_ut_colors(&s_star[1], Sty.gold, bsel_star, s_in);
 }

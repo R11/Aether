@@ -203,6 +203,14 @@ def icon_folder():
     return w, h, cov
 
 
+def icon_globe():
+    """2026-12-02: the Aether Online row's internet icon in the folder's cell (9 x 8) and its manner (whole pixels, 1 px
+    strokes): a circle, one meridian ellipse and the equator. o = full, + = half (the circle's corners)."""
+    rows = ("  +ooo+  ", " o..o..o ", "o..o.o..o", "ooooooooo", "o..o.o..o", "o..o.o..o", " o..o..o ", "  +ooo+  ")
+    w, h = 9, 8
+    return w, h, [{"o": 15, "+": 7}.get(ch, 0) for r in rows for ch in r]
+
+
 def icon_star():
     """Mockup: 10-point polygon, radii 3.6 / 1.5, centred on (156, y+7) -> an 8 x 8 cell centred on (4, 4)."""
     w = h = 8
@@ -313,7 +321,7 @@ def build(path: Path, brand: Path | None = None) -> tuple[str, int]:
         if brand is None:
             raise FileNotFoundError(f"Montserrat for the wordmark: {why}")
     faces = [(name, build_face(path, px, wght, name in TIGHT, SUBSET.get(name))) for name, px, wght in FACES]
-    icons = [("folder", *icon_folder()), ("star", *icon_star())]
+    icons = [("folder", *icon_folder()), ("star", *icon_star()), ("globe", *icon_globe())]
     icons += [(f"badge_{lab.lower()}", *icon_badge(path, lab, wpx)) for lab, wpx in BADGES]
     icons += [(name, *icon_wordmark(brand, cap, wght)) for name, cap, wght in WORDMARKS]
     nbytes = 0
