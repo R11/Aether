@@ -16,10 +16,34 @@
         {
           "product": "MK-81070",
           "region": "U",
-          "version": "V1.003"
+          "version": "V1.003",
+          "redump": "Saturn Bomberman (USA) (1S)",
+          "track01": {
+            "size": 143399088,
+            "crc32": "5019CBB1",
+            "md5": "b0911243c1b96bdab6ecb5a641e81b4b",
+            "sha1": "b95102652aac11a2ffd0460edd7972dc69df6643"
+          }
         }
       ],
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/saturn-bomberman.bps",
+          "patch_crc32": "4302E5D0",
+          "source": {
+            "crc32": "5019CBB1",
+            "size": 143399088
+          },
+          "target": {
+            "crc32": "CB409772",
+            "size": 143399088
+          },
+          "file": "Saturn Bomberman (USA) (Track 01).bin"
+        }
+      ],
+      "build": {
+        "track01_md5": "7a5c1ad2db222640b80cb591f7d692ec"
+      }
     },
     {
       "match_id": "15899F14",
