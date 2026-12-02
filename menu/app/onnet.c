@@ -18,6 +18,7 @@
 #include "vdp2theme.h"
 #include "hang.h"
 #include "audio.h"
+#include "fatal.h"
 
 extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
@@ -164,11 +165,14 @@ static void link_pressed(uint8_t st0)
 }
 static uint8_t link_prelaunch(uint32_t *game) { *game = 0; return 0; }
 static void link_drop(void) { }
+static void link_exit(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); }
 #else
 /* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
 #include <saturn_io/net.h>
 #include "onglue.h"
+#define SATURN_SMPC_ISSUE_HOOK                  /* saturn_smpc_issue_hook below; NEOFF alone, for the menu's way out */
+#include <saturn_io/uart.h>
 #include "onsmpc.h"
 #include "smpcwait.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
@@ -206,8 +210,22 @@ static uint32_t io_clock(void *user)
     return (*(volatile uint16_t *)0x25F80004u & 1u) ? g_frames * 20u : g_frames * 50u / 3u;   /* TVSTAT PAL bit */
 }
 
-static int io_open(void *ctx) { (void)ctx; return saturn_io_open() == SATURN_IO_OK ? 0 : -1; }
+static int io_init(void);
 static int io_off(void *ctx) { (void)ctx; saturn_io_shutdown(); return 0; }
+static int io_neoff(void *ctx) { (void)ctx; return saturn_netlink_smpc_disable() ? 0 : -1; }
+
+/* plan Task 7: open keeps a modem left powered as it is (net.h), so a call the program before left up (a game, a reset
+ * while online, a failed launch) would take our AT as data: with carrier (DCD), the modem is powered off (the call
+ * drops) and on again, and the dial starts from a known state */
+static int io_open(void *ctx)
+{
+    (void)ctx;
+    if (saturn_io_open() != SATURN_IO_OK) return -1;
+    if (saturn_io_modem_dcd() != 1) return 0;
+    saturn_io_shutdown();
+    if (io_init() < 0) return -1;
+    return saturn_io_open() == SATURN_IO_OK ? 0 : -1;
+}
 
 static int io_init(void)
 {
@@ -320,6 +338,13 @@ static uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunc
 /* a launch that failed or was canceled left the call up (om_online_keep): it is dropped (the modem off), a known state;
  * going back to the room after a game is the next step's */
 static void link_drop(void) { if (io_init() == 0) om_nh_hangup(); }
+/* the menu's way out while online (n_exit): the modem off at once (NEOFF in the SMPC's turn), the call drops with it */
+static void link_exit(void)
+{
+    if (!s_io) return;
+    s_io = 0;
+    om_onsmpc_run(&k_smpc, io_neoff, 0);
+}
 static void link_shutdown(void)
 {
     if (s_g.st >= OM_GS_NAME) sbc_bye(0);
@@ -347,6 +372,21 @@ static uint32_t flags(void)
            (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0);
 }
 
+/* plan Task 7: the menu's way out (A+B+C+Start's reset, the error screens' reset: fatal.h's silence hook, main.c's
+ * om_audio_handoff) hangs up first while Online is not off: the modem off at once (link_exit), then the music's hand-off.
+ * The hook points here only while Online is on, so never into an overlay a launch overwrote (a launch runs offline, or
+ * through n_launch, which gives the hook back first) */
+static void n_exit(void)
+{
+    link_exit();
+    om_audio_handoff();
+}
+static uint32_t exit_hook(uint32_t f)
+{
+    om_exit_set_silence(f & OM_ON_F_ON ? n_exit : om_audio_handoff);
+    return f;
+}
+
 static int n_init(void)
 {
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
@@ -357,6 +397,7 @@ static int n_init(void)
 #else
     om_onui_set_card(0, 0);                 /* no Aether Online builds on cards yet (their manifests: spec section 8) */
 #endif
+    exit_hook(0);                           /* read again (a launch came back): main.c's hook */
     g_frames = om_v2_vblanks();
     return 0;
 }
@@ -367,7 +408,7 @@ static uint32_t n_tick(uint32_t frame)
     g_frames = om_v2_vblanks();
     link_tick();
     announce();
-    return flags();
+    return exit_hook(flags());
 }
 
 static const struct { uint16_t pad, pk; } k_keys[] = {
@@ -404,7 +445,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     link_pressed(st0);
     if (pk & OM_PK_B) sfx = OM_ON_F_BACK;
     else if (pk & (OM_PK_A | OM_PK_ST)) sfx = OM_ON_F_OK;
-    return flags() | sfx;
+    return exit_hook(flags()) | sfx;
 }
 
 static void n_draw(const om_style *st, uint16_t vis, uint32_t frame)
@@ -443,6 +484,7 @@ static uint32_t n_launch(uint8_t kind)
 {   /* online, a normal or classic game asks "Disconnect to play this?" first (onsess.h); its A hangs up (onglue.c) */
     if (!om_onui_launch(&s_u, kind)) return flags();       /* the question shows */
     n_prelaunch();                                         /* LOADING, the UART quiet, the call kept */
+    exit_hook(0);                                          /* the overlay is the launch's to overwrite now */
     return flags() | OM_ON_F_LAUNCH;
 }
 static void n_shutdown(void)
@@ -451,4 +493,5 @@ static void n_shutdown(void)
     strcpy(me, s_u.me);
     link_shutdown();
     om_onui_init(&s_u, me);
+    exit_hook(0);
 }
