@@ -54,9 +54,9 @@ uint32_t om_online_press(uint16_t press, uint16_t rep)
     return s_flags = HDR->press(press, rep);
 }
 
-void om_online_draw(uint16_t vis, uint32_t frame)
+void om_online_draw(const om_style *s, uint16_t vis, uint32_t frame)
 {
-    if (s_flags & OM_ON_F_SCREEN) HDR->draw(vis, frame);
+    if (s_flags & OM_ON_F_SCREEN) HDR->draw(s, vis, frame);
 }
 
 const char *om_online_badge(void) { return s_open ? HDR->badge() : "OFF"; }

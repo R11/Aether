@@ -76,7 +76,7 @@ POPUP_SCRIPTS = {"cheats": "aether/FAKESCRIPT.POPCH", "saves": "aether/FAKESCRIP
 # starting and ending at the root of the list.
 SOAK_MARKER = "aether/FAKESCRIPT.SOAK"
 _K = {"R": 1 << 15, "L": 1 << 14, "D": 1 << 13, "U": 1 << 12, "S": 1 << 11, "A": 1 << 10, "C": 1 << 9, "B": 1 << 8,
-      "Y": 1 << 5}                               # SGL SL_DEF.H PER_DGT_*
+      "T": 1 << 7, "X": 1 << 6, "Y": 1 << 5, "Z": 1 << 4}   # SGL SL_DEF.H PER_DGT_* (R, L: the pad's; T: the R trigger)
 SOAKS = {
     # Favorites, game 0's panel, Down x5 to Cheats, A (the popup); A (toggle) and Down over 8 rows, back up, held
     # scrolls, Y (a built-in cheat's message), B (saves and closes), B (the panel closes), B (back to the root)
@@ -103,6 +103,21 @@ SOAKS = {
                                                      ("B", 3, 120)] + [("Y", 3, 30)] * 4
                + [("", 1, 240), ("Y", 3, 120)] + [("U", 3, 20)] * 5 + [("", 1, 120)],
 }
+# 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c): the Online row, Go online?, the checklist (a
+# step every 2.5 s), the name GARY typed, the Lobby (a room, then the players), All players, back; Create a room,
+# Bomberman, the room settings, Start: our room fills (a guest a second), R Help, R, X Invite, B; B Leave?, A; B to the
+# library: RUDGER's invite 4 s later (the toast, the row's badge); A on the row: the invite, A: RUDGER's room; B Leave?,
+# A; C Disconnect?, A: the library, offline. Then the pad rests.
+SOAKS["online"] = (
+    [("", 1, 240), ("A", 3, 240), ("A", 3, 255), ("", 1, 255), ("", 1, 120)]          # row, Go online?, checklist
+    + [("U", 3, 8)] * 6 + [("R", 3, 8), ("U", 3, 8), ("R", 3, 8)] + [("U", 3, 8)] * 18 + [("R", 3, 8)]
+    + [("D", 3, 8)] * 13 + [("", 1, 240), ("A", 3, 200)]                               # G A R Y, then Done
+    + [("D", 3, 240), ("R", 3, 240), ("X", 3, 240), ("B", 3, 60), ("L", 3, 60)]       # Lobby, players, All players
+    + [("A", 3, 240), ("A", 3, 240), ("S", 3, 60), ("", 1, 255), ("", 1, 120)]        # pick, settings, Start: fills
+    + [("T", 3, 240), ("T", 3, 60), ("X", 3, 240), ("B", 3, 60), ("B", 3, 240), ("A", 3, 60)]   # Help, Invite, Leave
+    + [("B", 3, 255), ("", 1, 255), ("A", 3, 240), ("A", 3, 255), ("", 1, 60)]       # library, invite, RUDGER's room
+    + [("B", 3, 240), ("A", 3, 120), ("C", 3, 240), ("A", 3, 240)]                     # Leave, Disconnect
+    + [("", 1, 255)] * 40)
 DISCSET_FOLDER = "Panzer Saga"   # --soak discset: "Panzer Saga/Disc 1/panzer1.cue", ".../Disc 2/panzer2.cue", set 1
 
 

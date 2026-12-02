@@ -31,7 +31,9 @@
 #define SATURN_IO_RINGBUF_MASK  (SATURN_IO_RINGBUF_SIZE - 1)
 
 /* Hard upper bound on the optional TX ring buffer capacity. */
+#ifndef SATURN_IO_TX_BUFFER_MAX   /* Aether: overridable (ONLINE.BIN configures no TX buffer, tools/sbuild.py) */
 #define SATURN_IO_TX_BUFFER_MAX 2048
+#endif
 
 typedef struct {
     volatile uint8_t  buf[SATURN_IO_RINGBUF_SIZE];

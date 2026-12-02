@@ -1,16 +1,20 @@
 /* menu/app/onnet.c -- ONLINE.BIN's entry (onabi.h; online.ld puts .onhdr first): the call table the menu's hook
  * (online.c) uses, over the screens' state machine (menu/src/onui.c). Built only into the overlay (tools/sbuild.py
  * ONLINE_APP), never into the menu. The fake-card build has no modem: its link is a script of events (onlink_fake).
- * The drawing here is a placeholder (NBG0 text) until the screens are drawn (plan Task 6). BSD-3-Clause. */
+ * The screens are drawn by menu/views/ondraw.c from om_onui and what the link knows of the lobby (om_odlobby).
+ * The card's online games (om_onui_set_card): no card carries an Aether Online build yet (they come with their
+ * manifests, spec section 8), so the real build has none and Create a room says so; the fake build has five.
+ * BSD-3-Clause. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #include "sgl.h"
 #include "onabi.h"
+#include "ondraw.h"
+#include "folders.h"
 #include "onlink_fake.h"
 #include "onui.h"
 #include "nlc.h"
-#include "text.h"
 #include "vdp2theme.h"
 #include "hang.h"
 
@@ -18,7 +22,7 @@ extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
 static uint32_t n_tick(uint32_t frame);
 static uint32_t n_press(uint16_t press, uint16_t rep);
-static void n_draw(uint16_t vis, uint32_t frame);
+static void n_draw(const om_style *s, uint16_t vis, uint32_t frame);
 static const char *n_badge(void);
 static void n_prelaunch(void);
 static void n_shutdown(void);
@@ -34,13 +38,34 @@ void tick_quiet(void) { g_frames = om_v2_vblanks(); OM_HANG_BEAT(); }   /* a req
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 
 static om_onui s_u;
+static om_odlobby s_l;                      /* the lobby as the link knows it (the screens' lists) */
 static char s_badge[24];
 static uint8_t s_players;                   /* online, from the link (the badge's n) */
+static uint8_t s_seen;                      /* invites already announced in the library (its toast) */
 
 #ifdef OMSAT_FAKECARD
-static om_lfake s_fk;                       /* the fake link: scripted events, one every FK_GAP frames */
+/* the fake link: a script of events, one every FK_GAP frames, and a lobby and rooms out of the canvas boards */
+static om_lfake s_fk;
 static uint32_t s_fk_at;
-#define FK_GAP 40u
+static uint8_t s_fk_join;                   /* the next of k_join to enter our room (host) */
+static uint8_t s_fk_inv;                    /* RUDGER's invite sent */
+#define FK_GAP 150u                         /* 2.5 s a step: each checklist state can be captured */
+static const om_game_rules k_bomber = { 10, 2, 1 };
+static const om_ongame k_card[] = {
+    { "Bomberman", 1, { 10, 2, 1 }, { 0 } }, { "Death Tank Zwei", 1, { 7, 2, 1 }, { 0 } },
+    { "Guardian Heroes", 1, { 6, 2, 1 }, { 0 } }, { "Winter Heat", 1, { 4, 2, 1 }, { 0 } },
+    { "Sega Rally Plus", 2, { 2, 2, 1 }, { "USA", "Japan", 0 } } };
+static const om_odroom k_rooms[] = {
+    { "RUDGER", "Bomberman", 5, 0 }, { "LEO", "Sega Rally Plus", 3, 0 }, { "JOE", "Death Tank Zwei", 3, 0 },
+    { "MAYU", "Guardian Heroes", 8, OM_ODR_PLAYING }, { "", "Fighters Megamix", 2, OM_ODR_PRIVATE } };
+static const om_odpeer k_peers[] = {
+    { "RUDGER", OM_ODP_ROOM, "RUDGER's room \xC2\xB7 Bomberman" }, { "JOE", OM_ODP_LOBBY, 0 },
+    { "MAYU", OM_ODP_PLAYING, "Guardian Heroes" }, { "SAM", OM_ODP_LOBBY, 0 },
+    { "LEO", OM_ODP_ROOM, "LEO's room \xC2\xB7 Sega Rally Plus" }, { "KAZ", OM_ODP_LOBBY, 0 },
+    { "ANNA", OM_ODP_LOBBY, 0 }, { "PETE", OM_ODP_LOBBY, 0 }, { "YUKI", OM_ODP_LOBBY, 0 } };
+/* our room's guests as the boards have them (F3.6, F3.5): four take seats and are ready, one watches, one is invited */
+static const char *const k_join[] = { "RUDGER", "JOE", "MAYU", "TOMMY", "DAN", "KAZ" };
+
 static void fk_push(uint8_t kind, uint8_t step, const char *who)
 {
     om_lev e;
@@ -49,29 +74,64 @@ static void fk_push(uint8_t kind, uint8_t step, const char *who)
     strcpy(e.who, who); strcpy(e.room, who);
     om_lfake_push(&s_fk, &e);
 }
+static void fk_lobby(void)
+{
+    memcpy(s_l.r, k_rooms, sizeof k_rooms);
+    memcpy(s_l.p, k_peers, sizeof k_peers);
+    s_l.nr = sizeof k_rooms / sizeof k_rooms[0];
+    s_l.np = sizeof k_peers / sizeof k_peers[0];
+    s_l.online = 23;
+}
 static void fk_connect(void)
 {
     om_lfake_init(&s_fk);
     fk_push(OM_LE_STEP_OK, OM_STEP_MODEM, "");
     fk_push(OM_LE_STEP_OK, OM_STEP_PC, "");
     fk_push(OM_LE_STEP_OK, OM_STEP_LOBBY, "");
-    fk_push(OM_LE_INVITE, 0, "RUDGER");
     s_fk_at = g_frames + FK_GAP;
+}
+static void fk_guest(void)
+{   /* the invite's room, RUDGER's (F6.3): RUDGER hosts, JOE, MAYU and TOMMY are ready, NINA watches, we join */
+    static const char *const k[] = { "JOE", "MAYU", "TOMMY" };
+    uint8_t i;
+    om_room_init(&s_u.room, "RUDGER", &k_bomber, 0);
+    for (i = 0; i < 3; i++) { om_room_join(&s_u.room, k[i], 0); om_room_set_ready(&s_u.room, k[i], 1); }
+    om_room_join(&s_u.room, s_u.me, 0);
+    om_room_join(&s_u.room, "NINA", 1);
+    s_l.game = "Bomberman";
 }
 static void link_tick(void)
 {
     om_lev e;
+    if (s_u.sc == OM_SC_ROOM && s_u.is_host && s_fk_join < 6 && !before(s_fk_at)) {   /* our guests come in */
+        const char *n = k_join[s_fk_join++];
+        if (s_fk_join == 6) om_room_invite(&s_u.room, s_u.me, n);
+        else {
+            om_room_join(&s_u.room, n, s_fk_join == 5);
+            om_room_set_ready(&s_u.room, n, 1);
+        }
+        s_fk_at = g_frames + 60u;
+    }
     if (!s_fk.n || before(s_fk_at) || !om_lfake_pop(&s_fk, &e)) return;
     om_onui_event(&s_u, &e);
-    if (e.kind == OM_LE_STEP_OK && e.step == OM_STEP_LOBBY) s_players = 2;
+    if (e.kind == OM_LE_STEP_OK && e.step >= OM_STEP_LOBBY) { s_players = 23; fk_lobby(); }
     s_fk_at = g_frames + FK_GAP;
 }
 static void link_pressed(uint8_t st0)
 {
+    uint8_t k = s_u.act.kind;
     (void)st0;
-    if (s_u.act.kind == OM_LA_CONNECT) fk_connect();
-    if (s_u.act.kind == OM_LA_DISCONNECT) { om_lfake_init(&s_fk); s_players = 0; }
-    memset(&s_u.act, 0, sizeof s_u.act);    /* the fake link has no rooms: the other requests go nowhere */
+    memset(&s_u.act, 0, sizeof s_u.act);
+    if (k == OM_LA_CONNECT) fk_connect();
+    if (k == OM_LA_DISCONNECT) { om_lfake_init(&s_fk); s_players = 0; memset(&s_l, 0, sizeof s_l); }
+    if (k == OM_LA_NAME) { fk_push(OM_LE_STEP_OK, OM_STEP_NAME, ""); s_fk_at = g_frames + 10u; }
+    if (k == OM_LA_CREATE) { s_fk_join = 0; s_fk_at = g_frames + FK_GAP; s_l.game = 0; }
+    if (k == OM_LA_LEAVE) s_l.game = 0;
+    if (k == OM_LA_LEAVE && !s_fk_inv++) {  /* the first time back in the lobby: RUDGER's invite some 4 s later (F6.1) */
+        fk_push(OM_LE_INVITE, 0, "RUDGER");
+        s_fk_at = g_frames + 240u;
+    }
+    if (k == OM_LA_ANSWER && s_u.sc == OM_SC_ROOM) fk_guest();
 }
 static void link_prelaunch(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); }
@@ -79,7 +139,7 @@ static void link_shutdown(void) { om_lfake_init(&s_fk); }
 /* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
 #include <saturn_io/net.h>
 #include "onglue.h"
-/* saturn-io's own session steps (src/saturn_io_internal.h; vendored unmodified): the dial, stepped once a frame */
+/* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
 saturn_io_at_state_t saturn_io_session_pump(void);
 
@@ -127,10 +187,42 @@ void om_nh_hangup(void)
     s_io = 0;
 }
 
+/* the helper's STATE and ROOMS as the screens' lists */
+static void lobby_of(void)
+{
+    uint8_t i, k, n;
+    const om_ongame *card = om_onui_card(&n);
+    s_l.nr = s_l.np = 0;
+    s_l.online = s_players;
+    for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS && s_l.nr < OM_OD_ROOMS; i++) {
+        const sb_room_entry_t *e = &s_g.rooms.room[i];
+        om_odroom *r = &s_l.r[s_l.nr++];
+        memcpy(r->host, e->host_name, sizeof r->host - 1);
+        r->host[sizeof r->host - 1] = 0;
+        r->game = "";
+        for (k = 0; k < s_g.n_ids && k < n; k++)
+            if (s_g.ids && s_g.ids[k] == e->game) r->game = card[k].title;
+        r->n = e->members;
+        r->flags = (uint8_t)((e->flags & SB_RF_PLAYING ? OM_ODR_PLAYING : 0) |
+                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0));
+    }
+    for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n && s_l.np < OM_OD_PEERS; i++) {
+        const sb_peer_t *p = &s_g.state.peer[i];
+        om_odpeer *o = &s_l.p[s_l.np];
+        if (!p->idx || !p->name[0]) continue;
+        memcpy(o->name, p->name, sizeof o->name);
+        o->what = 0;
+        o->where = p->where == SB_W_MENU ? OM_ODP_LOBBY : p->where == SB_W_SWITCHING || p->where == SB_W_LOADING ||
+                   p->where == SB_W_AWAY ? OM_ODP_PLAYING : OM_ODP_ROOM;
+        s_l.np++;
+    }
+    s_l.game = 0;
+}
 static void link_tick(void)
 {
     om_glue_step(&s_g, &s_u, g_frames);
     s_players = om_glue_players(&s_g);
+    lobby_of();
 }
 static void link_pressed(uint8_t st0)
 {
@@ -154,6 +246,18 @@ static void link_shutdown(void)
 }
 #endif
 
+/* an invite while the library shows: its toast (the Online row's badge says it too) */
+static void announce(void)
+{
+    char t[40];
+    if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE) {
+        strcpy(t, s_u.inv);
+        strcat(t, " invites you \xC2\xB7 Aether Online");
+        om_folders_status_soft(t);
+    }
+    s_seen = s_u.badge;
+}
+
 static uint32_t flags(void)
 {
     return (s_u.sc != OM_SC_LIBRARY || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) |
@@ -162,10 +266,11 @@ static uint32_t flags(void)
 
 static int n_init(void)
 {
-#ifdef OMSAT_FAKECARD
-    om_onui_init(&s_u, "AETHER");
-#else
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
+#ifdef OMSAT_FAKECARD
+    om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
+#else
+    om_onui_set_card(0, 0);                 /* no Aether Online builds on cards yet (their manifests: spec section 8) */
 #endif
     g_frames = om_v2_vblanks();
     return 0;
@@ -176,13 +281,14 @@ static uint32_t n_tick(uint32_t frame)
     (void)frame;
     g_frames = om_v2_vblanks();
     link_tick();
+    announce();
     return flags();
 }
 
 static const struct { uint16_t pad, pk; } k_keys[] = {
     { PER_DGT_TA, OM_PK_A }, { PER_DGT_TB, OM_PK_B }, { PER_DGT_TC, OM_PK_C }, { PER_DGT_TX, OM_PK_X },
     { PER_DGT_TY, OM_PK_Y }, { PER_DGT_TZ, OM_PK_Z }, { PER_DGT_TR, OM_PK_R }, { PER_DGT_ST, OM_PK_ST },
-    { PER_DGT_KU, OM_PK_UP }, { PER_DGT_KD, OM_PK_DOWN } };
+    { PER_DGT_KU, OM_PK_UP }, { PER_DGT_KD, OM_PK_DOWN }, { PER_DGT_KL, OM_PK_LEFT }, { PER_DGT_KR, OM_PK_RIGHT } };
 
 static uint32_t n_press(uint16_t press, uint16_t rep)
 {
@@ -197,11 +303,17 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     } else
         for (i = 0; i < sizeof k_keys / sizeof k_keys[0]; i++)
             if (press & k_keys[i].pad) pk |= k_keys[i].pk;
-    if (!(press & OM_ON_KEY_ROW) && (pk & (OM_PK_UP | OM_PK_DOWN)) && s_u.dl == OM_DL_NONE) {
-        if ((pk & OM_PK_UP) && s_u.sel) s_u.sel--;          /* placeholder: the screens' rows (plan Task 6) */
-        if ((pk & OM_PK_DOWN) && s_u.sel < 15) s_u.sel++;
+    if (!(press & OM_ON_KEY_ROW) && s_u.dl == OM_DL_NONE && s_u.sc != OM_SC_NAME && s_u.sc != OM_SC_LIBRARY) {
+        uint8_t n = om_ondraw_rows(&s_u, &s_l), p0 = om_ondraw_lobby_players(&s_l), s0 = s_u.sel;
+        if ((pk & OM_PK_UP) && s_u.sel) s_u.sel--;          /* the screen's rows (ondraw.c) */
+        if ((pk & OM_PK_DOWN) && s_u.sel + 1u < n) s_u.sel++;
+        if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_RIGHT) && s_u.sel < p0 && p0 + 1u < n) s_u.sel = p0;   /* players */
+        if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_LEFT) && s_u.sel >= p0) s_u.sel = 0;                   /* rooms */
+        if (s_u.sc == OM_SC_PICK_GAME && (pk & OM_PK_LEFT) && s_u.sel) s_u.sel--;                       /* tiles */
+        if (s_u.sc == OM_SC_PICK_GAME && (pk & OM_PK_RIGHT) && s_u.sel + 1u < n) s_u.sel++;
+        if (s_u.sel != s0) sfx = OM_ON_F_MOVE;
+    } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
-    }
     om_onui_press(&s_u, pk);
     link_pressed(st0);
     if (pk & OM_PK_B) sfx = OM_ON_F_BACK;
@@ -209,22 +321,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     return flags() | sfx;
 }
 
-/* placeholder (plan Task 6 draws the canvas): the screen, its dialog and the connect step on NBG0 */
-static const char *const k_sc[] = { "LIBRARY", "CONNECTING", "YOUR NAME", "LOBBY", "PLAYERS", "PLAYER", "ROOMS",
-                                    "PICK A GAME", "PICK A VERSION", "ROOM SETTINGS", "ROOM", "CLASSIC GAMES",
-                                    "ONLINE SETTINGS", "ONLINE TERMS" };
-static void n_draw(uint16_t vis, uint32_t frame)
-{
-    char l[24];
-    (void)vis; (void)frame;
-    om_text_put(2, 6, "AETHER ONLINE", 36);
-    om_text_put(2, 8, s_u.sc < sizeof k_sc / sizeof k_sc[0] ? k_sc[s_u.sc] : "?", 36);
-    om_text_put(2, 10, s_u.dl ? s_u.dl_title : "", 36);
-    strcpy(l, "STEP 0  SEL 00");
-    l[5] = (char)('0' + s_u.check_step);
-    l[12] = (char)('0' + s_u.sel / 10); l[13] = (char)('0' + s_u.sel % 10);
-    om_text_put(2, 12, s_u.sc == OM_SC_CONNECT ? l : l + 8, 36);
-}
+static void n_draw(const om_style *st, uint16_t vis, uint32_t frame) { om_ondraw(&s_u, &s_l, st, vis, frame); }
 
 static char *put_u(char *o, uint32_t v)
 {

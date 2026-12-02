@@ -1,0 +1,36 @@
+/* menu/views/ondraw.h -- Aether Online's screens drawn (in ONLINE.BIN, never in the menu): every om_onui screen and
+ * dialog at 320x224 after the canvas boards (gen.py / gen_flows.py / gen_help.py at 3x), in Aether's look: the menu's
+ * header (logo, wordmark, clock) stays, the rest below its hairline is this view's -- a body shaded like the theme's
+ * background, the crumb, the screen, the dialog or the help bubble, and the button bar from onhint. Text textures live
+ * in VDP1 VRAM's saver range (omlayout.h OM_VRAM_SAVER, the popups' too: the menu holds its saver off and opens no
+ * popup while an Online screen shows), in front of every band the menu draws (Z 141..128, uiview.h). BSD-3-Clause. */
+#ifndef OM_ONDRAW_H
+#define OM_ONDRAW_H
+#include <stdint.h>
+#include "onui.h"
+#include "uiview.h"
+
+/* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
+enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
+typedef struct { char host[OM_NAME_MAX + 1]; const char *game; uint8_t n, flags; } om_odroom;
+enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
+/* where: in the lobby, in a room ("In <what>", e.g. "RUDGER's room . Bomberman"), playing ("Playing <what>") */
+typedef struct { char name[OM_NAME_MAX + 1]; uint8_t where; const char *what; } om_odpeer;
+#define OM_OD_ROOMS 8
+#define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
+typedef struct {
+    om_odroom r[OM_OD_ROOMS];
+    om_odpeer p[OM_OD_PEERS];
+    uint8_t nr, np;
+    uint16_t online;                        /* players online (the chip's n) */
+    const char *game;                       /* the game of the room we are in (NULL: unknown) */
+} om_odlobby;
+
+/* the rows Up / Down move over on the screen showing (0: none) */
+uint8_t om_ondraw_rows(const om_onui *u, const om_odlobby *l);
+/* the Lobby's first player row (Right jumps to it, Left back to the rooms) */
+uint8_t om_ondraw_lobby_players(const om_odlobby *l);
+/* once a frame while an Online screen or dialog shows; frame: the menu's frame counter (a gap: the textures, which a
+ * popup, the saver or the loading screen may have overwritten, are made again) */
+void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame);
+#endif

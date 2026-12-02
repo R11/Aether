@@ -16,8 +16,8 @@ typedef struct {
 } om_style;
 
 /* Gouraud tables at OM_VRAM_GOUR + 8 n (VDP1_Manual.txt 5.3, HWF-43) */
-enum { OM_G_BAR, OM_G_OVBAR, OM_G_HAIR_L, OM_G_HAIR_R, OM_G_COVER, OM_G_LD_REFL, OM_G_DIM, OM_G_COUNT };
-/* LD: Task 13c; DIM: the header logo behind an open panel (folders.c) */
+enum { OM_G_BAR, OM_G_OVBAR, OM_G_HAIR_L, OM_G_HAIR_R, OM_G_COVER, OM_G_LD_REFL, OM_G_DIM, OM_G_ON0, OM_G_COUNT };
+/* LD: Task 13c; DIM: the header logo behind an open panel (folders.c); ON0: Aether Online's body (ondraw.c) */
 
 /* Z bands (menu/ui/v1.h): bigger is further back; equal Z keeps submission order (HWF-42, emulator-tier). */
 enum {

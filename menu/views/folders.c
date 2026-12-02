@@ -2630,7 +2630,7 @@ static void frame_draw(const om_card *c, const om_tree *t)
     draw_details();
     draw_cover(c, 256 - ovp, ov_on, ov_dx);
     if (om_online_flags() & OM_ON_F_SCREEN)                        /* an Aether Online screen (ONLINE.BIN) */
-        om_online_draw(256, s_frame);
+        om_online_draw(&Sty, 256, s_frame);
     else if (om_pop_active())                                      /* 2026-11-25: the popup in place of the panel */
         om_pop_draw(256, s_frame);
     else if (ov_on)
@@ -2842,7 +2842,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             uint32_t of = om_online_press((Uint16)(phys_ok_back(p, a) & ~OM_ON_KEY_ROW), om_pad_repeated());
             online_sfx(of);
             if (!(of & OM_ON_F_SCREEN)) {                          /* back to the library */
-                om_text_clear();                                   /* the placeholder's NBG0 lines */
+                om_text_clear();                                   /* NBG0 (the fake build's HUD is redrawn) */
 #ifdef OMSAT_FAKECARD
                 s_diag_reset = 1;
 #endif

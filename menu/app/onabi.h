@@ -6,9 +6,10 @@
 #ifndef OM_ONABI_H
 #define OM_ONABI_H
 #include <stdint.h>
+#include "uiview.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  2u
+#define OM_ON_VERSION  3u          /* 3: draw takes the theme's colours (ondraw.c) */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -27,7 +28,7 @@ typedef struct {
     int (*init)(void);                      /* < 0: Online could not start */
     uint32_t (*tick)(uint32_t frame);       /* once a frame while OM_ON_F_ON (the link's poll); OM_ON_F_* */
     uint32_t (*press)(uint16_t press, uint16_t rep);   /* fresh presses (SGL PER_DGT_* bits, or OM_ON_KEY_ROW) */
-    void (*draw)(uint16_t vis, uint32_t frame);         /* inside the menu's frame, while OM_ON_F_SCREEN */
+    void (*draw)(const om_style *s, uint16_t vis, uint32_t frame);   /* inside the menu's frame, while OM_ON_F_SCREEN */
     const char *(*badge)(void);             /* the Online row's line: "OFF", "ONLINE . n", "n INVITE" */
     void (*prelaunch)(void);                /* before LAUNCHER.BIN's body is read: LOADING sent, the UART quiet */
     void (*shutdown)(void);                 /* hang up, the UART released */

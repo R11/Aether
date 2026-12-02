@@ -483,7 +483,7 @@ def _app_sources(fake: bool) -> list[Path]:
     msrc = [p for p in sorted(MSRC.glob("*.c")) if (fake or p.name != "fakefs.c") and not p.name.endswith("_host.c")
             and p.name not in ONLINE_MSRC]   # Aether Online's screens: ONLINE.BIN's (build_online), not the menu's
     # Task 13c round 3: *_host.c holds host-test / tool helpers (menu/src/loadbg_host.c) the menu never calls
-    srcs = [*msrc, *sorted(UI.glob("*.c")), *sorted(VIEWS.glob("*.c")),
+    srcs = [*msrc, *sorted(UI.glob("*.c")), *[p for p in sorted(VIEWS.glob("*.c")) if p.name not in ONLINE_VIEWS],
             *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP],
             *sorted(RUNTIME.glob("*.c"))]
     return srcs + (sorted(FAKE.glob("*.c")) if fake else [SAT / "satiator.c"])
@@ -630,6 +630,7 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
 ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onroom.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c"})
 ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
+ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, the menu's text and quads)
 
 
 def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
@@ -641,9 +642,11 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     _fresh(oout)
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os"]
     objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
-    objs += _compile([SATIO / "src" / "net.c"], oout, oflags + [f"-I{SATIO / 'src'}"])   # net.c includes at.c
+    objs += _compile([SATIO / "src" / "net.c"], oout,   # net.c includes at.c; no TX buffer (README.md there)
+                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4"])
     objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
+    objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)
     elf, mapf, img = oout / "online.elf", oout / "online.map", oout / "ONLINE.BIN"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
          f"-Wl,--just-symbols={menu_elf}", *objs, "-lc", "-lgcc", "-o", elf])
