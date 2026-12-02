@@ -557,35 +557,6 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
     }
 }
 
-/* --- a new room's game (F3.2), a room's head and seats (F3.4, F3.6, F6.3) ---------------------------------------- */
-static void pick_game(const om_onui *u)
-{
-    uint8_t n, i;
-    const om_ongame *g = om_onui_card(&n);
-    if (!n) {                                           /* no Aether Online build on this card */
-        pen(c[C_TXT], bgat(160, 100));
-        s_al = 2;
-        tx(K_W, "No Aether Online games on this card", 160, 104);
-        pen(c[C_DIM], bgat(160, 116));
-        s_al = 2;
-        tx(K_W, "Add them with the Card Manager", 160, 120);
-        return;
-    }
-    for (i = 0; i < n && i < 5; i++) {
-        char t[24];
-        int x = 13 + 61 * i, sel = u->sel == i;
-        if (sel) rect(x - 2, 46, x + 54, 115, c[C_ACC2], ZO_PANEL);
-        tile(x, 48, x + 52, 113);
-        pen(sel ? c[C_TXT] : c[C_ROW], bgat(x + 20, 130));
-        s_clip = 58;
-        tx(K_M, g[i].title, x, 127);
-        if (g[i].versions > 1) cat(num(t, g[i].versions), " versions");
-        else cat(num(cat(num(t, g[i].g.min_players), "-"), g[i].g.seats), " players");
-        pen(c[C_DIM], s_bg);
-        tx(K_S, t, x, 139);
-    }
-}
-
 
 static int s_cx;                                        /* the next chip's x */
 static void chiplet(const char *const *kv, int x, int y)
@@ -933,7 +904,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     c[C_PALE] = RGB(0xD5E2FF); c[C_BOX] = s->list_eff; c[C_EDGE] = mix(s->list_eff, s->acc2, 80);
     c[C_OV] = s->ov_eff;
     om_ut_budget_us(40000);                             /* a new screen's words at once (a frame or two late) */
-    if (u->sc == OM_SC_LIBRARY && u->dl == OM_DL_NONE) { chip(u, l); return; }   /* online in the library (folders.c,
+    if ((u->sc == OM_SC_LIBRARY || u->sc == OM_SC_PICK_GAME) && u->dl == OM_DL_NONE) { chip(u, l); return; }   /* online in the library (folders.c,
                                                          * OM_ON_F_CHIP): only the status chip over its header */
     /* submitted first what must not be dropped when the command list fills (Z orders them, not submission): the body,
      * the bar, a dialog or the bubble; then the screen */
@@ -956,7 +927,6 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
         list(u, l, 48, 10, 196, 7);
         break;
     }
-    case OM_SC_PICK_GAME: crumb("Online " ARR " Rooms " ARR " New room", 0); pick_game(u); break;
     case OM_SC_PICK_VERSION: {
         uint8_t n;
         const om_ongame *g = om_onui_card(&n);

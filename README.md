@@ -69,6 +69,39 @@ SD card
 - **Works:** `.cue` with `.bin` or `.wav` tracks (MODE1/2048, MODE1/2352, MODE2/2352 and AUDIO; several tracks or files are fine), and plain `.iso` with 2048-byte sectors.
 - **Not supported:** `.cdi`, `.chd`, `.mds`/`.mdf`, `.ccd`/`.img`/`.sub`, and zipped or 7z images. Convert them to CUE/BIN first (for CHD, use `chdman extractcd`).
 
+## Aether Online (in development)
+
+With a NetLink modem and a DreamPi, the **Aether Online** row at the top of the library takes you online: a lobby where you see who is on, rooms you can create or join, and online games that every Saturn in a room starts together. Aether dials the DreamPi, which runs a small helper (our variant of R11's switchboard helper) next to its NetLink script; the helpers find each other through a matchmaking server and link the Saturns directly.
+
+Online games are online versions of games you own, made from your own disc images and kept in an `online` folder on the card.
+
+### Glossary
+
+These are the words the online screens use; press R on one in the menu to see its meaning there too.
+
+| Term | Meaning |
+|---|---|
+| Lobby | Where you land online. Rooms on the left, free players on the right. |
+| Room | Up to 12 people. The game sets how many play; the rest watch. |
+| Host | Picks the game, starts and ends it, and can move or remove players. |
+| Seat | A player slot in this game. Pick your own with Y. |
+| Ready | Set to start. |
+| Watching | In the room but not playing this game. Watchers need the game too. |
+| Private | Invite only. |
+| Ping | The time for a press to reach a player and come back. Lower is better. |
+| Bars | Link quality: 3 is good, 1 is laggy. |
+| Input delay | Frames each press waits so every Saturn stays in step. |
+| Adaptive delay | Rises when a link slows, and falls slowly when it is steady. |
+| Fixed delay | Measured in the first minute of a game, then kept. |
+| Delay at breaks | Changes only when play pauses, such as between rounds. |
+| Host's save | The game uses the host's save. Yours isn't touched. |
+| Other version | Your online version doesn't match the host's. |
+| End for all | The host's A+B+C+Start ends the game for everyone. |
+| Leave | Anyone else's A+B+C+Start leaves; the game goes on for the others. |
+| Idle | A dropped player's character stands still. |
+| Online version | A game patched for online play. |
+| Classic games | NetLink and XBAND games patched for online play outside Aether's rooms. |
+
 ## Controls
 
 | Button | In the game list |

@@ -9,7 +9,10 @@ void om_glue_init(om_glue *g) { memset(g, 0, sizeof *g); }
 
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n) { g->ids = ids; g->n_ids = n; }
 
-uint8_t om_glue_players(const om_glue *g) { return g->st == OM_GS_ONLINE ? (uint8_t)g->state.n : 0; }
+uint8_t om_glue_players(const om_glue *g)
+{   /* the players online: the helper's STATE lists the others; we are one too (hardware 2026-12-02: "Online 0") */
+    return g->st == OM_GS_ONLINE ? (uint8_t)(g->state.n + 1) : 0;
+}
 
 static void emit(om_onui *u, uint8_t kind, uint8_t step, const char *who)
 {
@@ -55,7 +58,11 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
     int i, j;
     memset(r, 0, sizeof *r);
     r->g = gr;
-    r->g.seats = s->seats < OM_SEATS_MAX ? s->seats : OM_SEATS_MAX;
+    {   /* the game's seats (the helper's used: Bomberman 10); the room's other places watch or wait (hardware
+         * 2026-12-02: the room's 12 showed as seats) */
+        uint8_t n = s->used ? s->used : s->seats;
+        r->g.seats = n < OM_SEATS_MAX ? n : OM_SEATS_MAX;
+    }
     if (!r->g.min_players) r->g.min_players = 2;
     if (!r->g.per_saturn) r->g.per_saturn = 1;
     r->priv = (s->flags & SB_RF_PRIVATE) != 0;

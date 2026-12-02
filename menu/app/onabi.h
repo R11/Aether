@@ -9,7 +9,7 @@
 #include "uiview.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  5u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx */
+#define OM_ON_VERSION  6u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -24,7 +24,10 @@
 #define OM_ON_F_GO     256u                 /* the room's game started (the helper's LOAD): launch library entry
                                              * om_online_keep.idx, with the call kept */
 #define OM_ON_F_CHIP   512u                 /* online in the library: the status chip over the menu's header */
+#define OM_ON_F_PICK   1024u                /* New room's game: the library picks it (its online folder revealed at
+                                             * om_online_keep.idx); A sends OM_ON_KEY_PICK, B goes to Online */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
+#define OM_ON_KEY_PICK 0x0002u              /* press: A on a game while OM_ON_F_PICK (om_online_keep.idx, bit 1 free) */
 
 typedef struct {
     char magic[8];

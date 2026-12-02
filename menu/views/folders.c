@@ -2833,6 +2833,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             s_go_row = om_online_keep.idx;
             launch_selected(c, t, area, bufs);
         }
+        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game */
+            static uint8_t pick;
+            uint32_t of = om_online_flags();
+            if ((of & OM_ON_F_PICK) && !pick && om_browse_reveal(&s_b, om_online_keep.idx)) list_changed(1);
+            pick = (of & OM_ON_F_PICK) != 0;
+        }
         {   /* M3.5 decision 8: the idle screensaver, after the soft-reset check (safety first); any button
              * wakes it and does nothing else; the music keeps playing (its 2 KB refills, the clock) */
             int ev = om_idle_step(&s_idle_t, om_v2_vblanks(), p != 0 || held != 0 || om_pop_active() ||
@@ -2975,10 +2981,15 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (a & ACT(OM_ACT_PGUP)) om_browse_page(&s_b, -1);   /* through the map */
             if (a & ACT(OM_ACT_PGDN)) om_browse_page(&s_b, 1);
             if (s_b.cur != cur0) om_sfx(held_n > OM_PAD_REPEAT_DELAY ? OM_SFX_SCROLL_HELD : OM_SFX_SCROLL);
-            if ((a & ACT(OM_ACT_BACK)) && om_browse_back(&s_b)) { list_changed(-1); om_sfx(OM_SFX_BACK); }
+            if ((a & ACT(OM_ACT_BACK)) && (om_online_flags() & OM_ON_F_PICK))   /* the picker: back to Online's Rooms */
+                online_sfx(om_online_press(PER_DGT_TB, 0));
+            else if ((a & ACT(OM_ACT_BACK)) && om_browse_back(&s_b)) { list_changed(-1); om_sfx(OM_SFX_BACK); }
             if (a & ACT(OM_ACT_OK)) {
                 int r = om_browse_enter(&s_b);
-                if (r == 2) {
+                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game: this one */
+                    om_online_keep.idx = om_browse_selected(&s_b)->idx;
+                    online_sfx(om_online_press(OM_ON_KEY_PICK, 0));
+                } else if (r == 2) {
                     /* user decision 2026-11-23: A opens the launch panel (menu/src/overlay.h OM_OGR_LAUNCH, its
                      * highlighted first row) instead of launching at once -- a second A there (OM_OV_LAUNCH, below)
                      * starts the game. The panel never blocks a launch it has nothing to show for: pg_open_selected

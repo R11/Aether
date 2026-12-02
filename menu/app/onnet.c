@@ -169,6 +169,8 @@ static uint8_t link_prelaunch(uint32_t *game) { *game = 0; return 0; }
 static void link_drop(void) { }
 static void link_exit(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); }
+static uint16_t lib_of(uint8_t k) { (void)k; return 0xFFFFu; }
+static uint32_t picked(void) { return OM_ON_F_BACK; }
 #else
 /* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
 #include <saturn_io/net.h>
@@ -388,21 +390,41 @@ static void games_load(void)
     om_onui_set_card(s_games, n);
     om_glue_set_games(&s_g, s_ids, n);
 }
-/* the helper's LOAD (onglue.c keeps it in s_g.load): its game's library entry, by folder; none: LOADING "not here" */
-static void load_check(void)
+/* online game k's library entry, by its folder (0xFFFF: not in the library) */
+static uint16_t lib_of(uint8_t k)
 {
     uint32_t i;
-    uint8_t k;
     om_lib_entry e;
+    for (i = 0; k < s_g.n_ids && i < g_card.lib.count; i++) {
+        om_libidx_entry(&g_card.lib, i, &e);
+        if (strstr(e.path, s_dirs[k])) return (uint16_t)i;
+    }
+    return 0xFFFFu;
+}
+/* the helper's LOAD (onglue.c keeps it in s_g.load): its game's library entry; none: LOADING "not here" */
+static void load_check(void)
+{
+    uint8_t k;
+    uint16_t i;
     if (s_go || !s_g.load.game) return;
     for (k = 0; k < ON_GAMES && k < s_g.n_ids; k++)
-        if (s_ids[k] == s_g.load.game)
-            for (i = 0; i < g_card.lib.count; i++) {
-                om_libidx_entry(&g_card.lib, i, &e);
-                if (strstr(e.path, s_dirs[k])) { om_online_keep.idx = (uint16_t)i; s_go = 1; return; }
-            }
+        if (s_ids[k] == s_g.load.game && (i = lib_of(k)) != 0xFFFFu) { om_online_keep.idx = i; s_go = 1; return; }
     sbc_loading(s_g.load.game, true);                      /* not on this card: the helper tells the room */
     s_g.load.game = 0;
+}
+static void link_pressed(uint8_t st0);
+/* New room's game, picked in the library (OM_ON_F_PICK): the entry A was on, as game k (A in the picker) */
+static uint32_t picked(void)
+{
+    uint8_t k;
+    for (k = 0; k < s_g.n_ids; k++)
+        if (lib_of(k) == om_online_keep.idx) {
+            s_u.sel = k;
+            om_onui_press(&s_u, OM_PK_A);
+            link_pressed(0);
+            return OM_ON_F_OK;
+        }
+    return OM_ON_F_BACK;                                   /* not an online game: nothing */
 }
 static void link_tick(void)
 {
@@ -447,12 +469,16 @@ static void announce(void)
     s_seen = s_u.badge;
 }
 
+static uint8_t s_pick;                      /* the picker's library entry is set (om_online_keep.idx) */
 static uint32_t flags(void)
-{
-    return (s_u.sc != OM_SC_LIBRARY || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) |
-           (s_u.sc != OM_SC_LIBRARY ? OM_ON_F_BODY : 0) | (s_u.sc == OM_SC_CONNECT ? OM_ON_F_ISTL : 0) |
+{   /* New room's game is picked in the library (OM_ON_F_PICK): no Online screen over it, the chip on its header */
+    int pick = s_u.sc == OM_SC_PICK_GAME && s_u.dl == OM_DL_NONE, lib = s_u.sc == OM_SC_LIBRARY || pick;
+    if (pick && !s_pick) om_online_keep.idx = lib_of(0);   /* the online folder, at its first game */
+    s_pick = (uint8_t)pick;
+    return (!lib || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) | (!lib ? OM_ON_F_BODY : 0) |
+           (s_u.sc == OM_SC_CONNECT ? OM_ON_F_ISTL : 0) | (pick ? OM_ON_F_PICK : 0) |
            (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0) | (s_go == 1 ? OM_ON_F_GO : 0) |
-           (s_u.sess.st != OM_SS_OFF && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE ? OM_ON_F_CHIP : 0);
+           (s_u.sess.st != OM_SS_OFF && lib && s_u.dl == OM_DL_NONE ? OM_ON_F_CHIP : 0);
 }
 
 /* plan Task 7: the menu's way out (A+B+C+Start's reset, the error screens' reset: fatal.h's silence hook, main.c's
@@ -505,6 +531,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     uint8_t st0 = s_u.sess.st, i;
     uint32_t sfx = 0;
     (void)rep;
+    if (press & OM_ON_KEY_PICK) return exit_hook(flags()) | picked();   /* A on a game in the library's picker */
     if (press & OM_ON_KEY_ROW) {            /* the library's Online row */
         s_u.sc = OM_SC_LIBRARY;
         s_u.sel = 0;

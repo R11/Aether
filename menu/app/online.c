@@ -57,7 +57,7 @@ uint32_t om_online_press(uint16_t press, uint16_t rep)
 
 void om_online_draw(const om_style *s, uint16_t vis, uint32_t frame)
 {
-    if (s_flags & OM_ON_F_SCREEN) HDR->draw(s, vis, frame);
+    if (s_flags & (OM_ON_F_SCREEN | OM_ON_F_CHIP)) HDR->draw(s, vis, frame);   /* a screen, or the library's chip */
 }
 
 const char *om_online_badge(void) { return s_open ? HDR->badge() : "OFF"; }

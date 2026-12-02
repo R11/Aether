@@ -21,8 +21,9 @@ public sealed record PipelineOptions(string Release, string? CoversZip = null, s
 
 /// <param name="Migrations">what each CardMigrations step of an in-place upgrade did (empty on a fresh card).</param>
 /// <param name="Folder">the Aether rename's move of a pre-rename /vibemenu to /aether (Moved false: nothing to move).</param>
+/// <param name="Online">the lines written to /aether/ONLINE.IDX (OnlineIndex; empty: no online discs, no file).</param>
 public sealed record PipelineReport(BuildResult Build, InstallReport Install, IReadOnlyList<string>? Migrations = null,
-                                    FolderMigrationReport? Folder = null);
+                                    FolderMigrationReport? Folder = null, IReadOnlyList<string>? Online = null);
 
 public static class CardPipeline
 {
@@ -158,8 +159,14 @@ public static class CardPipeline
                 throw new InstallException($"{e.Message}; {back}; the PC backup of /{CardPaths.OldFolder} is " +
                                            $"{folder.BackupDir}. Run Update card again", e);
             }
+            // the card's online/ discs for the menu's Online rooms (OnlineIndex): written once the install is in, and
+            // never undoing it -- a failure here is a warning, and the next build writes the file again
+            List<string> online = [];
+            try { online = OnlineIndex.Write(card, confirmedIdentity); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
+            { inst.Warnings.Add($"/{CardPaths.Folder}/{OnlineIndex.Name} was not written ({e.Message}): the menu's Online rooms list no games until the next build"); }
             string target = ReleaseAssembler.BuildOf(R("autoboot.iso")).Build is string nb ? Update.AppVersion.Parse(nb) ?? About.Credits.Version : About.Credits.Version;
-            return new PipelineReport(build, inst, CardMigrations.Run(card, installed, target, migrations), folder);
+            return new PipelineReport(build, inst, CardMigrations.Run(card, installed, target, migrations), folder, online);
         }
         finally
         {

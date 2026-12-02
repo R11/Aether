@@ -38,7 +38,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = put(out, n, OM_HK_A, OM_HT_PLAIN, t);
         } else
             n = put(out, n, OM_HK_A, OM_HT_PLAIN, "Open");
-        n = put(out, n, OM_HK_X, OM_HT_PLAIN, "All players");
+        n = put(out, n, OM_HK_X, OM_HT_PLAIN, "Players");   /* "All players" cut the Lobby bar's B Library off (hardware 2026-12-02) */
         n = put(out, n, OM_HK_C, OM_HT_RED, "Disconnect");
         return put(out, n, OM_HK_B, OM_HT_PLAIN, "Library");
     case OM_SC_ROOM:

@@ -1,12 +1,14 @@
-"""Write /aether/ONLINE.IDX on a card: the Aether Online discs in its online/ folder, for the menu's Create a room
+"""Write /aether/ONLINE.IDX on a card: the Aether Online discs in its AetherOnlineGames/ folder, for the menu's Create a room
 list and for the helper's LOAD (menu/app/onnet.c games_load, load_check).
 
-Each disc is one R11 switchboard disc made by mkonline.py (online/<DISC>/<DISC>.cue); its match id and title are
+Each disc is one R11 switchboard disc made by mkonline.py, kept in a folder named after its game (for example
+AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
 read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/sbhelper/sbhelper.py read_disc), so the
 ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
-Seats, minimum and players per Saturn come from RULES (R11's docs/games.md); a disc not listed there gets 2 / 2 / 1.
+Seats, minimum and players per Saturn come from RULES, by title (any title containing the key, as the helper's
+ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1.
 
     python -m omsat.online_idx <card root> [--dry-run]
 """
@@ -19,18 +21,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_NAME = "ONLINE.IDX"
+FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
 MAX_GAMES = 5           # onnet.c ON_GAMES
 MAX_BYTES = 319         # onnet.c s_idx, less its terminator
 
-# (seats, min players, players per Saturn), from R11's docs/games.md
+# (seats, min players, players per Saturn) by title key (any title containing it), from R11's docs/games.md
 RULES = {
-    "SBBOMB": (10, 2, 2),      # Saturn Bomberman: 2-10 players, two pads a console
-    "SBGH": (6, 2, 1),
-    "SBMEGA": (2, 2, 1),
-    "SBDHL": (2, 2, 1),
-    "SBTANK": (7, 2, 1),
-    "SBWH4": (4, 2, 1),
-    "SBKERIO": (2, 2, 1),      # the XBAND relay disc: two consoles
+    "BOMBERMAN": (10, 2, 2),      # Saturn Bomberman: 2-10 players, two pads a console
+    "GUARDIAN HEROES": (6, 2, 1),
+    "FIGHTERS MEGAMIX": (2, 2, 1),
+    "DIE HARD": (2, 2, 1),
+    "DEATH TANK": (7, 2, 1),
+    "WINTER HEAT": (4, 2, 1),
+    "KERIOTOSSE": (2, 2, 1),      # the user's XBAND build, relayed: two consoles
 }
 
 
@@ -43,7 +46,7 @@ def _reader():
 
 def entries(card: Path) -> list[str]:
     read_disc = _reader()
-    online = next((p for p in card.iterdir() if p.is_dir() and p.name.lower() == "online"), None)
+    online = next((p for p in card.iterdir() if p.is_dir() and p.name.lower() == FOLDER.lower()), None)
     if online is None:
         return []
     lines = []
@@ -52,8 +55,7 @@ def entries(card: Path) -> list[str]:
         if not got:
             continue
         match_id, title = got
-        disc = cue.parent.name.upper()
-        seats, mn, per = next((v for k, v in RULES.items() if disc.startswith(k)), (2, 2, 1))
+        seats, mn, per = next((v for k, v in RULES.items() if k in title.upper()), (2, 2, 1))
         folder = cue.parent.relative_to(card).as_posix() + "/"
         lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{title}\n")
     return lines[:MAX_GAMES]

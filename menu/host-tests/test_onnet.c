@@ -197,7 +197,7 @@ static void connect(void)
     CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1);
     CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x35F, AETHER */
     CHECK_INT(s_name_n, 5); CHECK(!memcmp(s_name, "\x04GARY", 5));
-    CHECK_INT(om_glue_players(&g), 3);
+    CHECK_INT(om_glue_players(&g), 4);                            /* the 3 others in STATE, and us */
     {   /* a POLL at least every 2 s (120 frames at 60 Hz) */
         int i, worst = 0;
         frames(1200);
@@ -451,6 +451,8 @@ static void translate(void)
     CHECK_INT(r.m[0].ping, 24);                                    /* the helper's ping for the row */
     s.dmode = SB_DM_NONE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_ADAPTIVE);   /* an older helper's: adaptive */
     s.dmode = SB_DM_FIXED; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_FIXED);
+    s.seats = 12; s.used = 10; om_glue_room_of(&s, &r);           /* hardware 2026-12-02: a Bomberman room is 12, */
+    CHECK_INT(r.g.seats, 10);                                      /* its game 10 seats (the rest watch or wait) */
 }
 
 int main(void)

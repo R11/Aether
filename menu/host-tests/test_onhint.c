@@ -26,9 +26,9 @@ int main(void)
     u.sel = 1;                                                /* a game row: the library's own bar */
     bar(&u, "A Play|B Back");
     u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
-    bar(&u, "A Open|X All players|!C Disconnect|B Library");
+    bar(&u, "A Open|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "JOE");         /* F2.1: on a player */
-    bar(&u, "A Invite JOE|X All players|!C Disconnect|B Library");
+    bar(&u, "A Invite JOE|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
     bar(&u, "+ST Start|A Player|Y Seat|X Invite|Z Settings|R Help|B Leave");
