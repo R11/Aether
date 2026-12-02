@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// GAMES.DB (contract/SPEC.md §5.3, v1 clarifications 1 and 3; §5.9's 245,756-byte console limit). A port of
+// GAMES.DB (contract/SPEC.md §5.3, v1 clarifications 1 and 3; §5.9's 204,796-byte console limit). A port of
 // tools/omsat/gamesdb.py: write_gamesdb, read_gamesdb, fill_dates, region_flags_from, periph_flags_from, ascii_fold.
 using System.Globalization;
 using System.Text;
@@ -25,8 +25,9 @@ public sealed record GamesDbData(List<GameRecord> Records, List<string> Genres, 
 public static class GamesDb
 {
     public const int Rec = 64;
-    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 245,756 B (OM_LW_GAMESDB_MAX 0x3C000 - 4).</summary>
-    public const int ConsoleMax = 245_756;
+    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 204,796 B (OM_LW_GAMESDB_MAX 0x32000 - 4; ONLINE.BIN,
+    /// the Aether Online overlay, sits above it at 0x232000).</summary>
+    public const int ConsoleMax = 0x32000 - 4;
 
     public static int RegionFlagsFrom(string area) =>
         area.ToUpperInvariant().Distinct().Sum(c => "JTUEB".IndexOf(c) is int i and >= 0 ? 1 << i : 0);

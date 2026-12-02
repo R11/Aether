@@ -5,10 +5,15 @@
 #define OM_HW_IMAGE_START      0x06004000u            /* 1st Read address, HWF-20 */
 #define OM_HW_END_MAX          0x060F0000u            /* SGL work area start (menu/runtime/workarea.c), HWF-12 */
 #define OM_LW_GAMESDB          0x00200000u            /* HWF-12 */
-#define OM_LW_GAMESDB_MAX      0x0003C000u            /* 0x40000 - the 16 KB VRTILES region above it */
+#define OM_LW_GAMESDB_MAX      0x00032000u            /* 0x40000 - ONLINE.BIN (40 KB) and VRTILES (16 KB) above it */
+#define OM_LW_ONLINE           0x00232000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
+#define OM_LW_ONLINE_MAX       0x0000A000u            /* image + .bss; ends at OM_LW_VRTILES */
 #define OM_LW_VRTILES          0x0023C000u            /* HWF-12; docs/ledger.md: VRTILES.BIN, with GAMES.DB */
 #define OM_LW_VRTILES_MAX      0x00004000u            /* ends at OM_LW_ARTTAB; reloaded with it after a launch */
 #define OM_LW_ARTTAB           0x00240000u            /* HWF-12 */
+_Static_assert(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX == OM_LW_ONLINE, "GAMES.DB runs into ONLINE.BIN");
+_Static_assert(OM_LW_ONLINE + OM_LW_ONLINE_MAX == OM_LW_VRTILES, "ONLINE.BIN runs into VRTILES");
+_Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs into the ART.PAK table");
 #define OM_LW_ARTTAB_MAX       0x0001E000u            /* 0x20000 - the 8 KB BIGLOGO region above it */
 #define OM_LW_BIGLOGO          0x0025E000u            /* HWF-12; docs/ledger.md: BIGLOGO.BIN, from the disc */
 #define OM_LW_BIGLOGO_MAX      0x00002000u            /* ends at OM_LW_STAGE; read once a boot, never reloaded */
