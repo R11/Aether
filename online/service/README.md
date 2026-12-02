@@ -20,6 +20,17 @@ Needs Python 3.5 or newer. On Windows, install it from python.org (tick "Add pyt
 `-Python C:\path\to\python.exe`); the Store's `python` shortcut is not enough. If Windows asks, allow Python on
 private networks. On a Mac, `python3` comes with the Command Line Tools or Homebrew.
 
+## One helper per household
+
+The helper answers dial code 7926 on 127.0.0.1:20011 and waits in the matchmaker's lobby room -1, as R11's
+switchboard helper does, so Aether and switchboard discs share one helper. When R11's helper is already on a DreamPi
+(a `[server:7926]` route that is not ours, or `sbhelper.service`), `../dreampi/install.sh` reuses it and runs none of
+ours; Aether's own additions (pings, going back to Aether after a room's game, hourly updates) then wait for R11's
+helper to take them. A `[server:199469]` block of ours (Aether's number before) is pointed at the same helper, for
+discs made with it. netlink.py rebuilds `netlink_config.ini` from its upstream copy when that copy is newer; on a
+DreamPi, `aether-routes.path` puts our blocks back after every change to the file and at boot, and leaves every
+other section as it is (`aether_service.py ensure-routes`).
+
 ## The PC tunnel
 
 On a PC, the Saturn's NetLink reaches the internet through Joe's `netlink.py` (eaudunord/Netlink, `tunnel/`). It reads
@@ -28,10 +39,10 @@ one). `--netlink-dir` / `-NetlinkDir` is that folder: the installer adds this bl
 takes it out again. `netlink.py` itself is not changed, and its own config updates keep a local `[server:...]` block.
 
 ```
-[server:199469]
+[server:7926]
 name = Aether Online
 host = 127.0.0.1
-port = 20069
+port = 20011
 handler = transparent
 ```
 

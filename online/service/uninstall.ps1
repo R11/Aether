@@ -1,5 +1,5 @@
 # online/service/uninstall.ps1 -- removes what install.ps1 added: the task "Aether sbhelper", its helper,
-# %LOCALAPPDATA%\aether-sbhelper and the [server:199469] block (netlink_config.ini is left as it was before).
+# %LOCALAPPDATA%\aether-sbhelper and our [server:7926] / [server:199469] blocks (netlink_config.ini is left as it was before).
 #   powershell -ExecutionPolicy Bypass -File uninstall.ps1 [-DryRun]
 param([switch]$DryRun)
 $ErrorActionPreference = "Stop"
@@ -13,7 +13,7 @@ $Config = if (Test-Path $CfgFile) { (Get-Content $CfgFile -TotalCount 1).Trim() 
 
 if ($DryRun) {
     Say "would: Stop-ScheduledTask / Unregister-ScheduledTask '$Task'"
-    if ($Config) { Say "would remove [server:199469] from $Config" }
+    if ($Config) { Say "would remove our [server:7926] / [server:199469] blocks from $Config" }
     Say "would remove $Dest"
     exit 0
 }

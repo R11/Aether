@@ -1,48 +1,66 @@
 #!/bin/bash
-# online/dreampi/uninstall.sh -- removes what install.sh added (sudo bash uninstall.sh [--dry-run]): the service,
-# ~/aether-sbhelper/ and the [server:199469] block (a dated backup of netlink_config.ini is kept), then restarts DreamPi.
+# online/dreampi/uninstall.sh -- removes what install.sh added (sudo bash uninstall.sh [--dry-run]): our services
+# (aether-sbhelper, aether-routes), ~/aether-sbhelper/ and our [server:7926] / [server:199469] blocks (a dated backup
+# of netlink_config.ini is kept). A 7926 route or helper that is not ours (R11's switchboard) is left as it is.
+# DreamPi is restarted only when its routes changed and no call is up.
 set -euo pipefail
 
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
 [ "$DRY" = 1 ] || [ "$(id -u)" = 0 ] || { echo "run it with sudo: sudo bash $0" >&2; exit 1; }
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 U=${AETHER_USER:-${SUDO_USER:-pi}}
 [ "$U" = root ] && U=pi
 HOME_U=${AETHER_HOME:-$(getent passwd "$U" | cut -d: -f6)}
 DREAMPI=${AETHER_DREAMPI:-$HOME_U/dreampi}
 DEST=$HOME_U/aether-sbhelper
 UNITDIR=${AETHER_UNITDIR:-/etc/systemd/system}
-CODE=199469
-STAMP=$(date +%Y%m%d-%H%M%S)
+PY=${AETHER_PYTHON:-/usr/bin/python3}
 CONFIG=${AETHER_CONFIG:-}
 if [ -z "$CONFIG" ]; then
     CONFIG="$DREAMPI/netlink_config.ini"
     [ -f /boot/netlink_config.ini ] && CONFIG=/boot/netlink_config.ini
 fi
+SVC=$DEST/aether_service.py
+[ -f "$SVC" ] || SVC=$HERE/aether_service.py
+[ -f "$SVC" ] || SVC=$HERE/../service/aether_service.py
 
 say() { echo "aether-uninstall: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
-do_ systemctl disable --now aether-sbhelper.service || true
-do_ rm -f "$UNITDIR/aether-sbhelper.service"
+# the guard first, or it would put the routes back
+for u in aether-routes.path aether-routes.service aether-sbhelper.service; do
+    if [ -f "$UNITDIR/$u" ]; then
+        do_ systemctl disable --now "$u" || true
+        do_ rm -f "$UNITDIR/$u"
+    fi
+done
 do_ systemctl daemon-reload
-do_ rm -rf "$DEST"
 
-if [ -f "$CONFIG" ] && grep -q "^\[server[:.]$CODE\]" "$CONFIG"; then
-    do_ cp -p "$CONFIG" "$CONFIG.bak-aether-$STAMP"
-    # drop the [server:CODE] section: from its header to the next section header (or the end)
-    if [ "$DRY" = 1 ]; then say "would remove [server:$CODE] from $CONFIG"
+CHANGED=0
+if [ -f "$CONFIG" ] && [ -f "$SVC" ]; then
+    if [ "$DRY" = 1 ]; then
+        say "would remove our [server:7926] / [server:199469] blocks from $CONFIG (backup first), others left"
     else
-        # blank lines are held until the next kept line, so the one install.sh put before the block goes too
-        awk -v code="$CODE" '
-            /^\[/ { skip = ($0 == "[server:" code "]" || $0 == "[server." code "]"); if (skip) { if (pend != "") gap = 1; pend = "" } }
-            skip { next }
-            /^[[:space:]]*$/ { pend = pend $0 "\n"; next }
-            { if (gap && pend == "" && /^\[/) printf "\n"; gap = 0; printf "%s", pend; pend = ""; print }
-            END { printf "%s", pend }' "$CONFIG.bak-aether-$STAMP" > "$CONFIG.tmp" && mv "$CONFIG.tmp" "$CONFIG"
-        say "removed [server:$CODE] from $CONFIG (backup .bak-aether-$STAMP)"
+        OUT=$("$PY" "$SVC" remove-dial-code "$CONFIG" --backup)
+        say "$OUT"
+        case "$OUT" in removed*) CHANGED=1 ;; esac
     fi
 fi
-do_ systemctl restart dreampi.service
+do_ rm -rf "$DEST"
+
+dreampi_busy() {
+    pgrep -x pppd >/dev/null 2>&1 && return 0
+    local pid
+    pid=$(systemctl show -p MainPID --value dreampi 2>/dev/null || echo 0)
+    [ -n "$pid" ] && [ "$pid" != 0 ] || return 1
+    ss -Htnp state established 2>/dev/null | grep -q "pid=$pid," && return 0
+    ss -Hunp 2>/dev/null | grep -q "pid=$pid," && return 0
+    return 1
+}
+if [ "$CHANGED" = 1 ]; then
+    if dreampi_busy; then say "DreamPi has a call up: not restarting it; the routes go at its next start"
+    else systemctl restart dreampi.service; fi
+fi
 say "done"

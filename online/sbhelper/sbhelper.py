@@ -214,6 +214,10 @@ PRESENT_S = 4.0             # a Saturn in control mode that sends nothing for th
 BYE_LINGER_S = 5.0          # after the Saturn's BYE its hang-up, not our close, ends a DreamPi's session
 LOADING_DROP_S = 3.0        # silent this long after LOADING: it is booting the disc, and a real modem's line is gone
 LOAD_HOLD_S = 240.0         # a Saturn that said LOADING keeps its room, seat and start this long while it calls back in
+AETHER_LOAD_HOLD_S = 0.0    # (Aether, measuring only; --aether-load-hold) Aether's menu's call kept this long after its
+                            # LOADING instead of LOADING_DROP_S, to see on hardware whether a Satiator boot keeps the
+                            # line. 0: R11's rule. The only real-Saturn reading (R11 b2ff189, 2026-11-25) lost it.
+AETHER_LOAD_HOLD_MAX = 60.0 # a DreamPi notices a dead line itself ~22 s after the Saturn goes quiet (R11 b2ff189)
 HOUSE_BLOCK_S = 150.0       # a household member whose Saturn left this recently may be in a stock wait (120 s)
 WANT_S = 300.0              # a picked game waits this long for both systems to load it
 DECLINED_S = 10.0
@@ -7009,6 +7013,10 @@ class Helper:
         if L and L.want == game:
             self.loaded_t = L.want_t
         call["loading"] = True
+        call["drop_s"] = LOADING_DROP_S
+        if self.title == AETHER_TITLE and AETHER_LOAD_HOLD_S > 0:
+            call["drop_s"] = min(AETHER_LOAD_HOLD_S, AETHER_LOAD_HOLD_MAX)
+            log.info("(Aether) the call is held %.0f s through the boot (--aether-load-hold)", call["drop_s"])
         self.launch_at = None
         self.loading_until, self.loading_s = self.clock() + LOAD_HOLD_S, LOAD_HOLD_S
         if L:
@@ -8532,7 +8540,7 @@ class Server:
             due = max(0.0, c["hold_until"] - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if c and c["mode"] == "control" and c["call"].get("loading"):
-            due = max(0.0, c["last_rx"] + LOADING_DROP_S - self.clock())
+            due = max(0.0, c["last_rx"] + c["call"].get("drop_s", LOADING_DROP_S) - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if self._after_game(c):
             due = max(0.0, c["last_rx"] + LS_QUIET_S - self.clock())
@@ -8564,7 +8572,7 @@ class Server:
         if c and c["hold"] is not None and self.clock() >= c["hold_until"]:
             self._release(c)
         c = self.conn
-        if c and c["mode"] == "control" and c["call"].get("loading") and self.clock() - c["last_rx"] >= LOADING_DROP_S:
+        if c and c["mode"] == "control" and c["call"].get("loading") and                 self.clock() - c["last_rx"] >= c["call"].get("drop_s", LOADING_DROP_S):
             self._close("our Saturn is booting the disc: its line is free for the disc's call")
         c = self.conn
         if self._after_game(c) and self.clock() - c["last_rx"] >= LS_QUIET_S:
@@ -8654,6 +8662,9 @@ def build_parser():
     ap.add_argument("--web-host", default=os.environ.get("SBHELPER_WEB_HOST", "auto"),
                     help="its address: auto (--udp-host if one is set, else this host's private LAN address), or a "
                          "private address; never 0.0.0.0 or a public address")
+    ap.add_argument("--aether-load-hold", type=float, default=float(os.environ.get("SBHELPER_AETHER_LOAD_HOLD", "0")),
+                    help="(Aether, measuring) seconds Aether's menu's call is kept after its LOADING, up to %.0f "
+                         "(0: dropped after %.0f s of silence, R11's rule)" % (AETHER_LOAD_HOLD_MAX, LOADING_DROP_S))
     ap.add_argument("--log-level", default="info")
     return ap
 
@@ -8667,6 +8678,8 @@ def main(argv=None):
     if not re.fullmatch(r"-1|\d\d", a.room):
         log.error("--room must be -1 or two digits")
         return 2
+    global AETHER_LOAD_HOLD_S
+    AETHER_LOAD_HOLD_S = max(0.0, a.aether_load_hold)
     sh, _, sp = a.stun.rpartition(":")
     nl_dir = os.environ.get("SBHELPER_NETLINK")
     mm = (lambda: HttpMatchmaker(a.matchmaker)) if a.matchmaker else (lambda: default_matchmaker(nl_dir))

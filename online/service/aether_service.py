@@ -3,8 +3,12 @@
 
   python3 aether_service.py run [-- helper arguments]   what the service runs (systemd, launchd, a Scheduled Task)
   python3 aether_service.py manifest                     rewrite ../sbhelper/RELEASE.json from ../sbhelper/sbhelper.py
-  python3 aether_service.py add-dial-code CONFIG         add the [server:199469] block to a netlink_config.ini
-  python3 aether_service.py remove-dial-code CONFIG      take it out again (the file is as it was before)
+  python3 aether_service.py add-dial-code CONFIG         add the [server:7926] block to a netlink_config.ini
+  python3 aether_service.py remove-dial-code CONFIG [--backup]   our blocks out again (the file as it was before)
+  python3 aether_service.py ensure-routes CONFIG [--old] [--backup] [--dry-run]
+                                                         our routes in place (a DreamPi's routes service runs it at
+                                                         boot and whenever netlink.py rewrites the file); prints
+                                                         helper=ours|shared|refuse, port=N, then what it does
 
 run starts the helper, starts it again if it stops, and once an hour reads RELEASE.json on GitHub. A new sbhelper.py
 is downloaded, checked against the manifest's SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
@@ -35,9 +39,12 @@ CHECK_S = 3600
 HEALTH_S = 30
 BACKOFF_S = 5
 TICK_S = 2
-HELPER_ARGS = ["--host", "127.0.0.1", "--port", "20069", "--udp-port", "20069", "--room", "69", "--web-port", "0"]
-CODE, PORT = "199469", 20069
-BLOCK = "\n[server:%s]\nname = Aether Online\nhost = 127.0.0.1\nport = %d\nhandler = transparent\n" % (CODE, PORT)
+HELPER_ARGS = ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1", "--web-port", "0"]
+CODE, PORT = "7926", 20011              # one household helper shared with R11's switchboard (Issue 5): his number, port
+OLD_CODE = "199469"                     # Aether's number before; discs made then still dial it (repointed, kept)
+NAME = "Aether Online"
+BLOCK_FMT = "\n[server:%s]\nname = " + NAME + "\nhost = 127.0.0.1\nport = %d\nhandler = transparent\n"
+BLOCK = BLOCK_FMT % (CODE, PORT)
 
 log = logging.getLogger("aether")
 
@@ -236,7 +243,7 @@ class Runner:
 
 def _job_object():
     """A job whose handle closes when this process ends however it ends (a Scheduled Task's End is TerminateProcess,
-    which runs no handler), so the helper it holds is killed too, not left holding port 20069."""
+    which runs no handler), so the helper it holds is killed too, not left holding port 20011."""
     import ctypes
     from ctypes import wintypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -322,53 +329,189 @@ def run(folder, args, manifest_url):
     return 0
 
 
-# ---- the dial code in netlink_config.ini ----
+# ---- the dial codes in netlink_config.ini ----
+# netlink.py routes a dialled code to a [server:CODE] section. Ours ("name = Aether Online", a local host, transparent)
+# send 7926 (and 199469, Aether's number before, for discs made then) to the household's one helper. A 7926 section
+# that is not ours (R11's switchboard installer writes "Switchboard helper" -> 127.0.0.1:20011) is that helper: it is
+# reused, never changed. Only our own sections are ever edited or removed.
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def ini_sections(data):
+    """(lines, [[name, first line, end line, {key: value}]]): data split keeping line ends; keys lower-cased."""
+    lines = data.splitlines(True)
+    out, cur = [], None
+    for i, ln in enumerate(lines):
+        s = ln.strip()
+        m = re.match(br"^\[([^\]]+)\]$", s)
+        if m:
+            if cur:
+                cur[2] = i
+                out.append(cur)
+            cur = [m.group(1).decode("latin-1").strip(), i, len(lines), {}]
+        elif cur is not None and s and not s.startswith((b";", b"#")):
+            kv = re.match(br"^([^=:]+?)\s*[=:]\s*(.*)$", s)
+            if kv:
+                cur[3][kv.group(1).decode("latin-1").strip().lower()] = kv.group(2).decode("latin-1").strip()
+    if cur:
+        out.append(cur)
+    return lines, out
+
+
+def server_code(name):
+    for p in ("server:", "server."):
+        if name.startswith(p):
+            return name[len(p):].strip()
+    return None
+
+
+def is_ours(keys):
+    return keys.get("name") == NAME and keys.get("host") in LOCAL_HOSTS and keys.get("handler") == "transparent"
+
+
+def _routes(data):
+    lines, secs = ini_sections(data or b"")
+    by = {}
+    for sec in secs:
+        code = server_code(sec[0])
+        if code is not None:
+            by.setdefault(code, []).append(sec)
+    return lines, by
+
+
+def route_plan(data, keep_old=None):
+    """What ensure_routes does to a netlink_config.ini (data: its bytes, None when there is none).
+    keep_old: also keep [server:199469] (True), not (False), or only when ours is there now (None).
+    {"helper": "ours" (our helper answers 7926) | "shared" (another local helper's 7926 route, reused) | "refuse"
+    (7926 goes to another host: nothing is changed), "port": the helper's port, "data": the new bytes or None when
+    nothing changes, "changes": [what is done], "notes": [what is left as it is]}."""
+    lines, by = _routes(data)
+    nl = b"\r\n" if data and b"\r\n" in data else b"\n"
+    plan = {"helper": "ours", "port": PORT, "data": None, "changes": [], "notes": []}
+    theirs = [s for s in by.get(CODE, []) if not is_ours(s[3])]
+    if theirs:
+        k = theirs[0][3]
+        port = int(k["port"]) if k.get("port", "").isdigit() else None
+        if k.get("host") not in LOCAL_HOSTS or port is None:
+            plan["helper"] = "refuse"
+            plan["notes"].append("[%s] goes to %s:%s (%s), not a helper on this host: nothing changed" %
+                                 (theirs[0][0], k.get("host", "?"), k.get("port", "?"), k.get("name", "no name")))
+            return plan
+        plan["helper"], plan["port"] = "shared", port
+        plan["notes"].append("[%s] (%s) -> %s:%d is the household's helper: reused, left as it is" %
+                             (theirs[0][0], k.get("name", "no name"), k.get("host"), port))
+    if keep_old is None:
+        keep_old = any(is_ours(s[3]) for s in by.get(OLD_CODE, []))
+    plan["old"] = keep_old
+    codes = ([] if theirs else [CODE]) + ([OLD_CODE] if keep_old else [])
+    repoint, add = {}, []
+    for code in codes:
+        secs = by.get(code, [])
+        if not secs:
+            add.append(code)
+            plan["changes"].append("add [server:%s] -> 127.0.0.1:%d" % (code, plan["port"]))
+            continue
+        for sec in secs:
+            if not is_ours(sec[3]):
+                plan["notes"].append("[%s] (%s) is not ours: left as it is" % (sec[0], sec[3].get("name", "no name")))
+            elif sec[3].get("port") != str(plan["port"]):
+                for i in range(sec[1] + 1, sec[2]):
+                    m = re.match(br"^(\s*port\s*[=:]\s*)[^\r\n]*(\r?\n?)$", lines[i], re.I)
+                    if m:
+                        repoint[i] = m.group(1) + str(plan["port"]).encode() + m.group(2)
+                plan["changes"].append("repoint [%s] from port %s to %d" % (sec[0], sec[3].get("port"), plan["port"]))
+    if not repoint and not add:
+        return plan
+    out = b"".join(repoint.get(i, ln) for i, ln in enumerate(lines))
+    for code in add:
+        out += (BLOCK_FMT % (code, plan["port"])).encode().replace(b"\n", nl)
+    plan["data"] = out
+    return plan
+
+
+def remove_plan(data, codes=(CODE, OLD_CODE)):
+    """Our sections for those codes taken out: exactly what route_plan appended when it is still there, else the
+    section's lines (netlink.py's own config update rewrites the file). None when there is none of ours."""
+    if not data:
+        return None
+    found = False
+    for code in codes:
+        ports = {PORT} | {int(s[3]["port"]) for s in _routes(data)[1].get(code, [])
+                          if is_ours(s[3]) and s[3].get("port", "").isdigit()}
+        for port in sorted(ports):
+            blk = (BLOCK_FMT % (code, port)).encode()
+            for b in (blk.replace(b"\n", b"\r\n"), blk):
+                i = data.rfind(b)
+                if i >= 0:
+                    data, found = data[:i] + data[i + len(b):], True
+                    break
+    lines, secs = ini_sections(data)
+    drop = [s for s in secs if server_code(s[0]) in codes and is_ours(s[3])]
+    if not drop:
+        return data if found else None
+    gone, heads = set(), {s[1] for s in drop}
+    for s in drop:
+        gone.update(range(s[1], s[2]))
+    out = []
+    for i, ln in enumerate(lines):
+        if i in gone:
+            if i in heads:
+                while out and not out[-1].strip():
+                    out.pop()
+                if out and not out[-1].endswith(b"\n"):
+                    out[-1] += b"\n"
+            continue
+        out.append(ln)
+    if out and lines and lines[-1].strip() == b"" and out[-1].strip():
+        out.append(lines[-1])
+    return b"".join(out)
+
+
+def write_in_place(path, data):
+    """The same file, owner and mode (netlink.py's; a root job may write it); a new file only when there is none."""
+    try:
+        with open(path, "r+b") as f:
+            f.write(data)
+            f.truncate()
+    except FileNotFoundError:
+        write_file(path, data)
+
+
+def backup_file(path):
+    if not os.path.isfile(path):
+        return None
+    b = "%s.bak-aether-%s" % (path, time.strftime("%Y%m%d-%H%M%S"))
+    with open(path, "rb") as src, open(b, "wb") as dst:
+        dst.write(src.read())
+    return b
+
+
+def ensure_routes(path, keep_old=None, backup=False, dry=False):
+    """Our routes in place (route_plan); a backup of the file first when asked and something changes."""
+    plan = route_plan(read_file(path), keep_old)
+    if plan["data"] is not None and not dry:
+        if backup:
+            plan["backup"] = backup_file(path)
+        write_in_place(path, plan["data"])
+    return plan
+
 
 def add_dial_code(path):
-    """Appends the [server:199469] block once. False when one is there already."""
-    data = read_file(path)
-    if data is not None and re.search(br"(?m)^\[server[:.]" + CODE.encode() + br"\]", data):
-        return False
-    block = BLOCK.encode()
-    if data is not None and b"\r\n" in data:
-        block = block.replace(b"\n", b"\r\n")
-    write_file(path, (data or b"") + block)
-    return True
+    """[server:7926] once (and a 199469 of ours repointed to the same helper). False when nothing changed."""
+    return ensure_routes(path)["data"] is not None
 
 
-def remove_dial_code(path):
-    """Takes the block out: exactly what add_dial_code appended when it is still there, else the section's lines
-    (netlink.py's own config update rewrites the file). A file left empty is removed. False when there is none."""
+def remove_dial_code(path, backup=False):
+    """Our sections out (the file as it was before them; a file left empty is removed). False when there is none."""
     data = read_file(path)
-    if data is None:
+    new = remove_plan(data)
+    if new is None:
         return False
-    for block in (BLOCK.encode().replace(b"\n", b"\r\n"), BLOCK.encode()):
-        i = data.rfind(block)
-        if i >= 0:
-            data = data[:i] + data[i + len(block):]
-            break
-    else:
-        lines = data.splitlines(True)
-        out, skip, found = [], False, False
-        for ln in lines:
-            s = ln.strip()
-            if s.startswith(b"["):
-                skip = s in (b"[server:" + CODE.encode() + b"]", b"[server." + CODE.encode() + b"]")
-                found = found or skip
-                if skip:
-                    while out and not out[-1].strip():
-                        out.pop()
-                    if out and not out[-1].endswith(b"\n"):
-                        out[-1] += b"\n"
-            if not skip:
-                out.append(ln)
-        if not found:
-            return False
-        if out and lines and lines[-1].strip() == b"" and out[-1].strip():
-            out.append(lines[-1])
-        data = b"".join(out)
-    if data:
-        write_file(path, data)
+    if backup:
+        backup_file(path)
+    if new:
+        write_in_place(path, new)
     else:
         os.remove(path)
     return True
@@ -396,21 +539,42 @@ def main(argv=None):
     r.add_argument("--dir", default=here)
     r.add_argument("--manifest", default=MANIFEST_URL)
     sub.add_parser("manifest")
-    for name in ("add-dial-code", "remove-dial-code"):
-        sub.add_parser(name).add_argument("config")
+    sub.add_parser("add-dial-code").add_argument("config")
+    rm = sub.add_parser("remove-dial-code")
+    rm.add_argument("config")
+    rm.add_argument("--backup", action="store_true", help="a dated copy of the file before a change")
+    e = sub.add_parser("ensure-routes")
+    e.add_argument("config")
+    e.add_argument("--old", action="store_true", help="keep [server:%s] too (repointed to the helper)" % OLD_CODE)
+    e.add_argument("--backup", action="store_true", help="a dated copy of the file before a change")
+    e.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "run":
         return run(os.path.abspath(a.dir), helper_args, a.manifest)
     if a.cmd == "manifest":
         print(json.dumps(write_manifest(os.path.join(os.path.dirname(here), "sbhelper"))))
         return 0
+    if a.cmd == "ensure-routes":
+        plan = ensure_routes(a.config, keep_old=True if a.old else None, backup=a.backup, dry=a.dry_run)
+        print("helper=%s" % plan["helper"])
+        print("port=%d" % plan["port"])
+        print("old=%s" % ("yes" if plan.get("old") else "no"))
+        for c in plan["changes"]:
+            print("%s: %s" % ("would" if a.dry_run else "done", c))
+        for n in plan["notes"]:
+            print("note: %s" % n)
+        if plan.get("backup"):
+            print("backup: %s" % plan["backup"])
+        if not plan["changes"] and plan["helper"] != "refuse":
+            print("unchanged: %s has our routes" % a.config)
+        return 3 if plan["helper"] == "refuse" else 0
     if a.cmd == "add-dial-code":
         print("added [server:%s] to %s" % (CODE, a.config) if add_dial_code(a.config) else
-              "%s already has a [server:%s] block" % (a.config, CODE))
+              "%s already routes %s" % (a.config, CODE))
         return 0
     if a.cmd == "remove-dial-code":
-        print("removed [server:%s] from %s" % (CODE, a.config) if remove_dial_code(a.config) else
-              "no [server:%s] block in %s" % (CODE, a.config))
+        print("removed our [server:...] blocks from %s" % a.config if remove_dial_code(a.config, a.backup) else
+              "none of ours in %s" % a.config)
         return 0
     ap.print_help()
     return 2

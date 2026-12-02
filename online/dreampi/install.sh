@@ -1,11 +1,19 @@
 #!/bin/bash
 # online/dreampi/install.sh -- Aether Online on a DreamPi. Run it from the folder it came in:
 #   sudo bash install.sh            install or update (safe to run again)
-#   sudo bash install.sh --dry-run  show what it would do, change nothing
-# It adds: ~/aether-sbhelper/ (sbhelper.py and aether_service.py, which runs the helper and updates it hourly, never
-# in a call or a game; see ../service/README.md), the service aether-sbhelper (starts at boot), and one
-# [server:199469] block in netlink_config.ini (a dated backup is kept; an existing block is left alone). Then it
-# restarts DreamPi so netlink.py reads the new block. uninstall.sh undoes all of it.
+#   sudo bash install.sh --dry-run  show what it finds and would do, change nothing
+# One helper per household answers dial code 7926 (R11's switchboard number) on 127.0.0.1:20011, lobby room -1.
+# It only ADDS what is missing; DreamPi's own files and services are never edited:
+#   - a 7926 route that is not ours (R11's switchboard installer writes one) or R11's sbhelper.service: that helper
+#     is reused, and ours is not run beside it (an old aether-sbhelper.service of ours is removed);
+#   - otherwise ~/aether-sbhelper/ and the service aether-sbhelper (our helper; aether_service.py updates it hourly,
+#     never in a call or a game; see ../service/README.md);
+#   - our [server:7926] block in netlink_config.ini, and our old [server:199469] block (Aether's number before,
+#     for discs made then) repointed to the same helper. Other sections are left as they are; a dated backup is
+#     kept before each change;
+#   - aether-routes.service + aether-routes.path (root): put our blocks back at boot (before DreamPi) and whenever
+#     the file changes, since netlink.py rebuilds it from upstream's copy when upstream's version is newer.
+# DreamPi is restarted only when its routes changed and no call is up. uninstall.sh undoes all of it.
 set -euo pipefail
 
 DRY=0
@@ -20,9 +28,8 @@ DREAMPI=${AETHER_DREAMPI:-$HOME_U/dreampi}
 DEST=$HOME_U/aether-sbhelper
 UNITDIR=${AETHER_UNITDIR:-/etc/systemd/system}
 UNIT=$UNITDIR/aether-sbhelper.service
-CODE=199469
-PORT=20069
-STAMP=$(date +%Y%m%d-%H%M%S)
+RUNIT=$UNITDIR/aether-routes.service
+PUNIT=$UNITDIR/aether-routes.path
 PY=${AETHER_PYTHON:-/usr/bin/python3}
 CONFIG=${AETHER_CONFIG:-}
 if [ -z "$CONFIG" ]; then
@@ -41,53 +48,116 @@ SVC=$HERE/aether_service.py; [ -f "$SVC" ] || SVC=$HERE/../service/aether_servic
 [ -f "$DREAMPI/netlink.py" ] || { echo "no $DREAMPI/netlink.py: this does not look like a DreamPi with NetLink" >&2; exit 1; }
 "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 5))' || { echo "needs $PY 3.5 or newer" >&2; exit 1; }
 
-# 1. the helper
-do_ mkdir -p "$DEST"
-do_ install -m 0644 "$SB" "$DEST/sbhelper.py"
-do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
-[ "$DRY" = 1 ] || chown -R "$U:$U" "$DEST"
-say "helper in $DEST"
+# 0. what is there: the routes (read only), and a switchboard helper of R11's
+rc=0
+PLAN=$("$PY" "$SVC" ensure-routes "$CONFIG" --dry-run) || rc=$?
+echo "$PLAN" | sed 's/^/aether-install: routes: /'
+if [ "$rc" = 3 ]; then
+    echo "[server:7926] in $CONFIG goes to another host: not changing it, nothing installed" >&2
+    exit 1
+fi
+[ "$rc" = 0 ] || { echo "could not read $CONFIG" >&2; exit 1; }
+HELPER=$(echo "$PLAN" | sed -n 's/^helper=//p')
+PORT=$(echo "$PLAN" | sed -n 's/^port=//p')
+OLD=$(echo "$PLAN" | sed -n 's/^old=//p')
+OLDFLAG=""; [ "$OLD" = yes ] && OLDFLAG=" --old"
+SHARED=0
+[ "$HELPER" = shared ] && SHARED=1
+[ -f "$UNITDIR/sbhelper.service" ] && SHARED=1 && say "found R11's switchboard helper ($UNITDIR/sbhelper.service)"
+if [ "$SHARED" = 1 ]; then say "the household's helper on 7926 is already there: it is reused (ours is not run)"
+else say "our helper answers 7926 on 127.0.0.1:$PORT, lobby room -1"; fi
 
-# 2. the service (our own unit; DreamPi's service is not edited)
-UNIT_TEXT="[Unit]
-Description=Aether Online helper (dial code $CODE)
+# 1. our files (aether_service.py keeps the routes; sbhelper.py only when ours runs)
+do_ mkdir -p "$DEST"
+do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
+[ "$SHARED" = 1 ] || do_ install -m 0644 "$SB" "$DEST/sbhelper.py"
+[ "$DRY" = 1 ] || chown -R "$U:$U" "$DEST"
+
+# 2. our helper's service, or none beside the shared one
+if [ "$SHARED" = 1 ]; then
+    if [ -f "$UNIT" ]; then
+        do_ systemctl disable --now aether-sbhelper.service
+        do_ rm -f "$UNIT"
+        say "our earlier aether-sbhelper.service is removed: one helper per household"
+    fi
+else
+    UNIT_TEXT="[Unit]
+Description=Aether Online helper (dial code 7926)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=$U
 WorkingDirectory=$DEST
-ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room 69 --web-port 0
+ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room -1 --web-port 0
 Restart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 "
-if [ "$DRY" = 1 ]; then say "would write $UNIT"; else printf '%s' "$UNIT_TEXT" > "$UNIT"; fi
-
-# 3. the dial code: one [server:CODE] block, only if none is there
-BLOCK="
-[server:$CODE]
-name = Aether Online
-host = 127.0.0.1
-port = $PORT
-handler = transparent
-"
-if [ -f "$CONFIG" ] && grep -q "^\[server[:.]$CODE\]" "$CONFIG"; then
-    say "$CONFIG already has a [server:$CODE] block: left as it is"
-else
-    if [ -f "$CONFIG" ]; then do_ cp -p "$CONFIG" "$CONFIG.bak-aether-$STAMP"; fi
-    if [ "$DRY" = 1 ]; then say "would add [server:$CODE] -> 127.0.0.1:$PORT to $CONFIG"
-    else printf '%s' "$BLOCK" >> "$CONFIG"; say "added [server:$CODE] -> 127.0.0.1:$PORT to $CONFIG (backup .bak-aether-$STAMP)"; fi
+    if [ "$DRY" = 1 ]; then say "would write $UNIT (--port $PORT --udp-port $PORT --room -1)"
+    else printf '%s' "$UNIT_TEXT" > "$UNIT"; fi
 fi
 
-# 4. start it, and let DreamPi read the new block
+# 3. the routes guard: our blocks back at boot (before DreamPi reads the file) and after any rewrite of it
+RUNIT_TEXT="[Unit]
+Description=Aether Online dial-code routes in $CONFIG
+Before=dreampi.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG
+
+[Install]
+WantedBy=multi-user.target
+"
+PUNIT_TEXT="[Unit]
+Description=Aether Online: watch $CONFIG for our routes
+
+[Path]
+PathChanged=$CONFIG
+Unit=aether-routes.service
+
+[Install]
+WantedBy=multi-user.target
+"
+if [ "$DRY" = 1 ]; then say "would write $RUNIT and $PUNIT (ensure-routes $CONFIG --backup$OLDFLAG)"
+else printf '%s' "$RUNIT_TEXT" > "$RUNIT"; printf '%s' "$PUNIT_TEXT" > "$PUNIT"; fi
+
+# 4. the routes now
+CHANGED=0
+echo "$PLAN" | grep -q '^would: ' && CHANGED=1
+if [ "$DRY" = 1 ]; then
+    [ "$CHANGED" = 1 ] && say "would change $CONFIG as above (backup .bak-aether-<date> first)"
+else
+    "$PY" "$DEST/aether_service.py" ensure-routes "$CONFIG" --backup$OLDFLAG | sed 's/^/aether-install: routes: /'
+fi
+
+# 5. start it; DreamPi reads its routes only when it starts, so it is restarted when they changed and it is idle
+dreampi_busy() {
+    pgrep -x pppd >/dev/null 2>&1 && return 0
+    local pid
+    pid=$(systemctl show -p MainPID --value dreampi 2>/dev/null || echo 0)
+    [ -n "$pid" ] && [ "$pid" != 0 ] || return 1
+    ss -Htnp state established 2>/dev/null | grep -q "pid=$pid," && return 0
+    ss -Hunp 2>/dev/null | grep -q "pid=$pid," && return 0
+    return 1
+}
 do_ systemctl daemon-reload
-do_ systemctl enable --now aether-sbhelper.service
-do_ systemctl restart aether-sbhelper.service
-do_ systemctl restart dreampi.service
-if [ "$DRY" = 0 ]; then
+do_ systemctl enable aether-routes.service
+do_ systemctl enable --now aether-routes.path
+if [ "$SHARED" = 0 ]; then
+    do_ systemctl enable aether-sbhelper.service
+    do_ systemctl restart aether-sbhelper.service
+fi
+if [ "$CHANGED" = 1 ]; then
+    if [ "$DRY" = 1 ]; then say "would restart dreampi.service if no call is up"
+    elif dreampi_busy; then say "DreamPi has a call up: not restarting it; the new routes apply at its next start"
+    else systemctl restart dreampi.service; say "DreamPi restarted (idle) to read the new routes"; fi
+fi
+if [ "$DRY" = 0 ] && [ "$SHARED" = 0 ]; then
     sleep 3
     systemctl is-active --quiet aether-sbhelper && say "aether-sbhelper is running on 127.0.0.1:$PORT" \
         || { say "aether-sbhelper did not start: journalctl -u aether-sbhelper -n 30"; exit 1; }

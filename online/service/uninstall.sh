@@ -1,6 +1,6 @@
 #!/bin/bash
 # online/service/uninstall.sh -- removes what install.sh added: the service, ~/aether-sbhelper/ and the
-# [server:199469] block it put in a netlink_config.ini (the file is left as it was before).
+# [server:7926] / [server:199469] blocks of ours in a netlink_config.ini (the file is left as it was before them).
 #   Linux: sudo bash uninstall.sh [--dry-run]      Mac: bash uninstall.sh [--dry-run]
 set -euo pipefail
 

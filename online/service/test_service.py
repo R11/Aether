@@ -88,7 +88,7 @@ class Rig(unittest.TestCase):
         self.fetched = []
         self.children = []
         up = svc.Updater(self.dir, svc.MANIFEST_URL, fetch=self.fetch)
-        self.r = svc.Runner(self.dir, ["--port", "20069"], up, popen=self.popen, clock=lambda: self.now)
+        self.r = svc.Runner(self.dir, ["--port", "20011"], up, popen=self.popen, clock=lambda: self.now)
 
     def tearDown(self):
         shutil.rmtree(self.dir)
@@ -328,6 +328,172 @@ class HelperStatus(unittest.TestCase):
 
 INI = (b"; netlink.py config\n[Metadata]\nversion = 202605151334\n\n[server:199420]\nhost = example.net\n"
        b"port = 1\n")
+OURS_OLD = b"\n[server:199469]\nname = Aether Online\nhost = 127.0.0.1\nport = 20069\nhandler = transparent\n"
+R11_7926 = b"\n[server:7926]\nname = Switchboard helper\nhost = 127.0.0.1\nport = 20011\nhandler = transparent\n"
+UPSTREAM = (b"[Info]\n; upstream\n\n[Metadata]\nversion = 202612010000\n\n[Serial Port]\n;port = /dev/ttyAMA0\n\n"
+            b"[DCNet]\nenabled = no\n\n[server:199401]\nname = Coup\nhost = example.org\nport = 4821\n")
+
+
+def netlink_merge(local, upstream, keep_local_servers):
+    """netlink.py's config update (eaudunord/Netlink tunnel/netlink.py read_config, 202610071802): upstream's file with
+    the local 'Serial Port' and 'DCNet' sections, and (that version; the DreamPi's own copy drops them) the local
+    server: sections upstream lacks."""
+    def split(text):
+        pre, secs, name, cur = [], [], None, []
+        for ln in text.splitlines(True):
+            s = ln.strip()
+            if s.startswith("[") and s.endswith("]"):
+                if name is not None:
+                    secs.append((name, "".join(cur)))
+                name, cur = s[1:-1].strip(), [ln]
+            elif name is None:
+                pre.append(ln)
+            else:
+                cur.append(ln)
+        if name is not None:
+            secs.append((name, "".join(cur)))
+        return "".join(pre), secs
+    up_pre, up = split(upstream.decode())
+    _, lo = split(local.decode())
+    lmap, names = dict(lo), set(n for n, _ in up)
+    keep = ["Serial Port", "DCNet"]
+    out = [lmap[n] if n in keep and n in lmap else t for n, t in up]
+    out += [lmap[n] for n in keep if n in lmap and n not in names]
+    if keep_local_servers:
+        out += [t for n, t in lo if n.startswith("server:") and n not in names]
+    return (up_pre + "".join(out)).encode()
+
+
+def sections(data):
+    import configparser
+    c = configparser.ConfigParser()
+    c.read_string(data.decode())
+    return {s: dict(c.items(s)) for s in c.sections()}
+
+
+class Routes(unittest.TestCase):
+    """route_plan against fixture netlink_config.ini files: only our own sections are ever added, moved or removed."""
+
+    AETHER = {"name": "Aether Online", "host": "127.0.0.1", "port": "20011", "handler": "transparent"}
+
+    def test_none_present(self):
+        p = svc.route_plan(INI)
+        self.assertEqual((p["helper"], p["port"], p["old"]), ("ours", 20011, False))
+        self.assertTrue(p["data"].startswith(INI))
+        got = sections(p["data"])
+        self.assertEqual(got["server:7926"], self.AETHER)
+        self.assertNotIn("server:199469", got)
+        self.assertEqual(got["server:199420"], {"host": "example.net", "port": "1"})
+        self.assertIsNone(svc.route_plan(p["data"])["data"])          # once
+
+    def test_no_file(self):
+        p = svc.route_plan(None)
+        self.assertEqual(sections(p["data"]), {"server:7926": self.AETHER})
+
+    def test_our_old_block_is_repointed_and_kept(self):
+        """The user's DreamPi today: our [server:199469] -> 20069, no 7926."""
+        p = svc.route_plan(INI + OURS_OLD)
+        self.assertEqual((p["helper"], p["old"]), ("ours", True))
+        self.assertEqual(p["changes"], ["add [server:7926] -> 127.0.0.1:20011",
+                                        "repoint [server:199469] from port 20069 to 20011"])
+        got = sections(p["data"])
+        self.assertEqual(got["server:199469"], self.AETHER)
+        self.assertEqual(got["server:7926"], self.AETHER)
+        self.assertTrue(p["data"].startswith(INI))                    # everything before ours untouched
+        self.assertIsNone(svc.route_plan(p["data"])["data"])
+
+    def test_old_block_not_ours_is_left(self):
+        other = OURS_OLD.replace(b"Aether Online", b"Someone else").replace(b"127.0.0.1", b"example.com")
+        p = svc.route_plan(INI + other)
+        self.assertFalse(p["old"])
+        self.assertTrue(p["data"].startswith(INI + other))
+        p = svc.route_plan(INI + other, keep_old=True)
+        self.assertIn("[server:199469] (Someone else) is not ours: left as it is", p["notes"])
+        self.assertEqual(sections(p["data"])["server:199469"]["host"], "example.com")
+
+    def test_7926_present_not_ours_is_reused(self):
+        """R11's switchboard installer's route: the shared helper. Nothing of it changes; our old block points at it."""
+        p = svc.route_plan(INI + R11_7926)
+        self.assertEqual((p["helper"], p["port"], p["data"]), ("shared", 20011, None))
+        r11 = R11_7926.replace(b"20011", b"20015")
+        p = svc.route_plan(INI + r11 + OURS_OLD)
+        self.assertEqual((p["helper"], p["port"]), ("shared", 20015))
+        self.assertEqual(p["changes"], ["repoint [server:199469] from port 20069 to 20015"])
+        self.assertTrue(p["data"].startswith(INI + r11))
+        self.assertEqual(sections(p["data"])["server:7926"]["name"], "Switchboard helper")
+
+    def test_7926_dotted_header(self):
+        p = svc.route_plan(INI + R11_7926.replace(b"[server:7926]", b"[server.7926]"))
+        self.assertEqual((p["helper"], p["data"]), ("shared", None))
+
+    def test_7926_already_ours(self):
+        data = INI + svc.BLOCK.encode()
+        p = svc.route_plan(data)
+        self.assertEqual((p["helper"], p["data"], p["changes"]), ("ours", None, []))
+
+    def test_7926_elsewhere_is_refused(self):
+        far = R11_7926.replace(b"127.0.0.1", b"lobby.example.net")
+        p = svc.route_plan(INI + far + OURS_OLD)
+        self.assertEqual((p["helper"], p["data"]), ("refuse", None))
+
+    def test_crlf(self):
+        crlf = (INI + OURS_OLD).replace(b"\n", b"\r\n")
+        p = svc.route_plan(crlf)
+        self.assertNotIn(b"\n", p["data"].replace(b"\r\n", b""))
+        self.assertEqual(sections(p["data"].replace(b"\r\n", b"\n"))["server:199469"]["port"], "20011")
+
+    def test_remove_takes_only_ours(self):
+        mixed = INI + R11_7926 + OURS_OLD
+        self.assertEqual(svc.remove_plan(mixed), INI + R11_7926)
+        self.assertIsNone(svc.remove_plan(INI + R11_7926))           # R11's route is never ours to remove
+
+    def test_netlink_rebuild_then_ensure(self):
+        """netlink.py's rebuild from a newer upstream copy, both ways: the DreamPi's copy keeps only Serial Port and
+        DCNet; upstream's current one also keeps local server: sections. ensure_routes puts ours back either way,
+        keeps upstream's and the local serial settings, and then holds still."""
+        d = tempfile.mkdtemp()
+        try:
+            ini = os.path.join(d, "netlink_config.ini")
+            with open(ini, "wb") as f:
+                f.write(INI + OURS_OLD)
+            for keep in (False, True):
+                svc.ensure_routes(ini, keep_old=True, backup=True)
+                with open(ini, "rb") as f:
+                    mine = f.read().replace(b"[Metadata]\nversion = 202605151334", b"[Metadata]\nversion = 1\n\n"
+                                            b"[Serial Port]\nport = /dev/ttyUSB1")
+                rebuilt = netlink_merge(mine, UPSTREAM, keep)
+                self.assertEqual("server:7926" in sections(rebuilt), keep)
+                with open(ini, "wb") as f:
+                    f.write(rebuilt)
+                p = svc.ensure_routes(ini, keep_old=True, backup=True)
+                self.assertEqual(p["data"] is None, keep)
+                with open(ini, "rb") as f:
+                    got = sections(f.read())
+                self.assertEqual(got["server:7926"], self.AETHER)
+                self.assertEqual(got["server:199469"], self.AETHER)
+                self.assertEqual(got["server:199401"]["name"], "Coup")
+                self.assertEqual(got["Serial Port"], {"port": "/dev/ttyUSB1"})
+                self.assertIsNone(svc.ensure_routes(ini, keep_old=True, backup=True)["data"])
+                with open(ini, "wb") as f:
+                    f.write(INI + OURS_OLD)
+            self.assertTrue([n for n in os.listdir(d) if n.startswith("netlink_config.ini.bak-aether-")])
+        finally:
+            shutil.rmtree(d)
+
+    def test_cli_exit_codes(self):
+        d = tempfile.mkdtemp()
+        try:
+            ini = os.path.join(d, "netlink_config.ini")
+            with open(ini, "wb") as f:
+                f.write(INI + R11_7926.replace(b"127.0.0.1", b"far.example.net"))
+            self.assertEqual(svc.main(["ensure-routes", ini]), 3)
+            with open(ini, "wb") as f:
+                f.write(INI)
+            self.assertEqual(svc.main(["ensure-routes", ini, "--dry-run"]), 0)
+            with open(ini, "rb") as f:
+                self.assertEqual(f.read(), INI)                          # a dry run writes nothing
+        finally:
+            shutil.rmtree(d)
 
 
 class DialCode(unittest.TestCase):
@@ -343,16 +509,16 @@ class DialCode(unittest.TestCase):
             return f.read()
 
     def test_round_trip(self):
-        for before in (INI, INI.rstrip(b"\n"), INI.replace(b"\n", b"\r\n")):
+        for before in (INI, INI.rstrip(b"\n"), INI.replace(b"\n", b"\r\n"), INI + R11_7926):
             with open(self.ini, "wb") as f:
                 f.write(before)
-            self.assertTrue(svc.add_dial_code(self.ini))
+            self.assertEqual(svc.add_dial_code(self.ini), before != INI + R11_7926)
             self.assertFalse(svc.add_dial_code(self.ini))           # once
             after = self.read()
-            self.assertEqual(after.count(b"[server:199469]"), 1)
+            self.assertEqual(after.count(b"[server:7926]"), 1)
             self.assertIn(b"host = 127.0.0.1", after)
             self.assertIn(b"handler = transparent", after)
-            self.assertTrue(svc.remove_dial_code(self.ini))
+            self.assertEqual(svc.remove_dial_code(self.ini), before != INI + R11_7926)
             self.assertEqual(self.read(), before)
 
     def test_missing_file(self):
@@ -360,14 +526,16 @@ class DialCode(unittest.TestCase):
         import configparser
         c = configparser.ConfigParser()
         c.read(self.ini)
-        self.assertEqual(dict(c.items("server:199469")),
-                         {"name": "Aether Online", "host": "127.0.0.1", "port": "20069", "handler": "transparent"})
+        self.assertEqual(dict(c.items("server:7926")),
+                         {"name": "Aether Online", "host": "127.0.0.1", "port": "20011", "handler": "transparent"})
+        self.assertTrue(svc.remove_dial_code(self.ini))
+        self.assertFalse(os.path.exists(self.ini))
 
     def test_after_netlink_rewrote_it(self):
         """netlink.py's config update rewrites the file through configparser, keeping local server sections."""
         import configparser
         with open(self.ini, "wb") as f:
-            f.write(INI)
+            f.write(INI + OURS_OLD)
         svc.add_dial_code(self.ini)
         c = configparser.ConfigParser()
         c.read(self.ini)
@@ -377,6 +545,14 @@ class DialCode(unittest.TestCase):
         c = configparser.ConfigParser()
         c.read(self.ini)
         self.assertEqual(c.sections(), ["Metadata", "server:199420"])
+
+    def test_written_in_place(self):
+        """The same file (owner, mode) is written: a root routes job must not leave netlink.py a root-owned copy."""
+        with open(self.ini, "wb") as f:
+            f.write(INI)
+        before = os.stat(self.ini)
+        svc.add_dial_code(self.ini)
+        self.assertEqual(os.stat(self.ini).st_ino, before.st_ino)
 
 
 def bash():
@@ -454,43 +630,123 @@ class Installers(unittest.TestCase):
         with open(self.log) as f:
             return f.read()
 
-    def dreampi(self):
+    def dreampi(self, ini_bytes=INI):
         dp = os.path.join(self.home, "dreampi")
         os.makedirs(dp)
         with open(os.path.join(dp, "netlink.py"), "w") as f:
             f.write("# stub\n")
         ini = os.path.join(dp, "netlink_config.ini")
         with open(ini, "wb") as f:
-            f.write(INI)
+            f.write(ini_bytes)
         return ini
 
-    def test_dreampi(self):
-        ini = self.dreampi()
+    def unit(self, name):
+        p = os.path.join(self.units, name)
+        if not os.path.exists(p):
+            return None
+        with open(p) as f:
+            return f.read()
+
+    def dry_run_changes_nothing(self):
         before = self.tree()
         rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"), "--dry-run")
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.tree(), before)
+        self.assertEqual(self.calls(), "")
+        return out
+
+    def test_dreampi(self):
+        """None present: our helper on 20011 room -1, our 7926 route, the routes guard; uninstall puts it all back."""
+        ini = self.dreampi()
+        out = self.dry_run_changes_nothing()
+        self.assertIn("would: add [server:7926] -> 127.0.0.1:20011", out)
         rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
         self.assertEqual(rc, 0, out)
         dest = os.path.join(self.home, "aether-sbhelper")
         for n in ("sbhelper.py", "aether_service.py"):
             self.assertTrue(os.path.isfile(os.path.join(dest, n)), n)
-        with open(os.path.join(self.units, "aether-sbhelper.service")) as f:
-            unit = f.read()
-        self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20069 --udp-port 20069 --room 69 --web-port 0",
+        unit = self.unit("aether-sbhelper.service")
+        self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 0",
                       unit)
         self.assertIn("User=pi", unit)
+        self.assertIn("ensure-routes %s --backup\n" % posix(ini), self.unit("aether-routes.service"))
+        self.assertIn("Before=dreampi.service", self.unit("aether-routes.service"))
+        self.assertIn("PathChanged=%s" % posix(ini), self.unit("aether-routes.path"))
+        self.assertIn("enable --now aether-routes.path", self.calls())
         self.assertIn("restart dreampi.service", self.calls())
-        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
-        self.assertEqual(rc, 0, out)
         with open(ini, "rb") as f:
-            self.assertEqual(f.read().count(b"[server:199469]"), 1)
+            self.assertEqual(sections(f.read())["server:7926"]["port"], "20011")
+        open(self.log, "w").close()
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))     # again: nothing to change, DreamPi left alone
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("restart dreampi.service", self.calls())
+        with open(ini, "rb") as f:
+            self.assertEqual(f.read().count(b"[server:7926]"), 1)
         rc, out = self.run_sh(os.path.join(DREAMPI, "uninstall.sh"))
         self.assertEqual(rc, 0, out)
         with open(ini, "rb") as f:
             self.assertEqual(f.read(), INI)
         self.assertFalse(os.path.exists(dest))
-        self.assertFalse(os.path.exists(os.path.join(self.units, "aether-sbhelper.service")))
+        self.assertEqual(os.listdir(self.units), [])
+
+    def test_dreampi_migrates_our_old_install(self):
+        """The user's DreamPi: our [server:199469] -> 20069 and our aether-sbhelper.service on 20069 room 69."""
+        ini = self.dreampi(INI + OURS_OLD)
+        with open(os.path.join(self.units, "aether-sbhelper.service"), "w") as f:
+            f.write("ExecStart=/usr/bin/python3 -u x/aether_service.py run -- --port 20069 --room 69\n")
+        out = self.dry_run_changes_nothing()
+        self.assertIn("would: repoint [server:199469] from port 20069 to 20011", out)
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 0, out)
+        with open(ini, "rb") as f:
+            data = f.read()
+        self.assertTrue(data.startswith(INI))
+        got = sections(data)
+        self.assertEqual((got["server:7926"]["port"], got["server:199469"]["port"]), ("20011", "20011"))
+        self.assertIn("--port 20011 --udp-port 20011 --room -1", self.unit("aether-sbhelper.service"))
+        self.assertIn("--backup --old", self.unit("aether-routes.service"))     # 199469 is put back too
+        baks = [n for n in os.listdir(os.path.dirname(ini)) if n.startswith("netlink_config.ini.bak-aether-")]
+        self.assertEqual(len(baks), 1)
+        with open(os.path.join(os.path.dirname(ini), baks[0]), "rb") as f:
+            self.assertEqual(f.read(), INI + OURS_OLD)
+
+    def test_dreampi_reuses_r11s_helper(self):
+        """R11's switchboard helper is there (its 7926 route, sbhelper.service): it is the one helper. Ours is not run,
+        an old one of ours is removed, R11's route and unit are not touched; our old 199469 points at his helper."""
+        ini = self.dreampi(INI + R11_7926 + OURS_OLD)
+        r11_unit = "[Service]\nExecStart=/usr/bin/python3 -u /home/pi/sbhelper/sbhelper.py --host 127.0.0.1 --port 20011\n"
+        with open(os.path.join(self.units, "sbhelper.service"), "w") as f:
+            f.write(r11_unit)
+        with open(os.path.join(self.units, "aether-sbhelper.service"), "w") as f:
+            f.write("ExecStart=old ours\n")
+        out = self.dry_run_changes_nothing()
+        self.assertIn("is reused", out)
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.unit("sbhelper.service"), r11_unit)
+        self.assertIsNone(self.unit("aether-sbhelper.service"))
+        self.assertIn("disable --now aether-sbhelper.service", self.calls())
+        self.assertNotIn("restart aether-sbhelper", self.calls())
+        self.assertFalse(os.path.exists(os.path.join(self.home, "aether-sbhelper", "sbhelper.py")))
+        with open(ini, "rb") as f:
+            data = f.read()
+        self.assertTrue(data.startswith(INI + R11_7926))
+        self.assertEqual(sections(data)["server:199469"]["port"], "20011")
+        rc, out = self.run_sh(os.path.join(DREAMPI, "uninstall.sh"))
+        self.assertEqual(rc, 0, out)
+        with open(ini, "rb") as f:
+            self.assertEqual(f.read(), INI + R11_7926)                  # R11's route stays
+        self.assertEqual(os.listdir(self.units), ["sbhelper.service"])
+
+    def test_dreampi_refuses_7926_elsewhere(self):
+        far = INI + R11_7926.replace(b"127.0.0.1", b"far.example.net")
+        ini = self.dreampi(far)
+        before = self.tree()
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.tree(), before)
+        with open(ini, "rb") as f:
+            self.assertEqual(f.read(), far)
 
     def test_linux_pc(self):
         nl = os.path.join(self.root, "tunnel")
@@ -510,7 +766,7 @@ class Installers(unittest.TestCase):
         self.assertIn("aether_service.py run", unit)
         self.assertIn("enable --now aether-sbhelper.service", self.calls())
         with open(ini, "rb") as f:
-            self.assertEqual(f.read().count(b"[server:199469]"), 1)
+            self.assertEqual(f.read().count(b"[server:7926]"), 1)
         rc, out = self.run_sh(os.path.join(HERE, "uninstall.sh"))
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.tree(), before)
@@ -570,7 +826,7 @@ class WindowsInstaller(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("Register-ScheduledTask", out)
         self.assertIn("aether_service.py", out)
-        self.assertIn("[server:199469]", out)
+        self.assertIn("[server:7926]", out)
         self.assertEqual(os.listdir(self.root), ["tunnel"])
         self.assertEqual(os.listdir(nl), [])
         rc, out = self.ps("uninstall.ps1")

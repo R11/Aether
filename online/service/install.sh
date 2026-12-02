@@ -3,7 +3,8 @@
 # (A DreamPi uses ../dreampi/install.sh.) Run it from the folder it came in:
 #   Linux: sudo bash install.sh [--netlink-dir DIR] [--dry-run]
 #   Mac:   bash install.sh [--netlink-dir DIR] [--dry-run]
-# --netlink-dir: the folder holding netlink.py (a PC tunnel); its netlink_config.ini gets the [server:199469] block.
+# --netlink-dir: the folder holding netlink.py (a PC tunnel); its netlink_config.ini gets the [server:7926] block
+# (an old [server:199469] block of ours is repointed to the same helper; a 7926 route not ours is left as it is).
 # It adds ~/aether-sbhelper/ (sbhelper.py, aether_service.py) and the service aether-sbhelper (net.aether.sbhelper on
 # a Mac), which runs the helper and updates it hourly, never in a call or a game. uninstall.sh undoes all of it.
 set -euo pipefail
@@ -43,7 +44,7 @@ case "$OS" in
     *) echo "$OS: use install.ps1 on Windows" >&2; exit 1 ;;
 esac
 DEST=$HOME_U/aether-sbhelper
-ARGS="--host 127.0.0.1 --port 20069 --udp-port 20069 --room 69 --web-port 0"
+ARGS="--host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 0"
 
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
@@ -57,7 +58,7 @@ do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
 if [ -n "$NL" ]; then
     CONFIG=$NL/netlink_config.ini
     [ "$OS" = Linux ] && [ -z "${AETHER_HOME:-}" ] && [ -f /boot/netlink_config.ini ] && CONFIG=/boot/netlink_config.ini
-    if [ "$DRY" = 1 ]; then say "would add [server:199469] -> 127.0.0.1:20069 to $CONFIG"
+    if [ "$DRY" = 1 ]; then say "would route 7926 in $CONFIG:"; "$PY" "$SVC" ensure-routes "$CONFIG" --dry-run | sed 's/^/aether-install:   /' || true
     else
         NEW=0; [ -f "$CONFIG" ] || NEW=1
         "$PY" "$DEST/aether_service.py" add-dial-code "$CONFIG"
@@ -70,7 +71,7 @@ fi
 # 3. the service
 if [ "$OS" = Linux ]; then
     UNIT_TEXT="[Unit]
-Description=Aether Online helper (dial code 199469)
+Description=Aether Online helper (dial code 7926)
 After=network-online.target
 Wants=network-online.target
 
@@ -114,4 +115,4 @@ $ARGV  </array>
     do_ launchctl bootout "$G" "$PLIST" 2>/dev/null || true
     do_ launchctl bootstrap "$G" "$PLIST" || do_ launchctl load -w "$PLIST"
 fi
-say "done: the helper listens on 127.0.0.1:20069 (logs: $DEST/aether_service.log)"
+say "done: the helper listens on 127.0.0.1:20011 (logs: $DEST/aether_service.log)"
