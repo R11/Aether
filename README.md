@@ -109,7 +109,7 @@ Online, you land in the **lobby**: rooms on the left, free players on the right.
 | Gungriffon II 2P | 2 |
 | WarCraft II 2P | 2 |
 
-Every Saturn in the room needs the same online version of the game, watchers too. Who made each port is in [CREDITS.md](CREDITS.md).
+Every Saturn in the room needs the same online version of the game, watchers too. Credits are in [CREDITS.md](CREDITS.md).
 
 ### What you need
 
