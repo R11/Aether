@@ -19,8 +19,6 @@ CFLAGS_test_desc := -Wno-error
 EXTRA_test_ldesc := ../launcher/cdparse.c ../launcher/cue2desc.c ../launcher/ldesc.c
 CFLAGS_test_ldesc := -Wno-error
 EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c fake_satiator.c
-# 2026-12-02: the menu keeps its scan's index as LIBSCAN.IDX (scan_tree.json as a card)
-EXTRA_test_libsave := $(EXTRA_test_card)
 # boot-animation gaps (2026-11-23): the real card load over a big fake card, on fake_satiator's virtual clock
 EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/persist.c fake_satiator.c
 # the REAL vendored satiator.c, built with its SAT_HOST_TEST shim (see that

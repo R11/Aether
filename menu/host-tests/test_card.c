@@ -120,7 +120,6 @@ int main(void)
     CHECK_STR(sum[2], "SCAN (index stale): 1 games, 4 folders");
     /* 3. missing index -> scan; corrupt GAMES.DB -> no metadata but still lists (spec §5.6) */
     snprintf(p, sizeof p, "%s/aether/LIBRARY.IDX", root); remove(p);
-    snprintf(p, sizeof p, "%s/aether/LIBSCAN.IDX", root); remove(p);   /* case 2's scan, kept (card.c): no index at all */
     put(root, "aether/GAMES.DB", (const uint8_t *)"OMSATGDBgarbage", 15);
     CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_SCAN_MISSING);

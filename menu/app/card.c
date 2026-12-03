@@ -1,10 +1,7 @@
 /* menu/app/card.c -- see card.h. A missing or corrupt GAMES.DB or ART.PAK costs metadata or art, never listing;
  * a missing, corrupt or stale LIBRARY.IDX means an on-console scan (spec §5.6, v1 clarification 6) -- unless the card is
  * too big to scan on the console (OM_E_FULL), when a stale index is kept and named, and a LIBRARY.IDX over the menu's
- * buffer is OM_E_FULL at once (2026-11-23 hardware report). A scan's own index is kept as LIBSCAN.IDX and read when
- * LIBRARY.IDX is stale or missing (2026-12-02 user report: a card changed since the Card Manager last indexed it was
- * rescanned at every start-up). LIBRARY.IDX itself is never written here: it holds the Card Manager's renamed titles,
- * which nothing else does, and its drift check reads it. BSD-3-Clause. */
+ * buffer is OM_E_FULL at once (2026-11-23 hardware report). BSD-3-Clause. */
 #include <string.h>
 #include "card.h"
 #include "satfs.h"
@@ -76,12 +73,10 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         return OM_E_FULL;                   /* larger than the menu's buffer: a scan's own index could not fit either */
     if (!c->idx_rc)
         c->idx_rc = om_libidx_open(&c->lib, b->lib, len);
-    if (!c->idx_rc && c->lib.fingerprint == c->card_fp)
-        return OM_OK;                       /* OM_LIB_FROM_IDX; else the menu's last scan, if it fits the card */
-    c->lib_source = OM_LIB_LAST_SCAN;
-    if (!om_sd_read_all(OM_PATH_LIBSCAN, b->lib, b->lib_cap, &len) && !om_libidx_open(&c->lib, b->lib, len)
-        && c->lib.fingerprint == c->card_fp)
+    if (!c->idx_rc && c->lib.fingerprint == c->card_fp) {
+        c->lib_source = OM_LIB_FROM_IDX;
         return OM_OK;
+    }
     c->lib_source = c->idx_rc ? OM_LIB_SCAN_MISSING : OM_LIB_SCAN_STALE;
     st(ctx, c->idx_rc ? "LIBRARY.IDX missing or bad: scanning card" : "LIBRARY.IDX stale: scanning card");
     rc = om_scan(om_satfs(), c->db_rc ? NULL : &c->db, b->work, 0, b->lib, b->lib_cap, &len, &c->scan);
@@ -97,11 +92,6 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
     }
     if (rc)
         return rc;
-    /* kept for the next start-up -- a scan with GAMES.DB and every folder listed only (one without keys, or with a
-     * folder's games missing, is shown this once). Create/truncate in place, one path command: a cut write fails its
-     * CRC next time and is rescanned. A failure never fails the start-up. */
-    if (!c->db_rc && !c->scan.list_errors)
-        (void)om_sd_write_buf(OM_PATH_LIBSCAN, b->lib, len);
     return om_libidx_open(&c->lib, b->lib, len);
 }
 
@@ -114,12 +104,14 @@ static int app(char *out, int o, const char *s)
 
 static int appn(char *out, int o, int v)
 {
-    char t[12], *p = t + 11;
+    char t[12], r[13];
+    int n = 0, i = 0;
     unsigned u = v < 0 ? 0u - (unsigned)v : (unsigned)v;
-    *p = 0;
-    do *--p = (char)('0' + u % 10); while (u /= 10);
-    if (v < 0) *--p = '-';
-    return app(out, o, p);
+    do { t[n++] = (char)('0' + u % 10); u /= 10; } while (u);
+    if (v < 0) r[i++] = '-';
+    while (n) r[i++] = t[--n];
+    r[i] = 0;
+    return app(out, o, r);
 }
 
 void om_card_summary(const om_card *c, char out[3][41])
@@ -135,7 +127,7 @@ void om_card_summary(const om_card *c, char out[3][41])
         return;
     }
     o = app(out[2], 0, c->lib_source == OM_LIB_FROM_IDX ? "LIBRARY.IDX: " :
-                       c->lib_source != OM_LIB_SCAN_MISSING ? "SCAN (index stale): " : "SCAN (no index): ");
+                       c->lib_source == OM_LIB_SCAN_STALE ? "SCAN (index stale): " : "SCAN (no index): ");
     o = appn(out[2], o, (int)c->lib.count);
     o = app(out[2], o, " games, ");
     o = appn(out[2], o, (int)c->lib.nfolders);

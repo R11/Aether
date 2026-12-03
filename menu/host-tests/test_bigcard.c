@@ -150,21 +150,17 @@ int main(void)
         CHECK_STR(sum[2], "STALE LIBRARY.IDX: REBUILD IT ON THE PC");
     }
 
-    /* 4. a small stale card still rescans in full (the existing fallback, spec §5.6), reporting progress after every
-     * folder it reads, so the Saturn can draw frames (main.c) */
-    om_satfs_set_progress(prog);
+    /* 4. a small stale card still rescans in full (the existing fallback, spec §5.6) */
     CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_SCAN_STALE);
     CHECK_INT(c.lib.count, 40);
     CHECK_INT(c.scan.truncated, 0);
+    /* ... and reports progress after every folder it reads, so the Saturn can draw frames (main.c) */
+    om_satfs_set_progress(prog);
+    CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);
     CHECK(s_prog_calls >= 41);                               /* 40 game folders + the root */
     CHECK_INT(s_prog_last_img, 40);
     om_satfs_set_progress(NULL);
-    /* ... and keeps its index (card.c, LIBSCAN.IDX): the next start-up reads it, no scan */
-    CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);
-    CHECK_INT(c.lib_source, OM_LIB_LAST_SCAN);
-    CHECK_INT(c.lib.count, 40);
-    CHECK_INT(c.scan.entries, 0);
 
     /* 5. a LIBRARY.IDX larger than the menu's buffer is a named failure at once, never a scan that cannot fit either */
     ilen = make_card(40, 0, &len, &fp);
