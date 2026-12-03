@@ -98,16 +98,18 @@ With a NetLink modem and a DreamPi, the **Aether Online** row at the top of the 
 
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
-Online, you land in the **lobby**: rooms on the left, free players on the right. Create a room or join one. A room holds up to 12 people: the game sets how many play, and the rest watch.
+Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. Create a room or join one. A on a room offers **Play**, **Watch** or **Cancel**; X joins it to watch. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
 
+- **The room screen.** The seats, a numbered **NEXT UP** line and **WATCHING**, each with its count. Everyone shows signal bars and a ping, and long lists and names scroll.
 - **Seats and Ready.** Take an open seat with A, then press Y when you're ready. The host picks the game, can move players between seats, and presses Start.
-- **Everyone starts together.** After the host's Start, every Saturn in the room counts down 5 seconds and boots the game at the same time.
+- **Everyone starts together.** After the host's Start, every Saturn in the room counts down 5 seconds, listing every seated player, and boots the game at the same time.
 - **Play, watch or wait your turn.** See [below](#play-watch-or-wait-your-turn).
-- **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone.
+- **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone and brings everyone back to the room.
 - **Back to the room.** When a room's game ends, every Saturn goes back to Aether, calls again and returns to the room. B stays offline instead.
 - **Live seat swaps from your phone.** The helper serves a companion page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the exact link). The host can see the room and swap players in and out of seats, even while a game runs.
 
-<img src="docs/images/online-lobby.webp" width="400" alt="The lobby"> <img src="docs/images/online-room.webp" width="400" alt="A room">
+<img src="docs/images/online-lobby.webp" width="400" alt="The lobby, with room covers"> <img src="docs/images/online-join.webp" width="400" alt="Play, Watch or Cancel">
+<img src="docs/images/online-room.webp" width="400" alt="A Bomberman room: ten seats, NEXT UP and WATCHING"> <img src="docs/images/online-room-next-up.webp" width="400" alt="A room with the NEXT UP line and WATCHING">
 
 ### Play, watch or wait your turn
 
@@ -131,7 +133,7 @@ Switch any time: press A on yourself and pick **Watch**, **Join the wait line** 
 | Gungriffon II 2P | 2 |
 | WarCraft II 2P | 2 |
 
-Every Saturn in the room needs the same online version of the game, watchers too. Credits are in [CREDITS.md](CREDITS.md).
+Every Saturn in the room needs the same online version of the game, watchers too. The Gungriffon II (G5), Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
 
 ### What you need
 
@@ -180,7 +182,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | Term | Meaning |
 |---|---|
 | Lobby | Where you land online. Rooms on the left, free players on the right. |
-| Room | Up to 12 people. The game sets how many play; the rest watch. |
+| Room | Up to 16 people. The game sets how many play; the rest watch. |
 | Host | Picks the game, starts and ends it, and can remove players. |
 | Seat | A player slot in this game. A on an open seat takes it. |
 | Ready | Set to start. |
@@ -219,7 +221,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | A | Open a room or invite a player. In a room: on an open seat, take it; on yourself, Ready, Watch, or join or leave the wait line; on another player (host), move or remove them |
 | Y | Ready / Not ready (in a seat) |
 | Start | Start the game (host) |
-| X | All players (lobby), invite (host, in a room) |
+| X | All players (lobby), watch (on a room), invite (host, in a room) |
 | R | What a word means |
 | B | Leave the room, cancel the countdown (host), back to the game list (lobby), or stay offline after a game |
 | C | Disconnect (lobby) |
@@ -432,7 +434,7 @@ In Game Reset can't return from a few games, such as the Grandia translation. Wi
 
 ## Known issues
 
-- **Aether Online is experimental.** Going online, the lobby and rooms have been used on real hardware, but most of the online games, the start countdown, going back to the room after a game and the phone page have so far been tested only on emulated Saturns. Please report what you find with **Help > Send feedback...**.
+- **Aether Online is experimental.** Going online, the lobby and rooms have been used on real hardware, but most of the online games, the start countdown, going back to the room after a game and the phone page have so far been tested only on emulated Saturns. Saturn Bomberman has been played on a real Saturn against a player on an emulator using R11's switchboard, and Bomberman, Die Hard Arcade and Winter Heat between two emulators. Please report what you find with **Help > Send feedback...**.
 - Finding games added inside folders at start-up is new in 0.3 and not yet tested on real hardware.
 - In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
 - A few games with a very large disc header can't use In Game Reset when forced to JHL, such as Rise 2, World Series Baseball and Worldwide Soccer. In those games, A+B+C+Start goes to the CD player. Auto runs them under CWX, where it works.
