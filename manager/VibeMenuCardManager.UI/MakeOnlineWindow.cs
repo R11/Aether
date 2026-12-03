@@ -96,6 +96,8 @@ public sealed class MakeOnlineWindow : Window
             new TextBlock { Text = "Make Aether Online discs", FontSize = 18, FontWeight = FontWeight.Bold },
             new TextBlock { Text = "Pick a game, choose your own disc image of it, and make its online disc. Only the patch is downloaded; your image is never changed.",
                             TextWrapping = TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+            new TextBlock { Text = "No games are included or downloaded. Use your own legally obtained disc images.", FontSize = 11.5,
+                            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
         } });
 
         var left = new DockPanel();
