@@ -46,30 +46,6 @@
       }
     },
     {
-      "match_id": "15899F14",
-      "title": "KERIOTOSSE",
-      "title_keys": [
-        "KERIOTOSSE"
-      ],
-      "seats": 2,
-      "min_players": 2,
-      "per_saturn": 1,
-      "mode": "relay",
-      "folder": "Keriotosse! (Japan)",
-      "base": [
-        {
-          "product": "T-30306G",
-          "region": "J",
-          "version": "V1.003"
-        }
-      ],
-      "build": {
-        "name": "val6 rc r2",
-        "track01_md5": "b64aef883ceef277aa764575357b142b"
-      },
-      "patches": []
-    },
-    {
       "match_id": "59224F10",
       "title": "KERIOTOSSE 4P",
       "title_keys": [
