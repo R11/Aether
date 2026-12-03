@@ -209,7 +209,7 @@
       "patches": []
     },
     {
-      "match_id": "093B70B6",
+      "match_id": "B7F17C39",
       "title": "THREE DIRTY DWARVES 3P",
       "title_keys": [
         "THREE DIRTY DWARVES 3P"
@@ -223,14 +223,35 @@
         {
           "product": "T-30401H",
           "region": "U",
-          "version": "V1.011"
+          "version": "V1.011",
+          "redump": "Three Dirty Dwarves (USA) (RE)",
+          "track01": {
+            "size": 190095696,
+            "crc32": "A68779B5",
+            "md5": "14aad12cee42a5d1119cf3c8560e7d3a",
+            "sha1": "a70266eb11ecf395764835b2f560ba1247b7a359"
+          }
         }
       ],
       "build": {
         "name": "val12 3P",
-        "track01_md5": "d9991dd8eee917ab038b87664152fa9b"
+        "track01_md5": "f7231cf3b5e29c05ffaadc49d734eff0"
       },
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/three-dirty-dwarves-3p.bps",
+          "patch_crc32": "1554E8D1",
+          "source": {
+            "crc32": "A68779B5",
+            "size": 190095696
+          },
+          "target": {
+            "crc32": "DA7E8A01",
+            "size": 193412016
+          },
+          "file": "Three Dirty Dwarves 3P (USA) (Track 01).bin"
+        }
+      ]
     }
   ]
 }
