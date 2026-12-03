@@ -43,10 +43,10 @@ static void setup(uint32_t i, om_lib_entry *e, om_game *g, om_sysid *ip, int db_
     const ucase *u = &k_card[i];
     memset(e, 0, sizeof *e); memset(g, 0, sizeof *g); memset(ip, 0, sizeof *ip);
     e->area = u->area; e->disc = e->disc_total = 1; e->path = u->title; e->title = "";
-    g->region = u->region; g->title_en = g->title_rom = u->title;
+    g->region = u->region; g->title_en = u->title;
     if (db_year)                                                  /* a card built by the fixed cardbuild */
-        g->year = (uint16_t)((u->ip_date[0] - '0') * 1000 + (u->ip_date[1] - '0') * 100 + (u->ip_date[2] - '0') * 10 +
-                             (u->ip_date[3] - '0'));
+        g->date = (uint32_t)((u->ip_date[0] - '0') * 1000 + (u->ip_date[1] - '0') * 100 + (u->ip_date[2] - '0') * 10 +
+                             (u->ip_date[3] - '0')) * 10000u;   /* v2: a year-only date */
     strcpy(ip->area, u->ip_area); strcpy(ip->date, u->ip_date);
     ip->area_flags = om_area_flags(u->ip_area);
 }
@@ -88,8 +88,8 @@ int main(void)
         e.area = 0;
         CHECK_INT(om_primary_area(&e, NULL, &ip), 'E');
         CHECK_INT(om_primary_area(&e, NULL, NULL), 0);
-        /* a GAMES.DB record with no year but a date (YYYYMMDD) sorts by the date's year, as the meta line shows */
-        g.year = 0; g.date = 19970611u;
+        /* a GAMES.DB record with a full date (YYYYMMDD) sorts by the date's year, as the meta line shows */
+        g.date = 19970611u;
         CHECK_INT(om_game_year(&g), 1997);
     }
     c.n = N;

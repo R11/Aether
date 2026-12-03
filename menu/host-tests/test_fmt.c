@@ -16,8 +16,12 @@ int main(void)
     CHECK_INT(h.table_off, 64);
     CHECK_INT(h.build_date, 20261117u);
     CHECK_INT(om_header_read(gdb, n, n, "OMSATART", &h), OM_E_MAGIC);
-    m = th_dup(gdb, n); m[9] = 2;
+    m = th_dup(gdb, n); m[9] = 1;                                                /* GAMES.DB is version 2 only */
     CHECK_INT(om_header_read(m, n, n, "OMSATGDB", &h), OM_E_VERSION); free(m);
+    m = th_dup(gdb, n); memcpy(m, "OMSATLIB", 8);                                /* every other format: version 1 */
+    CHECK_INT(om_header_read(m, n, n, "OMSATLIB", &h), OM_E_VERSION);
+    m[9] = 1;
+    CHECK_INT(om_header_read(m, n, n, "OMSATLIB", &h), OM_OK); free(m);
     m = th_dup(gdb, n); m[11] = 63;
     CHECK_INT(om_header_read(m, n, n, "OMSATGDB", &h), OM_E_HDRSIZE); free(m);
     m = th_dup(gdb, n); m[64 + 20] ^= 1;                                         /* a table byte */

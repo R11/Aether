@@ -16,7 +16,7 @@ int main(void)
     int w, i;
 
     memset(&e, 0, sizeof e); memset(&g, 0, sizeof g); memset(&ip, 0, sizeof ip);
-    g.year = 1998; g.players = 1; g.region = 1u << 2;              /* U */
+    g.date = 19980000u; g.players = 1; g.region = 1u << 2;              /* U */
     e.disc = 1; e.disc_total = 4;
     om_meta_line(&e, &g, "RPG", NULL, out, sizeof out);
     CHECK_STR(out, "RPG" OM_SEP_DOT "1998" OM_SEP_DOT "1 player" OM_SEP_DOT "Disc 1/4" OM_SEP_DOT "USA");

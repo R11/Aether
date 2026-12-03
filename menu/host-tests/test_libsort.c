@@ -91,8 +91,8 @@ int main(void)
         uint8_t *gm = th_dup(fg, ng), *lm = th_dup(fl, nl);
         om_gamesdb db2;
         om_libidx l2;
-        gm[64 + 64 * 2 + 0x12] = 0;
-        om_put32(gm + 0x24, om_crc32(0, gm + 64, 64 * 4));
+        gm[64 + 44 * 2 + 0x23] = 0;
+        om_put32(gm + 0x24, om_crc32(0, gm + 64, 44 * 4));
         lm[64 + 32 * 1 + 0x12] = 0x04;
         om_put32(lm + 0x24, om_crc32(0, lm + 64, 32 * 4));
         CHECK_INT(om_gamesdb_open(&db2, gm, ng), OM_OK);
@@ -105,7 +105,7 @@ int main(void)
     CHECK_STR(kname(0), "Daytona USA"); CHECK_INT(c.key[0].genre, 0xFF); CHECK_INT(c.key[0].region, 0x0F);
     CHECK_INT(c.ngenre, 0);
     {   /* 2026-11-23 user decision: A-Z sorts by the name the list shows (2026-11-27: the image's folder or file name
-         * only -- a user title in GAMES.DB 0x35 bit0 or LIBRARY.IDX shows in the info line), never by GAMES.DB's title (Satiator Rings' model: a single-game
+         * only -- a user title in GAMES.DB 0x28 bit0 or LIBRARY.IDX shows in the info line), never by GAMES.DB's title (Satiator Rings' model: a single-game
          * folder's game by the folder's name, a file by its exact name). Keys are GS-9001 "Daytona USA",
          * T-8113H "Alien Trilogy" and GS-7103 "Virtua Fighter 2"; by DB title the order would be 2, 1, 0. */
         om_lib_entry entbuf[4], e;
@@ -139,8 +139,8 @@ int main(void)
         CHECK_INT(c.key[1].region, 0x0F);                         /* GAMES.DB's JTUE for GS-9001, as before */
         CHECK_INT(om_entry_passes(&c, 1, OM_FILTER_ANY, 0x04), 1);
         CHECK_INT(om_gamesdb_rec(&db, "GS-9001", &rec), 1);       /* GS-9001 carries a user title: "Daytona USA" */
-        gm[64 + 64 * rec + 0x35] = 0x01;
-        om_put32(gm + 0x24, om_crc32(0, gm + 64, 64 * db.count));
+        gm[64 + 44 * rec + 0x28] = 0x01;
+        om_put32(gm + 0x24, om_crc32(0, gm + 64, 44 * db.count));
         CHECK_INT(om_gamesdb_open(&db2, gm, ng), OM_OK);
         om_sortctx_build(&c, &l2, &db2);
         CHECK_STR(kname(1), "Zeta Racing");                       /* 2026-11-27: a user title names no row either */

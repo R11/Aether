@@ -1,7 +1,19 @@
-/* menu/src/gamesdb.c -- see gamesdb.h. Rejects, never crashes on, any out-of-range offset (spec §5.1). BSD-3-Clause. */
+/* menu/src/gamesdb.c -- see gamesdb.h. GAMES.DB format version 2 only (SPEC §5.3.1); refuses, never overruns or hangs
+ * on, any other file: a version-1 file, a bad size or an out-of-range offset (spec §5.1). BSD-3-Clause. */
 #include <string.h>
 #include "gamesdb.h"
 #include "yield.h"
+
+#define REC 44u                             /* SPEC §5.3.1 record size */
+/* SPEC §5.3.1: the table is at offset 64 and every record field is aligned, so on the Saturn (big-endian, buf at
+ * OM_LW_GAMESDB) a field is one aligned load; open refuses any other table offset before the first such load */
+#ifdef __sh__
+#define BE32(p) (*(const uint32_t *)(const void *)(p))
+#define BE16(p) (*(const uint16_t *)(const void *)(p))
+#else
+#define BE32(p) om_be32(p)
+#define BE16(p) om_be16(p)
+#endif
 
 static void key16(const char *key, uint8_t out[16])
 {
@@ -15,15 +27,16 @@ int om_gamesdb_open(om_gamesdb *db, const uint8_t *buf, uint32_t len)
 {
     om_header h;
     uint32_t i, p;
-    int rc = om_header_read(buf, len, len, "OMSATGDB", &h);
+    int rc = om_header_read(buf, len, len, "OMSATGDB", &h);   /* version 2 only: a v1 file is OM_E_VERSION */
     if (rc)
         return rc;
     /* compare by division, never by multiplication -- see menu/src/artpak.c's identical
-     * fix for the overflow this avoids (h.count is attacker-controlled; `64u * h.count` wraps mod 2^32
-     * for count near 67,108,868). h.table_size is already bounded by om_header_read's om_in_range
-     * checks, so table_size/64u cannot overflow. */
-    if (h.table_size % 64u != 0 || h.table_size / 64u != h.count)
+     * fix for the overflow this avoids (h.count is attacker-controlled; `REC * h.count` wraps mod 2^32).
+     * h.table_size is already bounded by om_header_read's om_in_range checks. */
+    if (h.table_size % REC != 0 || h.table_size / REC != h.count)
         return OM_E_TABLESIZE;
+    if (h.table_off != 64)                  /* aligned records (BE32 above) */
+        return OM_E_RANGE;
     if (!h.sec_size[2] || buf[h.sec_off[2] + h.sec_size[2] - 1] != 0 || buf[h.sec_off[2]] != 0)
         return OM_E_FIELD;                  /* pool: byte 0 NUL (clarification 3) and NUL-terminated */
     if (h.sec_size[0] < 2 || h.sec_size[1] % 32)
@@ -45,14 +58,12 @@ int om_gamesdb_open(om_gamesdb *db, const uint8_t *buf, uint32_t len)
         p++;
     }
     for (i = 0; i < db->count; i++) {
-        const uint8_t *r = db->table + 64 * i;
+        const uint8_t *r = db->table + REC * i;
         if (!(i & 63u)) om_yield();          /* ~2,000 records in LWRAM: the start-up screen's frames (yield.h) */
-        if (i && memcmp(r - 64, r, 16) >= 0) return OM_E_FIELD;
-        if (r[0x11] != 0xFF && r[0x11] >= db->ngenre) return OM_E_FIELD;
-        if (om_be32(r + 0x1C) >= db->pool_size || om_be32(r + 0x20) >= db->pool_size || om_be32(r + 0x24) >= db->pool_size)
-            return OM_E_FIELD;
-        if (om_be32(r + 0x30) >= db->pool_size)           /* compat note offset, same rule as above */
-            return OM_E_FIELD;
+        if (i && memcmp(r - REC, r, 16) >= 0) return OM_E_FIELD;
+        if (r[0x22] != 0xFF && r[0x22] >= db->ngenre) return OM_E_FIELD;
+        if (BE32(r + 0x10) >= db->pool_size || BE32(r + 0x14) >= db->pool_size || BE32(r + 0x1C) >= db->pool_size)
+            return OM_E_FIELD;              /* title, maker, note: pool offsets (0x18 is the date) */
     }
     for (i = 1; i < db->nalias; i++)
         if (memcmp(db->alias + 32 * (i - 1), db->alias + 32 * i, 16) >= 0) return OM_E_FIELD;
@@ -61,14 +72,14 @@ int om_gamesdb_open(om_gamesdb *db, const uint8_t *buf, uint32_t len)
 
 void om_gamesdb_at(const om_gamesdb *db, uint32_t i, om_game *g)
 {
-    const uint8_t *r = db->table + 64 * i;
+    const uint8_t *r = db->table + REC * i;
     memcpy(g->key, r, 16);
     g->key[16] = 0;
-    g->disc_count = r[0x10]; g->genre = r[0x11]; g->region = r[0x12]; g->players = r[0x13]; g->user = r[0x35];
-    g->periph = om_be16(r + 0x14); g->year = om_be16(r + 0x16); g->date = om_be32(r + 0x18);
-    g->title_en = db->pool + om_be32(r + 0x1C);
-    g->title_rom = db->pool + om_be32(r + 0x20);
-    g->maker = db->pool + om_be32(r + 0x24);
+    g->title_en = db->pool + BE32(r + 0x10);
+    g->maker = db->pool + BE32(r + 0x14);
+    g->date = BE32(r + 0x18);
+    g->periph = BE16(r + 0x20);
+    g->genre = r[0x22]; g->region = r[0x23]; g->players = r[0x24]; g->user = r[0x28];
 }
 
 int om_gamesdb_rec(const om_gamesdb *db, const char *key, uint32_t *rec)
@@ -78,7 +89,7 @@ int om_gamesdb_rec(const om_gamesdb *db, const char *key, uint32_t *rec)
     key16(key, k);
     while (lo < hi) {
         uint32_t mid = lo + (hi - lo) / 2;
-        int c = memcmp(db->table + 64 * mid, k, 16);
+        int c = memcmp(db->table + REC * mid, k, 16);
         if (c == 0) { *rec = mid; return 1; }
         if (c < 0) lo = mid + 1; else hi = mid;
     }
@@ -115,9 +126,9 @@ int om_gamesdb_alias(const om_gamesdb *db, const char *alias, char canon[17])
 
 int om_gdb_compat(const om_gamesdb *db, uint32_t rec, uint8_t disc_region_bits, om_compat *out)
 {
-    const uint8_t *r = db->table + 64 * rec;
-    uint8_t hint = r[0x2E], flags = r[0x2F], regions = r[0x34];
-    uint32_t note_off = om_be32(r + 0x30);
+    const uint8_t *r = db->table + REC * rec;
+    uint8_t hint = r[0x25], flags = r[0x26], regions = r[0x27];
+    uint32_t note_off = BE32(r + 0x1C);
     if (!hint && !flags && !note_off)
         return 0;                                  /* no compat data at all */
     if (regions && !(regions & disc_region_bits))

@@ -48,11 +48,11 @@ int main(void)
     /* exact names: no disc indication added to a file or folder name */
     CHECK_STR(name_of(&l, "RPG/grandia_d1.iso", 2, 1, 2, &g), "grandia_d1.iso");
 
-    /* GAMES.DB 0x35 bit0 (the user's USEREDIT.INI title): title_en is shown, as the user typed it */
+    /* GAMES.DB 0x28 bit0 (the user's USEREDIT.INI title): title_en is shown, as the user typed it */
     gu = th_dup(gd, nd);
     CHECK_INT(om_gamesdb_rec(&db, "GS-9001", &rec), 1);
-    gu[64 + 64 * rec + 0x35] = 0x01;
-    om_put32(gu + 0x24, om_crc32(0, gu + 64, 64 * db.count));
+    gu[64 + 44 * rec + 0x28] = 0x01;
+    om_put32(gu + 0x24, om_crc32(0, gu + 64, 44 * db.count));
     CHECK_INT(om_gamesdb_open(&dbu, gu, nd), OM_OK);
     CHECK_INT(om_gamesdb_find(&dbu, "GS-9001", &gf), 1);
     CHECK_INT(gf.user, OM_GU_TITLE);

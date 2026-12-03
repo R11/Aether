@@ -47,7 +47,7 @@ void om_sortkey_name(const om_sortctx *c, uint16_t e, char *out, uint32_t cap);
  * sort groups by it and uiline.c om_primary_area draws its flag. g may be NULL (no GAMES.DB record). */
 uint8_t om_region_bits(const om_lib_entry *e, const om_game *g);
 uint8_t om_region_primary(uint8_t bits);
-/* The year a GAMES.DB record sorts and shows by: year, else date / 10000 (YYYYMMDD); 0 when unknown. */
+/* The year a GAMES.DB record sorts and shows by: date / 10000 (YYYYMMDD); 0 when unknown. */
 uint16_t om_game_year(const om_game *g);
 uint8_t om_title_letter(const char *title);
 #endif

@@ -44,7 +44,7 @@ int om_header_read(const uint8_t *buf, uint32_t buf_len, uint32_t file_size, con
         return OM_E_SHORT;
     if (memcmp(buf, magic, 8))
         return OM_E_MAGIC;
-    if (om_be16(buf + 8) != 1)
+    if (om_be16(buf + 8) != (magic[6] == 'D' ? 2u : 1u))   /* "OMSATGDB" alone is format version 2 (SPEC §5.3.1) */
         return OM_E_VERSION;
     if (om_be16(buf + 10) != OM_HEADER_SIZE)
         return OM_E_HDRSIZE;

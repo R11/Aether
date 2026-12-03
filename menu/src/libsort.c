@@ -134,8 +134,8 @@ void om_sortctx_build(om_sortctx *c, const om_libidx *l, const om_gamesdb *db)
 }
 
 uint16_t om_game_year(const om_game *g)
-{   /* the year uiline.c's meta line shows from a GAMES.DB record: its year, else its date's (YYYYMMDD) */
-    return (uint16_t)(g->year ? g->year : g->date / 10000u);
+{   /* the year uiline.c's meta line shows from a GAMES.DB record: its date's (YYYYMMDD; v2 folds v1's year in) */
+    return (uint16_t)(g->date / 10000u);
 }
 
 uint8_t om_region_bits(const om_lib_entry *e, const om_game *g)

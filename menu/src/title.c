@@ -108,10 +108,13 @@ void om_details(const om_lib_entry *e, const om_game *g, const char *genre, cons
     o = put_u(out[2], o, 23, e->disc_total ? e->disc_total : 1, 0);
     if (date) {
         o = put(out[2], o, 23, "  ", 2);
+        uint32_t md = date % 10000;
         o = put_u(out[2], o, 23, date / 10000, 4);
-        o = put(out[2], o, 23, "-", 1);
-        o = put_u(out[2], o, 23, date / 100 % 100, 2);
-        o = put(out[2], o, 23, "-", 1);
-        put_u(out[2], o, 23, date % 100, 2);
+        if (md) {                                  /* GAMES.DB v2: MMDD 0000 is the year alone (SPEC §5.3.1) */
+            o = put(out[2], o, 23, "-", 1);
+            o = put_u(out[2], o, 23, md / 100, 2);
+            o = put(out[2], o, 23, "-", 1);
+            put_u(out[2], o, 23, md % 100, 2);
+        }
     }
 }

@@ -251,7 +251,7 @@ int main(void)
     dynamic(OM_FACE_ITEM, t60, OM_B_ROW_FTITLE, OM_T_FADE);
     dynamic(OM_FACE_TITLE, t60, OM_B_DET_TITLE, OM_T_MARQUEE);
     memset(&e, 0, sizeof e); memset(&g, 0, sizeof g);
-    g.year = 1998; g.players = 10; g.region = 0x1F; e.disc = 4; e.disc_total = 4;
+    g.date = 19980000u; g.players = 10; g.region = 0x1F; e.disc = 4; e.disc_total = 4;
     om_meta_line(&e, &g, genre31, NULL, buf, sizeof buf);
     CHECK(strstr(buf, "Latin") == NULL && strstr(buf, "Brazil") != NULL);   /* five areas in words (addendum 6) */
     dynamic(OM_FACE_SMALL, buf, OM_B_DET_META, OM_T_MARQUEE);
@@ -310,7 +310,7 @@ int main(void)
         CHECK_INT(lines, 1);                                       /* one word wider than the box: one marquee line */
         dynamic(OM_FACE_HERO, l1, OM_B_LD_TITLE, OM_T_MARQUEE);
         e.disc = 1; e.disc_total = 4;
-        g.maker = "Team Andromeda"; g.players = 1; g.region = 0x04; g.year = 1998;
+        g.maker = "Team Andromeda"; g.players = 1; g.region = 0x04; g.date = 19980000u;
         om_load_meta(&e, &g, "RPG", NULL, l1, sizeof l1, l2, sizeof l2);
         CHECK_STR(l1, "Team Andromeda" OM_SEP_DOT "1998" OM_SEP_DOT "RPG");
         CHECK_STR(l2, "Disc 1 of 4" OM_SEP_DOT "USA" OM_SEP_DOT "1 player");

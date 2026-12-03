@@ -1,4 +1,4 @@
-/* menu/src/gamesdb.h -- GAMES.DB reader (contract/SPEC.md §5.3 + v1 clarifications 1, 3). BSD-3-Clause. */
+/* menu/src/gamesdb.h -- GAMES.DB reader, format version 2 only (contract/SPEC.md §5.3.1). BSD-3-Clause. */
 #ifndef GAMESDB_H
 #define GAMESDB_H
 #include <stdint.h>
@@ -6,10 +6,10 @@
 
 typedef struct {
     char key[17];
-    uint8_t disc_count, genre, region, players, user;   /* user: byte 0x35, OM_GU_* */
-    uint16_t periph, year;
-    uint32_t date;
-    const char *title_en, *title_rom, *maker;
+    uint8_t genre, region, players, user;   /* user: byte 0x28, OM_GU_* */
+    uint16_t periph;
+    uint32_t date;                          /* YYYYMMDD; MMDD 0000 = the year alone; 0 = unknown */
+    const char *title_en, *maker;
 } om_game;
 
 typedef struct {
@@ -23,7 +23,7 @@ typedef struct {
     const char *genre[255];
 } om_gamesdb;
 
-/* SPEC §5.3 amendment, record bytes 0x2E-0x3F: loader hint and compat flags. */
+/* SPEC §5.3.1 record bytes 0x1C, 0x25-0x27: controller note, loader hint, compat flags, compat region mask. */
 enum { OM_LH_NONE, OM_LH_JHL, OM_LH_CWX, OM_LH_BAD };
 #define OM_CF_3DPAD    0x01u
 #define OM_CF_STDPAD   0x02u
@@ -33,11 +33,12 @@ enum { OM_LH_NONE, OM_LH_JHL, OM_LH_CWX, OM_LH_BAD };
 #define OM_CF_NOIGR    0x20u
 #define OM_CF_NOCHEAT  0x40u
 #define OM_CF_SAVETOOL 0x80u     /* a save tool (save_tools.json): per-game saves paused */
-/* 2026-11-23 (SPEC §5.3 byte 0x35): title_en is the user's own title (Card Manager's USEREDIT.INI), so the list shows
+/* 2026-11-23 (SPEC §5.3.1 byte 0x28): title_en is the user's own title (Card Manager's USEREDIT.INI), so the list shows
  * it instead of the game's folder or file name (title.h om_entry_name). */
 #define OM_GU_TITLE    0x01u
 typedef struct { uint8_t hint, flags, regions; const char *note; } om_compat;   /* note NULL = none */
 
+/* buf 4-aligned (the Saturn reads the record fields as aligned words, gamesdb.c BE32) */
 int om_gamesdb_open(om_gamesdb *db, const uint8_t *buf, uint32_t len);
 int om_gamesdb_find(const om_gamesdb *db, const char *key, om_game *g);
 /* the 0-based record index of key (what om_gdb_compat takes); 1 found, 0 not. */
@@ -45,8 +46,8 @@ int om_gamesdb_rec(const om_gamesdb *db, const char *key, uint32_t *rec);
 void om_gamesdb_at(const om_gamesdb *db, uint32_t i, om_game *g);
 const char *om_gamesdb_genre(const om_gamesdb *db, uint8_t id);
 int om_gamesdb_alias(const om_gamesdb *db, const char *alias, char canon[17]);
-/* Bytes 0x2E/0x2F/0x30/0x34 of record `rec` (0-based, as om_gamesdb_at indexes). 1 = applies: out is filled and
- * either the mask at 0x34 is 0 (every region) or it intersects disc_region_bits. 0 = no compat data at all
+/* Bytes 0x25/0x26/0x1C/0x27 of record `rec` (0-based, as om_gamesdb_at indexes). 1 = applies: out is filled and
+ * either the mask at 0x27 is 0 (every region) or it intersects disc_region_bits. 0 = no compat data at all
  * (hint, flags and note offset all zero), or a non-zero mask that does not intersect disc_region_bits; out is
  * then left unset. */
 int om_gdb_compat(const om_gamesdb *db, uint32_t rec, uint8_t disc_region_bits, om_compat *out);
