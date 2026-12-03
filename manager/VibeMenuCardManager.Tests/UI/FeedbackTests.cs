@@ -380,6 +380,6 @@ public class FeedbackTests
         });
         Assert.Equal("Aether 0.1 007dafb 2026-11-30 (/autoboot.iso)", open);
         Assert.EndsWith(" (bundled; no card open)", none);
-        Assert.StartsWith("Aether 0.1", none);
+        Assert.StartsWith("Aether " + VibeMenuCardManager.Core.About.Credits.Version, none);   // the bundled build is this release's
     }
 }
