@@ -558,6 +558,23 @@ void om_onui_event(om_onui *u, const om_lev *e)
     case OM_LE_LINK_LOST:
         om_sess_link_lost(&u->sess);
         break;
+    case OM_LE_LEFT:                                       /* audit B1: a refused JOIN, removed, the room closed */
+        if (!u->sess.in_room) break;
+        u->sess.in_room = 0;
+        u->is_host = 0;
+        if (u->sc == OM_SC_ROOM || u->sc == OM_SC_PLAYERS || u->sc == OM_SC_PLAYER) to(u, OM_SC_LOBBY, 0);
+        /* fall through */
+    case OM_LE_REFUSED: {                                  /* audit B3: the helper's reason, never silence */
+        static const char *const k[] = { "That room is full", 0, 0, 0, 0, 0, 0, "Only the host can do that",
+                                         "That room is gone", "That room is by invite only",
+                                         "That room is playing a game", "Pick a game first",
+                                         "Not enough players have the game", "That seat is taken",
+                                         "The game is starting" };
+        uint8_t c = e->step;
+        dialog(u, OM_DL_CANT_JOIN, c >= 8 && c <= 22 && k[c - 8] ? k[c - 8] :
+                                   e->kind == OM_LE_LEFT ? "You're no longer in the room" : "Not possible right now", "");
+        break;
+    }
     case OM_LE_RECONNECTED:
         om_sess_connected(&u->sess);
         break;

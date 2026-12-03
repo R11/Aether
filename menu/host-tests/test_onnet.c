@@ -45,7 +45,8 @@ static int s_silent, s_taken;
 static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
-static uint8_t s_touched = 0xFFu;                                  /* the last POLL's touched byte */
+static uint8_t s_touched = 0xFFu;
+static uint8_t s_note, s_refuse;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
 static int s_hello_n, s_name_n;
 static uint32_t s_poll_at[512];
@@ -137,7 +138,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_ROOM_Q:
         r[0] = s_room_gen; r[1] = s_in_room ? 5 : 0; r[2] = 0; r[3] = 0x12; r[4] = 0x34; r[5] = 0x56; r[6] = 0x78;
-        r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = 0; r[11] = s_in_room ? 3 : 0; r[12] = 0;
+        r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = s_note; r[11] = s_in_room ? 3 : 0; r[12] = 0;
         r[13] = s_in_room ? 3 : 0; k = 14;
         if (s_in_room) {
             r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
@@ -156,6 +157,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_ROOM_DO:
         if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
+        if (s_refuse) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
         reply(SB_T_OK, seq, r, 2);
         break;
     case SB_T_LOADING:
@@ -886,8 +888,49 @@ static void touched_poll(void)
     CHECK_INT(g.touched, 0);
 }
 
+/* audit B1 (ghost room) and B3 (silent refusals), 2026-12-03 */
+static void left_and_refused(void)
+{
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;                                   /* in RUDGER's room */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    u.sc = OM_SC_ROOM; u.sel = 0;                                  /* on its screen */
+    s_in_room = 0; s_room_gen++;                                   /* removed, or the room closed: no room now */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);    /* RED before: the room screen, stale members */
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You're no longer in the room");
+    om_onui_press(&u, OM_PK_A);
+    s_note = SB_E_PRIVATE;                                         /* a JOIN, refused by the host */
+    u.sel = 1; u.hl.kind = OM_HL_ROOM; u.hl.id = 5; strcpy(u.hl.name, "RUDGER"); u.sc = OM_SC_ROOMS;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);        /* Play */
+    CHECK_INT(u.sess.in_room, 1);
+    s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0); CHECK_STR(u.dl_title, "That room is by invite only");
+    om_onui_press(&u, OM_PK_A);
+    s_room_gen++;                                                  /* the same note again (kept 10 s): no second dialog */
+    frames(60);
+    CHECK_INT(u.dl, OM_DL_NONE);
+    s_note = 0;
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);                                  /* (the ROOM put us in) */
+    u.sc = OM_SC_ROOM; u.is_host = 1;
+    s_refuse = SB_E_NOBODY;                                        /* Start refused */
+    om_onui_press(&u, OM_PK_ST);
+    frames(2);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not enough players have the game");
+    s_refuse = 0;
+    om_onui_press(&u, OM_PK_A);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
+
 int main(void)
 {
+    left_and_refused();
     load_ends_count();
     touched_poll();
     helper_countdown();

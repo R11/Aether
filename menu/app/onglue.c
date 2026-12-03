@@ -291,9 +291,14 @@ static void count_off(om_glue *g, om_onui *u)
 static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
 {   /* kept of the helper's ROOM: its handle, its game and each member's peer idx (the host's MOVE / KICK) */
     int i, k;
+    if (!s->handle && (g->rhandle || (s->note && s->note != g->note)))   /* we were in one, or a JOIN was refused (a
+                                                            * note the helper keeps 10 s: only a new one): out of the
+                                                            * ghost room (audit B1) */
+        emit(u, OM_LE_LEFT, s->note, 0);
+    g->note = s->note;
     g->rhandle = s->handle;
     g->rgame = s->game;
-    if (!s->handle) return;                                /* not in a room (onui has left it already) */
+    if (!s->handle) return;
     om_glue_room_of(s, &u->room);
     for (k = 0; k < u->room.n && k < OM_ROOM_SLOTS; k++)
         for (g->ridx[k] = 0xFFu, i = 0; i < s->n && i < SB_ROOM_ROWS; i++)
@@ -402,6 +407,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         return;
     }
     if (g->st < OM_GS_NAME) return;
+    sbc_error = 0;
     switch (a.kind) {
     case OM_LA_NAME:
         if (!sbc_set_name(u->me)) { emit(u, OM_LE_NAME_TAKEN, 0, 0); return; }
@@ -436,6 +442,11 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_WAIT: sbc_room_wait(true); break;
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
     default: return;
+    }
+    if (sbc_error > 0 && sbc_error < SB_E_NO_ANSWER) {    /* the helper refused it: said, and the room read again
+                                                            * (a Start shown at once comes back) -- audit B3 */
+        emit(u, OM_LE_REFUSED, (uint8_t)sbc_error, 0);
+        g->have &= (uint8_t)~2u;
     }
     g->next_poll = frame;
 }
