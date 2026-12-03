@@ -49,6 +49,7 @@
 #include "persist.h"
 #include "popup.h"
 #include "hang.h"
+#include "hdrmark.h"
 #include "pergame.h"
 #include "pgsplan.h"
 #include "savegen.h"
@@ -624,9 +625,8 @@ static void draw_list(void)
                 if (fl) om_ut_flag_colors(&r->flag, fl, r->flag.bg, fade);
             }
         }
-        if (!game) {                                   /* folder icon (the Online row's and the buckets' globe) + name */
-            om_ut *ic = it->kind == OM_IT_ONLINE || (it->kind == OM_IT_FOLDER && (it->idx == s_b.bucket[OM_BK_AETHER] ||
-                        it->idx == s_b.bucket[OM_BK_XBAND])) ? &s_globe[sel] : &s_folder[sel];
+        if (!game) {                                               /* folder icon (the Online row's globe) + name */
+            om_ut *ic = it->kind == OM_IT_ONLINE ? &s_globe[sel] : &s_folder[sel];
             om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
         } else {
             if (usesel ? s_selflag.key != 0 : (r->item == i && r->has_flag))   /* right-aligned, where the letter was */
@@ -683,8 +683,8 @@ static void draw_header(void)
     /* the Aether rename (user decision D2, supersedes addendum 8's two-tone "VibeMenu"): the wordmark is the logo's
      * "AETHER" in Montserrat Light, the 4 bpp icon uploaded once (om_icon_wordmark: 1 px margin, cap rows 1..11), its
      * capitals centred on the header's text line, faded in with s_word like the text it replaces */
-    if (om_online_flags() & (OM_ON_F_SCREEN | OM_ON_F_BODY | OM_ON_F_CHIP)) {
-        /* online (its screens, and the library while online): "AETHER" over "ONLINE", the loading footer's 7 px caps
+    if (om_hdr_online_mark(om_online_flags())) {
+        /* an Online screen or dialog (hdrmark.h): "AETHER" over "ONLINE", the loading footer's 7 px caps
          * (om_icon_wordmark_s, om_icon_wordmark_online), caps rows 11-17 and 23-29: centred on the header's line */
         om_ut *top = om_loading_wordmark();
         om_ut_colors(top, Sty.txt, bg, s_word);

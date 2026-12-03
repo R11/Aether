@@ -118,6 +118,8 @@ CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unuse
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's XBAND open on a cold modem, the real net.c over a fake A-bus
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
+# hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
+CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 
 .PHONY: run clean
 run: $(addprefix $(GEN)/,$(TESTS))
