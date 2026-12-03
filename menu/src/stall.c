@@ -22,6 +22,18 @@ __attribute__((optimize("Os"))) int om_stall_step(om_stall *s, uint32_t beat, in
     return OM_STALL_NONE;
 }
 
+int om_stall_view_step(om_stall_view *v, int ev, uint16_t pad, uint16_t mask)
+{
+    int want;
+    v->held = pad != 0xFFFFu && (pad & mask) == mask ? (uint8_t)(v->held < 255u ? v->held + 1u : 255u) : 0u;
+    if (ev == OM_STALL_SHOW) v->trip = 1;
+    else if (ev == OM_STALL_CLEAR) v->trip = 0;
+    want = v->trip || v->held >= OM_STALL_COMBO_VB;
+    if (want == v->on) return 0;
+    v->on = (uint8_t)want;
+    return 1;
+}
+
 __attribute__((cold, optimize("Os"))) void om_stall_hex(char *out, const char *label, const uint32_t *v, int n)
 {
     int i, b;

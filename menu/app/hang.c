@@ -49,14 +49,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void show(const uint32_t 
     if (sp) { v[0] = sp[24]; v[1] = sp[14]; v[2] = (uint32_t)(sp + 26); v[3] = om_hang_tag; }
     row(2, "HANG", v, sp ? 4 : 0);                              /* PC, PR, SP, the phase */
     if (om_exc[0]) row(3, "EXC", om_exc, 4);
-    /* row 4, at the show and at the clear, then kept (satiator.h s_diag): timeouts, the longest completed wait's CR1
-     * word (high half) and the last timeout's (low half), that wait in polls (~1.4 us each, HWF-54), commands
-     * completed -- a stall that timed out (SAT_HIRQ_WAIT_CAP polls, ~28 s) against one that was only slow, which
-     * command was slow, and (ok moving) whether the clear ran */
-    v[0] = s_diag.tmo; v[1] = (uint32_t)s_diag.max_cmd << 16 | s_diag.tmo_cmd; v[2] = s_diag.max_polls; v[3] = s_diag.ok;
-    row(4, "SAT", v, 4);
     om_hang_clr = !sp;
-    if (sp) trace(1);
 }
 
 /* rows 5..21 (live test 2026-12-03): the last 16 Satiator commands, oldest first -- CR1 and the end of what went up
@@ -64,9 +57,15 @@ static __attribute__((cold, noinline, optimize("Os"))) void show(const uint32_t 
  * L + Z are held (om_hang_check), so a screen that is only stuck (a launch that never starts) shows them too */
 static __attribute__((cold, noinline, optimize("Os"))) void trace(int on)
 {
-    uint32_t v[2];
+    uint32_t v[4];
     char lab[12];
     int i;
+    /* row 4 (satiator.h s_diag): timeouts, the longest completed wait's CR1 word (high half) and the last timeout's (low
+     * half), that wait in polls (~1.4 us each, HWF-54), commands completed -- a stall that timed out (SAT_HIRQ_WAIT_CAP
+     * polls, ~28 s) against one that was only slow, which command was slow; with the trace, during a stall's show or
+     * while L + Z are held (stall.h om_stall_view_step), blanked after */
+    v[0] = s_diag.tmo; v[1] = (uint32_t)s_diag.max_cmd << 16 | s_diag.tmo_cmd; v[2] = s_diag.max_polls; v[3] = s_diag.ok;
+    row(4, "SAT", v, on ? 4 : 0);
     for (i = 0; i < S_CMDLOG_N; i++) {
         unsigned at = (s_cmdlog.at + 1u + (unsigned)i) & (S_CMDLOG_N - 1u);
         int k;
@@ -95,18 +94,17 @@ static __attribute__((cold, noinline, optimize("Os"))) void busy_row(int on)
 
 __attribute__((optimize("Os"))) void om_hang_check(const uint32_t *sp)
 {
-    static uint8_t held, shown;
+    static om_stall_view s_view;
+    uint16_t pad = 0xFFFFu;
     int ev;
     om_audio_vblank();
-#ifndef OMSAT_FAKECARD                                          /* (the fake build's pad is a script) */
-    held = (om_pad_held() & (PER_DGT_TL | PER_DGT_TZ)) == (PER_DGT_TL | PER_DGT_TZ) ? (uint8_t)(held < 255 ? held + 1 : 255) : 0;
-    if ((held >= 60) != shown) { shown = held >= 60; trace(shown); }   /* L + Z held 1 s: the trace, until let go */
-#else
-    (void)held; (void)shown;
+#ifndef OMSAT_FAKECARD                                          /* (the fake build's pad is a script: none here) */
+    pad = om_pad_held();
 #endif
     ev = om_stall_step(&s_st, om_hang_beat, s_diag.busy != 0);
     if (ev == OM_STALL_HINT || ev == OM_STALL_UNHINT) busy_row(ev == OM_STALL_HINT);
     else if (ev != OM_STALL_NONE) show(ev == OM_STALL_SHOW ? sp : 0);
+    if (om_stall_view_step(&s_view, ev, pad, PER_DGT_TL | PER_DGT_TZ)) trace(s_view.on);   /* SAT row and trace */
 }
 
 /* --- the CPU exceptions ------------------------------------------------------------------------------------------

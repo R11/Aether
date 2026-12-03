@@ -3,12 +3,37 @@
 #include "th.h"
 #include "stall.h"
 
+/* the diagnostic rows (live test 2026-12-03: after every return to Aether the SAT row and the trace were up with nobody
+ * holding L + Z): hidden through a hand-back's first frames (pad 0xFFFF, all bits), shown after L + Z held 60
+ * V-blanks and hidden when let go; shown from a stall's SHOW to its CLEAR, and the CLEAR hides them */
+static void view(void)
+{
+    enum { L = 0x0080u, Z = 0x0010u, A = 0x0400u };
+    om_stall_view v;
+    int i, changes = 0;
+    memset(&v, 0, sizeof v);
+    for (i = 0; i < 300; i++) changes += om_stall_view_step(&v, OM_STALL_NONE, 0xFFFFu, L | Z);   /* no pad read yet */
+    CHECK_INT(changes, 0); CHECK_INT(v.on, 0);
+    for (i = 0; i < 300; i++) changes += om_stall_view_step(&v, OM_STALL_NONE, A, L | Z);         /* other buttons */
+    CHECK_INT(changes, 0);
+    for (i = 0; i < 59; i++) changes += om_stall_view_step(&v, OM_STALL_NONE, L | Z, L | Z);
+    CHECK_INT(v.on, 0);                                                                            /* under a second */
+    CHECK_INT(om_stall_view_step(&v, OM_STALL_NONE, L | Z | A, L | Z), 1); CHECK_INT(v.on, 1);    /* the 60th */
+    CHECK_INT(om_stall_view_step(&v, OM_STALL_NONE, L, L | Z), 1); CHECK_INT(v.on, 0);            /* let go */
+    CHECK_INT(om_stall_view_step(&v, OM_STALL_SHOW, 0xFFFFu, L | Z), 1); CHECK_INT(v.on, 1);      /* a stall */
+    CHECK_INT(om_stall_view_step(&v, OM_STALL_NONE, 0xFFFFu, L | Z), 0);
+    CHECK_INT(om_stall_view_step(&v, OM_STALL_CLEAR, 0xFFFFu, L | Z), 1); CHECK_INT(v.on, 0);     /* its clear */
+    for (i = 0, changes = 0; i < 300; i++) changes += om_stall_view_step(&v, OM_STALL_NONE, 0, L | Z);
+    CHECK_INT(changes, 0); CHECK_INT(v.on, 0);                                                     /* kept hidden */
+}
+
 int main(void)
 {
     om_stall s;
     char l[41];
     const uint32_t hang[3] = { 0x060176A4u, 0x06017668u, 0x060FF9C8u }, exc[4] = { 9, 0x0601776Cu, 1, 0x060176D8u };
     uint32_t i, shows = 0, hints = 0, beat = 7;
+    view();
     int ev;
     memset(&s, 0, sizeof s);
     for (i = 0; i < 1000u; i++)                                   /* a live menu: the beat moves every V-blank */

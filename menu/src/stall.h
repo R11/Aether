@@ -20,6 +20,13 @@ enum { OM_STALL_NONE, OM_STALL_SHOW, OM_STALL_CLEAR, OM_STALL_HINT, OM_STALL_UNH
  * V-blanks, or OM_STALL_BUSY_VB in one command), OM_STALL_CLEAR when the beat moves after it; OM_STALL_HINT /
  * OM_STALL_UNHINT the hint on and off (off when the command answers or the beat moves) */
 int om_stall_step(om_stall *s, uint32_t beat, int busy);
+/* the diagnostic rows (the SAT row and the Satiator command trace, menu/app/hang.c): shown from a stall's
+ * OM_STALL_SHOW to its OM_STALL_CLEAR, and while the combo (mask) has been held OM_STALL_COMBO_VB V-blanks; pad 0xFFFF
+ * is no button (no pad read yet: the V-blank hook runs from the first frame after a hand-back, live test 2026-12-03:
+ * the rows came up after every return with nobody holding L + Z). One V-blank: 1 when on changed (v->on the new state) */
+#define OM_STALL_COMBO_VB 60u
+typedef struct { uint8_t held, trip, on; } om_stall_view;
+int om_stall_view_step(om_stall_view *v, int ev, uint16_t pad, uint16_t mask);
 /* out = label, then each of v[0..n) as " xxxxxxxx" (n <= 4 with a label of up to 4 characters: <= 40 columns) */
 void om_stall_hex(char *out, const char *label, const uint32_t *v, int n);
 #endif
