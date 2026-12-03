@@ -14,6 +14,7 @@ typedef struct { uint16_t frame; Uint16 keys; const char *label; } step;
 
 static const step k_tour[] = {
     {   60, 0,          "01 ROOT VIEW" },
+    {  280, PER_DGT_KD, "" },                          /* past the Aether Online row (root row 0) */
     {  300, PER_DGT_TA, "02 FAVORITES" },
     {  540, PER_DGT_TB, "" }, {  560, PER_DGT_KD, "" },
     {  580, PER_DGT_TA, "03 RECENTLY PLAYED" },
@@ -68,6 +69,7 @@ static const hstep k_scroll[] = {
  * fades do not poll, the loading screen polls every frame. */
 static const hstep k_loading[] = {
     {   60,   1, 0,                                              "L1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,                                     "L2 FAVORITES" },
     {  200,   3, PER_DGT_KD,                                     "" },
     {  215,   3, PER_DGT_KD,                                     "" },   /* the mockup's game, third by title */
@@ -216,6 +218,7 @@ static const hstep k_idle[] = {
  * (GAMES.DB hint JHL: "JHL (database)") and launch it; idle after. Timing as k_loading (its L3/L4 rows). */
 static const hstep k_loader[] = {
     {   60,   1, 0,           "K1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "K2 FAVORITES" },
     {  200,   3, PER_DGT_KD,  "" },
     {  215,   3, PER_DGT_KD,  "" },
@@ -234,6 +237,7 @@ static const hstep k_loader[] = {
  * on NBG0 row 23 (folders.c pg_save). */
 static const hstep k_game[] = {
     {   60,   1, 0,           "G1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "G2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "G3 PANEL (LAUNCH HIGHLIGHTED)" },
     {  300,   3, PER_DGT_KD,  "G3B OFF LAUNCH, ONTO LOADER" },
@@ -260,6 +264,7 @@ static const hstep k_game[] = {
 #define PGLOAD_VB_FROM 222u   /* the A press (220, held 3) has been seen: loop iterations before, V-blanks after */
 static const hstep k_pgload[] = {
     {   60,   1, 0,           "Q1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "Q2 FAVORITES" },
     {  200,   3, PER_DGT_KD,  "" },
     {  215,   3, PER_DGT_KD,  "" },
@@ -275,6 +280,7 @@ static const hstep k_pgload[] = {
  * loading.c read the marker): the music's refill must keep up, MUSR on the panel's close says PASS or FAIL */
 static const hstep k_pglong[] = {
     {   60,   1, 0,           "R1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "R2 FAVORITES" },
     {  200,   3, PER_DGT_KD,  "" },
     {  215,   3, PER_DGT_KD,  "" },
@@ -303,6 +309,7 @@ static const hstep k_pglong[] = {
  * flagged one, without a second FAKECARD.BIN variant. */
 static const hstep k_padwarn[] = {
     {   60,   1, 0,          "W1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA, "W2 FAVORITES (ALPHA RACER, FLAGGED)" },
     {  180,   3, PER_DGT_KD, "W2B DOWN (COSMIC QUEST, NO NOTE)" },
     {  300,   3, PER_DGT_KU, "W2C UP (BACK TO ALPHA RACER)" },
@@ -337,6 +344,7 @@ static const hstep k_about[] = {
  * on Launch, and the launch result. */
 static const hstep k_launch[] = {
     {   60,   1, 0,           "LA1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "LA2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "LA3 PANEL (LAUNCH HIGHLIGHTED)" },
     {  390,   3, PER_DGT_TA,  "LA4 LAUNCH (DOUBLE-TAP)" },
@@ -349,6 +357,7 @@ static const hstep k_launch[] = {
  * Manage saves, A (the same with "MANAGE SAVES") */
 static const hstep k_tool[] = {
     {   60,   1, 0,           "T1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "T2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "T3 PANEL" },
     {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" }, { 345, 3, PER_DGT_KD, "" },
@@ -364,6 +373,7 @@ static const hstep k_tool[] = {
  * its first instruction (folders.c load_run); that start skips the intro and reopens the list and the panel, and this script stays idle (g_om_ret_ok) */
 static const hstep k_retch[] = {
     {   60,   1, 0,           "R1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "R2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "R3 PANEL" },
     {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" }, { 345, 3, PER_DGT_KD, "" },
@@ -372,6 +382,7 @@ static const hstep k_retch[] = {
 };
 static const hstep k_retsv[] = {
     {   60,   1, 0,           "R1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "R2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "R3 PANEL" },
     {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" },
@@ -395,6 +406,7 @@ static const hstep k_retset[] = {
  * its options and Delete's first press. Settings: the game list, one game's card sets, back. */
 static const hstep k_popch[] = {
     {   60,   1, 0,           "P1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "P2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "P3 PANEL" },
     {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" }, { 345, 3, PER_DGT_KD, "" },
@@ -410,6 +422,7 @@ static const hstep k_popch[] = {
 };
 static const hstep k_popsv[] = {
     {   60,   1, 0,           "S1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "S2 FAVORITES" },
     {  240,   3, PER_DGT_TA,  "S3 PANEL" },
     {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" },
@@ -453,6 +466,7 @@ static const hstep k_popset[] = {
 #define PGCYCLE_N    200u
 static const hstep k_pgcycle[] = {
     {   60,   1, 0,           "Y1 ROOT" },
+    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,  "Y2 FAVORITES" },
     {  215,   1, 0,           "Y3 CYCLES DONE" },          /* the first favorite: the dressed game, with its IP */
 };
