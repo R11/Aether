@@ -144,9 +144,19 @@ def case_leave():
     return out
 
 
+def case_steppad():
+    """A step's pad: every press since the last step (k4_field), but never A+B+C+Start unless one field held all four
+    (our player's leave). Pressed in different fields over a load, the four would add up to a pad the game acts on in
+    a bundle: on the previous disc a guest's held A+B+C+Start in the bundles reset all four consoles at one run
+    (rig 2026-12-03, the path in the game not located); R11's helper idles only a pad its LEAD says is leaving."""
+    return [("init 4", "ok"), ("step 0800 0700", "0000 0"), ("step 0c00 8300", "8000 0"), ("step 0f08 0", "0008 0"),
+            ("step 0400 0300", "0700 0"), ("step 0 0f00", "0f00 1"), ("step 0800 0700", "0f00 1"),
+            ("step 0 0", "0000 1")]
+
+
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
          "packets": case_packets, "due": case_due, "seats": case_seats, "local": case_local, "padmap": case_padmap,
-         "leave": case_leave}
+         "leave": case_leave, "steppad": case_steppad}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
@@ -154,6 +164,8 @@ MUTANTS = [
     ("leave", "ker4_logic.h", "if ((pad & K4_LEAVE) == K4_LEAVE)", "if (pad & K4_LEAVE)"),
     ("leave", "ker4_logic.h", "return acc | pad;", "return pad;"),
     ("leave", "ls_wire.h", " | (s->leave ? LS_LEAVING : 0)", ""),
+    ("steppad", "ker4_logic.h", "        p &= ~K4_LEAVE;", ""),
+    ("steppad", "ker4_logic.h", "if (!s->leave && (p & K4_LEAVE) == K4_LEAVE)", "if (!s->leave && (p & K4_LEAVE))"),
     ("leave", "ls_wire.h", "#define LS_LEAVING  0x80", "#define LS_LEAVING  0x08"),
     ("padmap", "ker4_logic.h", "return row[i] & K4_BUTTONS;", "return row[(i + 1) % LS_NP] & K4_BUTTONS;"),
     ("padmap", "ker4_logic.h", "if (row[i] == LS_ABSENT)", "if (0)"),
@@ -249,6 +261,9 @@ class Logic(unittest.TestCase):
     def test_leave(self):
         self.check("leave")
 
+    def test_steppad(self):
+        self.check("steppad")
+
     def test_every_mutant_fails_its_case(self):
         missed = [(k, MUTANTS[k][0]) for k in range(len(MUTANTS)) if MUTANTS[k][0] not in self.mut[k]]
         self.assertEqual(missed, [])
@@ -273,7 +288,8 @@ class Leave(unittest.TestCase):
 
     def test_the_vbl_and_the_step_judge_each_field(self):
         src = (HERE / "hook.c").read_text()
-        self.assertEqual(src.count("k4_field(&L, "), 2)                # ker_vbl_core and ls_step
+        self.assertEqual(src.count("k4_field(&L, "), 1)                # ker_vbl_core
+        self.assertEqual(src.count("k4_step_pad(&L, "), 1)             # ls_step
 
 
 DISC, SWB, K10A = (os.environ.get(k) for k in ("KER4_DISC", "KER4_SWB", "KER4_K10A"))

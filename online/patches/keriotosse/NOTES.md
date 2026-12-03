@@ -45,11 +45,13 @@ K11's two GAME5 entries and `ker_g5_rand` under `-DKER_R1_FIX`.
 - **Hook memory:** 0x060F6000-0x060F8244 (code, data, bss, shipped as zeros), inside K10a's glue segment
   (0x060F6000-0x060FB790; the stub zeroes from 0x060FB790, so `hook.ld` asserts the end).
 - **Leaving (R11's leave, switchboard becbe1f):** St A C B held together in one field of this console's own pad
-  (`k4_field`, judged in the VBL and at each step; presses in different fields add up in the step's pad but are no
-  leave) sets `L.leave`, and from then on every A4 packet says LEAD 0x80 (`ls_wire.h` LS_LEAVING, as R11's lsnet.h).
+  (`k4_field`, judged in the VBL and at each step) sets `L.leave`, and from then on every A4 packet says LEAD 0x80 (`ls_wire.h` LS_LEAVING, as R11's lsnet.h).
   R11's helper idles that pad from that packet on, so the press never reaches a bundle; the host's leave ends the game
   for everyone (every console stops at one frame and takes the helper's RESET), anyone else's takes only that console
-  out (RESET) and the others play on with an idle pad in its seat. The hook no longer ends anything on a bundle's pads
+  out (RESET) and the others play on with an idle pad in its seat. A step's pad never carries all four unless we are
+  leaving (`k4_step_pad`): presses from different fields since the last step (a load, a slow frame) are OR'ed into it,
+  and on the previous disc a bundle pad holding all four, from a guest, reset every console at one run (rig below; the
+  path in the game is not located, the kernel's own combo is gated). The hook no longer ends anything on a bundle's pads
   (P1's A+B+C+Start once reset every console itself). The game's own A+B+C+Start reset stays gated off online
   (K10a's `ker_kernel_online` 0x06004448 -> `ker_zero8`, xbandpatcher glue/ports/keriotosse NOTES "Pads, kernel
   blanking function").
@@ -85,10 +87,11 @@ module index = stage + 11).
   7 mutants (an entry dropped, a wrong orig, the asm rule without the flag, MACL not restored, a call, the unfixed
   image, a wrong loader) each fail a case. 19 tests in all.
 - `test_hook.py`: 10 logic cases (bundles, spans, rate, reset, bad packets, packets vs `ls_up`, send rule, seed,
-  local pad, pad map, leave) against `sbhelper.py`'s own encoders; 15 mutants, each fails its case. `leave`: St A C B in
+  local pad, pad map, leave, step pad) against `sbhelper.py`'s own encoders; 17 mutants, each fails its case. `leave`: St A C B in
   one field says LEAD 0x80 (parsed by the helper's LsUpParser), sticky, the pad unchanged; the four in four fields, or
   three of them, do not; before the rate no LEAD byte, after it the bit. `Leave`: ls_step has no end on a bundle's pads
-  (its check fails on the old quit put back), and the VBL and the step both judge the field. 21 tests in all.
+  (its check fails on the old quit put back), and the VBL and the step both judge the field. `steppad`: four buttons
+  OR'ed from different fields never go up together unless leaving. 22 tests in all.
   With `KER4_DISC`/`KER4_K10A`/`KER4_SWB` set it also checks the built disc's layout and that mkker4 refuses a
   /KERI/0 that is not K10a's.
 - Emulator rig (2026-12-02; not in this folder): four Windows modem-kit Beetle consoles booting this disc cold, each
@@ -116,21 +119,21 @@ module index = stage + 11).
     the other three. The unfixed disc behaves the same on the current helper.
 - R11's leave, with R11's UNMODIFIED helper (switchboard becbe1f `helper/`, `git archive`, sbhelper.py md5
   0ea7aca3041906667845a2e7bf3625f2; its ROOM_GAMES has KERIOTOSSE 4P as a 4-seat lockstep game), 2026-12-03: four
-  modem-kit Beetle consoles boot the scrubbed disc (mkpatches --scrub: Track 01 md5 67d9da7f1e5d9f5c1451618223145a54,
-  match E71CB224) cold on the 7926 front end (422d699), SAT1 makes the room and picks the game, the others join, SAT1
+  modem-kit Beetle consoles boot the scrubbed disc (mkpatches --scrub: Track 01 md5 d0f0b50c8184f55c6fed0c7e67ba3ec0,
+  match A7EE8FB3) cold on the 7926 front end (422d699), SAT1 makes the room and picks the game, the others join, SAT1
   starts (the rig `leave/rigleave.py`, in the agent's scratch). A press is A+B+C+Start held 30 fields from 3,000
-  fields after the hook armed, mid-match.
-  - Guest leaves alone: SAT2's hook set its leave at run 783, its helper "pressed A+B+C+Start at run 782: leaving",
-    "our player leaves; the others play on", RESET; SAT2 reset 14 fields after its leave flag and its front end dialled
-    again. The host played seat 2 as an idle pad ("left at frame 786"); SAT1, SAT3 and SAT4 played on to runs
-    2578-2582, the same bundle digest on all three helpers at 600/1200/1800/2400, 0 desyncs (the host's hash compare).
-  - Host ends for all: SAT1's leave at run 795; "the host, ends the game for everyone", "every console stops at frame
-    802", "every console is at frame 802 after 0.53 s", all four consoles reset at run 802 and dialled again; every
-    helper "left its game for the room: room, seat and lobby held 240 s", "SAT1 ended the game - back to the room".
-  - Line drop: SAT3's DCD low and its call closed at run 793 (MODELED): its hook reset 16 fields later (carrier lost
-    while waiting) and its front end dialled again; the host played seat 3 as an idle pad, the other three played on
-    to runs 2578-2583, digests equal, 0 desyncs. 0 UART overruns on every console in all three runs.
-  - The same three on the unscrubbed build (match E71CB224 too): the same outcomes. In the host run one console's
+  fields after the hook armed, in a match (screenshots). 0 UART overruns on every console in every run.
+  - Guest leaves alone: SAT2's hook set its leave at run 781; its helper "pressed A+B+C+Start at run 780: leaving",
+    "our player leaves; the others play on", RESET; SAT2 reset 13 fields after its leave flag and its front end dialled
+    again. The host played seat 2 as an idle pad ("left at frame 784"); SAT1, SAT3 and SAT4 played on to runs
+    2592-2599, the same bundle digest on all three helpers at 600/1200/1800/2400, 0 desyncs (the host's hash compare).
+  - Host ends for all: SAT1's leave at run 789 (its helper: pressed at run 788); "the host, ends the game for everyone", "every console stops at frame
+    796", "every console is at frame 796 after 0.52 s", all four consoles reset at run 796 and dialled again; every
+    helper "left its game for the room: room, seat and lobby held 240 s".
+  - Line drop: SAT3's DCD low and its call closed (MODELED): its hook reset 20 fields later (carrier lost while
+    waiting) and its front end dialled again; the host played seat 3 as an idle pad from frame 790, the other three
+    played on to runs 2550-2553, digests equal, 0 desyncs.
+  - The same three on the build before the step-pad rule (E71CB224, scrubbed and unscrubbed): the same outcomes. In the host run one console's
     emulator stalled 1.5 s of wall time (the shared PC) and its helper left at run 710 ("our Saturn silent 1.5 s");
     the other three stopped at frame 797 and reset as above.
   - Before (A/B, the previous disc 5E9B64AE on the same helper): SAT2's A+B+C+Start said nothing to its helper; the

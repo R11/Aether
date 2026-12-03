@@ -391,7 +391,7 @@ static void ls_step(void)
     u16 pad, *row;
 
     sr = mask_irq();
-    pad = (u16)k4_field(&L, k4_acc, local_pad());
+    pad = (u16)k4_step_pad(&L, k4_acc, local_pad());
     k4_acc = 0;
     rx_all();
     ls_lead(&L);

@@ -87,6 +87,10 @@ int main(void)
                 row[i] = (ls_u16)a[1 + i];
             for (i = 0; i < 4; i++)
                 printf("%04x%c", k4_buttons(row, a[0], i), i < 3 ? ' ' : '\n');
+        } else if (!strcmp(cmd, "step")) {      /* step <acc> <this field's pad>: the step's pad, and leave */
+            sscanf(line, "%*s %x %x", &a[0], &a[1]);
+            n = k4_step_pad(&S, a[0], a[1]);
+            printf("%04x %u\n", n, S.leave);
         } else if (!strcmp(cmd, "field")) {     /* field <acc> <this field's pad>: the new acc, and leave */
             sscanf(line, "%*s %x %x", &a[0], &a[1]);
             n = k4_field(&S, a[0], a[1]);

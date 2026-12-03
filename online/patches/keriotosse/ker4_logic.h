@@ -80,4 +80,17 @@ static inline ls_u32 k4_field(struct ls *s, ls_u32 acc, ls_u32 pad)
     return acc | pad;
 }
 
+/* A step's pad: k4_field over the step's own field, then never St A C B unless our player is leaving. Presses from
+ * different fields (a load, a slow frame) must not add up to a combo nobody held: a bundle pad with all four ends the
+ * game for every console (measured on the previous disc; the path in the game is not located), and R11's helper idles
+ * only a pad whose LEAD says leaving. */
+static inline ls_u32 k4_step_pad(struct ls *s, ls_u32 acc, ls_u32 pad)
+{
+    ls_u32 p = k4_field(s, acc, pad);
+
+    if (!s->leave && (p & K4_LEAVE) == K4_LEAVE)
+        p &= ~K4_LEAVE;
+    return p;
+}
+
 #endif
