@@ -54,7 +54,8 @@ static int s_dos, s_byes;
  * the wait line, MAYU P2 */
 static int s_invited, s_in_room;
 static int s_ready_tail, s_mayu_ready;
-static int s_phase = SB_PH_IDLE;                               /* the room's start (ROOM's tail) */                         /* the ROOM tail's Ready bytes (a helper with ROOM_DO 19) */
+static int s_phase = SB_PH_IDLE;
+static int s_ms = -1;                                          /* the start's ms left in ROOM (-1: an older helper) */                               /* the room's start (ROOM's tail) */                         /* the ROOM tail's Ready bytes (a helper with ROOM_DO 19) */
 static uint8_t s_sent[16][2];                                  /* HELLO and POLL frames as they came: type, seq */
 static int s_nsent;
 static int s_hello_any, s_a5;                                  /* a HELLO came; 0xA5 bytes before the first one */
@@ -145,6 +146,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             if (s_ready_tail) {                                        /* (Aether) pings: none; Ready a row */
                 r[k++] = 0;
                 r[k++] = 3; r[k++] = 0; r[k++] = (uint8_t)(s_mayu_ready << 2);   /* count, BE mask: row 2 */
+                if (s_ms >= 0) { r[k++] = (uint8_t)(s_ms >> 8); r[k++] = (uint8_t)s_ms; }   /* 75830ff: start's ms */
             }
         }
         reply(SB_T_ROOM, seq, r, k);
@@ -220,12 +222,12 @@ static void go_online(void)
 
 static void connect(void)
 {
-    static const uint8_t hello[] = { SB_VERSION, 0, 0, 3, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
+    static const uint8_t hello[] = { SB_VERSION, 0, 0, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
     reset("GARY");
     go_online();
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1);
-    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x35F, AETHER */
+    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x435F (PINGS), AETHER */
     CHECK_INT(s_name_n, 5); CHECK(!memcmp(s_name, "\x04GARY", 5));
     CHECK_INT(om_glue_players(&g), 4);                            /* the 3 others in STATE, and us */
     {   /* a POLL at least every 2 s (120 frames at 60 Hz) */
@@ -786,8 +788,40 @@ static void countdown(void)
     s_phase = SB_PH_IDLE;
 }
 
+/* 75830ff: the helper's countdown. Its ms in every ROOM re-anchor the count (the phase stays IDLE meanwhile); 0 with
+ * the phase IDLE is a cancel, 0 with LOADING the load begun; the helper's LOAD never starts a local 5 s count then */
+static void helper_countdown(void)
+{
+    reset("GARY");
+    go_online();
+    s_ready_tail = 1; s_ms = 0;
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
+    s_ms = 3000; s_room_gen++;                                     /* the host pressed Start: 3 s left */
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK(u.count >= 1 && u.count <= 3);
+    s_ms = 4500; s_room_gen++;                                     /* re-anchored to the helper's clock */
+    frames(91);
+    CHECK(u.count >= 3 && u.count <= 5);
+    s_ms = 0; s_room_gen++;                                        /* the host cancelled: back to the room */
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
+    s_ms = 1; s_room_gen++;                                        /* again, due now */
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_COUNT);
+    s_ms = 0; s_phase = SB_PH_LOADING; s_room_gen++;               /* the load began */
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
+    s_load = 1;                                                    /* its LOAD: no local count after it */
+    frames(120);
+    CHECK_INT(u.count, 0); CHECK_INT(g.load.game, 0x12345678u);
+    s_ms = -1; s_ready_tail = 0; s_phase = SB_PH_IDLE;
+}
+
 int main(void)
 {
+    helper_countdown();
     countdown();
     stay_offline();
     ready_op();

@@ -262,11 +262,12 @@ static void invites(om_glue *g, om_onui *u)
     g->n_inv = n;
 }
 
-/* the room's start (its phase LOADING, or the helper's LOAD): OM_GLUE_COUNT_S counted down, once a start */
+/* the room's start: the helper's ms left (75830ff: ROOM's last field, re-anchored on every ROOM), or with an older
+ * helper OM_GLUE_COUNT_S counted here from its phase LOADING or its LOAD, once a start */
 #if OM_ON_COUNTDOWN
 static void count_from(om_glue *g, om_onui *u, uint32_t frame)
 {
-    if (g->cd) return;
+    if (g->cd || g->ms_known) return;
     g->cd = 1;
     g->cd_end = frame + g_fps * OM_GLUE_COUNT_S;
     om_onui_count(u, OM_GLUE_COUNT_S);
@@ -294,6 +295,16 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
         for (g->ridx[k] = 0xFFu, i = 0; i < s->n && i < SB_ROOM_ROWS; i++)
             if (!strcmp(s->row[i].name, u->room.m[k].name)) { g->ridx[k] = s->row[i].idx; break; }
     u->is_host = s->host == 0;
+#if OM_ON_COUNTDOWN
+    if ((g->ms_known = s->has_start_ms) != 0) {            /* the helper's count: everyone sees the same number */
+        if (s->start_ms) {
+            g->cd = 1;
+            g->cd_end = frame + ((uint32_t)s->start_ms * g_fps + 999u) / 1000u;
+            if (!u->count) om_onui_count(u, 1);           /* shown now; the step sets its seconds */
+        } else if (g->cd && s->phase == SB_PH_IDLE) count_off(g, u);   /* cancelled */
+        else if (g->cd) { g->cd = 0; g->cd_end = 0; om_onui_count(u, 0); }   /* the load began: on to the launch */
+    } else
+#endif
     if (s->phase == SB_PH_LOADING || s->phase == SB_PH_WAITING) count_from(g, u, frame);
     else if (s->phase == SB_PH_IDLE && g->cd) count_off(g, u);   /* cancelled (or over without a game) */
     u->sess.in_room = 1;
@@ -464,6 +475,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
 #if OM_ON_COUNTDOWN
     if (g->cd_end) {                                       /* the start's seconds, from its end (frames) */
         int32_t left = (int32_t)(g->cd_end - frame);
+        if (left <= 0 && g->ms_known) left = 1;            /* due: "1" until the helper's ROOM says the load began */
         if (left <= 0) g->cd_end = 0;
         om_onui_count(u, left <= 0 ? 0 : (uint8_t)((uint32_t)(left + (int32_t)g_fps - 1) / g_fps));
     }

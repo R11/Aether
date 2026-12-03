@@ -1,5 +1,5 @@
 /* menu/app/onglue.h -- Aether Online's link (in ONLINE.BIN): R11's switchboard client (online/sbc.c) driven for the
- * screens (menu/src/onui.c). Connecting: the modem, the call to the helper's code, HELLO (caps 0x35F, title
+ * screens (menu/src/onui.c). Connecting: the modem, the call to the helper's code, HELLO (caps 0x435F, title
  * "AETHER"), SET_NAME; then a POLL at least every 2 s. STATE / ROOMS / ROOM / LOAD become onui events, onui's requests
  * (om_onui.act) become ROOM_DO calls. Portable: the modem side is the om_nh_* calls (onnet.c on the Saturn, fakes
  * in menu/host-tests/test_onnet.c). HELLO, POLL, ROOMS and ROOM wait one try (1 s) at most a call
@@ -15,7 +15,8 @@
 #include "onui.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
-#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS)   /* 0x35F: a menu client that shows rooms */
+#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS)   /* 0x435F: a menu client that
+                                             * shows rooms, ROOM with pings, Ready and the start's ms */
 #define OM_GLUE_TITLE  "AETHER"
 #define OM_GLUE_DIAL_S 30u                  /* the call's time limit, s */
 #define OM_GLUE_POLL   90u                  /* frames between POLLs: under 2 s at 50 and 60 Hz */
@@ -71,7 +72,8 @@ typedef struct {
     uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
     uint32_t hold;
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
-    uint8_t cd;                             /* a start counted (until the room's start is over) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
+    uint8_t cd;                             /* a start counted (until the room's start is over) */
+    uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
     uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */

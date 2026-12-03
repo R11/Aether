@@ -18,6 +18,7 @@
 #define SB_CAP_LOADS_DISCS 0x00000100u /* client: mounts images itself (a Satiator menu); never in SB_CAPS */
 #define SB_CAP_ROOMS   0x00000200u    /* helper: ROOMS?, ROOM?, ROOM_DO; client: it shows rooms (never in SB_CAPS) */
 #define SB_CAP_LOBBY_DISC 0x00000400u /* helper: PICK of SB_PICK_LOBBY loads the lobby disc here */
+#define SB_CAP_PINGS   0x00004000u    /* (Aether) client: ROOM carries the pings, the Ready mask and the start's ms */
 #define SB_CAP_SAVE    0x00000800u    /* SAVE_PUT and SAVE? (a lockstep session's shared save); client: it sends one */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY)
@@ -166,6 +167,8 @@ typedef struct {
     uint32_t    game;
     int         n;
     uint8_t     n_ready;              /* (Aether) the rows the ROOM tail gave a Ready byte (0: an older helper) */
+    uint8_t     has_start_ms;         /* (Aether) the tail ends with start_ms (0: an older helper) */
+    uint16_t    start_ms;             /* ms the host's Start countdown has left: 0 none, 1 due, the load not begun */
     sb_member_t row[SB_ROOM_ROWS];    /* seated in seat order, then watching, then invited */
 } sb_room_t;
 
