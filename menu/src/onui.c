@@ -228,6 +228,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
             request(u, OM_LA_ANSWER, 0, 0);
         }
         u->dl = OM_DL_NONE;
+        if (dl == OM_DL_REJOIN) { u->dl = OM_DL_LEAVE_ROOM; u->dl_sel = 0; press_dialog(u, OM_PK_A); }   /* Leave it */
         return;
     }
     if (!(pk & OM_PK_A)) return;
@@ -250,6 +251,9 @@ static void press_dialog(om_onui *u, uint16_t pk)
         name_of(u, u->me);
         request(u, OM_LA_NAME, 0, 0);
         if (u->sess.st == OM_SS_ONLINE) to(u, OM_SC_SETTINGS, 1);   /* F1.b7: a new name, from Online settings */
+        break;
+    case OM_DL_REJOIN:                                     /* Rejoin: the room */
+        to(u, OM_SC_ROOM, 0);
         break;
     case OM_DL_LEAVE_ROOM:
         om_room_leave(&u->room, u->me);
@@ -591,6 +595,17 @@ void om_onui_event(om_onui *u, const om_lev *e)
     default:
         break;
     }
+}
+
+void om_onui_returned(om_onui *u, int back, const char *news)
+{
+    if (u->dl != OM_DL_NONE) return;
+    if (!back) {
+        if (u->sess.in_room) dialog(u, OM_DL_REJOIN, "", "");
+        return;
+    }
+    if (u->sess.in_room && u->sc == OM_SC_LOBBY) to(u, OM_SC_ROOM, 0);
+    if (news && *news) dialog(u, OM_DL_CANT_JOIN, news, "");
 }
 
 void om_onui_count(om_onui *u, uint8_t n)

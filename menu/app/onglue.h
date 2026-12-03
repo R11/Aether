@@ -72,6 +72,8 @@ typedef struct {
     uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
     uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
     uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
+    uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
+    char news[SB_NEWS_MAX + 1];             /* our room's last news line */
     uint32_t hold;
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
     uint8_t cd;                             /* a start counted (until the room's start is over) */

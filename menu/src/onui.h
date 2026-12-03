@@ -13,7 +13,7 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_TERMS };
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_GAMES };   /* JOINQ: A on a room: Play, Watch,
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_GAMES, OM_DL_REJOIN };   /* REJOIN: a redial found us in a room */   /* JOINQ: A on a room: Play, Watch,
                                                                                * Cancel (dl_sel) */   /* NAME_OK: "Use GARY?" (Yes /
        * Edit), A in the name editor; COUNT: the room's start counting down */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
@@ -95,4 +95,8 @@ int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch n
 #define OM_ON_COUNTDOWN 1
 #endif
 void om_onui_count(om_onui *u, uint8_t n);
+/* the first room read of a call (onglue.c): back from a room's game (back) -- on the room if we are still in it, the
+ * room's news (the helper's reason a start ended: "Cancelled by the host") as a notice; a plain redial that finds us
+ * in a room the helper held -- "Rejoin <room>?" (Rejoin / Leave it), never dropped in silently */
+void om_onui_returned(om_onui *u, int back, const char *news);
 #endif

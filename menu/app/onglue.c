@@ -298,6 +298,7 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
     g->note = s->note;
     g->rhandle = s->handle;
     g->rgame = s->game;
+    memcpy(g->news, s->news, sizeof g->news);
     if (!s->handle) return;
     om_glue_room_of(s, &u->room);
     for (k = 0; k < u->room.n && k < OM_ROOM_SLOTS; k++)
@@ -370,12 +371,12 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
             our_room(g, u, &room, frame);
         }
     }
-    if (g->back && (g->have & 2)) {                        /* back from a room's game: on our room, if still in it */
-        if (g->rhandle && u->sc == OM_SC_LOBBY && u->dl == OM_DL_NONE) {
-            u->sc = OM_SC_ROOM;
-            u->sel = 0;
-        }
-        g->back = 0;
+    if (g->first && (g->have & 2)) {                       /* the call's first room read: back from a room's game
+                                                            * (or a start that ended: the disc's return, R11's #8)
+                                                            * -- the room and its news; a redial in a held room --
+                                                            * Rejoin / Leave it */
+        om_onui_returned(u, g->back, g->news);
+        g->first = g->back = 0;
     }
 }
 
@@ -497,6 +498,7 @@ static void hello(om_glue *g, om_onui *u)
                                                                     * names one of them */
         (void)sbc_my_games(1, g->my_n, g->my_at);
     g->have = 0;
+    g->first = 1;
     g->n_inv = 0;
     g->page = 0;
     if (u->me[0] && !sbc_set_name(u->me)) {               /* taken: the name step, then its dialog */

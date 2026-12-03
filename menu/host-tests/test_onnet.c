@@ -46,7 +46,8 @@ static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
-static uint8_t s_note, s_refuse;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
+static uint8_t s_note, s_refuse;
+static const char *s_news = "";                                    /* ROOM's news line */                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
 static int s_hello_n, s_name_n;
 static uint32_t s_poll_at[512];
@@ -144,7 +145,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
             r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "GARY");
             r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "MAYU");
-            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = 0; r[k++] = 0;   /* phase, used, news seq, news "" */
+            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? 1 : 0);   /* phase, used, news seq, */
+            k += lenstr(r + k, s_news);                                                   /* news */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;                    /* next host, delay mode */
             r[k++] = 3; r[k++] = 0; r[k++] = 1; r[k++] = 0;            /* each row's place in the wait line */
             if (s_ready_tail) {                                        /* (Aether) pings: none; Ready a row */
@@ -514,11 +516,34 @@ static void back_to_room(void)
     go_online();
     frames(120);
     CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(g.back, 0);
-    reset("GARY");                                                 /* a plain Go online: the lobby, as before */
+    reset("GARY");                                                 /* a plain redial in a room the helper held: asked,
+                                                                   * never dropped in (2026-12-03) */
     s_in_room = 1; s_room_gen++;
     go_online();
     frames(120);
-    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.dl, OM_DL_REJOIN);
+    om_onui_press(&u, OM_PK_A);                                    /* Rejoin */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+    reset("GARY");
+    s_in_room = 1; s_room_gen++;
+    go_online();
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_REJOIN);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);     /* Leave it: the room left, the next one hosts */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+    reset("GARY");                                                 /* back after a start that ended (R11's #8: the disc
+                                                                   * returns, the helper's news says why): the room and
+                                                                   * the news */
+    s_in_room = 1; s_room_gen++; s_news = "Cancelled by the host";
+    g.back = 1;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    om_onui_press(&u, OM_PK_A);
+    s_news = "";
     reset("GARY");                                                 /* back, but the room is gone: the lobby */
     s_room_gen++;
     g.back = 1;

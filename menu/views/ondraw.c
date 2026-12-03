@@ -909,6 +909,10 @@ static void dialog(const om_onui *u, const om_odlobby *l)
     }
 #endif
     case OM_DL_RECONNECT_FAILED: ti = "Couldn't reconnect"; b[0] = "Try again"; b[1] = "Stay offline"; break;
+    case OM_DL_REJOIN:                                  /* a redial, the helper held our room */
+        cat(cat(cat(t, "Rejoin "), om_room_host(&u->room)), "'s room?");
+        ti = t; b[0] = "Rejoin"; b[1] = "Leave it";
+        break;
     case OM_DL_CONNTEST:                                /* the modem's link and the DreamPi's answer (frames: ~17 ms) */
         if (u->sess.st != OM_SS_ONLINE || !l->bps) { ln = "Go online first."; break; }
         cat(cat(num(cat(cat(num(t2, l->bps), " bps"), DOT "answers in "), l->rtt ? (uint32_t)l->rtt * 17u : 17u),
