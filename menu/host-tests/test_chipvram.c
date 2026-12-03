@@ -1,0 +1,130 @@
+/* menu/host-tests/test_chipvram.c -- the Online chip's text garbled after a popup or the screensaver (2026-12-02).
+ * The REAL ondraw.c (the chip) and the REAL pgeom.c popup slot layout (pdraw.c's alloc: lut = pool, tex = pool + 32,
+ * om_pd_slot_bytes) over a VDP1 VRAM ownership model: om_ut_* / om_v1_* are stubs that stamp who last wrote each VRAM
+ * byte, and every chip draw checks that the bytes its sprite reads still hold its own raster and colour table. The
+ * chip shares that VRAM with the popups (from OM_VRAM_SAVER) and the saver's logo, and re-rasterises only on a frame
+ * gap (ondraw.c: frame != last + 1). folders.c's fix, as modelled here: the chip is not drawn while a popup or the
+ * saver is up (the menu's frames go on, so the next chip draw sees a gap), and saver_stop steps s_frame by 2 (the saver
+ * does not advance it). Symptom when RED: the "In room · <game>" chip shows another screen's pixels. BSD-3-Clause. */
+#include "th.h"
+#include "omlayout.h"
+#include "ondraw.h"
+#include "pgeom.h"
+#include "uitext.h"
+#include "v1.h"
+#include "vdp2theme.h"
+
+static uint32_t own[0x80000];                           /* a write stamp per VRAM byte */
+static uint32_t stamp_of(const void *who, uint32_t key) { return (uint32_t)((uintptr_t)who * 2654435761u) ^ key ^ 1u; }
+static void wr(uint32_t a, uint32_t n, uint32_t st) { while (n--) own[a++] = st; }
+static uint32_t bad_draws, draws;
+static uint32_t tex_bytes(const om_ut *t) { return (uint32_t)(t->cap / 2u) * t->h; }
+static void chk(const om_ut *t)
+{
+    uint32_t st = stamp_of(t, t->key), i, bad = 0, n = tex_bytes(t);
+    draws++;
+    for (i = 0; i < n; i++) bad += own[t->tex + i] != st;
+    for (i = 0; i < 32; i++) bad += own[t->lut + i] != stamp_of(t, 0xC010u);
+    bad_draws += bad != 0;
+}
+static uint32_t hash(const char *s) { uint32_t h = 2166136261u; while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h | 1u; }
+
+/* uitext stubs: a raster only when the key changes (uitext.c), a LUT only when its inputs change */
+int om_ut_text(om_ut *t, int face, const char *s, int clipw)
+{
+    uint32_t k = hash(s) ^ (uint32_t)face, w = om_uf_width(&om_face_small, s);
+    (void)clipw;
+    if (k == t->key) return 0;
+    t->key = k;
+    t->w = (uint16_t)(w < t->cap ? w : t->cap);
+    t->full_w = t->w;
+    t->w8 = (uint16_t)((t->w + 7) & ~7);
+    wr(t->tex, tex_bytes(t), stamp_of(t, k));
+    return 0;
+}
+int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8) { (void)track8; return om_ut_text(t, face, s, 0); }
+void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256)
+{
+    if (t->lut_ok && t->fg == fg && t->bg == bg && t->fade == fade256) return;
+    t->fg = fg; t->bg = bg; t->fade = fade256; t->lut_ok = 1;
+    wr(t->lut, 32, stamp_of(t, 0xC010u));
+}
+void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter) { (void)t; (void)bg; (void)fill; (void)letter; }
+void om_ut_icon(om_ut *t, const om_icon *ic) { (void)t; (void)ic; }
+void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)x; (void)y; (void)pmod; (void)z; (void)t; }
+void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z) { (void)x; (void)base; (void)pmod; (void)z; chk(t); }
+void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
+                    int zclip, int z)
+{ (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; chk(t); }
+void om_ut_budget_us(int32_t us) { (void)us; }
+void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
+{ (void)x0; (void)y0; (void)x1; (void)y1; (void)color; (void)gour; (void)pmod; (void)z; }
+void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
+uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
+uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
+uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
+void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z)
+{ (void)xa; (void)ya; (void)xb; (void)yb; (void)color; (void)pmod; (void)z; }
+void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
+
+/* the popup: pdraw.c's alloc over the real om_pd_slots; it rasterises and colours every slot it shows */
+static uint32_t p_pool;
+static int pslot(void *ctx, int id, int i, int cap, int h)
+{
+    uint32_t bytes = om_pd_slot_bytes(cap, h), a = p_pool;
+    (void)ctx; (void)i;
+    if (p_pool + bytes > OM_VRAM_VERTAG_L) return 1;
+    p_pool += bytes;
+    wr(a, bytes, 0xB0B0B0B0u ^ (uint32_t)id);
+    return 0;
+}
+static void popup_open(void) { p_pool = OM_VRAM_SAVER; om_pd_slots(0, pslot, 0); }
+static void saver_logo(void) { wr(OM_VRAM_SAVER, 152u * 101u * 2u, 0x5A5A5A5Au); }   /* saverview.c om_saver_begin */
+
+static om_onui u;
+static om_odlobby l;
+static om_style sty;
+
+static uint32_t run(uint32_t f0, uint32_t n, uint32_t *bad)
+{
+    uint32_t f, b0 = bad_draws, d0 = draws;
+    for (f = f0; f < f0 + n; f++) om_ondraw(&u, &l, &sty, 256, f);
+    *bad = bad_draws - b0;
+    CHECK(draws - d0 >= n);                                 /* the chip did draw (its text sprite at least) */
+    return f;
+}
+
+int main(void)
+{
+    uint32_t f, bad;
+    memset(&u, 0, sizeof u);
+    u.sc = OM_SC_LIBRARY; u.dl = OM_DL_NONE; u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1;
+    l.game = "SATURN BOMBERMAN"; l.online = 3;
+
+    f = run(100, 3, &bad);                                   /* online, in a room, in the library */
+    CHECK_INT(bad, 0);
+    popup_open();                                            /* the chip drawn under an open popup, frames contiguous: */
+    f = run(f, 120, &bad);                                   /* the mechanism (RED before the fix) */
+    CHECK_INT(bad, 120 * 2);
+
+    memset(own, 0, sizeof own);                              /* the fix: no chip while the popup is up, frames go on */
+    f = run(f + 10, 3, &bad);
+    CHECK_INT(bad, 0);
+    popup_open();
+    f += 300;                                                /* the popup's frames: not drawn */
+    f = run(f, 120, &bad);
+    CHECK_INT(bad, 0);
+
+    memset(own, 0, sizeof own);                              /* the saver: its frames do not step s_frame */
+    f = run(f + 10, 3, &bad);
+    saver_logo();
+    f = run(f, 60, &bad);                                    /* waking with no gap: RED before the fix */
+    CHECK_INT(bad, 60 * 2);
+
+    memset(own, 0, sizeof own);                              /* the fix: saver_stop's s_frame += 2 */
+    f = run(f + 10, 3, &bad);
+    saver_logo();
+    f = run(f + 2, 60, &bad);
+    CHECK_INT(bad, 0);
+    return th_done("test_chipvram");
+}

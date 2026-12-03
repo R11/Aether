@@ -2266,6 +2266,8 @@ static void saver_frame(void)
 static OM_COLD void saver_stop(const om_card *c, const om_tree *t)
 {   /* the sprites back on offset A (still -255), then the menu fades in as after a launch */
     fade_ctx fc;
+    s_frame += 2;                                  /* a gap before the fade's first frame: the Online chip re-rasterises
+                                                    * (ondraw.c; the saver's VRAM held its pixels, s_frame stood still) */
     slColOffsetB(0, 0, 0);
     slColOffsetAUse(SPRON);
     fc.c = c; fc.t = t; fc.preload = 0; fc.vb_last = 0; fc.misses = 0;
@@ -2662,7 +2664,9 @@ static void frame_draw(const om_card *c, const om_tree *t)
     draw_list();
     draw_details();
     draw_cover(c, 256 - ovp, ov_on, ov_dx);
-    if (om_online_flags() & OM_ON_F_CHIP)                          /* online in the library: Online's status chip */
+    if ((om_online_flags() & OM_ON_F_CHIP) && !om_pop_active() && !s_idle_t.active)   /* online in the library: Online's
+                                                                    * status chip; not under a popup or the saver, whose
+                                                                    * rasters reuse its VRAM (test_chipvram) */
         om_online_draw(&Sty, 256, s_frame);
     if (om_online_flags() & OM_ON_F_SCREEN)                        /* an Aether Online screen (ONLINE.BIN) */
         om_online_draw(&Sty, 256, s_frame);
