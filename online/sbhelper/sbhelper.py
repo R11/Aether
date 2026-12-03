@@ -231,7 +231,7 @@ GAMES_ROWS = 40             # entries per D_GAMES datagram
 LS_MAGIC = 0x4C53           # START's seed is LS_MAGIC << 16 | seats << 8 | wire when master is LS_MASTER
 LS_MASTER = 2
 LS_TRANSPORT = 12           # (Aether) a transport game's slot (patches/warcraft-ii): its own protocol bytes, never a pad
-LS_WIDTHS = (1, 2, LS_TRANSPORT)   # bytes per pad, which is also the wire version in START's seed
+LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)   # bytes per pad, which is also the wire version in START's seed
 LS_SEATS_MAX = 12           # two six-player multitaps
 LS_DELAY = 4                # input delay in frames (a pad sampled at run n is played at run n + delay)
 LS_QUEUE = 8                # bundles the Saturn can hold: never more than LS_QUEUE - 1 sent ahead of its run
@@ -288,9 +288,9 @@ LS_REPORT_S = 10.0
 LS_DIGEST_EVERY = 600       # frames: each helper logs a digest of every bundle so far, to compare across seats
 LS_STALL, LS_VALID = 0x80, 0x40     # up-packet info bits; aux in the low 6 bits, by run % 4
 LS_AUX = ("hash", "stalls", "drops", "rx_bad")
-LS_SYNC = {1: 0xFF, 2: 0xFFFF, LS_TRANSPORT: (1 << 96) - 1}  # a pad no D-pad can press: the console waits at one of
+LS_SYNC = {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF, LS_TRANSPORT: (1 << 96) - 1}  # a pad no D-pad can press: the console waits at one of
                                                              # its game's sync points (a transport hook sends none)
-LS_ABSENT = {1: 0xFE, 2: 0xFFFE, LS_TRANSPORT: (1 << 96) - 2}    # no console in this seat at the start: no pad
+LS_ABSENT = {1: 0xFE, 2: 0xFFFE, 4: 0xFFFFFFFE, LS_TRANSPORT: (1 << 96) - 2}    # no console in this seat at the start: no pad
 LS_SESSION_FILE = "sbhelper_session.json"
 STATUS_FILE = "sbhelper_status.json"   # (Aether) idle / in call / in game, for the service's updater
 START_LOAD_S = 60.0         # a room's host is asked what to do about the consoles not loaded by then
@@ -322,7 +322,8 @@ ROOM_GAMES = (("BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6, K_LOCK
               ("DEATH TANK ZWEI", 7, K_LOCKSTEP, 2, 6), ("WINTER HEAT 4P", 4, K_LOCKSTEP, 2, 6),
               ("KERIOTOSSE 4P", 4, K_LOCKSTEP, 2, 6),  # the 4P disc's title (patches/keriotosse/mkker4.py); the
                                                        # 2-console relay disc (KERIOTOSSE) takes the default
-              ("WARCRAFT II 2P", 2, K_LOCKSTEP, LS_TRANSPORT, 6))  # patches/warcraft-ii (the relay disc is
+              ("WARCRAFT II 2P", 2, K_LOCKSTEP, LS_TRANSPORT, 6),
+              ("GUNGRIFFON II 2P", 2, K_LOCKSTEP, 4, 6))       # the Gungriffon II port: 4-byte pads  # patches/warcraft-ii (the relay disc is
                                                                      # WARCRAFT II XBAND: the default)
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
 RF_PRIVATE, RF_PLAYING, RF_MINE, RF_HOST, RF_INVITED, RF_CLOSED = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20

@@ -54,6 +54,21 @@ class Games(unittest.TestCase):
         self.assertEqual(sb.game_seats("KERIOTOSSE 4P"), (4, sb.K_LOCKSTEP, 2, 6))    # mkker4.py TITLE
         self.assertEqual(sb.game_seats("KERIOTOSSE"), (2, sb.K_RELAY, 1, 0))          # the 2-console relay disc
 
+    def test_gungriffon_ii_2p_is_two_seats_of_four_byte_pads(self):
+        self.assertEqual(sb.game_seats("GUNGRIFFON II 2P"), (2, sb.K_LOCKSTEP, 4, 6))
+        self.assertIn(4, sb.LS_WIDTHS)
+        self.assertEqual((sb.LS_SYNC[4], sb.LS_ABSENT[4]), (0xFFFFFFFF, 0xFFFFFFFE))
+
+    def test_four_byte_pads_travel_whole_and_lose_only_a_quit(self):
+        f = sb.LsFeed(0, 2, 6, width=4)
+        out = f.feed(sb.ls_up(0, 0x12345678, width=4) + sb.ls_up(1, 0xFFFFFFFF, width=4) +
+                     sb.ls_up(2, 0xFFFFFFFE, width=4) + sb.ls_up(3, 0x8F00AA55, width=4))
+        self.assertEqual([p for _, p in out], [0x12345678, 0xFFFFFFFF, 0xFFFFFFFE, 0x8000AA55])
+        g = sb.LsFeed(0, 2, 6, width=4)
+        g.feed(b"".join(sb.ls_up(r, 0x0F000000, width=4) for r in range(sb.LS_QUIT_RUNS + 2)))
+        self.assertTrue(g.quit)
+        self.assertEqual(sb.ls_pad(0x12345678, 4), 0x12345678)
+
 
 class Pack(unittest.TestCase):
     def test_the_line_travels_at_the_end_of_the_room_and_an_older_body_has_none(self):
