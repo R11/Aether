@@ -10,6 +10,41 @@
 #include "artjob.h"
 #include "satiator.h"
 #include "sd.h"
+#ifdef __sh__
+uint16_t om_ut_frc(void);                                          /* menu/ui/uitext.h: the SH-2 FRT */
+uint32_t om_ut_frc_us(uint16_t ticks);
+typedef uint16_t aj_t;
+static aj_t aj_t0(void) { return om_ut_frc(); }
+static uint32_t aj_since(aj_t t0) { return om_ut_frc_us((uint16_t)(om_ut_frc() - t0)); }
+#else
+uint32_t (*om_aj_host_us)(void);
+typedef uint32_t aj_t;
+static aj_t aj_t0(void) { return om_aj_host_us ? om_aj_host_us() : 0u; }
+static uint32_t aj_since(aj_t t0) { return om_aj_host_us ? om_aj_host_us() - t0 : 0xFFFFFFFFu; }
+#endif
+
+/* this frame's reads: at most `left`; past the first, one more only if a read as long as the last full S_MAXBUF one
+ * (s_read_us, never under OM_AJ_EST_MIN_US; none measured yet: no second read) still ends inside OM_AJ_BUDGET_US of
+ * the step's start */
+typedef struct { uint32_t left, done; aj_t t0; } aj_budget;
+static uint32_t s_read_us;
+
+static int aj_room(aj_budget *b)
+{
+    uint32_t t, est = s_read_us > OM_AJ_EST_MIN_US ? s_read_us : OM_AJ_EST_MIN_US;
+    if (!b->left) return 0;
+    if (!b->done) return 1;
+    t = aj_since(b->t0);
+    if (!s_read_us || t > OM_AJ_BUDGET_US || OM_AJ_BUDGET_US - t < est) { b->left = 0; return 0; }
+    return 1;
+}
+
+static void aj_spent(aj_budget *b, aj_t r0, int n)
+{
+    if (n == S_MAXBUF) s_read_us = aj_since(r0);
+    b->done++;
+    b->left--;
+}
 
 enum { P_IDLE, P_BOX, P_COVER, P_JP, P_DONE };
 
@@ -144,10 +179,11 @@ void om_artjob_start(om_artjob *j, const om_artpak *art, const om_lib_entry *e, 
     next_after_cover(j);                                            /* step 4: placeholder */
 }
 
-static int pump(om_artjob *j, uint32_t *budget)
+static int pump(om_artjob *j, aj_budget *b)
 {
-    while (*budget && j->si < j->nseg) {
+    while (j->si < j->nseg && aj_room(b)) {
         uint32_t n = j->seg[j->si].len - j->pos;
+        aj_t r0 = aj_t0();
         int r;
         if (n > S_MAXBUF) n = S_MAXBUF;
         if (j->pos == 0 && (r = s_seek(j->fd, (int)j->seg[j->si].off, C_SEEK_SET)) < 0) return om_sd_err(r);
@@ -157,12 +193,12 @@ static int pump(om_artjob *j, uint32_t *budget)
             if (!r && !j->pos) return OM_E_SHORT;
             j->seg[0].len = j->pos + (uint32_t)r;
             j->si = 1;
-            (*budget)--;
+            aj_spent(b, r0, r);
             return 1;
         }
         if (r == 0) return OM_E_SHORT;
         j->pos += (uint32_t)r;
-        (*budget)--;
+        aj_spent(b, r0, r);
         if (j->pos == j->seg[j->si].len) {
             if (j->phase == P_BOX) {                                /* filled to cap - 4: one byte more is too big */
                 uint32_t extra;
@@ -194,17 +230,18 @@ static void copy_jp(om_art_out *out, const om_art_entry *e, const uint8_t *src)
 
 int om_artjob_step(om_artjob *j, om_art_out *out, uint32_t max_reads)
 {
-    uint32_t budget = max_reads;
+    aj_budget b;
     om_tga_info ti;
     int r;
+    b.left = max_reads; b.done = 0; b.t0 = aj_t0();
     while (j->phase != P_DONE && j->phase != P_IDLE) {
-        r = pump(j, &budget);
+        r = pump(j, &b);
         if (r < 0) {
             fail(j, r, j->phase != P_BOX ? "ART: ART.PAK read" : r == OM_E_FULL ? "ART: BOX.TGA too big" : "ART: BOX.TGA read");
             if (j->phase != P_BOX) { om_artjob_release(); close_fd(j); j->phase = P_DONE; break; }   /* reopened next job */
             close_fd(j);
             next_after_cover(j);                                    /* a bad BOX.TGA: the JP title may still come */
-            if (!budget) break;
+            if (!b.left) break;
             continue;
         }
         if (r == 0)
@@ -238,7 +275,7 @@ int om_artjob_step(om_artjob *j, om_art_out *out, uint32_t max_reads)
             }
             j->phase = P_DONE;
         }
-        if (!budget)
+        if (!b.left)
             break;
     }
     if (j->phase == P_DONE || j->phase == P_IDLE) {

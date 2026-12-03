@@ -8,7 +8,12 @@
 #include "omlayout.h"
 #include "tga.h"
 
-#define OM_AJ_READS_PER_STEP 1   /* floor(8 ms / 8.2 ms) at 245 KB/s (user's card, FW163), at least 1 */
+/* reads a frame (2026-12-02): the first always, another only while one more read as long as the last measured 2 KB
+ * read still ends inside OM_AJ_BUDGET_US of the step's start -- the M3 rule floor(8 ms / t_read), at least 1, on the
+ * read time measured on this card: 1 at the user's 245-296 KB/s (6.9-8.2 ms), more on a faster card */
+#define OM_AJ_READS_PER_STEP 4
+#define OM_AJ_BUDGET_US      8000u
+#define OM_AJ_EST_MIN_US     2500u  /* a read is never estimated below this (as loading.c's preload) */
 #define OM_HERO_PLACEHOLDER  0
 #define OM_HERO_BOX          1
 #define OM_HERO_PAK          2
@@ -49,4 +54,8 @@ void om_artjob_cancel(om_artjob *j);
 /* big-card stutter (2026-11-23): ART.PAK stays open across jobs (one path resolution per card load, not per cover);
  * this closes it -- before any other SD file opens (om_art_invalidate), and before a BOX.TGA fallback opens */
 void om_artjob_release(void);
+#if !defined(__sh__)
+/* host tests: the clock the time budget reads (microseconds); NULL = no clock, one read a step */
+extern uint32_t (*om_aj_host_us)(void);
+#endif
 #endif

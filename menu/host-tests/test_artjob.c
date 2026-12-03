@@ -4,6 +4,9 @@
 #include "sd.h"
 
 extern int fake_reads;
+extern uint64_t fake_us;                                           /* fake_satiator's clock: a read = len / 296 KB/s */
+static uint32_t s_scale = 1;                                       /* the card's clock as the job sees it: fake_us / k */
+static uint32_t clock_us(void) { return (uint32_t)(fake_us / s_scale); }
 static uint32_t stage32[(130 * 1024) / 4];
 static om_art_out out;
 static om_artjob j;
@@ -32,6 +35,24 @@ static int run(int *steps)
         if (n > 1000) { CHECK(0); break; }
     }
     *steps = n;
+    return n;
+}
+
+/* 2026-12-02 (speed): the time budget on a clock. Returns the steps; *most = the most reads in one step, *over = the
+ * steps that read more than once and ran past OM_AJ_BUDGET_US of SD time (must be 0) */
+static int run_clocked(int *most, int *over)
+{
+    int n = 0;
+    *most = 0; *over = 0;
+    for (;;) {
+        int before = fake_reads, done;
+        uint32_t t0 = clock_us();
+        n++;
+        done = om_artjob_step(&j, &out, OM_AJ_READS_PER_STEP);
+        if (fake_reads - before > *most) *most = fake_reads - before;
+        if (fake_reads - before > 1 && clock_us() - t0 > OM_AJ_BUDGET_US) (*over)++;
+        if (done || n > 1000) break;
+    }
     return n;
 }
 
@@ -170,6 +191,30 @@ int main(void)
     CHECK_INT(j.err, OM_E_FULL);
     CHECK_STR(j.errmsg, "ART: BOX.TGA path too long");
     CHECK_INT(j.hero_src, OM_HERO_PLACEHOLDER);
+    /* 11. 2026-12-02 (speed): reads a frame by the measured time. The folder art of case 1 (thumb + 51,200 B hero):
+     * at the host card's 296 KB/s (6.9 ms a 2 KB read) one read a frame, as the fixed rule gave; on a card four times
+     * faster (the same clock / 4: 1.7 ms a read) as many as fit 8 ms; never a multi-read frame past the budget */
+    {
+        int s1, s4, most1, most4, over1, over4, base;
+        om_artjob_start(&j, &a, NULL, "RPG", (uint8_t *)stage32, sizeof stage32);
+        run(&base);                                                /* no clock: one read a step */
+        om_aj_host_us = clock_us;
+        s_scale = 1;
+        om_artjob_start(&j, &a, NULL, "RPG", (uint8_t *)stage32, sizeof stage32);
+        s1 = run_clocked(&most1, &over1);
+        CHECK_INT(j.hero_src, OM_HERO_PAK); CHECK_INT(j.err, 0);
+        CHECK_INT(most1, 1); CHECK_INT(over1, 0); CHECK_INT(s1, base);
+        s_scale = 4;
+        om_artjob_start(&j, &a, NULL, "RPG", (uint8_t *)stage32, sizeof stage32);
+        s4 = run_clocked(&most4, &over4);
+        CHECK_INT(j.hero_src, OM_HERO_PAK); CHECK_INT(j.err, 0);
+        CHECK(most4 > 1); CHECK(most4 <= OM_AJ_READS_PER_STEP); CHECK_INT(over4, 0);
+        CHECK(s4 * 2 < s1);
+        printf("test_artjob: folder art steps: no clock %d, 296 KB/s %d (most %d a step), 1.18 MB/s %d (most %d)\n",
+               base, s1, most1, s4, most4);
+        om_aj_host_us = 0;
+        s_scale = 1;
+    }
     free(m); free(pak);
     return th_done("test_artjob");
 }
