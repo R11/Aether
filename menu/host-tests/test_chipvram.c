@@ -57,8 +57,9 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
                     int zclip, int z)
 { (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; chk(t); }
 void om_ut_budget_us(int32_t us) { (void)us; }
+static int s_chip_x1;                                   /* the header chip's right edge (its frame: y 11..25) */
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
-{ (void)x0; (void)y0; (void)x1; (void)y1; (void)color; (void)gour; (void)pmod; (void)z; }
+{ (void)x0; (void)color; (void)gour; (void)pmod; (void)z; if (y0 == 11 && y1 == 25 && x1 > s_chip_x1) s_chip_x1 = x1; }
 void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
 uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
 uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
@@ -133,6 +134,9 @@ int main(void)
 
     f = run(100, 3, &bad);                                   /* online, in a room, in the library */
     CHECK_INT(bad, 0);
+    /* hardware 2026-12-03: the chip sat too close to the clock (the menu's, right-aligned to 310: "10:30" in the
+     * title face starts near 280); its right edge is 14 px clear of that now */
+    CHECK(s_chip_x1 > 200 && s_chip_x1 <= 280 - 14);
     popup_open();                                            /* the chip drawn under an open popup, frames contiguous: */
     f = run(f, 120, &bad);                                   /* the mechanism (RED before the fix) */
     CHECK_INT(bad, 120 * 2);

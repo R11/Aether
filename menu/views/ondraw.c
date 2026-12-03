@@ -209,6 +209,8 @@ static const char *game_of(const om_onui *u, const om_odlobby *l)
 }
 
 /* --- header chip, crumb, button bar ---------------------------------------------------------------------------- */
+#define CHIP_X1 266                                     /* the chip's right edge: 14 px clear of the clock (hardware
+                                                         * 2026-12-03: 8 px read as touching it) */
 static void chip(const om_onui *u, const om_odlobby *l)
 {
     char t[40], *o = t;
@@ -220,10 +222,10 @@ static void chip(const om_onui *u, const om_odlobby *l)
     else num(cat(o, "Online" DOT), l->online);
     w = sw(t) + (u->sess.in_room && u->sess.st == OM_SS_ONLINE ? sw(game_of(u, l)) : 0);
     if (w > 100) w = 100;
-    x0 = 272 - w - 20;                                  /* the wordmark ends near 150, the clock starts near 280 */
+    x0 = CHIP_X1 - w - 20;                              /* the wordmark ends near 150, the clock starts near 280 */
     f = mix(bgat(x0, 18), BLACK, 110);
-    rect(x0, 11, 272, 25, k, ZO_PANEL);
-    rect(x0 + 1, 12, 271, 24, f, ZO_BAR);
+    rect(x0, 11, CHIP_X1, 25, k, ZO_PANEL);
+    rect(x0 + 1, 12, CHIP_X1 - 1, 24, f, ZO_BAR);
     rect(x0 + 6, 16, x0 + 10, 20, k, ZO_DECO);
     pen(mix(k, 0xFFFF, 150), f);
     s_clip = 100;
