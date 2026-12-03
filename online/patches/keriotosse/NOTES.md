@@ -83,7 +83,7 @@ module index = stage + 11).
   each Saturn paced at 16 per 2 emulated fields at 14400 baud spacing). Every switchboard launched the game and every
   hook took the mailbox (session from frame 1287-1289); VS select, then a four-fighter GAME1 match; 0 desyncs (the
   host's RNG hash compare) and the same bundle digest on all four helpers to bundles 0-3599; 0 rx errors, 0
-  go-backs. P1 holding A+B+C+Start: all four consoles reset at the same run (0x42D) and came back to the switchboard.
+  go-backs. P1 holding A+B+C+Start: all four consoles reset at the same run (0x42D; the helper of that date) and came back to the switchboard.
   An earlier run without the rig's pacing (the helper paces by wall time; the rig ran at 0.4x real time) overran
   the kit's 16-byte FIFO 1,000-2,000 times per console and logged desyncs: the 8-bit check let corrupted bundles
   through. On a real line the helper's pacing keeps the FIFO from overrunning; not measured on hardware.
