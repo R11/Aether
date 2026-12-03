@@ -11,6 +11,8 @@ void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel);
  * 128x200 cover (shown 100x156), otherwise 160x160 (shown 100x100: square art, folder art). Returns 0 when there is no
  * art (the view draws its NO ART card). */
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall);
+/* 1 when the hero shown is library entry idx's own art (a launch's loading screen: never another game's cover) */
+int om_art_shows(uint16_t idx);
 int om_art_jp(uint32_t *tex, int *w, int *h);           /* the JP-title bitmap (4 bpp LUT at OM_VRAM_LUT), 0 if none */
 void om_art_jp_lut(uint16_t fg, uint16_t bg);           /* RGB555 text colour and the backdrop under it */
 int om_art_loading(void);                               /* a selection's art is not on screen yet (shimmer) */
@@ -29,6 +31,14 @@ int om_art_cache_claim(void);          /* after the UI pool is laid out: C2 join
 int om_art_cache_slots(void);          /* VRAM cover slots in use by the cache (4 or 5) */
 uint32_t om_art_cache_hits(void);      /* selections shown straight from the cache */
 void om_art_theme_changed(void);       /* the tiles follow the theme: re-drawn */
+/* Aether Online (ONLINE.BIN writes these, the menu's own art job does the work):
+ * om_art_want_lib: LIBRARY.IDX entry + 1 whose cover om_art_tick loads and om_art_hero shows in place of the library's
+ *   selection (same cache, rest and upload as a library cover); 0 = the library's selection again. An entry past the
+ *   library shows no art. No prefetch while set.
+ * om_art_hold: 1 = no SD command from art this frame (no job start, read step, cancel or prefetch: the link is waiting
+ *   for a reply on its polled UART); a started VRAM upload still steps. Set it every frame (0 when quiet). */
+extern uint16_t om_art_want_lib;
+extern uint8_t om_art_hold;
 /* Idle frames (the cursor at rest, nothing loading): prefetch cur, +1, -1, +2, -2 of the view's items. */
 void om_art_prefetch(const om_card *c, const om_tree *t, const om_item *items, uint16_t n, uint16_t cur);
 #endif

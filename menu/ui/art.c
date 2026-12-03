@@ -59,6 +59,9 @@ static uint32_t s_job_key = OM_ART_NONE;
 static uint8_t s_job_on, s_job_pf, s_upload, s_up_chunk, s_job_meta;
 static int s_up_slot = -1;
 static uint32_t s_pf_hits;                     /* diagnostics: selections served from the cache */
+uint16_t om_art_want_lib;                      /* art.h: Online's cover (LIBRARY.IDX entry + 1), 0 the library's */
+uint8_t om_art_hold;                           /* art.h: Online's link waits for a reply: no SD command from here */
+static om_item s_on_it;
 
 static void vram16(uint32_t off, const uint16_t *src, uint32_t words)
 {
@@ -237,16 +240,22 @@ static void upload_step(void)
 static void job_tick(void)
 {
     if (!s_job_on) return;
-    if (s_upload) upload_step();
-    else if (om_artjob_step(&s_job, &s_out, OM_AJ_READS_PER_STEP)) job_done();
+    if (s_upload) upload_step();                                /* VRAM only: steps under om_art_hold too */
+    else if (!om_art_hold && om_artjob_step(&s_job, &s_out, OM_AJ_READS_PER_STEP)) job_done();
 }
 
 void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel)
 {
-    uint32_t id = key_of(sel);
+    uint32_t id;
+    if (om_art_want_lib) {                                      /* an Online screen's game in place of the selection */
+        s_on_it.kind = OM_IT_GAME;
+        s_on_it.idx = (uint16_t)(om_art_want_lib - 1u);
+        sel = s_on_it.idx < c->lib.count ? &s_on_it : NULL;    /* past the library: no art */
+    }
+    id = key_of(sel);
     if (id != s_want) { s_want = id; s_still = 0; }
     else if (s_still < 0xFFFFu) s_still++;
-    if (s_job_on && !s_upload && s_job_key != id &&
+    if (!om_art_hold && s_job_on && !s_upload && s_job_key != id &&
         (!s_job_pf || (id != OM_ART_NONE && om_ac_find(&s_ac, id) < 0 && !om_ac_noart(&s_ac, id))))
         job_cancel();                                           /* the cursor moved: a load for another item goes, and
                                                                  * a prefetch yields to a selection that needs reading
@@ -264,7 +273,7 @@ void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel)
         } else if (om_ac_noart(&s_ac, id)) {
             show(id, -1);
             s_msg[0] = 0;
-        } else if (!s_job_on && s_still >= s_debounce)
+        } else if (!s_job_on && !om_art_hold && s_still >= s_debounce)
             job_start(c, t, id, 0);
     }
     job_tick();
@@ -282,7 +291,7 @@ static int need(void *ctx, int i)
 void om_art_prefetch(const om_card *c, const om_tree *t, const om_item *items, uint16_t n, uint16_t cur)
 {   /* idle frames only: the selection is settled and nothing is loading */
     int i;
-    if (!items) return;
+    if (!items || om_art_want_lib || om_art_hold) return;      /* no prefetch for the library under an Online screen */
     s_pit = items;
     if (s_job_on && s_job_pf && !s_upload && s_job_key != s_want) {   /* still within cur +- radius? else dropped */
         int k, in = 0;
@@ -308,6 +317,8 @@ int om_art_hero(uint32_t *tex, int *w, int *h, int *tall)
     *h = *tall ? 200 : 160;
     return 1;
 }
+
+int om_art_shows(uint16_t idx) { return s_slot >= 0 && s_shown == (((uint32_t)OM_IT_GAME << 16) | idx); }
 
 int om_art_jp(uint32_t *tex, int *w, int *h)
 {

@@ -31,6 +31,9 @@ EXTRA_test_sattimeout := ../lib/satiator/satiator.c
 CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
 EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
+# Aether Online's cover through the menu's art loader (ui/art.c: om_art_want_lib, om_art_hold), the art job faked
+EXTRA_test_artonline := ../ui/art.c
+CFLAGS_test_artonline := -Istub_art -I../ui -I../views -Wno-int-to-pointer-cast
 # big-card stutter (2026-11-23): path commands per rest frame / per ART.PAK cover
 EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
 # hardware report on 3c64908: 200 launch-panel open/close cycles, the SD side (art job, IP.BIN read, read-ahead)
