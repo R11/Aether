@@ -405,6 +405,7 @@ class Patcher(unittest.TestCase):
         sym = mkg5.symbols(HERE / "build" / "hook.sym")
         new = mkg5.patch_files(files, hook, sym)
         self.assertEqual(mkg5.verify(files, new, hook, sym), [])
+        self.assertNotEqual(mkg5.verify(files, dict(new, **{mkg5.ROBSYS: files[mkg5.ROBSYS]}), hook, sym), [])
         for site in mkg5.SITES[:3] + mkg5.SITES[-2:]:
             bad = dict(files)
             b = bytearray(bad["GAME2/0"])
@@ -412,6 +413,12 @@ class Patcher(unittest.TestCase):
             bad["GAME2/0"] = bytes(b)
             with self.assertRaises(SystemExit):
                 mkg5.patch_files(bad, hook, sym)
+        bad = dict(files)
+        b = bytearray(bad[mkg5.ROBSYS])
+        b[mkg5.SOFTRESET[2] - mkg5.ROBSYS_LOAD + 1] ^= 1
+        bad[mkg5.ROBSYS] = bytes(b)
+        with self.assertRaises(SystemExit):
+            mkg5.patch_files(bad, hook, sym)
         bad = dict(files)
         b = bytearray(bad["GAME2/0"])
         b[mkg5.IP_OFF + mkg5.CDWAIT - mkg5.IP_BASE + 5] ^= 1
