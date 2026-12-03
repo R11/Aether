@@ -210,6 +210,25 @@ def test_check_names_a_patch_that_is_not_what_the_list_says(tmp_path):
     assert "missing" in M.check(doc, tmp_path)[0]
 
 
+GAMESDB = Path(__file__).resolve().parents[2] / "build" / "db" / "GAMES.DB"     # the builder's output (package.ps1)
+
+
+@pytest.mark.skipif(not GAMESDB.is_file(), reason="build/db/GAMES.DB not built on this machine")
+def test_every_base_is_a_gamesdb_game():
+    """The Card Manager and the menu show a list entry by its base disc's GAMES.DB name (the title is an internal key):
+    every base product code must reach a GAMES.DB key through the card scan's own matcher (MK-81070 -> 81070)."""
+    from omsat.gamesdb import read_gamesdb
+    from omsat.match import Matcher
+    recs, _, aliases = read_gamesdb(GAMESDB.read_bytes())
+    by = {r.key: r for r in recs}
+    m = Matcher(by.keys(), aliases)
+    for g in M.load_json(M.JSON)["games"]:
+        assert g["base"], g["title"]
+        for b in g["base"]:
+            r = m.match(b["product"], b["region"])
+            assert r.key in by and by[r.key].title_en, (g["title"], b["product"], r)
+
+
 def test_the_json_keeps_its_format():
     text = M.JSON.read_text(encoding="utf-8")
     assert json.dumps(json.loads(text), indent=2) + "\n" == text
