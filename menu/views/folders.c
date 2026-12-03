@@ -2169,10 +2169,18 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
 }
 
 static uint16_t s_go_row = 0xFFFFu;        /* Aether Online: the room's game (the helper's LOAD), else the row's */
+static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key);
+
 static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, const om_card_bufs *bufs)
 {
     uint16_t row = s_go_row != 0xFFFFu ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
+    if (s_go_row == 0xFFFFu && om_browse_in_aether(&s_b, row)) {   /* an Aether Online disc starts only from a room
+                                                                     * (the user's rule): Aether Online instead */
+        s_launch_pick = 0xFFFFu;
+        online_row(bufs, OM_ON_KEY_ROW);
+        return;
+    }
     /* the disc to start (2026-11-27): the panel's Disc row's choice for this row, else the row's own image */
     uint16_t idx = s_launch_pick < c->lib.count && om_discset_row(&c->lib, s_launch_pick) == row
                    ? s_launch_pick : row;

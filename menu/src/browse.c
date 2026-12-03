@@ -3,12 +3,13 @@
 #include "browse.h"
 #include "discset.h"
 #include "msort.h"
+#include "om_fmt.h"
 #include "settings.h"
 
 static const char *const k_vroot[OM_VR_COUNT] = { "Favorites", "Recently Played", "A-Z", "Genre", "Region" };   /* American spelling (addendum 7) */
 static const char *const k_region[5] = { "Japan", "Asia (NTSC)", "North America", "Europe/PAL", "Brazil" };  /* bits J T U E B */
 
-static const char k_bucket[OM_BK_COUNT][18] = { "AetherOnlineGames", "XBAND & NetLink" };   /* the Card Manager's */
+static const char k_bucket[OM_BK_COUNT][18] = { "AetherOnlineGames", "XBAND & NetLink", "Online Homebrew" };   /* the CM's */
 
 const char *om_vroot_name(uint8_t vr) { return vr < OM_VR_COUNT ? k_vroot[vr] : "?"; }
 
@@ -23,9 +24,15 @@ static void find_buckets(om_browse *b)
                 b->bucket[k] = t->items[i].idx;
 }
 
-static int is_bucket(const om_browse *b, uint16_t x) { return x == b->bucket[OM_BK_AETHER] || x == b->bucket[OM_BK_XBAND]; }
+static int is_bucket(const om_browse *b, uint16_t x)
+{
+    uint32_t k;
+    for (k = 0; k < OM_BK_COUNT; k++)
+        if (x && x == b->bucket[k]) return 1;
+    return 0;
+}
 
-static void add(om_browse *b, uint8_t kind, uint16_t idx)
+static __attribute__((noinline)) void add(om_browse *b, uint8_t kind, uint16_t idx)   /* noinline: its callers inline it otherwise */
 {
     if (b->n < OM_VIEW_CAP) {
         b->view[b->n].kind = kind;
@@ -144,16 +151,13 @@ static void rebuild(om_browse *b)
         const om_tree *t = b->tree;
         uint16_t f = b->loc.arg;
         uint32_t nother = 0;
-        if (f == 0) {
-            if (b->online) add(b, OM_IT_ONLINE, 0);                     /* Aether Online: the first row */
-            for (i = 0; i < OM_BK_COUNT; i++)                           /* then the online buckets (2026-12-02) */
-                if (b->bucket[i]) add(b, OM_IT_FOLDER, b->bucket[i]);
+        if (f == 0 && b->online) add(b, OM_IT_ONLINE, 0);              /* Aether Online: the first row */
+        if (f == 0)
             for (i = 0; i < OM_VR_COUNT; i++) add(b, OM_IT_VROOT, (uint16_t)i);   /* spec §7.4: above the card tree */
-        }
         for (i = t->start[f]; i < (uint32_t)t->start[f] + t->count[f]; i++) {   /* the folders */
             uint16_t x = t->items[i].idx, r;
             if (t->items[i].kind == 0) {
-                if (f == 0 && is_bucket(b, x)) continue;               /* pinned above */
+                if (f == 0 && is_bucket(b, x)) continue;               /* reached from the Online row's popup */
                 if ((r = fold_row(b, x)) == 0xFFFF) b->scratch[nother++] = (uint16_t)(OM_MAX_ENTRIES + x);
                 else if (ok(b, r)) b->scratch[nother++] = r;        /* a set's own folder: its game, by the folder */
             } else if (om_sort_is_folder(b->sort, x) && ok(b, x)) b->scratch[nother++] = x;
@@ -200,6 +204,17 @@ static uint16_t *slot(om_browse *b, uint16_t **top)
 static void save(om_browse *b) { uint16_t *t, *c = slot(b, &t); *c = b->cur; *t = b->top; }
 static void restore(om_browse *b) { uint16_t *t, *c = slot(b, &t); b->cur = *c; b->top = *t; clamp(b); }
 
+static __attribute__((noinline)) int push(om_browse *b, om_loc nl)
+{   /* into nl, B coming back here */
+    if (b->depth >= sizeof b->stack / sizeof b->stack[0]) return 0;
+    save(b);
+    b->stack[b->depth++] = b->loc;
+    b->loc = nl;
+    rebuild(b);
+    restore(b);
+    return 1;
+}
+
 static void reselect(om_browse *b, om_item want)
 {
     uint16_t i;
@@ -216,6 +231,23 @@ static void to_root(om_browse *b)
     b->ccur[0] = b->ctop[0] = 0;
     rebuild(b);
     restore(b);
+}
+
+/* into folder f of the card folder shown: its row, or at the root a bucket (not listed), entered as a row would be */
+static int into(om_browse *b, uint16_t f)
+{
+    om_item want;
+    const om_item *sel;
+    if (b->loc.kind == OM_LOC_CARD && !b->loc.arg && !multi(b) && is_bucket(b, f)) {
+        om_loc nl = b->loc;
+        nl.arg = f;
+        return push(b, nl);
+    }
+    want.kind = OM_IT_FOLDER;
+    want.idx = f;
+    reselect(b, want);
+    sel = om_browse_selected(b);
+    return sel && sel->kind == OM_IT_FOLDER && sel->idx == f && om_browse_enter(b) == 1;
 }
 
 int om_browse_reveal(om_browse *b, uint16_t entry)
@@ -240,13 +272,8 @@ int om_browse_reveal(om_browse *b, uint16_t entry)
         chain[n++] = f;
     }
     to_root(b);
-    for (j = n - 1; j >= 0; j--) {
-        want.kind = OM_IT_FOLDER;
-        want.idx = chain[j];
-        reselect(b, want);
-        sel = om_browse_selected(b);
-        if (!sel || sel->kind != OM_IT_FOLDER || sel->idx != chain[j] || om_browse_enter(b) != 1) { to_root(b); return 0; }
-    }
+    for (j = n - 1; j >= 0; j--)
+        if (!into(b, chain[j])) { to_root(b); return 0; }
     want.kind = OM_IT_GAME;
     want.idx = entry;
     reselect(b, want);
@@ -264,8 +291,11 @@ int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t 
         const om_loc *l = &path[i];
         const om_item *sel;
         om_item want;
-        if (l->kind == OM_LOC_CARD) { want.kind = OM_IT_FOLDER; want.idx = l->arg; }
-        else if (l->kind == OM_LOC_VROOT) { want.kind = OM_IT_VROOT; want.idx = l->vroot; }
+        if (l->kind == OM_LOC_CARD) {
+            if (!into(b, l->arg)) { to_root(b); return 0; }
+            continue;
+        }
+        if (l->kind == OM_LOC_VROOT) { want.kind = OM_IT_VROOT; want.idx = l->vroot; }
         else if (l->kind == OM_LOC_VSUB) { want.kind = OM_IT_VSUB; want.idx = l->arg; }
         else { to_root(b); return 0; }
         reselect(b, want);
@@ -279,15 +309,19 @@ int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t 
     return 1;
 }
 
+int om_browse_in_aether(const om_browse *b, uint16_t entry)
+{
+    uint32_t f;
+    if (!b->bucket[OM_BK_AETHER] || entry >= b->lib->count) return 0;
+    for (f = om_be16(b->lib->table + 32u * entry + 0x18); f && f < b->tree->nfolders; f = b->tree->parent[f])
+        if (f == b->bucket[OM_BK_AETHER]) return 1;      /* LIBRARY.IDX row +0x18: the entry's folder (tree.c) */
+    return 0;
+}
+
 int om_browse_open_bucket(om_browse *b, uint32_t k)
 {
-    om_item want;
     to_root(b);
-    if (k >= OM_BK_COUNT || !b->bucket[k] || multi(b)) return 0;
-    want.kind = OM_IT_FOLDER;
-    want.idx = b->bucket[k];
-    reselect(b, want);
-    return om_browse_enter(b);
+    return k < OM_BK_COUNT && b->bucket[k] && into(b, b->bucket[k]);
 }
 
 void om_browse_init(om_browse *b, const om_tree *t, const om_libidx *l, const om_sortctx *s, const om_gamesdb *db,
@@ -350,17 +384,11 @@ int om_browse_enter(om_browse *b)
     if (!it) return 0;
     if (it->kind == OM_IT_GAME) return 2;
     if (it->kind == OM_IT_ONLINE) return 3;
-    if (b->depth >= sizeof b->stack / sizeof b->stack[0]) return 0;
-    save(b);
     nl = b->loc;
     if (it->kind == OM_IT_FOLDER) { nl.kind = OM_LOC_CARD; nl.arg = it->idx; }
     else if (it->kind == OM_IT_VROOT) { nl.kind = OM_LOC_VROOT; nl.vroot = (uint8_t)it->idx; nl.arg = 0; }
     else { nl.kind = OM_LOC_VSUB; nl.arg = it->idx; b->vcur[OM_VR_COUNT] = b->vtop[OM_VR_COUNT] = 0; }
-    b->stack[b->depth++] = b->loc;
-    b->loc = nl;
-    rebuild(b);
-    restore(b);
-    return 1;
+    return push(b, nl);
 }
 
 int om_browse_back(om_browse *b)

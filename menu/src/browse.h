@@ -12,9 +12,10 @@
 enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3, OM_IT_ONLINE = 4 };   /* ONLINE: Aether Online's row */
 enum { OM_VR_FAVS, OM_VR_RECENT, OM_VR_AZ, OM_VR_GENRE, OM_VR_REGION, OM_VR_COUNT };
 enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB };
-/* 2026-12-02 the online buckets: the card root's folders AetherOnlineGames and "XBAND & NetLink" (the Card Manager's
- * names, exact), pinned in this order under the Online row when they exist; their games are in A-Z etc. as any */
-enum { OM_BK_AETHER, OM_BK_XBAND, OM_BK_COUNT };
+/* 2026-12-02 the online buckets: the card root's folders AetherOnlineGames, "XBAND & NetLink" and "Online Homebrew"
+ * (the Card Manager's names, exact). Not listed at the root: the Aether Online row's popup opens them
+ * (om_browse_open_bucket); their games are in A-Z / Genre / Region and Favorites as any */
+enum { OM_BK_AETHER, OM_BK_XBAND, OM_BK_HOMEBREW, OM_BK_COUNT };
 #define OM_VIEW_CAP    (OM_MAX_FOLDERS + OM_MAX_ENTRIES + OM_VR_COUNT + 1)
 #define OM_SUB_UNKNOWN 0xFFu
 
@@ -68,6 +69,9 @@ int om_browse_reveal(om_browse *b, uint16_t entry);
  * (path[0..depth]) with its cursor and first row, each level entered as om_browse_enter would (so B climbs the same way
  * back). 1 = there; 0 = a level that is no longer there (the browser at the root, its cursor at the top). */
 int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t cur, uint16_t top);
-/* the root, then into bucket k's folder (the Lobby's Classic link: OM_BK_XBAND). 0 when the card has none */
+/* the root, then into bucket k's folder (B climbs back to the root). 0 when the card has none, or in the Multi-disc list */
 int om_browse_open_bucket(om_browse *b, uint32_t k);
+/* 1 when LIBRARY.IDX entry `entry` is inside AetherOnlineGames (any depth): an Aether Online disc, started only by a
+ * room (the user's rule, 2026-12-02): the library's A opens Aether Online for it instead of launching */
+int om_browse_in_aether(const om_browse *b, uint16_t entry);
 #endif
