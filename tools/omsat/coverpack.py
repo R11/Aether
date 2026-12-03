@@ -80,6 +80,8 @@ DEFAULT_GAMESDB = _ROOT / "build" / "db" / "GAMES.DB"
 DEFAULT_ZIP = _ROOT.parent / "SEGA SATURN RINGS Cover Project-20261117T130330Z-1-001.zip"
 DEFAULT_OUT = _ROOT / "build" / "coverpack"
 DEFAULT_CACHE = DEFAULT_OUT / "cache"
+# the Aether Online games list (tracked, so in every source tree): its base discs' Redump names (list_names)
+GAMES_JSON = _ROOT / "online" / "games" / "aether_online_games.json"
 
 
 class FormatError(Exception):
@@ -127,12 +129,37 @@ def dat_names(recs, aliases, dat_text: str | None) -> dict[str, list[str]]:
     return out
 
 
+def list_names(recs, aliases, games_json: Path | None = GAMES_JSON) -> dict[str, list[str]]:
+    """GAMES.DB key -> the Redump names the Aether Online games list gives its base discs (base[].redump, matched by
+    product and region). They need no DAT, so an online game's cover is found offline and from a `git archive` source
+    tree too. Gungriffon II (Japan), T-4511G: GAMES.DB titles that key "Gungriffon II (Taisen Cable Doukonban)" (the
+    link-cable box of the same disc), so a lookup by title misses; its Redump name finds "Gungriffon II (Japan)".
+    The Card Manager's CardBuilder reads the same names (BuildOptions.OnlineGames)."""
+    try:
+        doc = json.loads(Path(games_json).read_text(encoding="utf-8")) if games_json else {}
+    except (OSError, ValueError):
+        return {}
+    m = Matcher([r.key for r in recs], aliases)
+    out: dict[str, list[str]] = {}
+    for g in doc.get("games", []) if isinstance(doc, dict) else []:
+        for b in g.get("base", []) if isinstance(g, dict) else []:
+            if not (isinstance(b, dict) and isinstance(b.get("product"), str) and isinstance(b.get("redump"), str)):
+                continue
+            r = m.match(b["product"], b.get("region", ""))
+            if r.key and r.how in ("exact", "alias", "skeleton") and b["redump"] not in out.get(r.key, []):
+                out.setdefault(r.key, []).append(b["redump"])
+    return out
+
+
 class CoverFinder:
     """Cover lookups by name and the region fallback: one implementation for coverpack and cardbuild."""
 
-    def __init__(self, recs, aliases, cz: CoverZip | None, remote: RemoteArt | None, dat_text: str | None):
+    def __init__(self, recs, aliases, cz: CoverZip | None, remote: RemoteArt | None, dat_text: str | None,
+                 games_json: Path | None = GAMES_JSON):
         self.cz, self.remote = cz, remote
         self.names = dat_names(recs, aliases, dat_text)
+        for k, ns in list_names(recs, aliases, games_json).items():     # after the DAT's own names
+            self.names.setdefault(k, []).extend(n for n in ns if n not in self.names[k])
         self.by_title: dict[str, list] = {}
         for r in recs:
             self.by_title.setdefault(_tnorm(r.title_en), []).append(r)

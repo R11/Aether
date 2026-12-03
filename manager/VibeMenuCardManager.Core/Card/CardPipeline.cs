@@ -46,7 +46,8 @@ public static class CardPipeline
         string? Opt(string f) => File.Exists(R(f)) ? R(f) : null;
         return new BuildOptions(File.ReadAllBytes(R("GAMES.DB")), jp, p.CoversZip, p.FontPath,
             p.ArtCache != null ? new RemoteArt(p.ArtCache, p.Download) : null, p.FolderArt, p.ArtPrefer, p.Compat,
-            Opt("compat/loader_compat.json"), Opt("compat/controller_compat.json"), Opt("compat/save_tools.json"));
+            Opt("compat/loader_compat.json"), Opt("compat/controller_compat.json"), Opt("compat/save_tools.json"),
+            OnlineGames: p.OnlineGames);
     }
 
     public enum MenuPairState { NotInstalled, Current, Mismatched }

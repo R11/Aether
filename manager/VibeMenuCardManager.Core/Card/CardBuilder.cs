@@ -23,7 +23,8 @@ public sealed record BuildOptions(
     string? FolderArtBase = null,    // where a relative FolderArt path is read from (default: the current directory); the manifest keeps it as given
     IReadOnlyDictionary<string, string>? ForcedKeys = null,
     CoverPackData? CoverPack = null,  // the Card Manager's bundled COVERS.PAK: a matched game's cover when the card has none   // "Match to game..." (M-art-pack §3): CardScanner.Scan's forcedKeys
-    IReadOnlyList<DiscSetEdit>? DiscSets = null)  // the user's own disc sets (USEREDIT.INI [DISCSETS]), merged into the detected ones
+    IReadOnlyList<DiscSetEdit>? DiscSets = null,  // the user's own disc sets (USEREDIT.INI [DISCSETS]), merged into the detected ones
+    Online.OnlineGames? OnlineGames = null)        // the Aether Online games list (default: the bundled one): its base discs' Redump names
 {
     /// <summary>Tests only: the JP bitmap's rows (16 on every card). An 8-row bitmap makes the corner case of SPEC §5.2
     /// real: kanji too tall even at 10 px.</summary>
@@ -123,9 +124,22 @@ public static class CardBuilder
             perTitle.Add(new JsonObject { ["path"] = path, ["key"] = key, ["source"] = source, ["file"] = file });
         string Fit = "fit+letterbox RGB555";
         using var cz = o.CoversZip != null ? new CoverZip(o.CoversZip) : null;
+        // coverpack.list_names: the games list's Redump name for each base disc, by GAMES.DB key, tried before the title
+        // (Gungriffon II (Japan) is T-4511G, which GAMES.DB titles "Gungriffon II (Taisen Cable Doukonban)", the link-cable
+        // box of the same disc: by title it has no cover; as "Gungriffon II (Japan)" it does)
+        var listNames = new Dictionary<string, List<string>>();
+        foreach (var g in (o.OnlineGames ?? Online.OnlineGames.Bundled).Games)
+            foreach (var b in g.Base)
+                if (b.Redump is { } rn && Online.OnlineGameNames.Resolve(g with { Base = [b] }, db).Key is string lk)
+                {
+                    if (!listNames.TryGetValue(lk, out var l)) listNames[lk] = l = [];
+                    if (!l.Contains(rn)) l.Add(rn);
+                }
         string? ZipByTitle(LibEntry e)
         {
             if (cz == null || !byKey.TryGetValue(e.Key, out var r) || !fallbacks) return null;
+            foreach (var n in listNames.GetValueOrDefault(e.Key) ?? [])
+                if (cz.Find(n.Replace('\'', '_')) is string m) return m;
             foreach (var region in RemoteArt.RegionNames(r.RegionFlags))
                 if (cz.Find(RemoteArt.ZipTitleStem(r.TitleEn, region)) is string m) return m;
             return null;
