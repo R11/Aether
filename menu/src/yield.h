@@ -1,7 +1,7 @@
 /* menu/src/yield.h -- the start-up screen's pacing hook. Long start-up work calls om_yield() before each Satiator
  * command (sd.c, satfs.c, themes.c, sdwrite.c) and every few dozen items of its long CPU loops (msort.c, libsort.c,
- * tree.c); while the loading screen runs, interstitial.c points om_yield_fn at its pacer, which draws a frame once
- * ~9 ms or a V-blank have passed since the last, so the time-based comet moves every V-blank. The hook issues no SD
+ * tree.c); while the loading screen runs, interstitial.c points om_yield_fn at its pacer, which draws a frame when the
+ * next chance could come too late for the coming V-blank (framepace.h), so the time-based comet moves every V-blank. The hook issues no SD
  * command (a directory listing in progress is not disturbed). Unset (the default, the menu, the launcher, the host
  * tests unless they set it) om_yield() is one load and a branch. BSD-3-Clause. */
 #ifndef OM_YIELD_H

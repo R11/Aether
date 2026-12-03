@@ -6,6 +6,7 @@
 #include "biglogo.h"
 #include "bootanim.h"
 #include "boottime.h"
+#include "framepace.h"
 #include "interstitial.h"
 #include "istlgeom.h"
 #include "layout.h"
@@ -84,10 +85,12 @@ static int32_t __attribute__((noinline)) qsin(uint32_t a)   /* one copy (HWRAM b
     if (a < 192u) return -k_qsin[a - 128u];
     return -k_qsin[256u - a];
 }
-static int ex(uint32_t a) { return (int)((RX * qsin(a + 64u)) >> 14); }
-static int ey(uint32_t a) { return (int)((RY * qsin(a)) >> 14); }
-static int ox(uint32_t a) { return CX + OM_ISTL_TX(ex(a), ey(a)); }     /* tilted -17 degrees (istlgeom.h) */
-static int oy(uint32_t a) { return CY + OM_ISTL_TY(ex(a), ey(a)); }
+static void pt(uint32_t a, int *x, int *y)
+{   /* the orbit's point at angle a, tilted -17 degrees (istlgeom.h): two sines, once */
+    int ex = (int)((RX * qsin(a + 64u)) >> 14), ey = (int)((RY * qsin(a)) >> 14);
+    *x = CX + OM_ISTL_TX(ex, ey);
+    *y = CY + OM_ISTL_TY(ex, ey);
+}
 static int near_half(uint32_t a) { return qsin(a) >= 0; }               /* the half in front of the planet */
 static int behind_planet(int x, int y)
 {   /* a far-half point the planet's circle would cover (the line-art logo is open in the middle) */
@@ -107,7 +110,8 @@ typedef struct { uint32_t lut, tex; uint16_t cap, w8, h, w, asc; int ok; } istl_
 static istl_txt s_lab = { V_LAB_L, V_LAB_T, 192, 0, 0, 0, 0, 0 }, s_cnt = { V_CNT_L, V_CNT_T, 320, 0, 0, 0, 0, 0 };
 static int s_stage = 2;        /* 0 before the menu, 1 the menu's glide and fades, 2 over (or never begun) */
 static uint32_t s_t0, s_last, s_show_at, s_g0, s_slow;
-static uint16_t s_last_frc;    /* the FRC when the last frame's slSynch returned (the pacer's ~9 ms) */
+static uint16_t s_last_frc;    /* the FRC when the last frame's slSynch returned (the pacer's clock) */
+static om_fpace s_fp;          /* the pacer's estimates (framepace.h) */
 static int32_t s_bar;          /* the bar as shown, Q12 */
 static int32_t s_bar_to = -1;  /* Aether Online's connect screen: the bar's target, Q12 (-1: the boot steps') */
 static uint32_t s_cnt_shown[3], s_cnt_at;   /* the counts as last rasterized (ticking up), and when */
@@ -133,10 +137,13 @@ static void (*s_idle)(void);
 /* boot-gap trace (fake build only): every pre-menu frame's gap -- V-blanks since the last frame's slSynch returned
  * (0 = drawn in time, k = the comet held k more V-blanks) -- and the phase it ran in (1..6 a boot step open, 0x10+n
  * after step n ended, 0x30 the summary and folder tree, 0x20 the ready loop). Read from a Mednafen savestate. */
-#define GT_N 1024u
+#define GT_N 400u
 uint32_t om_gt_n;
 uint8_t om_gt_ph[GT_N];
 uint16_t om_gt_gap[GT_N];
+uint16_t om_gt_at[GT_N];       /* us from the last frame's slSynch return to this frame's start */
+uint16_t om_gt_cost[GT_N];     /* us of this frame's build, its start to its slSynch call */
+uint16_t om_gt_wait[GT_N];     /* us in its slSynch */
 static uint8_t s_gt_phase;
 void om_istl_gt_phase(int ph) { s_gt_phase = (uint8_t)ph; }
 #endif
@@ -204,39 +211,49 @@ Uint16 om_istl_take_press(Uint16 live)
     return p;
 }
 
-static void orbit(uint32_t a256, int front, uint16_t col)
-{   /* the faint orbit (mockup (120,180,240) at 46/255), 32 segments; the back half before the logo, the front after */
-    uint32_t k;
+/* 2026-12-02 (the frame build was ~3.6 ms of every boot frame on Mednafen: orbit 1.5, comet 1.7): each point is
+ * computed once (two sines; it was four per coordinate pair) and shared by its two segments, and each element is one
+ * pass that sends a segment to its half's Z band (back or front: the same commands in each band, in the same order). */
+static void orbit(uint32_t a256, uint16_t col)
+{   /* the faint orbit (mockup (120,180,240) at 46/255), 32 segments; the back half behind the logo, the front over it */
+    uint32_t k, t = (46u * a256) >> 8;
+    int xa, ya, xb, yb;
     if (!a256) return;
-    for (k = 0; k < 256u; k += 8u) {
-        int xa = ox(k), ya = oy(k), xb = ox(k + 8u), yb = oy(k + 8u);
-        if (near_half(k + 4u) != front || (!front && behind_planet((xa + xb) >> 1, (ya + yb) >> 1))) continue;
-        om_v1_line(xa, ya, xb, yb, mix(bg((xa + xb) >> 1, (ya + yb) >> 1), col, (46u * a256) >> 8), 0,
-                   front ? Z_ORB_FRONT : Z_ORB_BACK);
+    pt(0, &xa, &ya);
+    for (k = 0; k < 256u; k += 8u, xa = xb, ya = yb) {
+        int front = near_half(k + 4u), mx, my;
+        pt(k + 8u, &xb, &yb);
+        mx = (xa + xb) >> 1;
+        my = (ya + yb) >> 1;
+        if (!front && behind_planet(mx, my)) continue;
+        om_v1_line(xa, ya, xb, yb, mix(bg(mx, my), col, t), 0, front ? Z_ORB_FRONT : Z_ORB_BACK);
     }
 }
 
-static void comet(uint32_t head, uint32_t a256, int front, uint16_t col)
+static void comet(uint32_t head, uint32_t a256, uint16_t col)
 {   /* tail first so the head is drawn last (equal Z keeps submission order, HWF-42); the first 8 segments 2 px thick */
-    int i;
+    int i, xa, ya, xb, yb, x, y, front;
     if (!a256) return;
-    for (i = TRAIL - 1; i >= 0; i--) {
+    pt(head - 2u * TRAIL, &xb, &yb);
+    for (i = TRAIL - 1; i >= 0; i--, xb = xa, yb = ya) {
         uint32_t a = head - 2u * (uint32_t)i;
-        int xa = ox(a), ya = oy(a), xb = ox(a - 2u), yb = oy(a - 2u), z = front ? Z_COM_FRONT : Z_COM_BACK;
+        int z;
         uint16_t c;
-        if (near_half(a - 1u) != front || (!front && behind_planet((xa + xb) >> 1, (ya + yb) >> 1))) continue;
+        pt(a, &xa, &ya);
+        front = near_half(a - 1u);
+        if (!front && behind_planet((xa + xb) >> 1, (ya + yb) >> 1)) continue;
+        z = front ? Z_COM_FRONT : Z_COM_BACK;
         c = mix(bg(xa, ya), col, (k_trail[i] * a256) >> 8);
         om_v1_line(xa, ya, xb, yb, c, 0, z);
         if (i < 8) om_v1_line(xa, ya + 1, xb, yb + 1, c, 0, z);
     }
-    {
-        int x = ox(head), y = oy(head);
-        if (near_half(head) == front && (front || !behind_planet(x, y))) {
-            om_v1_quad(x - 2, y - 1, x + 2, y + 2, mix(bg(x, y), col, (230u * a256) >> 8), 0, 0,
-                       front ? Z_COM_FRONT : Z_COM_BACK);
-            om_v1_quad(x - 1, y, x + 1, y + 1, mix(bg(x, y), 0xFFFF, (220u * a256) >> 8), 0, 0,
-                       front ? Z_COM_FRONT : Z_COM_BACK);
-        }
+    x = xb;                                                    /* the head's point */
+    y = yb;
+    front = near_half(head);
+    if (front || !behind_planet(x, y)) {
+        int z = front ? Z_COM_FRONT : Z_COM_BACK;
+        om_v1_quad(x - 2, y - 1, x + 2, y + 2, mix(bg(x, y), col, (230u * a256) >> 8), 0, 0, z);
+        om_v1_quad(x - 1, y, x + 1, y + 1, mix(bg(x, y), 0xFFFF, (220u * a256) >> 8), 0, 0, z);
     }
 }
 
@@ -267,10 +284,8 @@ static void scene(uint32_t now, uint32_t ui, uint32_t ver, int x0, int y0, int x
     }
     om_vertag_draw(bg(OM_BX(VERTAG)->x0 + 8, OM_BX(VERTAG)->y0 + 6), ver, Z_TEXT);   /* the backdrop under the tag */
     if (!ui) return;
-    orbit(ui, 0, orb);
-    orbit(ui, 1, orb);
-    comet(head, ui, 0, com);
-    comet(head, ui, 1, com);
+    orbit(ui, orb);
+    comet(head, ui, com);
     txt_draw(&s_lab, &om_face_label8, LAB_MID, acc2, ui);
     if (s_counts[0] != 0xFFFFFFFFu) {   /* the counts tick up to the real totals over the minimum time (ui_frac) */
         uint32_t f = ui_frac(now), d[3], k;
@@ -350,13 +365,18 @@ static void offsets_off(void)
     slColOffsetAUse(SPRON | NBG1ON | BACKON);
 }
 
-/* One pre-menu frame. force = 0: only if a V-blank has passed since the last (the step in between took real time). */
-static void frame(int force)
+/* One pre-menu frame (one slSynch). Its build time (here to the slSynch call) feeds the pacer's estimate. */
+static void frame(void)
 {
     uint32_t now = om_v2_vblanks(), e = now - s_t0;
-    if (s_stage != 0 || (!force && now == s_last)) return;
+    uint16_t f0 = om_ut_frc();
+    if (s_stage != 0) return;
 #ifdef OMSAT_FAKECARD
-    if (om_gt_n < GT_N) { om_gt_ph[om_gt_n] = s_gt_phase; om_gt_gap[om_gt_n] = (uint16_t)(now - s_last); om_gt_n++; }
+    if (om_gt_n < GT_N) {
+        om_gt_ph[om_gt_n] = s_gt_phase;
+        om_gt_gap[om_gt_n] = (uint16_t)(now - s_last);
+        om_gt_at[om_gt_n] = (uint16_t)om_ut_frc_us((uint16_t)(f0 - s_last_frc));
+    }
 #endif
     poll_input();
     if (!s_show_at && e >= SHOW_AT) {
@@ -368,28 +388,37 @@ static void frame(int force)
     if (!s_bg_wait || s_bg_at) offset(bg_level(now));
     om_v1_begin();
     scene(now, ui_alpha(now), 256u, CX - LOGO_W / 2, CY - LOGO_H / 2, CX - LOGO_W / 2 + LOGO_W - 1, CY - LOGO_H / 2 + LOGO_H - 1);
+    e = om_ut_frc_us((uint16_t)(om_ut_frc() - f0));
+    om_fpace_drawn(&s_fp, e);
+#ifdef OMSAT_FAKECARD
+    if (om_gt_n < GT_N) om_gt_cost[om_gt_n] = (uint16_t)e;
+    f0 = om_ut_frc();
+#endif
     slSynch();
     s_last = om_v2_vblanks();
     s_last_frc = om_ut_frc();
+#ifdef OMSAT_FAKECARD
+    if (om_gt_n < GT_N) om_gt_wait[om_gt_n++] = (uint16_t)om_ut_frc_us((uint16_t)(s_last_frc - f0));
+#endif
 }
 
-void om_istl_status(void) { frame(0); }
-void om_istl_frame(void) { frame(1); }
-
-/* The pacer (yield.h): the start-up's loads and CPU loops call it often; it draws a frame once ~9 ms (FRC, the loading
- * screen's own kind of deadline) or a V-blank have passed since the last frame -- its slSynch returns at the next
- * V-blank, so the time-based comet moves every V-blank and the work keeps the rest of each frame. Hardware report
- * (2026-11-25, the 690-game card): it ran during om_card_load only, so the light stopped as the counts appeared
- * (SETTINGS.INI, FAVS.TXT, RECENT.TXT, ACTIVE.TXT: about eight path commands, each a walk of the card's root, plus the
- * path index's sort) and stuttered after (themes, the sort contexts, the first list, the art prefetch). Installed from
- * the fade-in to the hand-over (om_istl_ready). Gate: menu/host-tests/test_bootgaps.c. */
-#define PACE_US 9000u
+/* The pacer (yield.h): the start-up's loads and CPU loops call it often (om_yield), and so do main.c's step and scan
+ * progress lines (om_istl_status) and the boot-step hook; it draws a frame when the next chance could come too late
+ * for the coming V-blank (framepace.h), so the time-based comet moves every V-blank and the work keeps the rest of each
+ * frame. Hardware report (2026-11-25, the 690-game card): it ran during om_card_load only, so the light stopped as the
+ * counts appeared and stuttered after; installed from the fade-in to the hand-over (om_istl_ready). 2026-12-02: it drew
+ * once 9 ms had passed, which during 2 KB reads (~7-8 ms each at the card's rate) meant 15-22 ms into the frame, after
+ * the V-blank: every other V-blank held and the comet moved in double steps (Mednafen, --sd-hw: 6 of 11 library-step
+ * frames late). Gates: menu/host-tests/test_bootgaps.c (chances), test_framepace.c (frames on the model clock). */
 static void pace(void)
 {
-    if (om_v2_vblanks() == s_last && om_ut_frc_us((uint16_t)(om_ut_frc() - s_last_frc)) < PACE_US)
-        return;
-    frame(1);
+    uint32_t since = om_ut_frc_us((uint16_t)(om_ut_frc() - s_last_frc));
+    if (s_stage == 0 && om_fpace_due(&s_fp, since, om_v2_vblanks() - s_last, om_tv_is_pal() ? OM_FPACE_PAL_US : OM_FPACE_NTSC_US))
+        frame();
 }
+
+void om_istl_status(void) { pace(); }
+void om_istl_frame(void) { frame(); }
 
 static void hook(int step, int ended)
 {
@@ -397,14 +426,14 @@ static void hook(int step, int ended)
         s_bg_wait = 0;
         bg_up(om_v2_vblanks());
     }
-    frame(0);
+    pace();
 #ifdef OMSAT_FAKECARD
     s_gt_phase = (uint8_t)(ended ? 0x10 + step : 1 + step);    /* steps 1..6 while open, 0x10+ after one ends */
 #endif
     if (ended && s_slow && step < OM_BT_RASTER) {              /* fake build: hardware-like step times for captures */
         uint32_t until = om_v2_vblanks() + (s_slow < SLOW_MAX ? s_slow : SLOW_MAX);
         while ((int32_t)(om_v2_vblanks() - until) < 0 && s_stage == 0)
-            frame(1);
+            frame();
     }
     /* no boot-timing overlay here; the diagnostics screen (diag.c, page 2) is its one display */
 }
@@ -479,7 +508,7 @@ int om_istl_begin(uint8_t *scratch, uint32_t len)
     s_t0 = s_last = om_v2_vblanks();
     bg_up(s_t0);                                               /* the built-in gradient: up with the logo */
     om_boot_begin(hook);
-    frame(1);
+    frame();
     return rc;
 }
 
@@ -489,10 +518,10 @@ void om_istl_fade_in(void)
     uint32_t k;
     for (k = 0; k < FADE_IN + 4u; k++) {
         if (k >= 2u && om_v2_vblanks() - s_t0 >= FADE_IN) break;
-        frame(1);
+        frame();
     }
-    frame(1);                                                  /* the last ramp step's offsets, submitted */
-    om_yield_fn = pace;                                        /* the loads from here to om_istl_ready draw frames */
+    frame();                                                   /* the last ramp step's offsets, submitted */
+    om_yield_fn = om_yield_draw_fn = pace;                     /* the loads from here to om_istl_ready draw frames */
 }
 
 void om_istl_counts(uint32_t games, uint32_t folders, uint32_t covers)
@@ -508,6 +537,7 @@ void om_istl_counts(uint32_t games, uint32_t folders, uint32_t covers)
 void om_istl_abort(void)
 {
     if (om_yield_fn == pace) om_yield_fn = 0;
+    if (om_yield_draw_fn == pace) om_yield_draw_fn = 0;
     s_stage = 2;
     offsets_off();
     om_v1_begin();
@@ -527,7 +557,7 @@ void om_istl_bg_dip(int changes)
     s_dipped = 1;                                              /* om_istl_rebind re-blends the logo's edges */
     for (e = 1; e <= 8; e++) {                                 /* bounded: 8 frames */
         offset(e == 8 ? -255 : -32 * e);
-        frame(1);
+        frame();
     }
 }
 
@@ -559,9 +589,10 @@ void om_istl_ready(uint8_t anim)
              s_bar >= OM_Q - 16))) || (int32_t)(now - limit) >= 0)
             break;
         if (s_idle) s_idle();                                  /* the art cache's prefetch, bounded per frame */
-        frame(1);
+        frame();
     }
     if (om_yield_fn == pace) om_yield_fn = 0;                  /* the menu's own loop draws from here */
+    if (om_yield_draw_fn == pace) om_yield_draw_fn = 0;
     offsets_off();
     s_anim = anim;
     s_glide_n = om_anim_frames(300, anim, 0, fps);

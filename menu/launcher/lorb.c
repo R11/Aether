@@ -189,7 +189,8 @@ void om_orb_scene(int compact, uint16_t bg)
 void om_orb_tick(void)
 {
     uint32_t head = (om_lclock_us() - g.t0) / US_UNIT;
-    if (head == g.head) return;
+    if ((int32_t)(head - g.head) <= 0) return;                 /* never backwards: the clock loses an FRC wrap if a
+                                                                * call comes later than one (lgap.h) */
     comet(g.head, 1);
     orbit(g.head - 2u * TRAIL - 8u, g.head + 8u);              /* the orbit under where it was */
     comet(head, 0);

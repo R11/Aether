@@ -50,6 +50,7 @@ static int sat_list(void *ctx, const char *path, om_listing *l)
     while ((len = s_stat(NULL, st, (int)sizeof s_dirent - 4)) > 0) {
         st->name[len] = 0;
         om_listing_add(l, st->name, (st->attrib & AM_DIR) != 0);
+        om_yield_draw();        /* inside the listing: the loading screen's frame only, no SD command (yield.h) */
     }
     if (len == SAT_ETIMEDOUT)   /* satiator.h: a timeout is never a legitimate "no more entries" result */
         return om_sd_err(len);

@@ -28,7 +28,7 @@ int om_istl_logo(const uint8_t **tbl, uint32_t *tlen);
  * (the logo then stays blank; the start-up goes on). */
 int om_istl_begin(uint8_t *scratch, uint32_t len);
 void om_istl_counts(uint32_t games, uint32_t folders, uint32_t covers);
-void om_istl_status(void);                   /* a frame, if a V-blank has passed since the last (blocking work) */
+void om_istl_status(void);                   /* a chance to draw between blocking work: a frame when due (framepace.h) */
 void om_istl_frame(void);                    /* a frame (one slSynch) */
 /* After om_istl_begin, before the first SD step: frames until the logo and the background are fully up (FADE_IN,
  * 250 ms; at least two slSynch, HWF-16), so a long blocking step never holds them part-way. */

@@ -21,6 +21,8 @@ CFLAGS_test_ldesc := -Wno-error
 EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c fake_satiator.c
 # boot-animation gaps (2026-11-23): the real card load over a big fake card, on fake_satiator's virtual clock
 EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/persist.c fake_satiator.c
+# 2026-12-02: the loading screen's frame pacing (framepace.h) over the same start-up, frame gaps and total time
+EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # the REAL vendored satiator.c, built with its SAT_HOST_TEST shim (see that
 # file's top-of-file comment) so exec_cmd's bounded HIRQ wait is tested directly, not reimplemented.
 EXTRA_test_sattimeout := ../lib/satiator/satiator.c

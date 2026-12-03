@@ -11,6 +11,7 @@
 #include "uiline.h"
 #include "uitext.h"
 #include "v1.h"
+#include "vdp2theme.h"
 #include "version.h"
 
 #define B(i) (&om_pd_box[i])
@@ -147,11 +148,15 @@ static void ring(uint32_t frame, int clip_x0)
         if (i) om_v1_line(px, py, x, y, c | 0x8000u, OM_V1_CLIP, Z_PRING);
         px = x; py = y;
     }
-    {
-        uint32_t t = frame % 240u, k = t * 24u / 240u, j;
+    {   /* 2026-12-02: from the V-blank count, a tenth of a table step each (it was the frames drawn, in 24 steps a
+         * turn: a jump every 10 frames, and slower whenever frames were held, as during the import) */
+        uint32_t p = om_v2_vblanks() % 240u, j;
+        (void)frame;
         for (j = 0; j < 3; j++) {
-            uint32_t q = (k + 24u - j) % 24u;
-            int cs = c16[q], sn = c16[(q + 18u) % 24u], ex = rx * cs / 1024, ey = ry * sn / 1024;
+            uint32_t q = (p / 10u + 24u - j) % 24u, f = p % 10u, qs = (q + 18u) % 24u;   /* sin = cos(t - 90) */
+            int cs = c16[q] + (c16[(q + 1u) % 24u] - c16[q]) * (int)f / 10;
+            int sn = c16[qs] + (c16[(qs + 1u) % 24u] - c16[qs]) * (int)f / 10;
+            int ex = rx * cs / 1024, ey = ry * sn / 1024;
             int x = cx + (ex * 979 + ey * 300) / 1024, y = cy + (ey * 979 - ex * 300) / 1024;
             uint16_t col = mix(hdr_bg(), S.txt, j == 0 ? 255u : j == 1 ? 140u : 70u);
             om_v1_quad(x - (j == 0), y - (j == 0), x, y, col | 0x8000u, 0, OM_V1_CLIP, Z_PRING - 1);

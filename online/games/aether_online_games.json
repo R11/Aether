@@ -46,7 +46,7 @@
       }
     },
     {
-      "match_id": "59224F10",
+      "match_id": "5E9B64AE",
       "title": "KERIOTOSSE 4P",
       "title_keys": [
         "KERIOTOSSE 4P"
@@ -72,18 +72,18 @@
       ],
       "build": {
         "name": "K10a",
-        "track01_md5": "cd4bcb05dd992719cd7673b558a8e46c"
+        "track01_md5": "d13f152b09691de5ce887334e4c74251"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/keriotosse-4p.bps",
-          "patch_crc32": "401F442A",
+          "patch_crc32": "1A3A7E77",
           "source": {
             "crc32": "E18A109A",
             "size": 86360736
           },
           "target": {
-            "crc32": "7DA523E1",
+            "crc32": "7BF6E022",
             "size": 89510064
           },
           "file": "Keriotosse! 4P (Japan) (Track 01).bin"
