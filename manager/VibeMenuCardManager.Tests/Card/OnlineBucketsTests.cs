@@ -331,12 +331,17 @@ public class OnlineBucketsTests
     [Fact]
     public void The_folder_art_is_embedded_and_square()
     {
-        foreach (var k in new[] { OnlineKind.Xband, OnlineKind.AetherOnline })
+        foreach (var k in new[] { OnlineKind.Xband, OnlineKind.AetherOnline, OnlineKind.Homebrew })
         {
             var png = OnlineBuckets.FolderArt(k);
             Assert.Equal(0x89, png[0]);
             Assert.Equal(160, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
             Assert.Equal(160, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+            // a flat field inside the frame, no centre glow (quantized, it read as a dark disc behind the mark): the
+            // column 14 px in, top to bottom, is the corner's colour
+            var img = Core.Art.RgbaImage.Decode(png);
+            uint Px(int x, int y) => BinaryPrimitives.ReadUInt32LittleEndian(img.Rgba.AsSpan((y * img.W + x) * 4));
+            for (int y = 14; y < 146; y++) Assert.Equal(Px(14, 14), Px(14, y));
         }
     }
 
