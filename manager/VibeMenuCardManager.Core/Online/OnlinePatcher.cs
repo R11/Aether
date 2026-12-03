@@ -293,6 +293,21 @@ public static partial class OnlinePatcher
         File.WriteAllText(cue, d.Cue, Encoding.Latin1);
     }
 
+    /// <summary>The made discs' work folder cleaned: every file in `dir` that no staged disc in `keep` still needs (the
+    /// session's, or one an undo or redo can bring back). Returns how many went.</summary>
+    public static int SweepWork(string dir, IEnumerable<string> keep)
+    {
+        if (!Directory.Exists(dir)) return 0;
+        var k = keep.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int n = 0;
+        foreach (var f in Directory.EnumerateFiles(dir))
+        {
+            if (k.Contains(Path.GetFullPath(f))) continue;
+            try { File.Delete(f); n++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return n;
+    }
+
     /// <summary>Removes what WriteDisc made (files, then its folder when that leaves it empty).</summary>
     public static void Unwrite(List<string> written)
     {

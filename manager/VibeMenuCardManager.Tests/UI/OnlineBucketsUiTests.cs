@@ -252,13 +252,18 @@ public class OnlineBucketsUiTests
                     msgs.Add(m.ResultTitle.Text ?? "");
                     Assert.True(m.Done);
                 };
+                File.WriteAllBytes(Path.Combine(work.Dir, "leftover.bin"), [1, 2, 3]);      // an earlier run's
                 await w.MakeOnlineDiscs();
                 int staged = w.Load!.PendingOnlineDiscs.Count;
                 Assert.False(Directory.Exists(Path.Combine(card.Dir, "AetherOnlineGames")));     // nothing on the card yet
+                Assert.Equal(2, Directory.GetFiles(work.Dir).Length);
                 w.UndoLast();
                 Assert.Empty(w.Load.PendingOnlineDiscs);
+                Assert.Single(Directory.GetFiles(work.Dir));                                   // the leftover went; a redo still needs the made track
                 w.RedoLast();
+                Assert.Single(Directory.GetFiles(work.Dir));
                 await w.SaveChanges();
+                Assert.Empty(Directory.GetFiles(work.Dir));                                    // written: the work copy goes
                 return (msgs, staged, w.Status.Text ?? "");
             });
             Assert.Contains("Japanese release", msgs[0]);
@@ -303,5 +308,70 @@ public class OnlineCoverTests
         Assert.Empty(missing);
         Assert.Equal("Saturn Bomberman", names["SATURN BOMBERMAN"]);
         Assert.DoesNotContain(names.Values, n => n.Contains("XBAND", StringComparison.Ordinal) || n.Contains("4P", StringComparison.Ordinal));
+    }
+}
+
+[Collection("CardBackup (static RootOverrideForTests)")]
+public class OnlineBucketNamesAndWorkTests
+{
+    [Fact]
+    public async Task Discs_in_the_online_buckets_show_their_GAMES_DB_names()
+    {
+        using var card = new TempCard();
+        Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
+        GameRecord R(string k, string t) => new() { Key = k, TitleEn = t, DiscCount = 1 };
+        File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"),
+            GamesDb.Write([R("T-00001", "Saturn Bomberman"), R("T-00002", "Daytona USA"), R("T-00003", "Panzer Dragoon")], [], new Dictionary<string, string>(), 20261202));
+        void Iso(string dir, string product)
+        {
+            Directory.CreateDirectory(Path.Combine(card.Dir, dir));
+            File.WriteAllBytes(Path.Combine(card.Dir, dir, "game.iso"),
+                [.. SystemIdReader.Make(new Dictionary<string, string> { ["product"] = product, ["area"] = "U", ["title"] = "X", ["device"] = "CD-1/1" }), .. new byte[2048 * 20]]);
+        }
+        Iso("AetherOnlineGames/SBBOMB", "T-00001");
+        Iso("XBAND & NetLink/USA/Daytona CCE Net Link Ed", "T-00002");
+        Iso("Panzer (my copy)", "T-00003");
+        await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [] };
+            w.Show();
+            w.OpenCard(card.Dir);
+            await w.OnlineScanTaskForTests!;
+            GameRow Row(string start) => w.Load!.Rows.Single(r => r.Path.StartsWith(start, StringComparison.Ordinal));
+            w.SelectViewForTests(MainWindow.LibraryView.AetherBucket);
+            Assert.Equal("Saturn Bomberman", w.ListTitleForTests(Row("AetherOnlineGames")));
+            w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
+            Assert.Equal("Daytona USA", w.ListTitleForTests(Row("XBAND")));
+            // the user's own rename still wins; outside the buckets the library's rule (the folder's name) is unchanged
+            Row("XBAND").TitleOverride = "My Daytona";
+            Assert.Equal("My Daytona", w.ListTitleForTests(Row("XBAND")));
+            w.SelectViewForTests(MainWindow.LibraryView.All);
+            Assert.Equal("SBBOMB", w.ListTitleForTests(Row("AetherOnlineGames")));
+            Assert.Equal("Panzer (my copy)", w.ListTitleForTests(Row("Panzer")));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_work_folder_keeps_only_what_a_save_or_an_undo_can_still_write()
+    {
+        using var work = new TempCard();
+        string kept = Path.Combine(work.Dir, "kept.bin"), stray = Path.Combine(work.Dir, "stray.bin");
+        File.WriteAllBytes(kept, [1]);
+        File.WriteAllBytes(stray, [2]);
+        Assert.Equal(1, Core.Online.OnlinePatcher.SweepWork(work.Dir, [kept]));
+        Assert.True(File.Exists(kept));
+        Assert.False(File.Exists(stray));
+        Assert.Equal(0, Core.Online.OnlinePatcher.SweepWork(Path.Combine(work.Dir, "none"), []));
+        // a window that is not the real app and has no test folder never sweeps (the per-user folder is left alone)
+        await HeadlessApp.Run(() =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [] };
+            Assert.Equal(0, w.SweepOnlineWork());
+            w.OnlineWorkDirForTests = work.Dir;
+            Assert.Equal(1, w.SweepOnlineWork());                                             // nothing staged: all goes
+            return Task.FromResult(0);
+        });
+        Assert.Empty(Directory.GetFiles(work.Dir));
     }
 }

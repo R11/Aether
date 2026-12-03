@@ -34,6 +34,33 @@ public sealed partial class MainWindow
     /// <summary>Where made discs' patched Track 01 waits for Save changes (tests: a scratch folder).</summary>
     public string? OnlineWorkDirForTests;
 
+    /// <summary>Cleans the made discs' work folder: keeps only the staged discs this session (or an undo or redo) can
+    /// still write. Runs on opening a card (after a save too, which reopens it), after an undo or redo, on a discarded
+    /// close and at start-up; only in the real app (OnlineSweep) or when a test gives its own folder.</summary>
+    public int SweepOnlineWork()
+    {
+        if (!OnlineSweep && OnlineWorkDirForTests == null) return 0;
+        var keep = (Load?.PendingOnlineDiscs ?? []).Select(d => d.Track1Temp)
+                   .Concat(History.Snapshots.SelectMany(s => s.PendingOnlineDiscs).Select(d => d.Track1Temp));
+        return Core.Online.OnlinePatcher.SweepWork(OnlineWorkDir(), keep);
+    }
+
+    /// <summary>The real app sweeps the per-user work folder (tests never touch it unless they give their own).</summary>
+    public bool OnlineSweep;
+
+    /// <summary>In the online buckets, a game is shown by its GAMES.DB title (its matched key: a patched disc keeps its
+    /// retail code), unless the user renamed it; null elsewhere (the library's own rule applies).</summary>
+    string? OnlineBucketTitle(GameRow row, Dictionary<string, Core.Formats.GameRecord> db)
+    {
+        if (!IsBucketView(_activeView) || row.TitleOverride != "" || row.Key == "") return null;
+        if (Load?.UserEdits.GetValueOrDefault(row.Key) is { Title.Length: > 0 }) return null;
+        if (db.TryGetValue(row.Key, out var rec) && rec.TitleEn != "") return rec.TitleEn;
+        return EnsureBuiltInDb()?.Records.FirstOrDefault(r => r.Key == row.Key)?.TitleEn is { Length: > 0 } t ? t : null;
+    }
+
+    /// <summary>Tests: a row's title as the list shows it in the current view.</summary>
+    public string ListTitleForTests(GameRow row) => OnlineBucketTitle(row, DbByKey()) ?? row.DisplayTitle(DbByKey(), Load?.UserEdits);
+
     string OnlineWorkDir() => OnlineWorkDirForTests ?? Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "online-made");
 
     /// <summary>The Make Aether Online discs window, wired to this card: each game's cover from the cover pack, the image

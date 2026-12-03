@@ -44,6 +44,8 @@ public sealed class EditHistory
     public int RedoCount => _redo.Count;
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
+    /// <summary>Every snapshot an undo or redo can still bring back (what a cleanup must keep).</summary>
+    public IEnumerable<EditSnapshot> Snapshots => _undo.Concat(_redo);
 
     public static EditSnapshot Capture(CardLoad load) => new()
     {

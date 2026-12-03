@@ -231,6 +231,7 @@ public sealed partial class MainWindow : Window
 
     void AfterHistoryChange(string status)
     {
+        SweepOnlineWork();
         _coverCache.Clear();
         _folderArtCache.Clear();
         RefreshGameList();
@@ -298,6 +299,9 @@ public sealed partial class MainWindow : Window
         _autoUpdateItem.IsChecked = _settings.CheckForUpdates;
         _autoUpdateItem.Click += (_, _) => { _settings.CheckForUpdates = !_settings.CheckForUpdates; _autoUpdateItem.IsChecked = _settings.CheckForUpdates; _settings.Save(); };
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
+        // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
+        OnlineSweep = checkUpdatesOnStart;
+        if (OnlineSweep) SweepOnlineWork();
         // the Aether Online games list: the kept copy (else the bundled one) now, the repo's own fetched once the window is up
         if (checkUpdatesOnStart)
         {
@@ -920,7 +924,8 @@ public sealed partial class MainWindow : Window
         else
         {
             var db = DbByKey();
-            string text = row.DisplayTitle(db, Load?.UserEdits);
+            string? online = OnlineBucketTitle(row, db);
+            string text = online ?? row.DisplayTitle(db, Load?.UserEdits);
             string dbTitle = DbTitle(row, db);
             int n = ProblemCountFor(row);
             // Punch-list round: the title is always white/semibold now -- orange is a pill-only color (BuildStatusCell
@@ -929,7 +934,7 @@ public sealed partial class MainWindow : Window
                                             FontWeight = FontWeight.SemiBold, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
             // the user's standing rule (Satiator Rings' model): a game is listed by its exact name -- the menu's own
             // display name above, bold; its database title (or the user's edited one) muted beneath, or "Not in database"
-            string second = dbTitle != "" ? dbTitle : row.Key == "" ? "Not in database" : "";
+            string second = online != null ? row.DisplayTitle(db, Load?.UserEdits) : dbTitle != "" ? dbTitle : row.Key == "" ? "Not in database" : "";
             if (InSetView && _slotOf.TryGetValue(row, out var slot) && slot.Slot.Alt) second = second != "" ? $"{second} (alternate)" : "(alternate)";
             var fileLine = new TextBlock { Text = second, VerticalAlignment = VerticalAlignment.Center,
                                            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, FontSize = 11.5, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"),
@@ -1465,6 +1470,7 @@ public sealed partial class MainWindow : Window
         UpdateStatusCounts();
         RefreshPrepareCardState();
         StartOnlineScan();
+        SweepOnlineWork();
         if (AutoBackupOnOpen && Load.Problem == null) TriggerPcBackup(root);
     }
 
@@ -3969,6 +3975,8 @@ public sealed partial class MainWindow : Window
         {
             case CloseDecision.Discard:
                 Load = null;
+                History.Clear();
+                SweepOnlineWork();
                 Close();
                 break;
             case CloseDecision.Save:
