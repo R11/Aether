@@ -556,11 +556,11 @@ class DialCode(unittest.TestCase):
 
 
 class CompanionPage(unittest.TestCase):
-    """The service runs the helper with the companion page on 7969, served on a home-network address only."""
+    """The service runs the helper with the companion page on 7926, served on a home-network address only."""
 
     def test_service_args(self):
         a = sb.build_parser().parse_args(svc.HELPER_ARGS)
-        self.assertEqual((a.web_port, a.web_host, a.room, a.port), (7969, "auto", "-1", 20011))
+        self.assertEqual((a.web_port, a.web_host, a.room, a.port), (7926, "auto", "-1", 20011))
 
     def test_never_a_public_or_any_address(self):
         for ip in ("0.0.0.0", "8.8.8.8", "100.64.1.2", "203.0.113.5", "::"):
@@ -680,8 +680,8 @@ class Installers(unittest.TestCase):
         ini = self.dreampi()
         out = self.dry_run_changes_nothing()
         self.assertIn("would: add [server:7926] -> 127.0.0.1:20011", out)
-        self.assertRegex(out, r"companion page: (http://(10|127|172|192)\.[0-9.]+:7969/ \(home network only|off until)")
-        self.assertIn("--web-port 7969 --web-host auto", out)
+        self.assertRegex(out, r"companion page: (http://(10|127|172|192)\.[0-9.]+:7926/ \(home network only|off until)")
+        self.assertIn("--web-port 7926 --web-host auto", out)
         rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
         self.assertEqual(rc, 0, out)
         self.assertIn("companion page: ", out)
@@ -690,7 +690,7 @@ class Installers(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(dest, n)), n)
         unit = self.unit("aether-sbhelper.service")
         self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 "
-                      "--web-port 7969 --web-host auto", unit)
+                      "--web-port 7926 --web-host auto", unit)
         self.assertIn("User=pi", unit)
         status = posix(os.path.join(dest, "routes_status.json"))
         self.assertIn("ensure-routes %s --backup --status %s\n" % (posix(ini), status), self.unit("aether-routes.service"))
