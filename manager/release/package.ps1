@@ -160,7 +160,7 @@ if (-not $toolsNewestDate) { throw "could not determine the newest commit touchi
 $toolsNewestInt = [int]($toolsNewestDate -replace '-', '')
 Push-Location (Join-Path $ExportDir "tools")
 try {
-    $gdbBuildDateOut = & $PythonExe.Source -c "from omsat import binfmt as bf; print(bf.validate_common(open(r'$GamesDb', 'rb').read(), bf.MAGIC_GDB).build_date)"
+    $gdbBuildDateOut = & $PythonExe.Source -c "from omsat import binfmt as bf; print(bf.validate_common(open(r'$GamesDb', 'rb').read(), bf.MAGIC_GDB, (2,)).build_date)"
 } finally { Pop-Location }
 $gdbBuildDate = [int]($gdbBuildDateOut.Trim())
 if ($gdbBuildDate -lt $toolsNewestInt) {
