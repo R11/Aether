@@ -2,7 +2,10 @@
 // R11's switchboard games manifest, pinned and bundled (online/games/switchboard_games.json), joined with our games
 // list on match id: its seats, min players and players per Saturn (but an entry's "keep"), its other discs coming
 // soon; every Aether entry's match id is in it unless it is one of Aether's own ports (tools/omsat/sbmanifest.py the same).
+using System.Net;
 using VibeMenuCardManager.Core.Online;
+using VibeMenuCardManager.Tests.Card;
+using VibeMenuCardManager.Tests.Update;
 
 namespace VibeMenuCardManager.Tests.Online;
 
@@ -65,6 +68,37 @@ public class SwitchboardManifestTests
         Assert.Equal((8, 2, 2), (bm2.Seats, bm2.MinPlayers, bm2.PerSaturn));
         Assert.DoesNotContain(j2.Games, g => g.MatchId == 9);                           // min players over seats: not a game
         Assert.Equal(bundled.Games.Count, j2.Games.Count);
+    }
+
+    [Fact]
+    public async Task The_games_list_pins_the_manifest_so_moving_it_needs_no_release()
+    {
+        using var t = new TempCard();
+        string dir = Path.Combine(t.Dir, "appdata");
+        Assert.Equal("29591a0", OnlineGames.Bundled.Switchboard);
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load(null, dir));          // no pin: the app's own
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("29591a0", dir));
+        // the feed's list moves the pin: that commit's games.json is fetched once and kept; it names a new disc
+        string moved = """{"schema":1,"discs":[{"disc":"SBNEW","match_id":"0BADF00D","name":"New Disc (USA)","disc_title":"NEW","method":"relay","seats":2,"min_players":2,"players_per_saturn":1}]}""";
+        var http = new FakeHttp(r => r.RequestUri!.ToString() == SwitchboardManifest.UrlFor("abcdef1")
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(moved) } : new HttpResponseMessage(HttpStatusCode.NotFound));
+        var got = await SwitchboardManifest.FetchAsync(new HttpClient(http), "abcdef1", dir);
+        Assert.Equal(["https://raw.githubusercontent.com/R11/switchboard/abcdef1/games.json"], http.Asked);
+        Assert.Equal(("abcdef1", "SBNEW"), (got!.Pin, got.Discs.Single().Disc));
+        var list = OnlineGames.Bundled;
+        Assert.Contains(list.WithSwitchboard(got).Games, g => g.MatchId == 0x0BADF00D && g.ComingSoon);
+        // offline afterwards: the kept copy, no request
+        var off = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        Assert.Equal("abcdef1", (await SwitchboardManifest.FetchAsync(new HttpClient(off), "abcdef1", dir))!.Pin);
+        Assert.Empty(off.Asked);
+        Assert.Equal("abcdef1", SwitchboardManifest.Load("abcdef1", dir).Pin);
+        // a pin never fetched, offline: null from the fetch, and Load falls back to the app's own
+        Assert.Null(await SwitchboardManifest.FetchAsync(new HttpClient(off), "1234567", dir));
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("1234567", dir));
+        // a body that does not read is not kept
+        var junk = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>") });
+        Assert.Null(await SwitchboardManifest.FetchAsync(new HttpClient(junk), "7654321", dir));
+        Assert.False(File.Exists(Path.Combine(dir, "switchboard_7654321.json")));
     }
 
     [Fact]

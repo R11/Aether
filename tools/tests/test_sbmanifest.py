@@ -29,6 +29,24 @@ def test_a_missing_id_or_an_unkept_disagreement_is_flagged():
     assert "00000002 NEW: match id not in" in problems[1]
 
 
+def test_the_lists_pin_is_a_commit_and_the_manifest_follows_it(monkeypatch):
+    games = json.loads(S.GAMES.read_text(encoding="utf-8"))
+    assert re.match(r"^[0-9a-f]{7,40}$", games["switchboard"])
+    assert S.pin_of({"games": []}) == S.PIN
+    assert S.manifest_for({"switchboard": S.PIN}) == json.loads(S.KEPT.read_text(encoding="utf-8"))
+    asked = []
+
+    class Body:
+        def __init__(self, url): asked.append(url)
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"schema":1,"discs":[]}'
+
+    monkeypatch.setattr(S.urllib.request, "urlopen", lambda url, timeout=0: Body(url))
+    assert S.manifest_for({"switchboard": "abcdef1"}) == {"schema": 1, "discs": []}
+    assert asked == ["https://raw.githubusercontent.com/R11/switchboard/abcdef1/games.json"]
+
+
 def test_the_pin_is_the_card_managers():
     cs = (S.ROOT / "manager" / "VibeMenuCardManager.Core" / "Online" / "SwitchboardManifest.cs").read_text(encoding="utf-8")
     assert re.search(r'Commit = "([0-9a-f]+)"', cs).group(1) == S.PIN

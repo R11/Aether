@@ -305,7 +305,8 @@ public sealed partial class MainWindow : Window
         // the Aether Online games list: the kept copy (else the bundled one) now, the repo's own fetched once the window is up
         if (checkUpdatesOnStart)
         {
-            OnlineList = Core.Online.OnlineGames.Load(AppDataDir.Get()).WithSwitchboard();
+            var kept = Core.Online.OnlineGames.Load(AppDataDir.Get());
+            OnlineList = kept.WithSwitchboard(Core.Online.SwitchboardManifest.Load(kept.Switchboard, AppDataDir.Get()));
             if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
         }
         Title = $"{Credits.Product} {Credits.Version}";
@@ -2969,13 +2970,16 @@ public sealed partial class MainWindow : Window
     public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled.WithSwitchboard();
     public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
-    /// <summary>The list from the feed (OnlineGames.Feed), kept for the next start; offline, a 404 or a list that does
-    /// not verify keeps the one in use (false).</summary>
+    /// <summary>The list from the feed (OnlineGames.Feed), kept for the next start, with switchboard's manifest at the
+    /// commit it pins (fetched once and kept; the app's own pin when it cannot be had); offline, a 404, a list that does
+    /// not verify or one older than the one in use keeps the one in use (false).</summary>
     public async Task<bool> RefreshOnlineList()
     {
         using var http = UpdateHttp();
-        if (await Core.Online.OnlineGames.FetchAsync(http, OnlineDataDirForTests ?? AppDataDir.Get()) is not { } got) return false;
-        OnlineList = got.WithSwitchboard();
+        string dir = OnlineDataDirForTests ?? AppDataDir.Get();
+        if (await Core.Online.OnlineGames.FetchAsync(http, dir) is not { } got) return false;
+        var manifest = await Core.Online.SwitchboardManifest.FetchAsync(http, got.Switchboard, dir) ?? Core.Online.SwitchboardManifest.Load(got.Switchboard, dir);
+        OnlineList = got.WithSwitchboard(manifest);
         return true;
     }
 

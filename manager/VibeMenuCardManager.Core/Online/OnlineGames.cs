@@ -12,6 +12,10 @@
 // "min_players": 2, "per_saturn": 2, "mode": "lockstep" | "relay", "folder": "Saturn Bomberman (USA)", "base": [ { "product":
 // "MK-81070", "region": "U", "version": "V1.003" } ], "name": "Saturn Bomberman" (optional: the name ONLINE.IDX shows), "patches": [ { "url": "patches/x.bps", "patch_crc32":
 // "...", "source": { "crc32": "...", "size": n }, "target": { "crc32": "...", "size": n }, "file": "x (Track 01).bin" } ] } ] }
+// "revision" (yyyymmddHHMM, UTC, written by tools/omsat/mkpatches.py) orders copies: the newest valid one of the bundled,
+// kept and fetched lists is used, and a fetched list older than the one in use is not taken, so an app update never
+// shows an older kept list. "switchboard" (a commit) pins R11's games manifest (SwitchboardManifest; the app's own pin is
+// the fallback), so moving it needs no release either.
 // "version" is the format's: a newer one than Version is not read (the bundled copy is used). A game that does not
 // read is left out. A patch's url is relative to the feed ("patches/x.bps"; an absolute one must be under Feed), so
 // moving the feed is a one-line change; any other place is left out, so the Card Manager never downloads anything
@@ -84,8 +88,13 @@ public sealed partial class OnlineGames
     public required string Origin { get; init; }
     /// <summary>The games and patches in the file that did not read (left out). A fetched list with any is not taken.</summary>
     public int Dropped { get; init; }
+    /// <summary>The list's "revision" (0 when it has none): the newest copy wins.</summary>
+    public long Revision { get; init; }
+    /// <summary>The switchboard commit the list pins R11's games manifest at (null: the app's own, SwitchboardManifest.Commit).</summary>
+    public string? Switchboard { get; init; }
 
     [GeneratedRegex(@"^[0-9A-Fa-f]{8}$")] private static partial Regex Hex8();
+    [GeneratedRegex(@"^[0-9a-f]{7,40}$")] internal static partial Regex CommitRe();
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9 _.()!',&+\-]{0,63}$")] private static partial Regex SafeName();   // FAT-safe game titles
 
     /// <summary>(title key, seats, min players, per Saturn) for ONLINE.IDX: this list's games first, then the built-in
@@ -207,7 +216,11 @@ public sealed partial class OnlineGames
             if (!root.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array) return null;
             var read = games.EnumerateArray().Select(ReadGame).OfType<OnlineGame>().ToList();
             int all = games.GetArrayLength(), patches = games.EnumerateArray().Sum(g => g.ValueKind == JsonValueKind.Object ? Arr(g, "patches").Count() : 0);
-            return new OnlineGames { Games = read, Origin = origin, Dropped = all - read.Count + patches - read.Sum(g => g.Patches.Count) };
+            long rev = root.TryGetProperty("revision", out var rv) && rv.ValueKind == JsonValueKind.Number && rv.TryGetInt64(out long r) && r >= 0 ? r : 0;
+            string? sb = Str(root, "switchboard");
+            int badPin = sb != null && !CommitRe().IsMatch(sb) ? 1 : 0;                                 // a pin that is not a commit: not taken
+            return new OnlineGames { Games = read, Origin = origin, Revision = rev, Switchboard = badPin == 0 ? sb : null,
+                                     Dropped = all - read.Count + patches - read.Sum(g => g.Patches.Count) + badPin };
         }
         catch (JsonException) { return null; }
     }
@@ -230,16 +243,16 @@ public sealed partial class OnlineGames
         foreach (var d in sb.Values.Where(d => !ours.Contains(d.MatchId)))
             games.Add(new OnlineGame(d.MatchId, d.DiscTitle is { Length: > 0 } t ? t : d.Name, [], d.Seats, d.MinPlayers, d.PerSaturn, d.Method,
                                      d.Disc, [], [], d.Name, null, ComingSoon: true));
-        return new OnlineGames { Games = games, Origin = Origin, Dropped = Dropped };
+        return new OnlineGames { Games = games, Origin = Origin, Dropped = Dropped, Revision = Revision, Switchboard = Switchboard };
     }
 
-    /// <summary>The kept copy in `dir` when it reads, else the bundled one.</summary>
+    /// <summary>The newest of the kept copy in `dir` (when it reads) and the bundled one; the kept one on a tie.</summary>
     public static OnlineGames Load(string dir)
     {
         try
         {
             string p = Path.Combine(dir, CacheName);
-            if (File.Exists(p) && Parse(File.ReadAllText(p), "cache") is { } kept) return kept;
+            if (File.Exists(p) && Parse(File.ReadAllText(p), "cache") is { } kept && kept.Revision >= Bundled.Revision) return kept;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return Bundled;
@@ -247,7 +260,8 @@ public sealed partial class OnlineGames
 
     /// <summary>Fetches Url; when it reads in full (every game and patch entry; the patches themselves are checked by
     /// their CRC32s when used), keeps it in `dir` (write then replace) and returns it. Null, and the kept copy untouched,
-    /// whenever it cannot be had (offline, timeout, 404, a body that does not read or has an entry that does not).</summary>
+    /// whenever it cannot be had (offline, timeout, 404, a body that does not read or has an entry that does not) or is
+    /// older than the list in use (Load: the bundled or kept copy).</summary>
     public static async Task<OnlineGames?> FetchAsync(HttpClient http, string dir, CancellationToken token = default)
     {
         string body;
@@ -265,7 +279,7 @@ public sealed partial class OnlineGames
         {
             return null;
         }
-        if (Parse(body, "fetched") is not { Dropped: 0 } got) return null;
+        if (Parse(body, "fetched") is not { Dropped: 0 } got || got.Revision < Load(dir).Revision) return null;
         try
         {
             Directory.CreateDirectory(dir);

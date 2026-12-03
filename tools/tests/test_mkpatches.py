@@ -216,7 +216,7 @@ def test_check_names_a_patch_that_is_not_what_the_list_says(tmp_path):
     game = {"title": "X GAME", "folder": "X Game (USA)"}
     entry = M.patch_entry(game, p, src, tgt)
     (tmp_path / "x-game.bps").write_bytes(p)
-    doc = {"games": [dict(game, patches=[entry])]}
+    doc = M.stamp({"games": [dict(game, patches=[entry])]}, "29591a0")
     assert M.check(doc, tmp_path) == []
     entry["target"]["crc32"] = "00000000"
     assert len(M.check(doc, tmp_path)) == 1
@@ -255,3 +255,15 @@ def test_real_disc_round_trip():
     tgt = Path(os.environ["MKPATCHES_BUILT"]).read_bytes()
     p = M.encode(src, tgt)
     assert M.apply(src, p) == tgt
+
+
+def test_stamp_writes_a_newer_revision_and_the_pin_and_check_wants_both():
+    d = M.stamp({"version": 1, "games": []}, "29591a0", now=0)
+    assert list(d) == ["version", "revision", "switchboard", "games"]
+    assert d["revision"] == 197001010000
+    later = M.stamp(d, now=0)                                  # never older than the last, even with the clock behind
+    assert later["revision"] == d["revision"] + 1 and later["switchboard"] == "29591a0"
+    assert M.stamp(d, "abcdef1")["switchboard"] == "abcdef1"
+    with pytest.raises(M.PatchError):
+        M.stamp(d, "main")
+    assert len(M.check({"games": []}, Path("."))) == 2

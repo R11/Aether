@@ -135,7 +135,8 @@ public class OnlineGamesTests
         using var t = new TempCard();
         string dir = Path.Combine(t.Dir, "appdata"), kept = Path.Combine(dir, OnlineGames.CacheName);
         Assert.Equal("bundled", OnlineGames.Load(dir).Origin);
-        string body = List(Game("00000077", "FETCHED", 3, 2, 1, "F"));
+        long rev = OnlineGames.Bundled.Revision + 1;
+        string body = List(Game("00000077", "FETCHED", 3, 2, 1, "F")).Replace("\"version\":1,", $"\"version\":1,\"revision\":{rev},");
         var fake = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
         var got = await OnlineGames.FetchAsync(new HttpClient(fake), dir);
         Assert.Equal([OnlineGames.Url], fake.Asked);
@@ -148,6 +149,10 @@ public class OnlineGamesTests
                    // an entry that does not verify (a bad id; a patch from elsewhere): the whole list is not taken
                    _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(List(Game("00000077", "FETCHED", 3, 2, 1, "F"), Game("XYZ", "BAD", 2, 2, 1, "B"))) },
                    _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(List(Game("00000077", "FETCHED", 3, 2, 1, "F", Patch("https://example.com/x.bps")))) },
+                   // older than the list in use (no revision; an older one), or a pin that is not a commit
+                   _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(List(Game("00000078", "OLD", 3, 2, 1, "F"))) },
+                   _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body.Replace($"{rev}", $"{rev - 1}")) },
+                   _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body.Replace("\"version\":1,", "\"version\":1,\"switchboard\":\"main\",")) },
                    _ => throw new HttpRequestException("offline") })
         {
             Assert.Null(await OnlineGames.FetchAsync(new HttpClient(new FakeHttp(answer)), dir));
@@ -155,5 +160,25 @@ public class OnlineGamesTests
         }
         File.WriteAllText(kept, "damaged");
         Assert.Equal("bundled", OnlineGames.Load(dir).Origin);
+    }
+
+    [Fact]
+    public void The_newest_list_wins_so_an_app_update_never_shows_an_older_kept_one()
+    {
+        using var t = new TempCard();
+        string dir = Path.Combine(t.Dir, "appdata"), kept = Path.Combine(dir, OnlineGames.CacheName);
+        Directory.CreateDirectory(dir);
+        var b = OnlineGames.Bundled;
+        Assert.True(b.Revision >= 202612030000);                                       // the repo's list carries one (mkpatches stamp)
+        Assert.Equal("29591a0", b.Switchboard);
+        string With(long rev) => List(Game("00000077", "KEPT", 3, 2, 1, "F")).Replace("\"version\":1,", $"\"version\":1,\"revision\":{rev},");
+        File.WriteAllText(kept, With(b.Revision - 1));                                 // kept before this app's update
+        Assert.Equal("bundled", OnlineGames.Load(dir).Origin);
+        File.WriteAllText(kept, List(Game("00000077", "KEPT", 3, 2, 1, "F")));          // an old app's copy, with no revision
+        Assert.Equal("bundled", OnlineGames.Load(dir).Origin);
+        File.WriteAllText(kept, With(b.Revision));                                     // a tie: the kept copy (it came from the feed)
+        Assert.Equal("cache", OnlineGames.Load(dir).Origin);
+        File.WriteAllText(kept, With(b.Revision + 5));
+        Assert.Equal(("cache", b.Revision + 5), (OnlineGames.Load(dir).Origin, OnlineGames.Load(dir).Revision));
     }
 }

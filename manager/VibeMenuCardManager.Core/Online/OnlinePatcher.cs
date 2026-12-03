@@ -4,7 +4,8 @@
 // CloneCD .ccd/.img, a TOSEC .iso rebuilt as raw Mode 1 sectors); the patch (PatchSources: the one bundled with the
 // app, else the one kept from an earlier download, else a .bps from the feed, never anything else, never a game image;
 // each used only when its own CRC32 and the list's patch_crc32, source and target agree, a download kept only then; a
-// download that fails or does not verify falls back to the bundled patch for the same game and source) is checked, the
+// download that cannot be had falls back to a bundled patch only when it is the very patch the list in use names: a game
+// the list says was republished is never made from its older bundled patch, the user is told to go online once) is checked, the
 // source's CRC32 checked, applied, the result's CRC32 checked, and the disc written to the card's AetherOnlineGames/<folder>/ split as Redump's: the patched
 // Track 01 under the patch's file name, every other track its own file (a split one copied, a merged one's cut out),
 // and <folder>.cue naming them, right whatever size the patch makes Track 01. The user's files are only read. Nothing is
@@ -75,6 +76,9 @@ public static partial class OnlinePatcher
         return null;
     }
 
+    /// <summary>A game republished since this app's bundled patch, whose new patch could not be had.</summary>
+    public const string UpdatedMessage = "This game was updated; connect to the internet once to get its new patch.";
+
     /// <summary>Where a downloaded patch is kept: CacheDir/x.bps, for a plain "patches/x.bps" only.</summary>
     static string? CachePath(PatchSources src, string? rel) =>
         src.CacheDir != null && rel != null && CacheableRel().IsMatch(rel) ? Path.Combine(src.CacheDir, rel["patches/".Length..]) : null;
@@ -96,9 +100,11 @@ public static partial class OnlinePatcher
         string? kept = CachePath(src, rel);
         if (ReadIfThere(kept) is { } k && Verify(k, patch) == null) return (game, patch, k);
         string error;
+        bool fetched = false;
         try
         {
             byte[] got = await Download(http, patch.Url, token).ConfigureAwait(false);
+            fetched = true;
             if (Verify(got, patch) is not string why)
             {
                 if (kept != null)
@@ -117,10 +123,16 @@ public static partial class OnlinePatcher
             error = why;
         }
         catch (OnlinePatchException e) { error = e.Message; }
-        foreach (var bg in src.BundledList.Games.Where(g => g.Folder == game.Folder))
-            foreach (var bp in bg.Patches.Where(p => p.SourceCrc == patch.SourceCrc && p.SourceSize == patch.SourceSize))
-                if (OnlineGames.Rel(bp.Url) is string brel && src.Bundled(brel) is { } bb && Verify(bb, bp) == null) return (bg, bp, bb);
-        throw new OnlinePatchException(error);
+        // the bundled patch under another path, only when it is the very one the list in use names: the same match id,
+        // patch CRC32, source and target (Verify against the list's own entry)
+        foreach (var bg in src.BundledList.Games.Where(g => g.MatchId == game.MatchId))
+            foreach (var bp in bg.Patches.Where(p => p.PatchCrc == patch.PatchCrc && p.TargetCrc == patch.TargetCrc && p.TargetSize == patch.TargetSize))
+                if (OnlineGames.Rel(bp.Url) is string brel && src.Bundled(brel) is { } bb && Verify(bb, patch) == null) return (game, patch, bb);
+        if (fetched) throw new OnlinePatchException(error);                              // it came, but is not the list's patch
+        // a game the app has an older patch for (the same disc), which the list in use says was republished
+        if (src.BundledList.Games.Any(g => g.Folder == game.Folder || g.Patches.Any(p => p.SourceCrc == patch.SourceCrc && p.SourceSize == patch.SourceSize)))
+            throw new OnlinePatchException(UpdatedMessage);
+        throw new OnlinePatchException($"Connect to the internet once to get this game's patch ({error}).");
     }
 
     public const long MaxPatch = 64L << 20;

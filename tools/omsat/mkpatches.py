@@ -5,6 +5,7 @@ game's `patches` entry in online/games/aether_online_games.json.
     python -m omsat.mkpatches make --title "DIE HARD XBAND H8" --base RETAIL.cue --built BUILT.cue \\
         --dat redump.dat [--dat tosec.dat] [--scrub --disc-out DIR] [--json ...] [--patches ...]
     python -m omsat.mkpatches check [--json ...] [--patches ...]     every listed patch against its file
+    python -m omsat.mkpatches stamp [--switchboard COMMIT]             a new revision (after a hand edit); move the pin
     python -m omsat.mkpatches apply SOURCE PATCH OUT                   Bps.cs's rules, in Python
 
 make:
@@ -31,6 +32,7 @@ import re
 import shutil
 import struct
 import sys
+import time
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
@@ -551,8 +553,26 @@ def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def stamp(doc: dict, switchboard: str | None = None, now: float | None = None) -> dict:
+    """The list with a new "revision" (yyyymmddHHMM UTC, always above the last one: the Card Manager uses the newest of
+    its bundled, kept and fetched copies) and, given one, a new "switchboard" pin; keys in the list's own order."""
+    rev = max(int(time.strftime("%Y%m%d%H%M", time.gmtime(now))), int(doc.get("revision", 0)) + 1)
+    pin = switchboard or doc.get("switchboard")
+    out = {"version": doc.get("version", 1), "revision": rev}
+    if pin:
+        if not COMMIT.match(pin):
+            raise PatchError("%r is not a switchboard commit" % pin)
+        out["switchboard"] = pin
+    out.update((k, v) for k, v in doc.items() if k not in out)
+    return out
+
+
 def save_json(path: Path, doc: dict):
-    path.write_bytes((json.dumps(doc, indent=2) + "\n").encode("utf-8"))
+    """Written with a new revision (stamp)."""
+    path.write_bytes((json.dumps(stamp(doc), indent=2) + "\n").encode("utf-8"))
 
 
 def patch_entry(game: dict, patch: bytes, source: bytes, target: bytes) -> dict:
@@ -565,8 +585,12 @@ def patch_entry(game: dict, patch: bytes, source: bytes, target: bytes) -> dict:
 
 
 def check(doc: dict, patches: Path) -> list[str]:
-    """Every listed patch: its file is there, reads, and is what the list says."""
+    """Every listed patch: its file is there, reads, and is what the list says; the list has a revision and a pin."""
     bad = []
+    if not isinstance(doc.get("revision"), int) or doc["revision"] <= 0:
+        bad.append("the list has no revision: run mkpatches stamp")
+    if not COMMIT.match(str(doc.get("switchboard", ""))):
+        bad.append("the list pins no switchboard commit (\"switchboard\")")
     for g in doc["games"]:
         for p in g.get("patches", []):
             if not p["url"].startswith(PATCH_URL) or "/" in p["url"][len(PATCH_URL):] or ".." in p["url"]:
@@ -693,6 +717,9 @@ def main(argv: list[str] | None = None) -> int:
     for p in (m, c := sub.add_parser("check")):
         p.add_argument("--json", type=Path, default=JSON)
         p.add_argument("--patches", type=Path, default=PATCHES)
+    st = sub.add_parser("stamp")
+    st.add_argument("--json", type=Path, default=JSON)
+    st.add_argument("--switchboard", help="pin R11's games manifest at this switchboard commit")
     ap_ = sub.add_parser("apply")
     ap_.add_argument("source", type=Path)
     ap_.add_argument("patch", type=Path)
@@ -701,6 +728,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "make":
             return make(a)
+        if a.cmd == "stamp":
+            doc = stamp(load_json(a.json), a.switchboard)
+            a.json.write_bytes((json.dumps(doc, indent=2) + "\n").encode("utf-8"))
+            print("revision %d, switchboard %s" % (doc["revision"], doc.get("switchboard")))
+            return 0
         if a.cmd == "check":
             bad = check(load_json(a.json), a.patches)
             for b in bad:

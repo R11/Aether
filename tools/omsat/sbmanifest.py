@@ -2,11 +2,14 @@
 
 The Card Manager joins online/games/aether_online_games.json with switchboard's games.json on match id
 (manager/.../Online/SwitchboardManifest.cs): seats, min players and players per Saturn come from the manifest (but for
-an entry's "keep"), and a manifest disc with no Aether patch is shown as coming soon. The manifest is pinned at one
-switchboard commit, PIN (mirrors SwitchboardManifest.Commit), and kept as online/games/switchboard_games.json.
+an entry's "keep"), and a manifest disc with no Aether patch is shown as coming soon. The games list pins the manifest
+at a switchboard commit ("switchboard"; move it with `mkpatches stamp --switchboard COMMIT`), so the pin moves with the
+feed. The app's own pin, PIN (mirrors SwitchboardManifest.Commit), is the fallback; its file is kept as
+online/games/switchboard_games.json and bundled.
 
-    python -m omsat.sbmanifest check     every Aether entry's match id in the pinned manifest; fields that disagree
-    python -m omsat.sbmanifest fetch     (re)write the kept copy from PIN, then check
+    python -m omsat.sbmanifest check     every Aether entry's match id in the manifest at the list's pin (fetched
+                                         when it is not PIN); fields that disagree
+    python -m omsat.sbmanifest fetch     (re)write the kept copy from PIN (at a release, after moving PIN), then check
 
 check exits 1 when an Aether entry's match id is missing from the manifest (other than Aether's own ports, which
 switchboard does not make: OWN_PORTS) or a field disagrees without a "keep". A disc's match id moves when its hook
@@ -25,6 +28,24 @@ GAMES = ROOT / "online" / "games" / "aether_online_games.json"
 KEPT = ROOT / "online" / "games" / "switchboard_games.json"
 PIN = "29591a0"   # SwitchboardManifest.Commit
 URL = "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % PIN
+
+
+def url_for(commit: str) -> str:
+    return "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % commit
+
+
+def pin_of(games: dict) -> str:
+    """The commit the games list pins the manifest at (the app's own, PIN, when it names none)."""
+    return games.get("switchboard") or PIN
+
+
+def manifest_for(games: dict) -> dict:
+    """The manifest at the list's pin: the kept copy for PIN, else fetched from switchboard."""
+    pin = pin_of(games)
+    if pin == PIN:
+        return json.loads(KEPT.read_text(encoding="utf-8"))
+    with urllib.request.urlopen(url_for(pin), timeout=30) as r:
+        return json.loads(r.read())
 
 # Aether's own lockstep ports: Aether's discs, not switchboard's, so not in its manifest (match id -> title)
 OWN_PORTS = {
@@ -52,7 +73,7 @@ def check(games: dict, manifest: dict) -> tuple[list[str], list[str]]:
             if OWN_PORTS.get(mid) == g["title"]:
                 notes.append("%s %s: Aether's own port, not in switchboard's manifest" % (mid, g["title"]))
             else:
-                problems.append("%s %s: match id not in switchboard's manifest @ %s" % (mid, g["title"], PIN))
+                problems.append("%s %s: match id not in switchboard's manifest @ %s" % (mid, g["title"], pin_of(games)))
             continue
         for ours, theirs in FIELDS:
             if g[ours] != d[theirs]:
@@ -71,12 +92,13 @@ def main(argv=None) -> int:
         json.loads(body)
         KEPT.write_bytes(body)
         print("wrote %s from %s" % (KEPT, URL))
-    problems, notes = check(json.loads(GAMES.read_text(encoding="utf-8")), json.loads(KEPT.read_text(encoding="utf-8")))
+    games = json.loads(GAMES.read_text(encoding="utf-8"))
+    problems, notes = check(games, manifest_for(games))
     for n in notes:
         print("note: " + n)
     for p in problems:
         print("PROBLEM: " + p)
-    print("%d problem(s) against switchboard @ %s" % (len(problems), PIN))
+    print("%d problem(s) against switchboard @ %s" % (len(problems), pin_of(games)))
     return 1 if problems else 0
 
 

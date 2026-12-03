@@ -144,18 +144,56 @@ public class OnlinePatcherTests
     }
 
     [Fact]
-    public async Task A_404_for_a_newer_patch_falls_back_to_the_bundled_one_silently()
+    public async Task A_404_for_a_republished_game_makes_no_disc_and_says_to_go_online_once()
     {
         using var t = new TempCard();
         var s = Make(t);
-        var (newer, _, _) = Newer(s, "patches/sbbomb-v2.bps", 0x0BADF00D);
+        var (newer, _, _) = Newer(s, "patches/sbbomb-v2.bps", 0x0BADF00D);           // a new match id, patch CRC32 and target
         var found = Assert.Single(OnlinePatcher.Find(newer, s.Images));
         var http = Offline();
         var src = new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, null);
-        var made = await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, src);
+        var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, src));
+        Assert.Equal("This game was updated; connect to the internet once to get its new patch.", e.Message);
         Assert.Equal([OnlineGames.Base + "patches/sbbomb-v2.bps"], http.Asked);
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB", PatchFile)));   // the bundled patch's disc
-        Assert.Equal(0xE5C67C32u, made.Game.MatchId);                                                                 // and the bundled entry
+        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));   // never the older disc
+    }
+
+    [Fact]
+    public async Task A_404_falls_back_silently_to_the_bundled_patch_when_it_is_the_same_one()
+    {
+        using var t = new TempCard();
+        var s = Make(t);
+        // the list in use names the bundled patch (same match id, patch CRC32, target) at another path the feed lacks
+        var entry = s.Games.Games.Single();
+        var moved = new OnlineGames { Games = [entry with { Patches = [entry.Patches[0] with { Url = OnlineGames.Base + "patches/sbbomb-moved.bps" }] }], Origin = "fetched" };
+        var found = Assert.Single(OnlinePatcher.Find(moved, s.Images));
+        var http = Offline();
+        var made = await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default,
+                                                 new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, null));
+        Assert.Equal([OnlineGames.Base + "patches/sbbomb-moved.bps"], http.Asked);
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB", PatchFile)));
+        Assert.Equal(0xE5C67C32u, made.Game.MatchId);
+    }
+
+    /// <summary>Saturn Bomberman before and after switchboard PR #6 (a new hook: a new match id and a new patch), against
+    /// the app's real bundled list and patch, the feed offline.</summary>
+    [Fact]
+    public async Task Bomberman_pre_6_is_made_offline_but_post_6_waits_for_its_new_patch()
+    {
+        var bm = OnlineGames.Bundled.Games.Single(g => g.Title == "SATURN BOMBERMAN");
+        var pre = bm.Patches.Single();
+        var http = Offline();
+        var (g1, p1, b1) = await OnlinePatcher.GetPatchAsync(new HttpClient(http), bm, pre, PatchSources.Embedded());
+        Assert.Empty(http.Asked);
+        Assert.Equal((bm, pre), (g1, p1));
+        Assert.Equal(pre.PatchCrc, Bps.Header(b1).PatchCrc);
+        // post-#6: the feed's list names the new disc; its patch cannot be had and the bundled one is the old disc
+        var post = bm with { MatchId = 0x6E6E6E6E, Patches = [pre with { PatchCrc = 0x12345678, TargetCrc = 0x9ABCDEF0 }] };
+        var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Offline()), post, post.Patches[0], PatchSources.Embedded()));
+        Assert.Equal(OnlinePatcher.UpdatedMessage, e.Message);
+        // only the id moved (a list that renumbers the same patch): still not the bundled entry, so not made from it either
+        var renumbered = bm with { MatchId = 0x6E6E6E6E, Patches = [pre with { Url = OnlineGames.Base + "patches/saturn-bomberman-6.bps" }] };
+        await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Offline()), renumbered, renumbered.Patches[0], PatchSources.Embedded()));
     }
 
     [Fact]
@@ -175,11 +213,11 @@ public class OnlinePatcherTests
             Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));
             Assert.False(Directory.Exists(kept) && Directory.EnumerateFileSystemEntries(kept).Any());
         }
-        // with the bundled patch there, the bad download is passed over for it
+        // the app's older bundled patch for the game is not a stand-in for the newer one either
         var http2 = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Flip(patch, 40)) });
-        await OnlinePatcher.MakeAsync(new HttpClient(http2), new CardFs(s.Card), found, default,
-                                      new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, kept));
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB", PatchFile)));
+        Assert.Contains("CRC32", (await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(http2), new CardFs(s.Card), found, default,
+                                      new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, kept)))).Message);
+        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));
         Assert.False(Directory.Exists(kept) && Directory.EnumerateFileSystemEntries(kept).Any());
     }
 
