@@ -64,7 +64,7 @@ public class OnlineGamesTests
         Assert.Equal(Directory.GetFiles(Repo.P("online/games/patches"), "*.bps").Select(f => "patches/" + Path.GetFileName(f)).Order(),
                      OnlineGames.BundledPatchNames().Order());
         Assert.Equal(0, b.Dropped);
-        // each game's display name, the title ONLINE.IDX shows (OnlineIndex.Lines; online_idx.py the same)
+        // each game's display name, ONLINE.IDX's title only for a disc with no payload title (OnlineIndex.Lines)
         Assert.Equal(new Dictionary<uint, string?>
         {
             [0xF12F3976] = "Saturn Bomberman", [0xA7EE8FB3] = "Keriotosse!", [0xAC673CD7] = "Die Hard Arcade", [0xAF77040D] = "Winter Heat",

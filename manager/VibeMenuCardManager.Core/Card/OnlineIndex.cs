@@ -9,9 +9,9 @@
 // longest key the title contains, so KERIOTOSSE 4P is not taken for KERIOTOSSE), else 2 / 2 / 1. Every disc gets its
 // line, whole: the menu streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 // Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
-// missing file and an empty one the same: no games). The title a line shows is the games list's name for the disc's
-// match id (OnlineGame.Name), else the disc's own (payload) title, else the library's name for it (Names): R11's Death
-// Tank disc shows "DEATH TANK ZWEI", not the Duke Nukem 3D its IP and the library name.
+// missing file and an empty one the same: no games). A line's title is the disc's own payload title (read_disc's,
+// games.json's disc_title), since the menu sends it as MY_GAMES and the helper matches by this title (lockstep or relay);
+// else the games list's name for the disc's match id (OnlineGame.Name), else the library's name for it (Names).
 //
 // Art: an online disc needs no mapping. mkdisc.py rewrites only XBAND.BIN's extent and its directory record, and the
 // patch steps (mkbomb.py: the IP's first-read address and jump literal; mkgh/mkfm/mkdh/mkwh.py: the disc's own IP with
@@ -212,7 +212,8 @@ public static partial class OnlineIndex
             var (seats, min, per) = rules.Where(r => title.Contains(r.Key, StringComparison.Ordinal)).OrderByDescending(r => r.Key.Length)
                                          .FirstOrDefault() is { Key: not null } r ? (r.Seats, r.Min, r.Per) : (2, 2, 1);
             string folder = Path.GetRelativePath(full, dir).Replace(Path.DirectorySeparatorChar, '/') + "/";
-            string shown = listed.TryGetValue(got.MatchId, out var n) ? n : got.Title != "" ? got.Title
+            // the helper matches by this title (MY_GAMES): the payload's first, the list's display name only without one
+            string shown = got.Title != "" ? got.Title : listed.TryGetValue(got.MatchId, out var n) ? n
                          : names.GetValueOrDefault(Path.GetRelativePath(full, cue).Replace(Path.DirectorySeparatorChar, '/'), "");
             lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{shown}\n"));
         }
@@ -255,7 +256,7 @@ public static partial class OnlineIndex
 
     /// <summary>The name the library shows for each card path (any case): its LIBRARY.IDX title override, else its key's
     /// GAMES.DB title (through the aliases), from the card's /aether files; the last choice for a line's title, for a
-    /// disc with no list name and no payload title. Characters outside printable ASCII become '?' (online_idx.py the
+    /// disc with no payload title and no list name. Characters outside printable ASCII become '?' (online_idx.py the
     /// same).</summary>
     static Dictionary<string, string> Names(string full)
     {

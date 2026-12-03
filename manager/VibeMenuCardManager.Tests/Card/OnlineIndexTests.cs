@@ -190,11 +190,12 @@ public class OnlineIndexTests
             [new LibFolder("AetherOnlineGames", 0)], 1, 20261202));
     }
 
-    /// <summary>A line's title: the games list's name for the disc's match id, else the disc's own (payload) title, else
-    /// the library's name. R11's report (Aether issue 5): his Death Tank disc showed as "Duke Nukem 3D", the library's
-    /// title for the disc it is made from (its system IP is Duke's too).</summary>
+    /// <summary>A line's title: the disc's own (payload) title, which the helper matches by (MY_GAMES), else the games
+    /// list's name for the disc's match id, else the library's name. R11's live test (switchboard issue 8): the list's
+    /// "Die Hard Arcade" put Die Hard on the relay path; the helper keys its lockstep entry "DIE HARD ARCADE 2P". And
+    /// (Aether issue 5) his Death Tank disc is "DEATH TANK ZWEI", not the library's Duke Nukem 3D.</summary>
     [Fact]
-    public void Each_disc_shows_the_lists_name_then_its_own_title_then_the_librarys()
+    public void Each_disc_shows_its_own_title_then_the_lists_name_then_the_librarys()
     {
         using var t = new TempCard();
         string card = NewCard(t);
@@ -212,14 +213,42 @@ public class OnlineIndexTests
             [new LibFolder("AetherOnlineGames", 0)], 1, 20261203));
         var games = Core.Online.OnlineGames.Parse("""
             {"version":1,"games":[{"match_id":"A007FED9","title":"DIE HARD ARCADE 2P","name":"Die Hard Arcade","seats":2,
-             "min_players":2,"per_saturn":1,"folder":"SBDH"}]}
+             "min_players":2,"per_saturn":1,"folder":"SBDH"},
+             {"match_id":"00000008","title":"BARE","name":"Bare Game","seats":2,"min_players":2,"per_saturn":1,"folder":"BARE"}]}
             """, "test")!;
-        Assert.Equal(["00000008 2 2 1 AetherOnlineGames/BARE/\t\n",                       // nothing to show
-                      "59224F10 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n",              // no title of its own: the library's (rules: none)
-                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDie Hard Arcade\n",        // the list's name; the rules by the tag
+        Assert.Equal(["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game\n",              // no title of its own: the list's name
+                      "59224F10 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n",              // no title, not listed: the library's (rules: none)
+                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n",     // its own, not the list's "Die Hard Arcade"
                       "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"],     // its own title, not Duke Nukem 3D
                      OnlineIndex.Lines(card, games));
         Assert.Contains("A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", OnlineIndex.Lines(card));   // not in the bundled list
+        Assert.Contains("00000008 2 2 1 AetherOnlineGames/BARE/\t\n", OnlineIndex.Lines(card));                     // nothing to show
+    }
+
+    /// <summary>R11's card (switchboard issue 8): 543DEA01 showed "Duke Nukem 3D", ACDC7656 "Sega Rally Championship
+    /// Plus". No off-by-one: the library keys a disc by its system IP (Death Tank Zwei's is Duke Nukem 3D's, the Touge
+    /// XBAND H11 build's Sega Rally's GS-9116), and a writer that put the library's name first showed those. Adjacent
+    /// library entries, each its own; the payload title first (online_idx.py's test the same).</summary>
+    [Fact]
+    public void A_disc_keyed_to_another_game_keeps_its_own_title()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTANK"), "SBTANK", 0x543DEA01, "DEATH TANK ZWEI");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTOUGE"), "SBTOUGE", 0xACDC7656, "TOUGE H2H XBAND H11");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBZ"), "SBZ", 0x9, "");
+        GameRecord R(string key, string title) => new() { Key = key, TitleEn = title };
+        File.WriteAllBytes(Path.Combine(card, "aether", "GAMES.DB"), GamesDb.Write(
+            [R("GS-9116", "Sega Rally Championship Plus"), R("T-6001H", "Duke Nukem 3D"), R("T-14401G", "Touge King The Spirits")],
+            [], new Dictionary<string, string>(), 20261203));
+        File.WriteAllBytes(Path.Combine(card, "aether", "LIBRARY.IDX"), LibraryIndex.Write(
+            [new LibEntry("AetherOnlineGames/SBTANK/SBTANK.cue", "T-6001H"), new LibEntry("AetherOnlineGames/SBTOUGE/SBTOUGE.cue", "GS-9116"),
+             new LibEntry("AetherOnlineGames/SBZ/SBZ.cue", "T-14401G")],
+            [new LibFolder("AetherOnlineGames", 0)], 1, 20261203));
+        Assert.Equal(["543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n",
+                      "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE H2H XBAND H11\n",
+                      "00000009 2 2 1 AetherOnlineGames/SBZ/\tTouge King The Spirits\n"],     // no title: its own entry's name
+                     OnlineIndex.Lines(card, Core.Online.OnlineGames.Parse("""{"version":1,"games":[]}""", "test")!));
     }
 
     [Fact]
@@ -328,7 +357,7 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "Nested", "SBKERIO4"), "SBKERIO4", 0x59224F10, "KERIOTOSSE 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBWHX"), "SBWHX", 0x3FF25F23, "WINTER HEAT 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTDD"), "SBTDD", 0x093B70B6, "THREE DIRTY DWARVES 3P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xAC673CD7, "DIE HARD ARCADE 2P");   // in the list: its name
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xAC673CD7, "DIE HARD ARCADE 2P");   // in the list: still its own title
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x12, "");                     // no title: the library's
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOPAY"), "NOPAY", 0x5, "NONE", payload: false);
         for (int i = 0; i < 4; i++)     // past the old five discs and 319 bytes, with long folder names
@@ -349,7 +378,7 @@ public class OnlineIndexTests
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
         Assert.Equal(13, py.Count(x => x == (byte)'\n'));
         Assert.Contains("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", Encoding.ASCII.GetString(py));   // its own title
-        Assert.Contains("AC673CD7 2 2 1 AetherOnlineGames/SBDH/\tDie Hard Arcade\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("AC673CD7 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", Encoding.ASCII.GetString(py));   // the helper's key
         Assert.Contains("00000012 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n", Encoding.ASCII.GetString(py));
         Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
         Assert.Contains("093B70B6 3 2 1 AetherOnlineGames/SBTDD/\tTHREE DIRTY DWARVES 3P\n", Encoding.ASCII.GetString(py));

@@ -1,5 +1,6 @@
-"""ONLINE.IDX titles (omsat.online_idx): the games list's name for the disc's match id, else the disc's own (payload)
-title, else the library's name. The Card Manager's OnlineIndex.cs writes the same bytes (OnlineIndexTests)."""
+"""ONLINE.IDX titles (omsat.online_idx): the disc's own (payload) title, which the helper matches by (MY_GAMES), else the
+games list's name for the disc's match id, else the library's name. The Card Manager's OnlineIndex.cs writes the same
+bytes (OnlineIndexTests)."""
 import json
 import struct
 from pathlib import Path
@@ -73,33 +74,42 @@ def games_list(tmp_path: Path, names: dict[str, object]) -> Path:
     return p
 
 
-def test_the_list_name_then_the_discs_own_title_then_the_library(tmp_path):
+def test_the_discs_own_title_then_the_list_name_then_the_library(tmp_path):
+    card = card_with(tmp_path)
+    got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade", "00000008": "Bare Game"}))
+    assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game\n",                     # no title: the list's name
+                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n",   # its own
+                   "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",               # neither: the library
+                   "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"]             # not Duke Nukem 3D
+
+
+def test_die_hard_keeps_the_title_the_helper_matches(tmp_path):
+    """R11's live test (switchboard issue 8): the list's "Die Hard Arcade" sent as MY_GAMES put Die Hard on the relay
+    path; the helper's lockstep entry is keyed "DIE HARD ARCADE 2P", the disc's payload title."""
     card = card_with(tmp_path)
     got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade"}))
-    assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\t\n",                              # nothing to show
-                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDie Hard Arcade\n",   # the list's name
-                   "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",               # no title: the library
-                   "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"]             # not Duke Nukem 3D
+    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got
+    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in online_idx.entries(card)
 
 
 def test_without_a_list_name_the_discs_own_title(tmp_path):
     card = card_with(tmp_path)
-    got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "  ", "543DEA01": 5}))   # blank, not a string
-    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got
-    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n" in got
+    got = online_idx.entries(card, games_list(tmp_path, {"00000008": "  ", "00000007": 5}))   # blank, not a string
+    assert "00000008 2 2 1 AetherOnlineGames/BARE/\t\n" in got
+    assert "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n" in got
     assert online_idx.entries(card, tmp_path / "missing.json") == online_idx.entries(card, games_list(tmp_path, {}))
 
 
 def test_a_list_name_is_written_as_printable_ascii(tmp_path):
     card = card_with(tmp_path)
-    got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Death\tTank é\U0001F600"}))
-    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDeath?Tank ???\n" in got    # one '?' a UTF-16 unit, as C#
+    got = online_idx.entries(card, games_list(tmp_path, {"00000008": "Death\tTank é\U0001F600"}))
+    assert "00000008 2 2 1 AetherOnlineGames/BARE/\tDeath?Tank ???\n" in got    # one '?' a UTF-16 unit, as C#
 
 
-def test_the_rules_still_go_by_the_discs_title(tmp_path):
+def test_the_rules_go_by_the_discs_title(tmp_path):
     card = card_with(tmp_path)
     got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Something Else"}))
-    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tSomething Else\n" in got     # DEATH TANK's 7 seats
+    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n" in got    # DEATH TANK's 7 seats, its own title
 
 
 def test_the_shipped_list_names_its_seven_games():
@@ -109,3 +119,30 @@ def test_the_shipped_list_names_its_seven_games():
         "AF77040D": "Winter Heat", "C8B76425": "Gungriffon II", "F3F51529": "WarCraft II: The Dark Saga",
         "2F940729": "Three Dirty Dwarves"}
     assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())
+
+
+def test_a_disc_keyed_to_another_game_keeps_its_own_title(tmp_path):
+    """R11's card (switchboard issue 8): 543DEA01 showed "Duke Nukem 3D" and ACDC7656 "Sega Rally Championship Plus".
+    No off-by-one: the library keys each disc by its system IP, and Death Tank Zwei's is Duke Nukem 3D's (T-6001H), the
+    Touge XBAND H11 build's Sega Rally Championship Plus's (GS-9116); a writer that put the library's name first showed
+    those. Adjacent library entries, each looked up by its own path, and the payload title first."""
+    card = tmp_path / "card"
+    (card / "aether").mkdir(parents=True)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "SBTANK", "SBTANK", 0x543DEA01, "DEATH TANK ZWEI", b"DUKE NUKEM 3D")
+    make_disc(on / "SBTOUGE", "SBTOUGE", 0xACDC7656, "TOUGE H2H XBAND H11", b"SEGA RALLY CHAMPIONSHIP PLUS")
+    make_disc(on / "SBZ", "SBZ", 0x9, "")
+    (card / "aether" / "GAMES.DB").write_bytes(write_gamesdb(
+        [GameRecord("GS-9116", "Sega Rally Championship Plus"), GameRecord("T-6001H", "Duke Nukem 3D"),
+         GameRecord("T-14401G", "Touge King The Spirits")], [], {}, 20261203))
+    (card / "aether" / "LIBRARY.IDX").write_bytes(write_libidx(
+        [LibEntry("AetherOnlineGames/SBTANK/SBTANK.cue", "T-6001H"),
+         LibEntry("AetherOnlineGames/SBTOUGE/SBTOUGE.cue", "GS-9116"),
+         LibEntry("AetherOnlineGames/SBZ/SBZ.cue", "T-14401G")], [Folder("AetherOnlineGames", 0)], 1, 20261203))
+    assert online_idx._names(card) == {"aetheronlinegames/sbtank/sbtank.cue": "Duke Nukem 3D",
+                                       "aetheronlinegames/sbtouge/sbtouge.cue": "Sega Rally Championship Plus",
+                                       "aetheronlinegames/sbz/sbz.cue": "Touge King The Spirits"}   # each its own entry's
+    assert online_idx.entries(card, games_list(tmp_path, {})) == [
+        "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n",
+        "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE H2H XBAND H11\n",
+        "00000009 2 2 1 AetherOnlineGames/SBZ/\tTouge King The Spirits\n"]

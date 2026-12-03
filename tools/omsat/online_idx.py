@@ -8,9 +8,9 @@ ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
 Seats, minimum and players per Saturn come from RULES, by title (the longest key the title contains, as the helper's
-ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. The title a line shows is the games list's
-name for the disc's match id (online/games/aether_online_games.json "name"), else the disc's own title (its payload,
-as the helper shows it: R11's Death Tank disc is "DEATH TANK ZWEI", while its IP and the library say Duke Nukem 3D),
+ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
+(read_disc's, games.json's disc_title): the menu sends it to the helper as MY_GAMES and the helper matches by this title
+(lockstep or relay); else the games list's name for the disc's match id (online/games/aether_online_games.json "name"),
 else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). Every disc gets its line, whole: the menu
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 
@@ -61,8 +61,8 @@ def _ascii(t: str) -> str:
 
 
 def _list_names(path: Path) -> dict[int, str]:
-    """Match id -> the games list's display name (a game's optional "name"; Card Manager OnlineGame.Name). A list that
-    does not read, or a game without a name, gives none."""
+    """Match id -> the games list's display name (a game's optional "name"; Card Manager OnlineGame.Name), a line's title
+    only for a disc with no payload title. A list that does not read, or a game without a name, gives none."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -80,7 +80,7 @@ def _list_names(path: Path) -> dict[int, str]:
 def _names(card: Path) -> dict[str, str]:
     """The name the library shows for each card path (lower-cased): its LIBRARY.IDX title override, else its key's
     GAMES.DB title (through the aliases), from the card's aether/ files; the last choice for a line's title, for a disc
-    with no list name and no payload title. Characters outside printable ASCII become '?' (Card Manager's
+    with no payload title and no list name. Characters outside printable ASCII become '?' (Card Manager's
     OnlineIndex.Names the same)."""
     from .gamesdb import read_gamesdb
     from .libidx import read_libidx
@@ -119,7 +119,8 @@ def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
         seats, mn, per = RULES[key] if key else (2, 2, 1)
         folder = cue.parent.relative_to(card).as_posix() + "/"
         own = title.replace("\ufffd", "?")      # a byte past ASCII: '?' (OnlineIndex.ReadDisc), as ASCII writes
-        shown = listed.get(match_id) or own or names.get(cue.relative_to(card).as_posix().lower(), "")
+        # the helper matches by this title (MY_GAMES): the payload's first, the list's display name only without one
+        shown = own or listed.get(match_id) or names.get(cue.relative_to(card).as_posix().lower(), "")
         lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{shown}\n")
     return lines
 
