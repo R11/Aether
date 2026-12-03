@@ -51,6 +51,7 @@ typedef struct om_onui {
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
     uint8_t dmode;                         /* a new room's input delay (OM_DM_*), its settings' A on the row cycles it */
+    uint8_t priv;                          /* a new room is private (by invite only): its settings' row 0, A toggles */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
@@ -62,7 +63,7 @@ typedef struct om_onui {
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat (watching, waiting, invited) */
 enum { OM_RA_TAKE, OM_RA_READY, OM_RA_UNREADY, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
-       OM_RA_KICK, OM_RA_CARD };
+       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC };   /* PRIVATE / PUBLIC: the host's, on its own place */
 uint8_t om_onui_room_rows(const om_onui *u);
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
 const char *om_onui_ra_name(uint8_t ra);

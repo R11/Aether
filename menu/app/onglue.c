@@ -429,6 +429,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_CANCEL: sbc_room_do(SB_RO_DECIDE, SB_DEC_CANCEL, 0); count_off(g, u); break;
 #endif
     case OM_LA_READY: sbc_room_do(a.a ? SB_RO_READY : SB_RO_UNREADY, 0, 0); break;
+    case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
     case OM_LA_WAIT: sbc_room_wait(true); break;
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
     default: return;

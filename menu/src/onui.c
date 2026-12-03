@@ -279,7 +279,7 @@ const char *om_onui_ra_name(uint8_t ra)
 {
     static const char *const k[] = { "Take this seat", "Ready", "Not ready", "Watch", "Join the wait line",
                                      "Leave the wait line", "Move to a seat", "Move to watching", "Remove from room",
-                                     "Player card" };
+                                     "Player card", "Make private", "Make public" };
     return ra < sizeof k / sizeof k[0] ? k[ra] : "";
 }
 
@@ -302,6 +302,7 @@ static void room_acts(om_onui *u)
     else if (me && x->role == OM_RM_PLAYER) {
         if (!u->is_host) u->acts[n++] = x->st == OM_ST_READY ? OM_RA_UNREADY : OM_RA_READY;
         u->acts[n++] = OM_RA_WATCH;
+        if (u->is_host) u->acts[n++] = u->room.priv ? OM_RA_PUBLIC : OM_RA_PRIVATE;
     } else if (me) u->acts[n++] = x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
     else {
         if (u->is_host && x->role == OM_RM_PLAYER) { u->acts[n++] = OM_RA_MOVE; u->acts[n++] = OM_RA_BENCH; }
@@ -340,6 +341,10 @@ static void room_act(om_onui *u, uint8_t ra)
         break;
     case OM_RA_KICK: request(u, OM_LA_KICK, 0, m); break;   /* the helper's room update removes them (no local
                                                             * removal first: it would shift m[] under the request) */
+    case OM_RA_PRIVATE: case OM_RA_PUBLIC:                 /* shown at once; the helper's ROOM then carries it */
+        u->room.priv = ra == OM_RA_PRIVATE;
+        request(u, OM_LA_PRIVATE, u->room.priv, 0);
+        break;
     case OM_RA_CARD:
         memset(&u->hl, 0, sizeof u->hl);
         u->hl.kind = OM_HL_PEER;
@@ -452,12 +457,13 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_ROOM_SETTINGS:
         if (pk & OM_PK_B) { u->sc = OM_SC_PICK_GAME; u->sel = u->game; }
+        else if ((pk & OM_PK_A) && u->sel == 0) u->priv ^= 1;                                         /* Private */
         else if ((pk & OM_PK_A) && u->sel == 1) u->dmode = (uint8_t)((u->dmode + 1u) % OM_DM_COUNT);   /* Input delay */
         else if ((pk & OM_PK_ST) || ((pk & OM_PK_A) && u->sel == 2)) {   /* row 2: "Open the room" */
-            om_room_init(&u->room, u->me, &s_card[u->game].g, 0);
+            om_room_init(&u->room, u->me, &s_card[u->game].g, u->priv);
             u->room.dmode = u->dmode;
             enter_room(u, 1);
-            request(u, OM_LA_CREATE, 0, u->game);
+            request(u, OM_LA_CREATE, u->priv, u->game);
         }
         return;
     case OM_SC_ROOM:

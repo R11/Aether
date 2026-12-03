@@ -499,7 +499,7 @@ static const char *peer_line(const om_odpeer *p, char *t)
 
 static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char *t)
 {   /* row i of the screen showing; 0: none */
-    static const char *const k_rs[3][2] = { { "Who can join", "Anyone" }, { "Input delay", 0 },
+    static const char *const k_rs[3][2] = { { "Private room", 0 }, { "Input delay", 0 },
                                             { "Open the room", "" } };
     static const char *const k_set[OM_ONUI_SET_ROWS] = { "Go online at start", "Your name", "Invites pop up",
                                                          "Connection test", "Online terms", "Disconnect" };
@@ -541,7 +541,7 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
         return 1;
     case OM_SC_ROOM_SETTINGS:
         if (i > 2) return 0;
-        r->a = k_rs[i][0]; r->val = i == 1 ? om_onui_dmode_name(u->dmode) : k_rs[i][1];
+        r->a = k_rs[i][0]; r->val = i == 1 ? om_onui_dmode_name(u->dmode) : i ? k_rs[i][1] : u->priv ? "On" : "Off";
         return 1;
     default:
         return 0;

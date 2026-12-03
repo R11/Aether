@@ -736,6 +736,12 @@ static void ready_op(void)
     u.act.kind = OM_LA_READY; u.act.a = 0;
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_UNREADY);
+    u.act.kind = OM_LA_PRIVATE; u.act.a = 1;               /* the host's Make private: ROOM_DO 7, a 1 */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_PRIVATE); CHECK_INT(s_do[s_dos - 1][1], 1);
+    u.act.kind = OM_LA_PRIVATE; u.act.a = 0;
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_PRIVATE); CHECK_INT(s_do[s_dos - 1][1], 0);
     s_ready_tail = 0;
 }
 
