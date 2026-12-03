@@ -1252,8 +1252,16 @@ class LsSaturnV3(LsSaturn):
         return stalls
 
 
+def no_quit(p, width=1):
+    """A test pad that is not A+B+C+Start (the helper takes that out of the pads: the player's way back to the menu):
+    START dropped when the other three are held."""
+    sh = 8 * (width - 1)
+    q = sb.LS_QUIT_BITS << sh
+    return p & ~(sb.LS_START_BIT << sh) if p & q == q and p not in (sb.LS_SYNC[width], sb.LS_ABSENT[width]) else p
+
+
 def pad_of(seat):
-    return lambda r: (seat * 37 + r * 11) & 0x3F | (0x80 if r % 7 == seat else 0)
+    return lambda r: no_quit((seat * 37 + r * 11) & 0x3F | (0x80 if r % 7 == seat else 0))
 
 
 class SessionBase(test_e2e.LobbyE2E):
@@ -1311,7 +1319,7 @@ class SessionV2(SessionBase):
             self.saturns.append(sat)
             out.append((h, sat))
         self.start_all(out)
-        pads = [lambda r, i=i: ((r // 3) * 5 + i) & 0x3F for i in range(2)]      # a new pad every third run
+        pads = [lambda r, i=i: no_quit(((r // 3) * 5 + i) & 0x3F) for i in range(2)]      # a new pad every third run
         self.play(out, 240, pads)
         ref = out[0][1].bundles[:240]
         self.assertEqual(out[1][1].bundles[:240], ref)
@@ -1345,7 +1353,7 @@ class SessionV3(SessionBase):
         out = self.players_v3(names, 12)
         out[1][1].pause = {700: 0.4}                     # SEAT2 stops once, after the first lowering
         self.start_all(out)
-        pads = [lambda r, i=i: ((r // 3) * 5 + i) & 0x3F for i in range(2)]      # a new pad every third run
+        pads = [lambda r, i=i: no_quit(((r // 3) * 5 + i) & 0x3F) for i in range(2)]      # a new pad every third run
         n = 1000
         self.play(out, n, pads)
         ref = out[0][1].bundles[:n]
@@ -1395,7 +1403,7 @@ class Session(SessionBase):
         self.assertNotIn(None, seeds)
 
         def pad16(seat):
-            return lambda r: ((seat * 0x1357 + r * 0x0BB8) & 0xFFF8) | (0x8000 if r % 5 == seat % 5 else 0)
+            return lambda r: no_quit(((seat * 0x1357 + r * 0x0BB8) & 0xFFF8) | (0x8000 if r % 5 == seat % 5 else 0), 2)
         self.play(out, 90, [pad16(i) for i in range(6)])
         ref = out[0][1].bundles[:90]
         for _, s in out[1:]:

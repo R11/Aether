@@ -260,6 +260,8 @@ LS_LOST_S = 3.0             # a seat's helper silent this long on the session pl
 LS_QUIET_S = 1.5            # our Saturn, whose hook says it is alive every few fields, silent this long: it was reset
 LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that only every ~2 s)
 LS_START_BIT = 0x08         # START in a pad's first byte (1 byte: the game's high byte; 2 bytes: R L D U St A C B)
+LS_QUIT_BITS = 0x0F         # (Aether) START, A, C, B in that byte: A+B+C+Start, back to the menu (never a pad)
+LS_QUIT_RUNS = 20           # ... held this many runs (a third of a second): presses a hook adds up over a load are not
 TITLE_START = ("BOMBERMAN", "FIGHTERS MEGAMIX", "DIE HARD ARCADE 2P", "DEATH TANK ZWEI",   # title waits for START
                "WINTER HEAT 4P")
 LS_REDUNDANT = 8            # frames repeated in each D_LS_IN / D_LS_BUNDLE (UDP loss)
@@ -328,10 +330,12 @@ RO_END, RO_KICK = 13, 14
 RO_SWITCH = 15              # b: the game everyone switches to (0: restart the room's game)
 RO_DELAY = 16               # a: the input delay mode (DM_*)
 RO_WAIT, RO_UNWAIT = 17, 18  # a member not in a game seat joins / leaves the wait line (Aether)
+RO_READY, RO_UNREADY = 19, 20   # a member says it is ready (or not) for the next game; it only shows (Aether)
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
 RQ_WAIT, RQ_UNWAIT = 7, 8
+RQ_READY, RQ_UNREADY = 9, 10
 # Short titles by match id (the switchboard's k_titles holds the first six).
 SHORT_TITLES = {0xA007FED9: "DIE HARD ARCADE", 0x299ABC16: "LAST BRONX", 0xACDC7656: "TOUGE KING",
                 0xF9E58058: "HERC'S ADVENTURES", 0x3FF25F22: "WINTER HEAT", 0x15899F14: "KERIOTOSSE",
@@ -2998,6 +3002,8 @@ class LsFeed:
         self.fps_mark = (clock(), 0)
         self.fps = 0.0
         self.nak_bad = 0                # its rx error count at the last go-back
+        self.quit = False               # (Aether) A+B+C+Start held LS_QUIT_RUNS runs: our player quits
+        self.quit_from = None           # the run the held A+B+C+Start began (None: not held)
 
     def _unwrap(self, fr8):
         base = self.run + 1
@@ -3018,6 +3024,7 @@ class LsFeed:
         out = []
         for fr8, pad, info, lead in self.parser.feed(data):
             self.packets += 1
+            pad, combo = self._unquit(pad)
             self.stalled = bool(info & LS_STALL)
             if self.parser.v2 and not self.v2:
                 self.v2, self.queue = True, self.queue_v2
@@ -3026,6 +3033,13 @@ class LsFeed:
             r = fr8 if self.run < 0 else self._unwrap(fr8)
             if lead is not None:
                 self._lead(max(r, self.run), lead)
+            if r >= self.run:           # (Aether) not a keepalive's old run: the combination held, or let go
+                if not combo:
+                    self.quit_from = None
+                elif self.quit_from is None:
+                    self.quit_from = r
+                elif r - self.quit_from >= LS_QUIT_RUNS:
+                    self.quit = True
             if r < self.run:
                 self.keepalive = True
             if info & LS_STALL and r >= self.run and self.waiting is None:
@@ -3064,6 +3078,18 @@ class LsFeed:
                         self.aux[k] += (v - self.aux_raw[k]) & 0x3F
                     self.aux_raw[k] = v
         return out
+
+    def _unquit(self, pad):
+        """(Aether) A+B+C+Start is the player's way back to the menu, never a pad: the game's own soft reset would
+        reach every console through the bundles (hardware 2026-12-02, Saturn Bomberman). The sync and no-pad marks
+        are kept. (pad without it, whether it was there)"""
+        w = self.width
+        if pad in (LS_SYNC[w], LS_ABSENT[w]):
+            return pad, False
+        sh = 8 * (w - 1)
+        if (pad >> sh) & LS_QUIT_BITS != LS_QUIT_BITS:
+            return pad, False
+        return pad & ~(LS_QUIT_BITS << sh), True
 
     def add(self, frame, row):
         if frame >= self.have:
@@ -3271,6 +3297,7 @@ class Lockstep:
         self.runs = {}                  # source -> its Saturn's latest run, from its LS_IN (host)
         self.save_buf = None            # a seat: the host's save as it arrives
         self.save_got, self.save_crc = set(), 0
+        self.quitting = False           # (Aether) our player's A+B+C+Start was acted on
 
     @property
     def save_wait(self):
@@ -3642,6 +3669,26 @@ class Lockstep:
             elif new:
                 self._send_in()
         self.pump()
+        if f.quit and not self.quitting and self.sid is not None:
+            self.quitting = True
+            self._player_quit()
+
+    def _player_quit(self):
+        """(Aether) Our player held A+B+C+Start (taken out of the pads). The room's host ends the room's game for
+        everyone (every console whose hook takes RESET goes back); anyone else's console alone leaves: its hook resets
+        it, and the others play on (or the last console left ends it). A hook that cannot be reset stays in the game."""
+        if not self._can_reset():
+            log.info("lockstep %08X: our player's A+B+C+Start at run %d: taken out of the pad; its hook cannot be "
+                     "reset, so it stays in the game", self.sid, self.feed.run)
+            return
+        L = self.L
+        r = L.rooms.room()
+        if self.rcfg is not None and r is not None and r.host == L.hid and r.phase == PH_PLAYING:
+            log.info("lockstep %08X: the room's host's A+B+C+Start at run %d: the game ends for everyone", self.sid,
+                     self.feed.run)
+            L.rooms.end_game()
+        if self.sid is not None:
+            self.end("our player quit (A+B+C+Start)", reset=True)
 
     def pump(self):
         f = self.feed
@@ -4128,6 +4175,14 @@ class Lockstep:
                 self._stop_tick(now)
                 if self.sid is None:
                     return
+            f = self.feed
+            if self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S):
+                log.info("lockstep %08X: our Saturn silent %.1f s at run %d (reset?); the game ends for everyone",
+                         self.sid, now - f.last_rx, f.run)      # (Aether) the host's console gone: the seats go back
+                self.end("our Saturn went quiet", over=False)
+                self.L.set_local(where=W_AWAY, partner=NO_HID)
+                self.L.drop_line("our Saturn was reset: its line is free for its next call")
+                return
         else:
             f = self.feed
             if self.active and not self.solo and f.keepalive and \
@@ -4198,6 +4253,7 @@ class Room:
         self.news = (0, "")             # (seq, text): what the host last told the room happened
         self.ended = 0                  # the start stamp the host ended by hand
         self.line = []                  # the wait line, longest waiting first: the next game's free seats go to it
+        self.ready = []                 # (Aether) members who said Ready for the next game; a start clears it
 
     def seat_of(self, hid):
         return next((i for i, s in enumerate(self.seats) if s and s[0] == hid), None)
@@ -4230,7 +4286,9 @@ def room_pack(r, now):
     st = r.start
     trailer = bytes([r.phase]) + struct.pack(">HH", _secs(r.deadline, now), _secs(r.expires, now)) + \
         bytes([int(bool(st and st.get("go")))]) + struct.pack(">BI", r.news[0] & 0xFF, r.ended) + \
-        _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + (bytes([len(r.line)]) + b"".join(r.line) if r.line else b"")
+        _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + \
+        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready else b"") + \
+        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready else b"")
     if not st:
         return b + struct.pack(">I", 0) + trailer
     plays = [h or NO_HID for h in st["plays"]]
@@ -4304,6 +4362,11 @@ def room_unpack(body, now):
                     if off > len(body):
                         return None
                     r.line = line
+                    if off < len(body):         # (Aether) then who is ready; an older helper's body ends before it
+                        ready, off = _hids(body, off + 1, body[off])
+                        if off > len(body):
+                            return None
+                        r.ready = ready
         else:
             r.phase = PH_PLAYING if r.playing else PH_IDLE
         return r
@@ -4730,6 +4793,8 @@ class Rooms:
             return
         gone = self.name_of(hid, r)
         r.members.remove(hid)
+        if hid in r.ready:
+            r.ready.remove(hid)
         r.seats = [s if not s or s[0] != hid else None for s in r.seats]
         r.requests.pop(hid, None)
         r.mflags.pop(hid, None)
@@ -4871,6 +4936,10 @@ class Rooms:
             self._remove(r, p.hid, "%s left" % p.label())
         elif op in (RQ_WAIT, RQ_UNWAIT):
             err = self._wait(r, p.hid, op == RQ_WAIT)
+            if err:
+                self._no(p, rid, op, err)
+        elif op in (RQ_READY, RQ_UNREADY):
+            err = self._mark_ready(r, p.hid, op == RQ_READY)
             if err:
                 self._no(p, rid, op, err)
         elif r.playing and op in (RQ_TAKE, RQ_DETACH):
@@ -5304,6 +5373,7 @@ class Rooms:
                        plays=plays, watchers=watchers, go=False)
         now = self.L.clock()
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
+        r.ready = []                    # (Aether) said for this game: the next one is asked afresh
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S
         left = [h for h in r.members if h not in plays and h not in watchers]
         self._changed(r, "start %08X %s: %d playing, %d watching%s" % (
@@ -5435,6 +5505,28 @@ class Rooms:
         self._remove(r, hid, "the host removed %s" % name, news="%s removed %s from the room" % (
             self.name_of(self.L.hid), name))
         return 0, 0
+
+    def set_ready(self, yes=True):
+        """(Aether) Say we are ready (or not) for the room's next game: every member sees it; Start does not wait."""
+        r = self.room()
+        if r is None:
+            return E_NO_ROOM, 0
+        if r.host == self.L.hid:
+            return self._mark_ready(r, self.L.hid, yes), 0
+        return self._req(r, RQ_READY if yes else RQ_UNREADY), 0
+
+    def _mark_ready(self, r, hid, yes):
+        """Host: hid is ready (or not); refused while a start loads or the game plays."""
+        if self._busy(r):
+            return self._busy(r)
+        if yes == (hid in r.ready):
+            return 0
+        if yes:
+            r.ready.append(hid)
+        else:
+            r.ready.remove(hid)
+        self._changed(r, "%s %s" % (self.name_of(hid, r), "is ready" if yes else "is not ready"))
+        return 0
 
     def wait(self, yes=True):
         """Join (or leave) the room's wait line: the next game's free seats go to it (Aether)."""
@@ -5578,7 +5670,7 @@ class Rooms:
         nxt = self._idx(nxt) if nxt is not None else None
         tail = (bytes([r.phase, self.used(r) if r.game else ROOM_SEATS_MAX]) + news +
                 bytes([0xFF if nxt is None else nxt, r.dmode]))
-        if not r.line and not self.L.aether_client:
+        if not r.line and not r.ready and not self.L.aether_client:
             return tail
         # then (Aether) each row's place in the wait line, 0: not waiting, in the rows' order; then each member's ping
         # (ms, 0xFFFF unknown, ours too), the invited carry none: at most 12, so the first page keeps room for a row
@@ -5589,7 +5681,9 @@ class Rooms:
         tail += bytes([len(places)] + places)
         if not self.L.aether_client:
             return tail
-        return tail + bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings)
+        # then (Aether) each member row's Ready (1) or not (0), in the rows' order (the invited carry none)
+        ready = [1 if h in r.ready else 0 for h in rows[:min(len(rows) - len(r.invites), 255)]]
+        return tail + bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings) + bytes([len(ready)] + ready)
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
@@ -7339,6 +7433,8 @@ class Helper:
             err, arg = R.set_delay_mode(a)
         elif op in (RO_WAIT, RO_UNWAIT):
             err, arg = R.wait(op == RO_WAIT)
+        elif op in (RO_READY, RO_UNREADY):
+            err, arg = R.set_ready(op == RO_READY)
         else:
             return self._error(seq, E_BAD_BODY)
         log.info("ROOM_DO %d %d %08X -> %s", op, a, b, "error %d" % err if err else "OK %d" % arg)
@@ -8404,8 +8500,17 @@ class Server:
         win = c.get("rwin")
         return max(0.001, win[0][0] + LS_FIFO_WIN_S - self.clock()) if win else 0.0
 
+    @staticmethod
+    def drop_due(c, now):
+        """(Aether) A call whose game is over and whose Saturn has been silent LS_QUIET_S is dropped, but never within
+        LS_QUIET_S of a RESET we sent it: the DreamPi must pass those bytes on before it hangs up (hardware 2026-12-02:
+        a reset 20 ms before the hang-up)."""
+        return now - max(c["last_rx"], c.get("reset_t", float("-inf"))) >= LS_QUIET_S
+
     def _ls_to_saturn(self, data):
         c = self.conn
+        if c and c["mode"] == "lockstep" and data == ls_reset():
+            c["reset_t"] = self.clock()
         return bool(c and c["mode"] == "lockstep" and self._send(c, data))
 
     def _lt_to_saturn(self, data):
@@ -8549,7 +8654,7 @@ class Server:
             due = max(0.0, c["last_rx"] + c["call"].get("drop_s", LOADING_DROP_S) - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if self._after_game(c):
-            due = max(0.0, c["last_rx"] + LS_QUIET_S - self.clock())
+            due = max(0.0, max(c["last_rx"], c.get("reset_t", 0.0)) + LS_QUIET_S - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if self.lingering:
             due = max(0.0, min(self.lingering.values()) - self.clock())
@@ -8581,7 +8686,7 @@ class Server:
         if c and c["mode"] == "control" and c["call"].get("loading") and                 self.clock() - c["last_rx"] >= c["call"].get("drop_s", LOADING_DROP_S):
             self._close("our Saturn is booting the disc: its line is free for the disc's call")
         c = self.conn
-        if self._after_game(c) and self.clock() - c["last_rx"] >= LS_QUIET_S:
+        if self._after_game(c) and self.drop_due(c, self.clock()):
             self._drop_line("our Saturn, still in a game that ended, was reset: its line is free for its next call")
         c = self.conn
         self.helper.set_presence(bool(c and c["call"].get("hello") and

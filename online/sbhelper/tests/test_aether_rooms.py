@@ -540,6 +540,223 @@ class MidGame(Aether):
         self.assertIn(b.hid, a.rooms.room().start["plays"])
 
 
+def room_ready(body):
+    """{row name: ready} from a T_ROOM body's first page (the rows, then the Aether tail's ready flags)."""
+    total, start, n = body[11:14]
+    off, names = 14, []
+    for _ in range(n):
+        k = body[off + 4]
+        names.append(body[off + 5:off + 5 + k].decode())
+        off += 5 + k
+    off += 2                                                    # phase, seats used
+    off += 1 + 1 + body[off + 1]                                # news seq, news
+    off += 2                                                    # next host, delay mode
+    off += 1 + body[off]                                        # places in the wait line
+    off += 1 + 2 * body[off]                                    # pings
+    k = body[off]
+    return dict(zip(names, [bool(x) for x in body[off + 1:off + 1 + k]]))
+
+
+class Ready(Aether):
+    """(Aether) A member says Ready (ROOM_DO 19) or not (20); every member's Saturn reads it in its ROOM. It only
+    shows: the host's Start does not wait for it. A start clears it; so does leaving."""
+
+    def helper(self, l):
+        """Aether's menu on l's helper (HELLO title AETHER): its ROOM carries the Aether tail."""
+        pf = os.path.join(self.dir, l.name + ".txt")
+        with open(pf, "w") as f:
+            f.write(l.name + "\n")
+        h = sb.Helper(pf, links=l, clock=self.clock)
+        call = h.new_call()
+        hello = bytes([5]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
+        self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
+        return h, call
+
+    def room(self, h, call, seq=40):
+        t, _, body = sb.Decoder().feed(h.handle(call, sb.T_ROOM_Q, seq, b"\0"))[0]
+        self.assertEqual(t, sb.T_ROOM)
+        return room_ready(body)
+
+    def test_ready_travels_to_every_member_and_a_start_clears_it(self):
+        self.assertEqual((sb.RO_READY, sb.RO_UNREADY), (19, 20))
+        a, b, c = self.bm_room("A", "B", "C")
+        ha, ca = self.helper(a)
+        hb, cb = self.helper(b)
+        self.assertEqual(self.room(ha, ca), {"A": False, "B": False, "C": False})
+        self.assertEqual(self.do(hb, cb, sb.RO_READY), (0, 0))  # a guest: through the host
+        self.assertEqual(self.do(ha, ca, sb.RO_READY), (0, 0))  # the host itself
+        self.advance(1.0)
+        for h, call in ((ha, ca), (hb, cb)):
+            self.assertEqual(self.room(h, call), {"A": True, "B": True, "C": False})
+        self.until(lambda: c.rooms.room().ready == [a.hid, b.hid] or sorted(c.rooms.room().ready) ==
+                   sorted([a.hid, b.hid]), 5, "C's copy has it")
+        self.assertEqual(self.do(hb, cb, sb.RO_UNREADY), (0, 0))
+        self.advance(1.0)
+        self.assertEqual(self.room(ha, ca), {"A": True, "B": False, "C": False})
+        self.assertEqual(a.rooms.start()[0], 0)                 # C was not ready: the start does not wait for it
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().ready, [])
+        self.assertEqual(self.room(hb, cb), {"A": False, "B": False, "C": False})
+
+    def test_leaving_drops_the_mark(self):
+        a, b, c = self.bm_room("A", "B", "C")
+        self.assertEqual(b.rooms.set_ready(True), (0, 0))
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().ready, [b.hid])
+        b.rooms.leave()
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().ready, [])
+
+    def test_the_mark_travels_between_helpers_and_an_older_reader_stops_before_it(self):
+        r = sb.Room(0x1234, b"H" * 8, 0.0)
+        r.members = [b"H" * 8, b"W" * 8]
+        r.ready = [b"W" * 8]
+        body = sb.room_pack(r, 0.0)
+        self.assertEqual((sb.room_unpack(body, 0.0).ready, sb.room_unpack(body, 0.0).line), ([b"W" * 8], []))
+        r.line = [b"H" * 8]
+        body = sb.room_pack(r, 0.0)
+        u = sb.room_unpack(body, 0.0)
+        self.assertEqual((u.ready, u.line), ([b"W" * 8], [b"H" * 8]))
+        old = sb.room_unpack(body[:-9], 0.0)                    # an older helper's body: it ends at the line
+        self.assertEqual((old.ready, old.line), ([], [b"H" * 8]))
+
+
+QUIT = 0x0F                     # A+B+C+Start in a pad's first byte (St A C B), active high
+
+
+class Quits(Aether):
+    """(Aether) A+B+C+Start in a room's lockstep game is never a pad: the console's own helper takes it out of the
+    pads (the game's soft reset would otherwise reach every console, hardware 2026-12-02) and acts on it: a guest's
+    console alone goes back (its hook resets it), the room host's ends the game for everyone. A host whose Saturn
+    goes quiet ends it for everyone too."""
+    resetting = MidGame.resetting
+
+    def watch_relay(self, host):
+        """What the lockstep host's relay is given: [(src, frame, pad)]."""
+        seen, put = [], host.ls.relay.put
+        host.ls.relay.put = lambda src, frame, pad: (seen.append((src, frame, pad)), put(src, frame, pad))[1]
+        return seen
+
+    def press(self, l, runs=None, pad=QUIT):
+        for r in runs or range(11, 11 + sb.LS_QUIT_RUNS + 3):
+            l.ls.from_saturn(sb.ls_up(r, pad, lead=sb.LS_LEAD_RESET | sb.LS_LEAD_NONE))
+            self.advance(0.05, dt=0.05)
+
+    def test_a_guests_quit_resets_only_its_console_and_never_reaches_a_pad(self):
+        a, b, c = self.bm_room("A", "B", "C")
+        self.playing(a, b, c)
+        sent = self.resetting(a, b, c)
+        seen = self.watch_relay(a)
+        self.press(b)
+        self.advance(1.0)
+        self.assertEqual([sent[n].count(sb.ls_reset()) for n in "ABC"], [0, 3, 0])
+        self.assertIsNone(b.ls.sid)
+        self.assertIsNotNone(a.ls.sid)                          # A and C play on
+        self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
+        self.assertFalse([x for x in seen if x[2] & QUIT == QUIT], "the quit reached the host's relay")
+        self.assertIn(b.hid, a.rooms.room().members)
+
+    def test_a_guests_quit_with_two_playing_ends_the_game_by_the_last_console_rule(self):
+        a, b = self.bm_room("A", "B")
+        self.playing(a, b)
+        sent = self.resetting(a, b)
+        self.press(b)
+        self.advance(1.0)
+        self.assertEqual([sent[n].count(sb.ls_reset()) for n in "AB"], [3, 3])
+        self.assertEqual((a.ls.sid, b.ls.sid), (None, None))
+        r = a.rooms.room()
+        self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid])))
+
+    def test_the_room_hosts_quit_ends_the_game_for_everyone(self):
+        a, b, c = self.bm_room("A", "B", "C")
+        self.playing(a, b, c)
+        sent = self.resetting(a, b, c)
+        seen = self.watch_relay(a)
+        self.press(a)
+        self.advance(1.0)
+        self.assertEqual([sent[n].count(sb.ls_reset()) for n in "ABC"], [3, 3, 3])
+        for l in (a, b, c):
+            self.assertIsNone(l.ls.sid, l.name)
+            self.assertEqual(l.rooms.room().phase, sb.PH_IDLE, l.name)
+        r = a.rooms.room()
+        self.assertEqual(sorted(r.members), sorted([a.hid, b.hid, c.hid]))
+        self.assertEqual(r.ended, r.start["stamp"])             # the room's host ended it: its start is over for all
+        self.assertFalse([x for x in seen if x[2] & QUIT == QUIT], "the quit reached the host's relay")
+
+    def test_a_hook_that_cannot_reset_only_loses_the_combination(self):
+        a, b, c = self.bm_room("A", "B", "C")
+        self.playing(a, b, c)
+        sent = {"B": []}
+        b.ls.deliver = sent["B"].append
+        seen = self.watch_relay(a)
+        for r in range(11, 11 + sb.LS_QUIT_RUNS + 3):
+            b.ls.from_saturn(sb.ls_up(r, QUIT))                 # an A5 hook: no LEAD, no RESET
+            self.advance(0.05, dt=0.05)
+        self.advance(1.0)
+        self.assertIsNotNone(b.ls.sid)                          # still in the game: nothing could take it out
+        self.assertNotIn(sb.ls_reset(), sent["B"])
+        self.assertFalse([x for x in seen if x[2] & QUIT == QUIT])
+
+    def test_a_held_direction_with_the_buttons_is_not_the_sync_pad(self):
+        f = sb.LsFeed(0, 2, 6, width=1)
+        out = f.feed(sb.ls_up(0, 0xFF) + sb.ls_up(1, 0x8F) + sb.ls_up(2, 0x07))
+        self.assertEqual([p for _, p in out], [0xFF, 0x80, 0x07])   # 0xFF is LS_SYNC: kept; 0x8F: RIGHT stays
+        self.assertFalse(f.quit)                                # once (presses added up over a load): not a quit
+        g = sb.LsFeed(0, 2, 6, width=2)
+        out = g.feed(sb.ls_up(0, 0x0F40, width=2) + sb.ls_up(1, 0xFFFF, width=2) + sb.ls_up(2, 0xFFFE, width=2))
+        self.assertEqual([p for _, p in out], [0x0040, 0xFFFF, 0xFFFE])
+        self.assertFalse(g.quit)
+
+    def test_the_combination_held_is_a_quit_and_let_go_starts_over(self):
+        f = sb.LsFeed(0, 2, 6, width=1)
+        n = sb.LS_QUIT_RUNS
+        f.feed(b"".join(sb.ls_up(r, QUIT) for r in range(n)) + sb.ls_up(n, 0))   # held n runs, let go
+        self.assertFalse(f.quit)
+        f.feed(b"".join(sb.ls_up(r, QUIT) for r in range(n + 1, 2 * n + 1)))
+        self.assertFalse(f.quit)
+        f.feed(sb.ls_up(n - 3, QUIT) + sb.ls_up(2 * n + 1, QUIT))                # a keepalive's old run changes nothing
+        self.assertTrue(f.quit)
+
+    def test_the_hosts_saturn_going_quiet_ends_the_game_for_everyone(self):
+        a, b, c = self.bm_room("A", "B", "C")
+        self.playing(a, b, c)
+        sent = self.resetting(a, b, c)
+        a.ls.from_saturn(sb.ls_up(5, 0, lead=sb.LS_LEAD_RESET | sb.LS_LEAD_NONE))   # a keepalive: an old run
+        self.assertTrue(a.ls.feed.keepalive)
+        for _ in range(int(sb.LS_QUIET_S / 0.25) + 4):         # B and C go on sending; A says nothing
+            for l, r in ((b, 11), (c, 11)):
+                l.ls.from_saturn(sb.ls_up(r, 0, lead=sb.LS_LEAD_RESET | sb.LS_LEAD_NONE))
+            self.advance(0.25, dt=0.25)
+        self.advance(1.0)
+        self.assertEqual([sent[n].count(sb.ls_reset()) for n in "BC"], [3, 3])
+        for l in (a, b, c):
+            self.assertIsNone(l.ls.sid, l.name)
+        r = a.rooms.room()
+        self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid, c.hid])))
+
+
+class Flush(unittest.TestCase):
+    """(Aether) The line is never dropped right after a RESET went to our Saturn: the DreamPi must pass the bytes on
+    first (hardware 2026-12-02: the reset went out 20 ms before the hang-up, and the console did not come back)."""
+
+    def test_a_reset_holds_the_drop_for_the_quiet_time(self):
+        c = {"last_rx": 0.0}
+        self.assertTrue(sb.Server.drop_due(c, sb.LS_QUIET_S + 0.1))
+        c["reset_t"] = sb.LS_QUIET_S
+        self.assertFalse(sb.Server.drop_due(c, sb.LS_QUIET_S + 0.1))
+        self.assertTrue(sb.Server.drop_due(c, 2 * sb.LS_QUIET_S + 0.1))
+
+    def test_a_reset_sent_to_our_saturn_is_stamped(self):
+        import types
+        out = []
+        srv = types.SimpleNamespace(conn={"mode": "lockstep", "last_rx": 0.0}, clock=lambda: 7.0,
+                                    _send=lambda c, d: out.append(d) or True)
+        self.assertTrue(sb.Server._ls_to_saturn(srv, sb.ls_up(1, 0)))
+        self.assertNotIn("reset_t", srv.conn)
+        self.assertTrue(sb.Server._ls_to_saturn(srv, sb.ls_reset()))
+        self.assertEqual((srv.conn["reset_t"], out[-1]), (7.0, sb.ls_reset()))
+
+
 class Home(test_rooms.Rooms):
     """(Aether) A room's game launched from Aether goes back to Aether when it ends: the disc's panel is told LOAD why 3
     (go home), only a panel that says it can (CAP_HOME), and the player is still in the room when Aether calls in."""
