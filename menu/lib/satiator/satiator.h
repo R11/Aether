@@ -173,11 +173,12 @@ typedef struct { uint32_t busy, ok, tmo, max_polls; uint16_t tmo_cmd, max_cmd; }
 extern volatile s_diag_t s_diag;
 /* live test 2026-12-03 (online, the card stalled on a path upload, three ~28 s timeouts): the last S_TRACE_N commands
  * issued, newest at [at] -- each CR1 word and, for a buffer upload (c_write_buffer: the path before an open, stat,
- * chdir, opendir or emulate; a write's data), its first 11 bytes, printable ones only -- and the files open now and
+ * chdir, opendir or emulate; a write's data), its last 7 bytes (a path's file name), printable ones only -- and the
+ * files open now and
  * at most since boot (s_open answered, s_close sent). The hang watchdog shows them (menu/app/hang.c). Local change
  * (UPSTREAM.md). */
 #define S_TRACE_N 16
-typedef struct { uint16_t cmd[S_TRACE_N]; char path[S_TRACE_N][12]; uint8_t at, open, open_max; } s_trace_t;
+typedef struct { uint16_t cmd[S_TRACE_N]; char path[S_TRACE_N][8]; uint8_t at, open, open_max; } s_trace_t;
 extern volatile s_trace_t s_trace;
 
 /* 0.2 local change (UPSTREAM.md; the launcher's full-speed eye, menu/launcher/lgread.h): while it is set, exec_cmd's two

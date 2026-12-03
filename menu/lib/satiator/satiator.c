@@ -174,9 +174,10 @@ static inline int get_stat(void) {
 }
 
 static void __attribute__((noinline, cold, optimize("Os"))) trace_up(const char *s, int len) {
-    volatile char *t = s_trace.path[s_trace.at];   // satiator.h s_trace: what went up (a path, mostly)
+    volatile char *t = s_trace.path[s_trace.at];   // satiator.h s_trace: what went up (a path's end, mostly)
     int i;
-    for (i = 0; i < 11 && i < len; i++) t[i] = s[i] >= 32 && s[i] < 127 ? s[i] : '.';
+    if (len > 7) { s += len - 7; len = 7; }
+    for (i = 0; i < len; i++) t[i] = s[i] >= 32 && s[i] < 127 ? s[i] : '.';
     t[i] = 0;
 }
 

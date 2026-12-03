@@ -59,8 +59,8 @@ static __attribute__((cold, noinline, optimize("Os"))) void show(const uint32_t 
     if (sp) trace(1);
 }
 
-/* rows 5..21 (live test 2026-12-03): the last 16 Satiator commands, oldest first -- CR1 and what went up with a buffer
- * upload (a path) -- then the files open now and at most; on: drawn, else blanked. With the watchdog's show, and while
+/* rows 5..21 (live test 2026-12-03): the last 16 Satiator commands, oldest first -- CR1 and the end of what went up
+ * with a buffer upload (a path's file name) -- then the files open now and at most; on: drawn, else blanked. With the watchdog's show, and while
  * L + Z are held (om_hang_check), so a screen that is only stuck (a launch that never starts) shows them too */
 static __attribute__((cold, noinline, optimize("Os"))) void trace(int on)
 {
@@ -70,10 +70,10 @@ static __attribute__((cold, noinline, optimize("Os"))) void trace(int on)
     for (i = 0; i < S_TRACE_N; i++) {
         unsigned at = (s_trace.at + 1u + (unsigned)i) & (S_TRACE_N - 1u);
         int k;
-        for (k = 0; k < 11 && s_trace.path[at][k]; k++) lab[k] = s_trace.path[at][k];
+        for (k = 0; k < 7 && s_trace.path[at][k]; k++) lab[k] = s_trace.path[at][k];
         lab[k] = 0;
         v[0] = s_trace.cmd[at];
-        row(5 + i, k ? lab : "-", v, on);               /* "/aether/ONL 00009100" */
+        row(5 + i, k ? lab : "-", v, on);               /* "INE.IDX 00009100" */
     }
     v[0] = s_trace.open; v[1] = s_trace.open_max;
     row(5 + S_TRACE_N, "FILES", v, on ? 2 : 0);          /* open now, at most */
