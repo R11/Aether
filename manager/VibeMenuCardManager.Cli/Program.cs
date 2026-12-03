@@ -203,6 +203,8 @@ public static class Program
             { err.WriteLine($"GAMES.DB does not read ({e.Message}): build it for this card with omsat.cardbuild"); return 1; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"install failed: {e.Message}"); return 1; }
             if (!filled) { err.WriteLine("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild"); return 1; }
+            if (GamesDb.FileVersion(File.ReadAllBytes(gdbPath)) != GamesDb.Version)   // SPEC §5.3.1: the menu reads v2 only
+            { err.WriteLine("GAMES.DB is format version 1, which the menu refuses: build it for this card with omsat.cardbuild"); return 1; }
         }
         try
         {

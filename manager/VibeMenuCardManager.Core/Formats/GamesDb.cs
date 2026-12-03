@@ -1,6 +1,9 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// GAMES.DB (contract/SPEC.md §5.3, v1 clarifications 1 and 3; §5.9's console limit, OM_LW_GAMESDB_MAX - 4). A port of
-// tools/omsat/gamesdb.py: write_gamesdb, read_gamesdb, fill_dates, region_flags_from, periph_flags_from, ascii_fold.
+// GAMES.DB (contract/SPEC.md §5.3, v1 clarifications 1 and 3; format version 2, §5.3.1; §5.9's console limit,
+// OM_LW_GAMESDB_MAX - 4). A port of tools/omsat/gamesdb.py: write_gamesdb, read_gamesdb, to_v2, fill_dates,
+// region_flags_from, periph_flags_from, ascii_fold. Writes version 2 only (44 B records); reads 2, and 1 (an old card's,
+// 64 B records) converted in memory: a record keeps v1's Year, TitleRom and DiscCount, and Write folds them into v2 (the
+// year into the date; the others dropped, no reader uses them).
 using System.Globalization;
 using System.Text;
 
@@ -13,18 +16,19 @@ public sealed class GameRecord
     public string TitleRom = "", Maker = "";
     public int DiscCount = 1, Genre = 0xFF, RegionFlags, Players, Peripherals, Year;
     public uint Date;
-    public int LoaderHint, CompatFlags, CompatRegions;      // SPEC §5.3 0x2E, 0x2F, 0x34
-    public string CompatNote = "";                         // 0x30
+    public int LoaderHint, CompatFlags, CompatRegions;      // SPEC §5.3 0x2E, 0x2F, 0x34 (v2 0x25, 0x26, 0x27)
+    public string CompatNote = "";                         // 0x30 (v2 0x1C)
     /// <summary>0x35 bit0: TitleEn is the user's own title (USEREDIT.INI/UserEdits.Apply), not the database's. The
     /// display-name rule (manager naming fix round) falls back to this before the file name.</summary>
-    public bool IsUserTitle;                                // 0x35 bit0
+    public bool IsUserTitle;                                // 0x35 bit0 (v2 0x28)
 }
 
 public sealed record GamesDbData(List<GameRecord> Records, List<string> Genres, Dictionary<string, string> Aliases, uint BuildDate);
 
 public static class GamesDb
 {
-    public const int Rec = 64;
+    /// <summary>SPEC §5.3.1: the record size and header version Write produces.</summary>
+    public const int Rec = 44, Version = 2;
     /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 188,412 B (OM_LW_GAMESDB_MAX 0x2E000 - 4; ONLINE.BIN,
     /// the Aether Online overlay, sits above it at 0x22E000 since 2026-12-03).</summary>
     public const int ConsoleMax = 0x2E000 - 4;
@@ -74,6 +78,10 @@ public static class GamesDb
         }
     }
 
+    /// <summary>SPEC §5.3.1 (gamesdb.py v2_date): the year folded into the date -- a year that is set and is not the
+    /// date's own is written as Year * 10000 (MMDD 0000: the year alone).</summary>
+    public static uint V2Date(GameRecord r) => r.Year != 0 && r.Year != r.Date / 10000 ? (uint)r.Year * 10000 : r.Date;
+
     static int KeyCmp(string a, string b) => CommonHeader.KeyBytes(a).AsSpan().SequenceCompareTo(CommonHeader.KeyBytes(b));
 
     public static byte[] Write(IEnumerable<GameRecord> records, IReadOnlyList<string> genres,
@@ -89,18 +97,14 @@ public static class GamesDb
             var r = recs[i];
             var t = table.AsSpan(Rec * i, Rec);
             CommonHeader.KeyBytes(r.Key).CopyTo(t);
-            t[0x10] = (byte)r.DiscCount; t[0x11] = (byte)r.Genre; t[0x12] = (byte)r.RegionFlags; t[0x13] = (byte)r.Players;
-            Be.Put16(t, 0x14, (ushort)r.Peripherals);
-            Be.Put16(t, 0x16, (ushort)r.Year);
-            Be.Put32(t, 0x18, r.Date);
-            Be.Put32(t, 0x1C, pool.Add(r.TitleEn));
-            Be.Put32(t, 0x20, pool.Add(r.TitleRom != "" ? r.TitleRom : r.TitleEn));
-            Be.Put32(t, 0x24, pool.Add(r.Maker));
-            // 0x28 first alias index, 0x2C alias count: 0 in v1 (clarification 1)
-            t[0x2E] = (byte)r.LoaderHint; t[0x2F] = (byte)r.CompatFlags;
-            Be.Put32(t, 0x30, pool.Add(r.CompatNote));
-            t[0x34] = (byte)r.CompatRegions;
-            t[0x35] = (byte)(r.IsUserTitle ? 1 : 0);        // 0x36..0x3F reserved, 0
+            Be.Put32(t, 0x10, pool.Add(r.TitleEn));         // the pool in gamesdb.py's order: title, maker, note
+            Be.Put32(t, 0x14, pool.Add(r.Maker));
+            Be.Put32(t, 0x18, V2Date(r));
+            Be.Put32(t, 0x1C, pool.Add(r.CompatNote));
+            Be.Put16(t, 0x20, (ushort)r.Peripherals);
+            t[0x22] = (byte)r.Genre; t[0x23] = (byte)r.RegionFlags; t[0x24] = (byte)r.Players;
+            t[0x25] = (byte)r.LoaderHint; t[0x26] = (byte)r.CompatFlags; t[0x27] = (byte)r.CompatRegions;
+            t[0x28] = (byte)(r.IsUserTitle ? 1 : 0);        // 0x29..0x2B reserved, 0
         }
         var genre = new List<byte>(new byte[2]);
         Be.Put16(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(genre), 0, (ushort)genres.Count);
@@ -113,7 +117,8 @@ public static class GamesDb
         }
         uint tOff = CommonHeader.Size, gOff = tOff + (uint)table.Length, aOff = gOff + (uint)genre.Count, pOff = aOff + (uint)alias.Count;
         var h = new CommonHeader(CommonHeader.Gdb, (uint)recs.Count, tOff, (uint)table.Length, pOff, (uint)pool.Buf.Count,
-            buildDate, CommonHeader.Crc32(table), [(gOff, (uint)genre.Count), (aOff, (uint)alias.Count), (pOff, (uint)pool.Buf.Count)]);
+            buildDate, CommonHeader.Crc32(table), [(gOff, (uint)genre.Count), (aOff, (uint)alias.Count), (pOff, (uint)pool.Buf.Count)],
+            Version);
         byte[] o = [.. h.Pack(), .. table, .. genre, .. alias, .. pool.Buf];
         if (o.Length > ConsoleMax)          // SPEC §5.9: writers must not produce a file the menu refuses
             throw new FormatException($"GAMES.DB would be {o.Length} B, over the menu's {ConsoleMax} B (SPEC 5.9)");
@@ -122,17 +127,44 @@ public static class GamesDb
 
     public static GamesDbData Read(byte[] data) => CommonHeader.Guard(() => ReadCore(data));
 
+    /// <summary>The header's format version: 1 an old card's file (the menu refuses it), 2 SPEC §5.3.1.</summary>
+    public static int FileVersion(byte[] data) => CommonHeader.Guard(() => (int)CommonHeader.Validate(data, CommonHeader.Gdb, 1, Version).Version);
+
+    /// <summary>to_v2: a version-1 file rewritten as version 2 (same records, genres, aliases and build date); a
+    /// version-2 file comes back as it is.</summary>
+    public static byte[] ToV2(byte[] data)
+    {
+        if (FileVersion(data) == Version) return data;
+        var db = Read(data);
+        return Write(db.Records, db.Genres, db.Aliases, db.BuildDate);
+    }
+
     static GamesDbData ReadCore(byte[] dataArr)
     {
         ReadOnlySpan<byte> data = dataArr;
         if (data.Length > ConsoleMax) throw new FormatException($"size: {data.Length} B is over the menu's {ConsoleMax} B (SPEC 5.9)");
-        var h = CommonHeader.Validate(data, CommonHeader.Gdb);
-        if (h.TableSize != Rec * h.Count) throw new FormatException("table size != 64 * count");
+        var h = CommonHeader.Validate(data, CommonHeader.Gdb, 1, Version);
+        int size = h.Version == 1 ? 64 : Rec;
+        if (h.TableSize != (long)size * h.Count) throw new FormatException($"table size != {size} * count");
         var pool = data.Slice((int)h.DataOff, (int)h.DataSize);
         var recs = new List<GameRecord>();
         for (int i = 0; i < h.Count; i++)
         {
-            var t = data.Slice((int)h.TableOff + Rec * i, Rec);
+            var t = data.Slice((int)h.TableOff + size * i, size);
+            if (h.Version == 2)
+            {
+                string title = CommonHeader.CStr(pool, Be.Get32(t, 0x10), Encoding.ASCII);
+                uint date = Be.Get32(t, 0x18);
+                recs.Add(new GameRecord
+                {
+                    Key = CommonHeader.KeyStr(t[..16]), TitleEn = title, TitleRom = title,
+                    Maker = CommonHeader.CStr(pool, Be.Get32(t, 0x14), Encoding.ASCII), Date = date, Year = (int)(date / 10000),
+                    CompatNote = CommonHeader.CStr(pool, Be.Get32(t, 0x1C), Encoding.ASCII), Peripherals = Be.Get16(t, 0x20),
+                    Genre = t[0x22], RegionFlags = t[0x23], Players = t[0x24], LoaderHint = t[0x25], CompatFlags = t[0x26],
+                    CompatRegions = t[0x27], IsUserTitle = (t[0x28] & 1) != 0,
+                });
+                continue;
+            }
             recs.Add(new GameRecord
             {
                 Key = CommonHeader.KeyStr(t[..16]), DiscCount = t[0x10], Genre = t[0x11], RegionFlags = t[0x12], Players = t[0x13],

@@ -79,6 +79,30 @@ public class CardPipelineTests
         }
     }
 
+    /// <summary>SPEC 5.3.1: the menu reads GAMES.DB version 2 only, so every install and update writes version 2 -- even
+    /// from an old release's version-1 GAMES.DB onto an old card holding a version-1 one, and a Save changes rebuild of
+    /// such a card (CardRebuilder, from the card's own copy); the old card shows as needing the update.</summary>
+    [Fact]
+    public void Install_update_and_rebuild_always_write_GAMES_DB_version_2()
+    {
+        var (t, card, release) = Setup();
+        using (t)
+        {
+            var src = GamesDb.Read(File.ReadAllBytes(Path.Combine(release, "GAMES.DB")));
+            byte[] v1 = VibeMenuCardManager.Tests.Formats.GamesDbTests.V1(src.Records, src.Genres, src.Aliases, src.BuildDate);
+            File.WriteAllBytes(Path.Combine(release, "GAMES.DB"), v1);                       // an old release's
+            string gdb = Path.Combine(card, "aether", "GAMES.DB");
+            CardPipeline.Run(card, Opts(release), 20261203, VolumeResolver.Resolve(card).Identity, "20261203-120000");
+            Assert.Equal(2, GamesDb.FileVersion(File.ReadAllBytes(gdb)));                   // install
+            File.WriteAllBytes(gdb, v1);                                                    // an old card's
+            Assert.Contains("old format", CardPipeline.DataAge(card, release));
+            CardPipeline.Run(card, Opts(release), 20261203, VolumeResolver.Resolve(card).Identity, "20261203-120001");
+            Assert.Equal(2, GamesDb.FileVersion(File.ReadAllBytes(gdb)));                   // update
+            var rb = CardRebuilder.Run(card, 20261203, v1, null, new Dictionary<string, string>());
+            Assert.Equal(2, GamesDb.FileVersion(rb.GamesDb));                               // Save changes
+        }
+    }
+
     // hardware 2026-11-27: Settings > Import Saves wrote /aether/SAVES/IMPORT.SEL, and only a launch made SAVES, so on a
     // fresh card the import failed. Prepare makes it empty; Update keeps what is in it.
     [Fact]

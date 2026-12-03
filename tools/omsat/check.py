@@ -80,6 +80,9 @@ def _check_art(data: bytes) -> list[str]:
 
 def _check_gdb(data: bytes) -> list[str]:
     errs = []
+    if gamesdb.gamesdb_version(data) != gamesdb.VERSION:   # SPEC §5.3.1: the menu reads version 2 only
+        errs.append(f"GAMES.DB format version {gamesdb.gamesdb_version(data)}: the menu refuses it (no game info); "
+                    "open the card in the Card Manager to update it")
     recs, genres, aliases = gamesdb.read_gamesdb(data)
     if not _sorted_unique([bf.key_bytes(r.key) for r in recs]):
         errs.append("records not sorted by key or duplicate keys")

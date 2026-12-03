@@ -42,12 +42,15 @@ public sealed record CommonHeader(byte[] Magic, uint Count, uint TableOff, uint 
 
     /// <summary>SPEC §5.1: reject wrong magic, an unknown version, a bad header size, a range past the end, a CRC
     /// mismatch (validate_common).</summary>
-    public static CommonHeader Validate(ReadOnlySpan<byte> data, byte[] magic)
+    public static CommonHeader Validate(ReadOnlySpan<byte> data, byte[] magic) => Validate(data, magic, 1, 1);
+
+    /// <summary>As Validate, accepting format versions minVersion..maxVersion (GAMES.DB: 1 and 2, SPEC §5.3.1).</summary>
+    public static CommonHeader Validate(ReadOnlySpan<byte> data, byte[] magic, ushort minVersion, ushort maxVersion)
     {
         var h = Unpack(data);
         if (!h.Magic.AsSpan().SequenceEqual(magic))
             throw new FormatException($"magic: expected {Encoding.ASCII.GetString(magic)}, got {Encoding.Latin1.GetString(h.Magic)}");
-        if (h.Version != 1) throw new FormatException($"version: unsupported {h.Version}");
+        if (h.Version < minVersion || h.Version > maxVersion) throw new FormatException($"version: unsupported {h.Version}");
         if (h.HeaderSize != Size) throw new FormatException($"header size: {h.HeaderSize}");
         if (!InRange(h.TableOff, h.TableSize, data.Length)) throw new FormatException("range: table beyond end of file");
         if (!InRange(h.DataOff, h.DataSize, data.Length)) throw new FormatException("range: data beyond end of file");

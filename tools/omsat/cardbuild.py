@@ -44,7 +44,7 @@ from . import useredit as usereditmod
 from .coverpack import CoverFinder
 from .coverzip import CoverZip
 from . import dbextra
-from .gamesdb import fill_dates, read_gamesdb
+from .gamesdb import fill_dates, read_gamesdb, to_v2
 from .jpfont import TooTall, ensure_font, render_jp
 
 FOLDER_ART_NAMES = ("FOLDER.PNG", "FOLDER.JPG", "FOLDER.TGA")
@@ -141,6 +141,7 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
           dat_text: str | None = None) -> dict:
     t0 = time.time()
     card, out = Path(card), Path(out)
+    gamesdb = to_v2(gamesdb)                                      # SPEC §5.3.1: the card's copy is always version 2
     recs, _, aliases = read_gamesdb(gamesdb)
     by_key = {r.key: r for r in recs}
     per_title: list[dict] = []

@@ -72,4 +72,4 @@ def apply(gamesdb: bytes, edits: dict[str, dict]) -> tuple[bytes, dict]:
               "not_in_db": sorted(k for k in edits if k not in by_key)}
     if not changed:
         return gamesdb, report
-    return write_gamesdb(recs, genres, aliases, bf.validate_common(gamesdb, bf.MAGIC_GDB).build_date), report
+    return write_gamesdb(recs, genres, aliases, bf.validate_common(gamesdb, bf.MAGIC_GDB, (1, 2)).build_date), report

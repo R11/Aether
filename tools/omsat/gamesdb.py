@@ -1,4 +1,8 @@
-"""GAMES.DB writer/reader (contract/SPEC.md §5.3 + v1 clarifications 1 and 3)."""
+"""GAMES.DB writer/reader (contract/SPEC.md §5.3 + v1 clarifications 1 and 3; format version 2, §5.3.1).
+
+Writes version 2 only (44 B records). Reads version 2, and version 1 (64 B records) so an old card's file can be
+opened and rewritten; a record keeps v1's year, romanised title and disc count in memory, and the writer folds them
+into v2 (the year into the date; the others dropped: no reader uses them)."""
 from __future__ import annotations
 
 import struct
@@ -9,9 +13,13 @@ from . import binfmt as bf
 
 REGION_BITS = {"J": 0, "T": 1, "U": 2, "E": 3, "B": 4}
 PERIPH_BITS = {"J": 0, "A": 1, "M": 2, "K": 3, "S": 4, "T": 5}
-USER_TITLE = 0x01   # record byte 0x35 bit0 (OM_GU_TITLE in menu/src/gamesdb.h)
-_REC = struct.Struct(">16sBBBBHHIIIIIHBBIBB10s")
-assert _REC.size == 64
+USER_TITLE = 0x01   # record byte 0x28 bit0 (v1 0x35; OM_GU_TITLE in menu/src/gamesdb.h)
+VERSION = 2         # header 0x08 (SPEC §5.3.1)
+REC = 44            # SPEC §5.3.1: key, title, maker, date, note, periph, genre, region, players, hint, flags, mask, user
+_REC = struct.Struct(">16sIIIIHBBBBBBB3s")
+assert _REC.size == REC
+_REC1 = struct.Struct(">16sBBBBHHIIIIIHBBIBB10s")     # version 1 (SPEC §5.3), read only
+assert _REC1.size == 64
 
 
 @dataclass
@@ -34,8 +42,8 @@ class GameRecord:
     compat_flags: int = 0
     compat_note: str = ""
     compat_regions: int = 0
-    # 2026-11-23 (SPEC §5.3 byte 0x35): bit0 USER_TITLE -- title_en is the user's own USEREDIT.INI title, which the
-    # menu shows instead of the game's folder or file name.
+    # 2026-11-23 (SPEC §5.3 byte 0x35; v2 0x28): bit0 USER_TITLE -- title_en is the user's own USEREDIT.INI title,
+    # which the menu shows instead of the game's folder or file name.
     user_flags: int = 0
 
 
@@ -74,6 +82,12 @@ def _cstr(pool: bytes, off: int) -> str:
     return pool[off:end].decode("ascii")
 
 
+def v2_date(r: GameRecord) -> int:
+    """SPEC §5.3.1: v1's year folded into the date -- a year that is set and is not the date's own (a year-only record,
+    or a USEREDIT.INI year over another year's date) is written as year * 10000 (MMDD 0000: the year alone)."""
+    return r.year * 10000 if r.year and r.year != r.date // 10000 else r.date
+
+
 def write_gamesdb(records, genres: list[str], aliases: dict[str, str], build_date: int) -> bytes:
     recs = sorted(records, key=lambda r: bf.key_bytes(r.key))
     keys = [r.key for r in recs]
@@ -82,11 +96,9 @@ def write_gamesdb(records, genres: list[str], aliases: dict[str, str], build_dat
     pool = _Pool()
     table = bytearray()
     for r in recs:
-        table += _REC.pack(bf.key_bytes(r.key), r.disc_count, r.genre, r.region_flags, r.players,
-                           r.peripherals, r.year, r.date, pool.add(r.title_en),
-                           pool.add(r.title_rom or r.title_en), pool.add(r.maker), 0, 0,
-                           r.loader_hint, r.compat_flags, pool.add(r.compat_note), r.compat_regions, r.user_flags,
-                           b"\x00" * 10)
+        table += _REC.pack(bf.key_bytes(r.key), pool.add(r.title_en), pool.add(r.maker), v2_date(r),
+                           pool.add(r.compat_note), r.peripherals, r.genre, r.region_flags, r.players,
+                           r.loader_hint, r.compat_flags, r.compat_regions, r.user_flags, b"\x00" * 3)
     genre_sec = struct.pack(">H", len(genres)) + b"".join(ascii_fold(g).encode("ascii") + b"\x00" for g in genres)
     alias_sec = b"".join(bf.key_bytes(a) + bf.key_bytes(c)
                          for a, c in sorted(aliases.items(), key=lambda kv: bf.key_bytes(kv[0])))
@@ -97,23 +109,39 @@ def write_gamesdb(records, genres: list[str], aliases: dict[str, str], build_dat
     h = bf.Header(magic=bf.MAGIC_GDB, count=len(recs), table_off=table_off, table_size=len(table),
                   data_off=pool_off, data_size=len(pool.buf), build_date=build_date,
                   table_crc=bf.crc32(bytes(table)),
-                  sections=((genre_off, len(genre_sec)), (alias_off, len(alias_sec)), (pool_off, len(pool.buf))))
+                  sections=((genre_off, len(genre_sec)), (alias_off, len(alias_sec)), (pool_off, len(pool.buf))),
+                  version=VERSION)
     return bf.pack_header(h) + bytes(table) + genre_sec + alias_sec + bytes(pool.buf)
 
 
+def gamesdb_version(data: bytes) -> int:
+    """The header's format version (1 = an old card's file, which the menu refuses; 2 = SPEC §5.3.1)."""
+    return bf.validate_common(data, bf.MAGIC_GDB, (1, VERSION)).version
+
+
 def read_gamesdb(data: bytes):
-    h = bf.validate_common(data, bf.MAGIC_GDB)
-    if h.table_size != 64 * h.count:
-        raise bf.FormatError("table size != 64 * count")
+    """Version 2, or version 1 converted in memory (SPEC §5.3.1: so an old card can be opened and updated)."""
+    h = bf.validate_common(data, bf.MAGIC_GDB, (1, VERSION))
+    size = 64 if h.version == 1 else REC
+    if h.table_size != size * h.count:
+        raise bf.FormatError(f"table size != {size} * count")
     pool = data[h.data_off:h.data_off + h.data_size]
     recs = []
     for i in range(h.count):
-        f = _REC.unpack_from(data, h.table_off + 64 * i)
-        recs.append(GameRecord(key=bf.key_str(f[0]), disc_count=f[1], genre=f[2], region_flags=f[3],
-                               players=f[4], peripherals=f[5], year=f[6], date=f[7],
-                               title_en=_cstr(pool, f[8]), title_rom=_cstr(pool, f[9]), maker=_cstr(pool, f[10]),
-                               loader_hint=f[13], compat_flags=f[14], compat_note=_cstr(pool, f[15]),
-                               compat_regions=f[16], user_flags=f[17]))
+        if h.version == 1:
+            f = _REC1.unpack_from(data, h.table_off + 64 * i)
+            recs.append(GameRecord(key=bf.key_str(f[0]), disc_count=f[1], genre=f[2], region_flags=f[3],
+                                   players=f[4], peripherals=f[5], year=f[6], date=f[7],
+                                   title_en=_cstr(pool, f[8]), title_rom=_cstr(pool, f[9]), maker=_cstr(pool, f[10]),
+                                   loader_hint=f[13], compat_flags=f[14], compat_note=_cstr(pool, f[15]),
+                                   compat_regions=f[16], user_flags=f[17]))
+            continue
+        f = _REC.unpack_from(data, h.table_off + REC * i)
+        title = _cstr(pool, f[1])
+        recs.append(GameRecord(key=bf.key_str(f[0]), title_en=title, title_rom=title, maker=_cstr(pool, f[2]),
+                               year=f[3] // 10000, date=f[3], compat_note=_cstr(pool, f[4]), peripherals=f[5],
+                               genre=f[6], region_flags=f[7], players=f[8], loader_hint=f[9], compat_flags=f[10],
+                               compat_regions=f[11], user_flags=f[12]))
     (goff, gsize), (aoff, asize), _ = h.sections
     gsec = data[goff:goff + gsize]
     n = struct.unpack_from(">H", gsec, 0)[0]
@@ -123,6 +151,13 @@ def read_gamesdb(data: bytes):
         row = data[aoff + 32 * i:aoff + 32 * i + 32]
         aliases[bf.key_str(row[:16])] = bf.key_str(row[16:])
     return recs, genres, aliases
+
+
+def to_v2(data: bytes) -> bytes:
+    """SPEC §5.3.1: a version-1 file (an old card's, or an old build's) rewritten as version 2; a version-2 file as is."""
+    if gamesdb_version(data) == VERSION:
+        return data
+    return write_gamesdb(*read_gamesdb(data), bf.validate_common(data, bf.MAGIC_GDB, (1, VERSION)).build_date)
 
 
 def fill_dates(data: bytes, dates: dict[str, int]) -> tuple[bytes, int]:
@@ -140,4 +175,4 @@ def fill_dates(data: bytes, dates: dict[str, int]) -> tuple[bytes, int]:
             n += 1
     if not n:
         return data, 0
-    return write_gamesdb(recs, genres, aliases, bf.validate_common(data, bf.MAGIC_GDB).build_date), n
+    return write_gamesdb(recs, genres, aliases, bf.validate_common(data, bf.MAGIC_GDB, (1, VERSION)).build_date), n

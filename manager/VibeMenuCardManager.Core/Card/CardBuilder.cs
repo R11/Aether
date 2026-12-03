@@ -85,6 +85,8 @@ public static class CardBuilder
     public static BuildResult Build(string card, uint date, BuildOptions o)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        o = o with { GamesDb = GamesDb.ToV2(o.GamesDb) };   // SPEC §5.3.1: every card's GAMES.DB is version 2, even
+                                                           // when nothing below changes it (an old card, an old release)
         var db = GamesDb.Read(o.GamesDb);
         var byKey = db.Records.ToDictionary(r => r.Key);
         bool fallbacks = o.Remote != null;

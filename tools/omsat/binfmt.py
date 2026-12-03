@@ -74,11 +74,12 @@ def _in_range(off: int, size: int, total: int) -> bool:
     return 0 <= off and 0 <= size and off + size <= total
 
 
-def validate_common(data: bytes, magic: bytes) -> Header:
+def validate_common(data: bytes, magic: bytes, versions: tuple = (VERSION,)) -> Header:
+    """versions: the format versions accepted (GAMES.DB: 2, and 1 where an old card is read; SPEC §5.3.1)."""
     h = unpack_header(data)
     if h.magic != magic:
         raise FormatError(f"magic: expected {magic!r}, got {h.magic!r}")
-    if h.version != VERSION:
+    if h.version not in versions:
         raise FormatError(f"version: unsupported {h.version}")
     if h.header_size != HEADER_SIZE:
         raise FormatError(f"header size: {h.header_size}")

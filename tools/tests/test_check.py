@@ -90,7 +90,7 @@ def test_art_folder_art_rules_caught():
 def test_gdb_genre_out_of_range_caught():
     data = bytearray(_good()["gdb"])
     h = bf.unpack_header(bytes(data))
-    data[h.table_off + 0x11] = 5                           # genre id 5, but only 1 genre ("G") exists
+    data[h.table_off + 0x22] = 5                           # genre id (v2 0x22) 5, but only 1 genre ("G") exists
     assert any("genre id" in m for m in check_bytes(_recrc(data)))
 
 
@@ -115,3 +115,10 @@ def test_lib_folder_id_out_of_range_caught():
     h = bf.unpack_header(bytes(data))
     struct.pack_into(">H", data, h.table_off + 0x18, 5)   # folder id 5, but only 1 folder exists
     assert any("folder id" in m for m in check_bytes(_recrc(data)))
+
+
+def test_gdb_version_1_named():
+    """SPEC §5.3.1: the menu reads version 2 only; a version-1 GAMES.DB on a card is named (it still parses)."""
+    from test_gamesdb import _v1
+    msgs = check_bytes(_v1([GameRecord("A-1", "A")], ["G"], {}, 20261117))
+    assert any("format version 1" in m and "Card Manager" in m for m in msgs), msgs

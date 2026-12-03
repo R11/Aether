@@ -77,7 +77,10 @@ public static class CardPipeline
     {
         try
         {
-            var have = GamesDb.Read(File.ReadAllBytes(Path.Combine(card, "aether", "GAMES.DB")));
+            var haveBytes = File.ReadAllBytes(Path.Combine(card, "aether", "GAMES.DB"));
+            if (GamesDb.FileVersion(haveBytes) != GamesDb.Version)   // SPEC §5.3.1: the menu shows no game info from it
+                return "the card's GAMES.DB is the old format the menu no longer reads (update the card to rewrite it)";
+            var have = GamesDb.Read(haveBytes);
             var ship = GamesDb.Read(File.ReadAllBytes(Path.Combine(release, "GAMES.DB")));
             if (have.Records.Count < ship.Records.Count || have.BuildDate < ship.BuildDate)
                 return $"the card's GAMES.DB ({have.Records.Count} games, built {have.BuildDate}) is older than this release's ({ship.Records.Count} games, built {ship.BuildDate})";

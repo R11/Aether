@@ -225,15 +225,21 @@ def test_ipbin_year_fills_card_gamesdb(tmp_path, monkeypatch):
     assert check_bytes(data) == []
     got = {r.key: r for r in read_gamesdb(data)[0]}
     assert (got["T-4507G"].year, got["T-4507G"].date) == (1997, 19971108)
-    assert (got["GS-9001"].year, got["GS-9001"].date) == (1994, 0)
+    assert (got["GS-9001"].year, got["GS-9001"].date) == (1994, 19940000)   # v2: the year alone (SPEC §5.3.1)
     before = {r.key: r for r in recs}
     for k, r in got.items():                                        # every other record unchanged
-        if k != "T-4507G":
+        if k not in ("T-4507G", "GS-9001"):
             assert r == before[k]
     assert rep["years_from_ipbin"] == 1
     # nothing to fill: the source bytes pass through untouched
     rep2 = cardbuild.build(card, data, {}, None, None, False, tmp_path / "out2", 20261117, compat=False)
     assert (tmp_path / "out2" / "GAMES.DB").read_bytes() == data and rep2["years_from_ipbin"] == 0
+    # SPEC §5.3.1: a version-1 source (an old build's) still gives the card a version-2 file
+    from test_gamesdb import _v1
+    from omsat.gamesdb import gamesdb_version
+    cardbuild.build(card, _v1(recs, genres, aliases, 20261117), {}, None, None, False, tmp_path / "out3", 20261117,
+                    compat=False)
+    assert gamesdb_version((tmp_path / "out3" / "GAMES.DB").read_bytes()) == 2
 
 
 def test_jp_title_too_tall_is_dropped_and_reported(tmp_path, monkeypatch):

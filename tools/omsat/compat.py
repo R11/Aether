@@ -298,5 +298,5 @@ def fill_compat(data: bytes, rows: dict[str, CompatRow], discs: list[Disc] = (),
         n += 1
     if not n:
         return data, 0
-    build_date = bf.validate_common(data, bf.MAGIC_GDB).build_date
+    build_date = bf.validate_common(data, bf.MAGIC_GDB, (1, 2)).build_date
     return write_gamesdb(recs, genres, aliases, build_date), n

@@ -25,9 +25,9 @@ public class GamesDbMutationTests
     public void Two_swapped_records_are_rejected_even_with_a_valid_CRC()
     {
         var b = Tiny();
-        var r0 = b.AsSpan(64, 64).ToArray();
-        b.AsSpan(128, 64).CopyTo(b.AsSpan(64, 64));
-        r0.CopyTo(b.AsSpan(128, 64));
+        var r0 = b.AsSpan(64, GamesDb.Rec).ToArray();                      // v2: 44 B records (SPEC 5.3.1)
+        b.AsSpan(64 + GamesDb.Rec, GamesDb.Rec).CopyTo(b.AsSpan(64, GamesDb.Rec));
+        r0.CopyTo(b.AsSpan(64 + GamesDb.Rec, GamesDb.Rec));
         Resign(b);
         Assert.StartsWith("order: record 1", Assert.Throws<FormatException>(() => GamesDb.Read(b)).Message);
     }
@@ -44,7 +44,7 @@ public class GamesDbMutationTests
     public void A_title_offset_past_the_pool_is_a_format_error_not_a_crash()
     {
         var b = Tiny();
-        Be.Put32(b, 64 + 0x1C, 0x00FFFFFF);
+        Be.Put32(b, 64 + 0x10, 0x00FFFFFF);                                // v2: the title offset
         Resign(b);
         Assert.StartsWith("pool:", Assert.Throws<FormatException>(() => GamesDb.Read(b)).Message);
     }
@@ -77,7 +77,7 @@ public class GamesDbMutationTests
         // 0x2E000 (2026-12-03: ONLINE.BIN's 56 KB at 0x22E000); the menu refuses size + 4 > cap (menu/app/sd.c), so the
         // largest card file is 0x2E000 - 4
         Assert.Equal(0x2E000 - 4, GamesDb.ConsoleMax);
-        var recs = Enumerable.Range(0, 2450).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
+        var recs = Enumerable.Range(0, 3340).Select(   // v2: 44 B records + 13 B titles, 190,447 Bi => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
         var msg = Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message;
         var size = int.Parse(System.Text.RegularExpressions.Regex.Match(msg, @"would be (\d+) B").Groups[1].Value);
         Assert.InRange(size, 0x2E000 - 3, 0x2F000 - 4);    // over the new limit, under the old one

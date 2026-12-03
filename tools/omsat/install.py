@@ -180,6 +180,9 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         raise SystemExit(f"GAMES.DB does not read ({e}): build it for this card with omsat.cardbuild")
     if not db_filled:
         raise SystemExit("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild")
+    from .gamesdb import VERSION as GDB_VERSION, gamesdb_version
+    if gamesdb_version((data / "GAMES.DB").read_bytes()) != GDB_VERSION:   # SPEC §5.3.1: the menu reads v2 only
+        raise SystemExit("GAMES.DB is format version 1, which the menu refuses: build it for this card with omsat.cardbuild")
 
     menu = target / "menu.bin"      # never staged, never planned, never renamed -- read-only
     before = _sha(menu)
