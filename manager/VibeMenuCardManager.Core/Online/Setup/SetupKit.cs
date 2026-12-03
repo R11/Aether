@@ -55,6 +55,17 @@ public sealed class SetupKit
 
     public IEnumerable<(string Name, byte[] Data)> DreamPi() => DreamPiFiles.Select(kv => (kv.Key, File(kv.Value)));
 
+    /// <summary>online/service's installer for a Linux PC or a Mac, as copied there over SSH.</summary>
+    public IEnumerable<(string Name, byte[] Data)> PcShell() =>
+        new[] { "install.sh", "uninstall.sh", "aether_service.py", "sbhelper.py" }.Select(n => (n, File(PcFiles[n])));
+
+    /// <summary>The matchmaker the helper uses (sbhelper.py's MATCH_URL), for Test connection.</summary>
+    public string MatchmakerUrl()
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(System.Text.Encoding.UTF8.GetString(File(DreamPiFiles["sbhelper.py"])), "(?m)^MATCH_URL = \"([^\"]+)\"");
+        return m.Success ? m.Groups[1].Value : "https://saturn.dreampipe.net/match_service.php";
+    }
+
     /// <summary>The kit's online/service installers written to `dir` (for "This computer").</summary>
     public void WritePc(string dir)
     {

@@ -123,20 +123,24 @@ public class SetupKitTests
 
 public sealed class LocalSetupTests : IDisposable
 {
-    readonly string _home = Path.Combine(Path.GetTempPath(), "aether-local-" + Guid.NewGuid().ToString("N")[..8]);
+    readonly string _root = Path.Combine(Path.GetTempPath(), "aether-local-" + Guid.NewGuid().ToString("N")[..8]);
+    string Home => Path.Combine(_root, "aether-sbhelper");
+
+    public LocalSetupTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()
     {
-        if (Directory.Exists(_home)) Directory.Delete(_home, true);
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 
-    sealed class FakeRunner(Func<string, IReadOnlyList<string>, byte[]?, CommandResult> answer) : ILocalRunner
+    internal sealed class FakeRunner(Func<string, IReadOnlyList<string>, byte[]?, CommandResult> answer) : ILocalRunner
     {
-        public readonly List<(string File, List<string> Args, byte[]? Stdin)> Ran = [];
+        public readonly List<(string File, List<string> Args, byte[]? Stdin, Dictionary<string, string> Env)> Ran = [];
 
-        public Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default)
+        public Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default,
+                                            IReadOnlyDictionary<string, string>? env = null)
         {
-            Ran.Add((file, [.. args], stdin == null ? null : (byte[])stdin.Clone()));
+            Ran.Add((file, [.. args], stdin == null ? null : (byte[])stdin.Clone(), env == null ? [] : new Dictionary<string, string>(env)));
             return Task.FromResult(answer(file, args, stdin));
         }
     }
@@ -147,28 +151,43 @@ public sealed class LocalSetupTests : IDisposable
         public void Report(SetupStep s) => All.Add(s);
     }
 
-    void HelperUp() => File.WriteAllText(Path.Combine(_home, "sbhelper_status.json"), $$"""{"state": "idle", "pid": {{Environment.ProcessId}}, "version": 7}""");
+    void HelperUp()
+    {
+        Directory.CreateDirectory(Home);
+        File.WriteAllText(Path.Combine(Home, "sbhelper_status.json"), $$"""{"state": "idle", "pid": {{Environment.ProcessId}}, "version": 7}""");
+    }
+
+    string Tunnel()
+    {
+        string nl = Path.Combine(_root, "tunnel");
+        Directory.CreateDirectory(nl);
+        File.WriteAllText(Path.Combine(nl, "netlink.py"), "# stub\n");
+        return nl;
+    }
 
     [Fact]
-    public async Task Windows_previews_with_DryRun_then_installs_with_install_ps1()
+    public async Task Windows_previews_with_DryRun_then_installs_with_the_chosen_folder_and_Python()
     {
-        string nl = Path.Combine(_home, "tunnel");
+        string nl = Tunnel();
         var run = new FakeRunner((_, args, _) =>
         {
-            if (!args.Contains("-DryRun")) { Directory.CreateDirectory(_home); HelperUp(); Directory.CreateDirectory(nl); File.WriteAllText(Path.Combine(nl, "netlink_config.ini"), "[server:7926]\n"); }
+            if (!args.Contains("-DryRun")) { HelperUp(); File.WriteAllText(Path.Combine(nl, "netlink_config.ini"), "[server:7926]\n"); }
             return new(0, args.Contains("-DryRun") ? "aether-install: would copy sbhelper.py and aether_service.py to X\n" : "aether-install: done\n", "");
         });
-        using var s = new LocalSetup(run, LocalOs.Windows, _home, nl, delay: (_, _) => Task.CompletedTask);
+        var o = new LocalOptions(LocalOs.Windows, _root, @"C:\Python312\python.exe", nl);
+        Assert.Empty(o.Validate());
+        using var s = new LocalSetup(run, o, delay: (_, _) => Task.CompletedTask, probePage: (_, _) => Task.FromResult(true));
         var plan = await s.PreviewAsync();
         Assert.Equal(["Copy the helper's files to X."], plan.Steps);
-        var (file, args, stdin) = run.Ran.Single();
+        var (file, args, stdin, env) = run.Ran.Single();
         Assert.Equal("powershell", file);
         Assert.Equal(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"], args.Take(4));
         Assert.EndsWith("install.ps1", args[4]);
         Assert.True(File.Exists(args[4]));                                    // the kit, written out
-        Assert.Equal(["-NetlinkDir", nl, "-DryRun"], args.Skip(5));
+        Assert.Equal(["-NetlinkDir", nl, "-Python", @"C:\Python312\python.exe", "-DryRun"], args.Skip(5));
+        Assert.Equal(_root, env["AETHER_HOME"]);                              // install.ps1's own folder override
         Assert.Null(stdin);
-        Assert.False(Directory.Exists(_home));                                // the preview changed nothing
+        Assert.False(Directory.Exists(Home));                                 // the preview changed nothing
         var steps = new Steps();
         Assert.True(await s.InstallAsync(steps));
         Assert.DoesNotContain("-DryRun", run.Ran[1].Args);
@@ -176,33 +195,109 @@ public sealed class LocalSetupTests : IDisposable
         var st = await s.StatusAsync();
         Assert.True(st.Running);
         Assert.True(st.RoutesOk);
+        Assert.Equal("ready", st.Badge);
+        var checks = await s.TestAsync();
+        Assert.Equal(["The helper is running", "Dial code 7926 is in place", "The companion page answers", "The matchmaker is reachable"], checks.Select(c => c.Title));
+        Assert.False(checks[2].Ok);                                           // no page address known without a LAN address
+        Assert.True(checks[3].Ok);
     }
 
     [Fact]
-    public async Task Linux_installs_with_sudo_reading_the_password_from_stdin_and_the_dry_run_needs_none()
+    public async Task Linux_runs_sudo_with_the_password_on_stdin_and_its_choices_through_env()
     {
         var run = new FakeRunner((_, _, _) => new(0, "", ""));
-        using var s = new LocalSetup(run, LocalOs.Linux, _home, null, new Secret("pw"), delay: (_, _) => Task.CompletedTask);
+        using var s = new LocalSetup(run, new LocalOptions(LocalOs.Linux, _root, "/usr/bin/python3", null, new Secret("pw")), delay: (_, _) => Task.CompletedTask);
         await s.PreviewAsync();
         Assert.Equal("bash", run.Ran[0].File);
         Assert.Equal("--dry-run", run.Ran[0].Args[^1]);
         Assert.Null(run.Ran[0].Stdin);
+        Assert.Equal(_root, run.Ran[0].Env["AETHER_HOME"]);
+        Assert.Equal("/usr/bin/python3", run.Ran[0].Env["AETHER_PYTHON"]);
         Assert.False(await s.InstallAsync(new Steps()));                      // no helper status appears: not up
         Assert.Equal("sudo", run.Ran[1].File);
-        Assert.Equal(["-S", "-p", "", "bash"], run.Ran[1].Args.Take(4));
+        Assert.Equal(["-S", "-p", "", "env", "AETHER_HOME=" + _root, "AETHER_PYTHON=/usr/bin/python3", "bash"], run.Ran[1].Args.Take(7));
         Assert.Equal("pw\n"u8.ToArray(), run.Ran[1].Stdin);
-        Assert.DoesNotContain(run.Ran, r => r.Args.Any(a => a.Contains("pw", StringComparison.Ordinal) && a.Length == 2));
+        Assert.DoesNotContain(run.Ran, r => r.Args.Any(a => a == "pw"));
     }
 
     [Fact]
-    public async Task Mac_runs_bash_without_sudo_and_a_failed_installer_says_why()
+    public async Task Mac_runs_bash_without_sudo_keeps_its_home_and_a_failed_installer_says_why()
     {
         var run = new FakeRunner((_, args, _) => args.Contains("--dry-run") ? new(0, "", "") : new(1, "", "needs python3 3.5 or newer\n"));
-        using var s = new LocalSetup(run, LocalOs.Mac, _home);
+        using var s = new LocalSetup(run, new LocalOptions(LocalOs.Mac, _root, "/opt/homebrew/bin/python3", null));
         var steps = new Steps();
         Assert.False(await s.InstallAsync(steps));
         Assert.Equal("bash", run.Ran.Single().File);
+        Assert.False(run.Ran[0].Env.ContainsKey("AETHER_HOME"));              // a Mac's launch agent lives in its home
+        Assert.Equal("/opt/homebrew/bin/python3", run.Ran[0].Env["AETHER_PYTHON"]);
         Assert.Equal("needs python3 3.5 or newer", steps.All.Last().Detail);
         Assert.False((await s.StatusAsync()).Installed);
+        Assert.Null((await s.StatusAsync()).Badge);
+        Assert.False(LocalOptions.RootChoosable(LocalOs.Mac));
+    }
+
+    [Fact]
+    public async Task Without_a_tunnel_folder_the_listener_is_checked_and_each_failure_has_a_hint()
+    {
+        using var s = new LocalSetup(new FakeRunner((_, _, _) => new(0, "", "")), new LocalOptions(LocalOs.Windows, _root, "python", null),
+                                     listening: port => port == 20011, probePage: (_, _) => Task.FromResult(false));
+        var checks = await s.TestAsync();
+        Assert.Equal(["The helper is running", "The helper is listening", "The companion page answers", "The matchmaker is reachable"], checks.Select(c => c.Title));
+        Assert.True(checks[1].Ok);
+        Assert.All(checks.Where(c => !c.Ok), c => Assert.NotEqual("", c.Hint));
+        Assert.Contains("Update helper", checks[0].Hint);
+    }
+
+    [Fact]
+    public void Validate_says_what_is_wrong_with_each_choice()
+    {
+        string file = Path.Combine(_root, "a-file");
+        File.WriteAllText(file, "");
+        string empty = Path.Combine(_root, "empty");
+        Directory.CreateDirectory(empty);
+        Assert.Contains("full path", new LocalOptions(LocalOs.Windows, "relative\\x", "py", null).Validate()["root"]);
+        Assert.Contains("is a file", new LocalOptions(LocalOs.Windows, file, "py", null).Validate()["root"]);
+        Assert.Contains("No Python 3", new LocalOptions(LocalOs.Windows, _root, null, null).Validate()["python"]);
+        Assert.Contains("is not there", new LocalOptions(LocalOs.Windows, _root, "py", Path.Combine(_root, "nope")).Validate()["netlink"]);
+        Assert.Contains("no netlink.py", new LocalOptions(LocalOs.Windows, _root, "py", empty).Validate()["netlink"]);
+        Assert.Contains("sudo", new LocalOptions(LocalOs.Linux, _root, "python3", null).Validate()["sudo"]);
+        Assert.Empty(new LocalOptions(LocalOs.Linux, _root, "python3", Tunnel(), new Secret("x")).Validate());
+        Assert.Equal(Path.Combine(_root, "aether-sbhelper"), new LocalOptions(LocalOs.Windows, _root, "py", null).InstallDir);
+    }
+}
+
+public class PythonFinderTests
+{
+    static LocalSetupTests.FakeRunner Runner(Dictionary<string, CommandResult> answers) =>
+        new((file, _, _) => answers.TryGetValue(file, out var r) ? r : new CommandResult(127, "", file + ": not found"));
+
+    [Fact]
+    public async Task The_Store_alias_is_skipped_and_py_is_found()
+    {
+        var run = Runner(new()
+        {
+            ["python"] = new(9009, "", "Python was not found; run without arguments to install from the Microsoft Store"),
+            ["py"] = new(0, "C:\\Python312\\python.exe\nTrue\n3.12\n", ""),
+        });
+        var c = await PythonFinder.FindAsync(run, LocalOs.Windows);
+        Assert.True(c.Ok);
+        Assert.Equal("C:\\Python312\\python.exe", c.Path);
+        Assert.Equal("Python 3.12 at C:\\Python312\\python.exe", c.Message);
+        Assert.Equal(["python", "py"], run.Ran.Select(r => r.File));
+    }
+
+    [Fact]
+    public async Task Too_old_missing_and_a_wrong_choice_say_so()
+    {
+        var old = await PythonFinder.FindAsync(Runner(new() { ["python3"] = new(0, "/usr/bin/python3\nFalse\n3.4\n", "") }), LocalOs.Linux);
+        Assert.False(old.Ok);
+        Assert.Contains("is Python 3.4: the helper needs 3.5 or newer", old.Message);
+        var none = await PythonFinder.FindAsync(Runner([]), LocalOs.Windows);
+        Assert.False(none.Ok);
+        Assert.Contains("python.org", none.Message);
+        var wrong = await PythonFinder.FindAsync(Runner([]), LocalOs.Mac, "/Applications/Notes.app");
+        Assert.Equal("/Applications/Notes.app did not run as Python.", wrong.Message);
+        var chosen = await PythonFinder.FindAsync(Runner(new() { ["/opt/py/bin/python3"] = new(0, "/opt/py/bin/python3\nTrue\n3.11\n", "") }), LocalOs.Linux, "/opt/py/bin/python3");
+        Assert.True(chosen.Ok);
     }
 }

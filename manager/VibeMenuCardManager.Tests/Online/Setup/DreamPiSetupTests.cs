@@ -226,7 +226,7 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.Equal("aether", st.Source);
 
         var checks = await s.TestAsync();
-        Assert.Equal(["Helper running", "Dial code 7926 in place", "Companion page answering"], checks.Select(c => c.Title));
+        Assert.Equal(["The helper is running", "Dial code 7926 is in place", "The companion page answers", "The matchmaker is reachable"], checks.Select(c => c.Title));
         Assert.All(checks, c => Assert.True(c.Ok, c.Detail));
         Assert.Equal(["http://192.168.50.96:7969/"], _probed);
 
@@ -261,8 +261,72 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.True(checks[0].Ok);
         Assert.True(checks[1].Ok);
         Assert.False(checks[2].Ok);
+        Assert.True(checks[3].Ok);
         Assert.Contains("did not answer", checks[2].Detail);
+        Assert.Contains("home network", checks[2].Hint);
+        _pi.MatchmakerUp = false;
+        checks = await s.TestAsync();
+        Assert.False(checks[3].Ok);
+        Assert.Contains("saturn.dreampipe.net", checks[3].Detail);
+        Assert.Contains("internet connection", checks[3].Hint);
+        Assert.All(checks.Where(c => c.Ok), c => Assert.Equal("", c.Hint));
         s.Dispose();
+    }
+
+    [Fact]
+    public async Task A_Linux_PC_over_SSH_runs_online_services_installer_with_sudo()
+    {
+        Known.Remember(_t, _pi.HostKey);
+        using var s = new DreamPiSetup(_pi, Known, probePage: (_, _) => Task.FromResult(true), kind: RemoteKind.Linux) { NetlinkDir = "/home/me/netlink tunnel" };
+        Assert.Equal(ConnectKind.Connected, (await s.ConnectAsync(_t, new Secret(_pi.Password))).Kind);
+        var plan = await s.PreviewAsync();
+        Assert.Empty(plan.Unknown);
+        Assert.Contains("cd ~/aether-kit && bash install.sh --netlink-dir '/home/me/netlink tunnel' --dry-run", _pi.Commands);
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/service/install.sh")).Where(b => b != '\r'), _pi.Uploaded("install.sh"));
+        Assert.DoesNotContain(_pi.Commands, c => c.Contains("sudo", StringComparison.Ordinal));
+        var steps = new Steps();
+        Assert.True(await s.InstallAsync(steps));
+        var sudo = _pi.Runs.Single(r => r.Command.StartsWith("sudo", StringComparison.Ordinal));
+        Assert.Equal("sudo -S -p '' bash ~/aether-kit/install.sh --netlink-dir '/home/me/netlink tunnel'", sudo.Command);
+        Assert.Equal(Encoding.UTF8.GetBytes(_pi.Password + "\n"), sudo.Stdin);
+        Assert.Equal(["copy", "install", "helper", "file", "routes"], steps.All.Select(x => x.Id).Distinct());
+        Assert.Contains("python3 ~/aether-sbhelper/aether_service.py ensure-routes '/home/me/netlink tunnel/netlink_config.ini' --dry-run", _pi.Commands);
+        var checks = await s.TestAsync();
+        Assert.Equal("Dial code 7926 is in place", checks[1].Title);
+    }
+
+    [Fact]
+    public async Task A_Mac_over_SSH_runs_as_the_user_and_checks_the_listener_without_a_tunnel_folder()
+    {
+        Known.Remember(_t, _pi.HostKey);
+        using var s = new DreamPiSetup(_pi, Known, probePage: (_, _) => Task.FromResult(true), kind: RemoteKind.Mac);
+        await s.ConnectAsync(_t, new Secret(_pi.Password));
+        await s.PreviewAsync();
+        Assert.Contains("sed -i '' 's/\\r$//' ~/aether-kit/*.sh", _pi.Commands);
+        var steps = new Steps();
+        Assert.True(await s.InstallAsync(steps));
+        Assert.DoesNotContain(_pi.Commands, c => c.Contains("sudo", StringComparison.Ordinal));
+        Assert.Contains("bash ~/aether-kit/install.sh", _pi.Commands);
+        Assert.Contains(_pi.Commands, c => c.StartsWith("launchctl list net.aether.sbhelper", StringComparison.Ordinal));
+        Assert.Contains("md5 -r ~/aether-sbhelper/sbhelper.py", _pi.Commands);
+        Assert.Equal(["copy", "install", "helper", "file"], steps.All.Select(x => x.Id).Distinct());
+        var checks = await s.TestAsync();
+        Assert.Equal(["The helper is running", "The helper is listening", "The companion page answers", "The matchmaker is reachable"], checks.Select(c => c.Title));
+        Assert.Contains("aether helper started", await s.LogAsync());
+        Assert.True((await s.UninstallAsync()).Ok);
+        Assert.Contains("bash ~/aether-kit/uninstall.sh", _pi.Commands);
+        var after = await s.TestAsync();
+        Assert.False(after[1].Ok);
+        Assert.Contains("Update helper", after[1].Hint);
+    }
+
+    [Fact]
+    public void Shell_words_are_quoted()
+    {
+        Assert.Equal("'/a b/it'\\''s'", DreamPiSetup.Quote("/a b/it's"));
+        Assert.StartsWith("python3 -c 'import sys", SetupChecks.ReachCommand("https://x/y"));
+        Assert.EndsWith(" 'https://x/y'", SetupChecks.ReachCommand("https://x/y"));
+        Assert.Equal("https://saturn.dreampipe.net/match_service.php", new SetupKit().MatchmakerUrl());
     }
 
     [Fact]

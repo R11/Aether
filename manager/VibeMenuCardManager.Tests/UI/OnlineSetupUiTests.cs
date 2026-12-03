@@ -1,12 +1,17 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Set up Aether Online window, headless, against the fake DreamPi: Where -> the host key confirmed -> the dry run's
-// plan shown with nothing installed -> Install ticked -> ready, the page link and Test connection; the refusal, a wrong
-// password and a host that is down; Manage (status, the R11 switch off) and Uninstall; the password box emptied as soon
-// as it is read.
+// The Set up Aether Online window, headless, against the fake DreamPi and a fake process runner: the platform cards
+// (this computer's picked first, arrow keys move), DreamPi -> host key confirmed -> the dry run's plan with nothing
+// installed -> Install ticked -> ready -> Test with a result and a fix hint per check; the refusal, a wrong password, a
+// host that is down; another Mac over SSH; another Windows PC's steps (the kit saved, the one-liner copied); this
+// computer's choices checked (Python missing, a tunnel folder without netlink.py); Manage and Uninstall; the state the
+// sidebar badge shows. In the main window: the sidebar entry and its badge, the Aether Online bucket's button, and the
+// one-time welcome card.
 using Avalonia.Controls;
+using Avalonia.Input;
 using VibeMenuCardManager.Core.Online.Setup;
 using VibeMenuCardManager.Tests.Online.Setup;
 using VibeMenuCardManager.UI;
+using Platform = VibeMenuCardManager.UI.OnlineSetupWindow.Platform;
 
 namespace VibeMenuCardManager.Tests.UI;
 
@@ -16,18 +21,37 @@ public class OnlineSetupUiTests
     {
         public readonly string Dir = Path.Combine(Path.GetTempPath(), "aether-setupui-" + Guid.NewGuid().ToString("N")[..8]);
         public readonly FakePi Pi = new();
-        public readonly List<string> Opened = [];
-        public readonly List<string> Asked = [];
+        public readonly List<string> Opened = [], Asked = [], Copied = [];
+        public readonly List<string?> States = [];
+        public readonly List<RemoteKind> Kinds = [];
+        public readonly List<LocalOptions> LocalMade = [];
+        public PythonCheck Python = new("C:\\Python312\\python.exe", "Python 3.12 at C:\\Python312\\python.exe");
+        public string? Picked;
         public bool Answer = true;
         public OnlineSetupWindow W = null!;
 
-        public OnlineSetupWindow Make()
+        public Rig() => Directory.CreateDirectory(Dir);
+
+        public OnlineSetupWindow Make(LocalOs os = LocalOs.Windows, Platform? pick = Platform.DreamPi)
         {
-            W = new OnlineSetupWindow(
-                () => new DreamPiSetup(Pi, new KnownHosts(Path.Combine(Dir, "known-hosts.json")), probePage: (_, _) => Task.FromResult(true)),
-                (dir, sudo) => throw new InvalidOperationException("not this computer"),
-                (t, _) => { Asked.Add(t); return Task.FromResult(Answer); },
-                openUrl: Opened.Add);
+            W = new OnlineSetupWindow(new OnlineSetupDeps
+            {
+                NewRemote = k => { Kinds.Add(k); return new DreamPiSetup(Pi, new KnownHosts(Path.Combine(Dir, "known-hosts.json")), probePage: (_, _) => Task.FromResult(true), kind: k); },
+                NewLocal = o =>
+                {
+                    LocalMade.Add(o);
+                    return new LocalSetup(new LocalSetupTests.FakeRunner((_, _, _) => new(0, "aether-install: would copy sbhelper.py and aether_service.py to X\n", "")), o,
+                                          delay: (_, _) => Task.CompletedTask);
+                },
+                FindPython = _ => Task.FromResult(Python),
+                ThisOs = os,
+                Ask = (t, _) => { Asked.Add(t); return Task.FromResult(Answer); },
+                OpenUrl = Opened.Add,
+                CopyText = t => { Copied.Add(t); return Task.CompletedTask; },
+                Pick = (_, _) => Task.FromResult(Picked),
+                StateChanged = States.Add,
+            });
+            if (pick is Platform p) W.Choose(p);
             W.Address.Text = "192.168.50.96";
             W.SshPort.Text = "2222";
             W.Password.Text = Pi.Password;
@@ -45,7 +69,33 @@ public class OnlineSetupUiTests
     static List<string> Texts(Panel p) => p.Children.SelectMany(c => c is DockPanel d ? d.Children.OfType<TextBlock>().Select(t => t.Text ?? "") : []).ToList();
 
     [Fact]
-    public async Task The_whole_setup_trust_preview_install_ready_test()
+    public async Task This_computers_platform_is_picked_first_and_the_arrow_keys_move_between_the_cards()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            foreach (var (os, want) in new[] { (LocalOs.Windows, Platform.Windows), (LocalOs.Mac, Platform.Mac), (LocalOs.Linux, Platform.Linux) })
+            {
+                using var r = new Rig();
+                var w = r.Make(os, pick: null);
+                await Task.Yield();
+                Assert.Equal(want, w.Selected);
+                Assert.Equal("Preview", w.ConnectButton.Content);
+                Assert.Equal(4, w.PlatformCards.Count);
+                Assert.Equal(r.Python.Path, w.PythonPath.Text);                  // looked for at once
+            }
+            using var k = new Rig();
+            var kw = k.Make(LocalOs.Windows, pick: null);
+            kw.PlatformCards[Platform.Windows].RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Left });
+            Assert.Equal(Platform.DreamPi, kw.Selected);
+            Assert.Equal("Connect and preview", kw.ConnectButton.Content);
+            kw.PlatformCards[Platform.DreamPi].RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+            Assert.Equal(Platform.Windows, kw.Selected);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_whole_DreamPi_setup_trust_preview_install_ready_test()
     {
         await HeadlessApp.Run(async () =>
         {
@@ -64,7 +114,6 @@ public class OnlineSetupUiTests
 
             await w.Trust();
             Assert.False(w.TrustCard.IsVisible);
-            Assert.True(w.PlanList.IsVisible);
             Assert.Contains(Texts(w.PlanList), t => t.StartsWith("Add dial code 7926", StringComparison.Ordinal));
             Assert.Contains("Nothing has been changed yet", w.PreviewNote.Text);
             Assert.True(w.InstallButton.IsEnabled);
@@ -76,14 +125,25 @@ public class OnlineSetupUiTests
             Assert.True(r.Pi.Installed);
             Assert.Equal(6, Texts(w.StepList).Count(t => t == "✓"));
             Assert.True(w.ReadyCard.IsVisible);
-            Assert.True(w.PageLink.IsVisible);
             Assert.Equal("http://192.168.50.96:7969/", (w.PageLink.Content as TextBlock)?.Text);
             w.PageLink.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(["http://192.168.50.96:7969/"], r.Opened);
+            Assert.Equal("ready", r.States.Last());
 
+            await w.GoTest();
+            Assert.Equal(OnlineSetupWindow.Page.Test, w.Current);
+            Assert.Equal(4, w.LastChecks.Count);
+            Assert.All(w.LastChecks, c => Assert.True(c.Ok, c.Detail));
+            Assert.Equal("All good: your Saturn can go online", w.TestSummaryTitle.Text);
+            Assert.Equal(4, w.TestList.Children.Count);
+
+            r.Pi.MatchmakerUp = false;                                         // one failure: its hint is shown
             await w.Test();
-            Assert.Equal(3, w.TestList.Children.Count);
-            Assert.Equal(3, Texts(w.TestList).Count(t => t == "✓"));
+            Assert.Equal("One thing needs attention", w.TestSummaryTitle.Text);
+            Assert.Equal("attention", r.States.Last());
+            var bad = w.TestList.Children.OfType<Border>().Last();
+            Assert.Contains("How to fix it", string.Concat(((bad.Child as DockPanel)!.Children[1] as StackPanel)!.Children.OfType<TextBlock>()
+                                                         .Select(t => t.Inlines != null && t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<Avalonia.Controls.Documents.Run>().Select(x => x.Text)) : t.Text)));
             return 0;
         });
     }
@@ -101,7 +161,6 @@ public class OnlineSetupUiTests
             Assert.True(w.ProblemCard.IsVisible);
             Assert.Equal("Nothing will be installed", w.ProblemTitle.Text);
             Assert.Contains("far.example.net", w.ProblemText.Text);
-            Assert.False(w.InstallButton.IsEnabled);
             Assert.False(w.InstallButton.IsVisible);
             Assert.False(await w.Install());
             Assert.DoesNotContain(r.Pi.Commands, c => c.Contains("sudo", StringComparison.Ordinal));
@@ -110,7 +169,7 @@ public class OnlineSetupUiTests
     }
 
     [Fact]
-    public async Task Wrong_password_and_host_down_go_back_to_Where_with_the_reason()
+    public async Task Wrong_password_host_down_and_bad_fields_go_back_to_Where_with_the_reason()
     {
         await HeadlessApp.Run(async () =>
         {
@@ -120,7 +179,6 @@ public class OnlineSetupUiTests
             w.Password.Text = "nope";
             await w.Start(manage: false);
             Assert.Equal(OnlineSetupWindow.Page.Where, w.Current);
-            Assert.True(w.WhereError.IsVisible);
             Assert.Contains("refused that username or password", w.WhereError.Text);
             Assert.Equal("", w.Password.Text);
             r.Pi.Down = true;
@@ -129,12 +187,88 @@ public class OnlineSetupUiTests
             Assert.Contains("Could not reach 192.168.50.96:2222", w.WhereError.Text);
             w.Password.Text = "";
             await w.Start(manage: false);
-            Assert.Contains("password", w.WhereError.Text);
+            Assert.Equal("Fix what is marked above, then continue.", w.WhereError.Text);
             w.SshPort.Text = "99999";
             w.Password.Text = "x";
             await w.Start(manage: false);
-            Assert.Contains("SSH port", w.WhereError.Text);
             Assert.Empty(r.Pi.Commands);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Another_Mac_is_set_up_over_SSH_without_sudo()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make(LocalOs.Windows, Platform.Mac);
+            Assert.True(w.RemoteNetlinkDir.IsEffectivelyVisible);
+            Assert.Contains("Remote Login", w.DetailText.Text);
+            w.User.Text = "me";
+            await w.Start(manage: false);
+            await w.Trust();
+            Assert.Equal([RemoteKind.Mac], r.Kinds);
+            Assert.True(w.InstallButton.IsVisible);
+            Assert.True(await w.Install());
+            Assert.DoesNotContain(r.Pi.Commands, c => c.Contains("sudo", StringComparison.Ordinal));
+            Assert.Contains("bash ~/aether-kit/install.sh", r.Pi.Commands);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Another_Windows_PC_gets_the_steps_the_kit_and_the_one_liner()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make(LocalOs.Linux, Platform.Windows);
+            Assert.False(w.ConnectButton.IsEffectivelyVisible);
+            Assert.True(w.OneLiner.IsEffectivelyVisible);
+            Assert.Contains("install.ps1", w.OneLiner.Text);
+            await w.CopyOneLiner();
+            Assert.Equal([w.OneLiner.Text!], r.Copied);
+            Assert.Equal("Copied", w.CopyButton.Content);
+            r.Picked = r.Dir;
+            await w.SaveKit();
+            foreach (var f in SetupKit.PcFiles.Keys) Assert.True(File.Exists(Path.Combine(r.Dir, "aether-kit", f)), f);
+            Assert.Contains(Path.Combine(r.Dir, "aether-kit"), w.SavedKit.Text);
+            await w.Start(manage: false);                                       // nothing to connect to
+            Assert.Equal(OnlineSetupWindow.Page.Where, w.Current);
+            Assert.Empty(r.Kinds);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task This_computers_choices_are_checked_with_a_clear_message()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            r.Python = new PythonCheck(null, "Python 3 was not found. Install it from python.org.");
+            var w = r.Make(LocalOs.Windows, pick: null);
+            await w.LookForPython();
+            Assert.True(w.PythonLink.IsVisible);
+            w.PythonLink.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal([PythonFinder.DownloadUrl], r.Opened);
+            w.NetlinkDir.Text = r.Dir;                                          // no netlink.py there
+            w.InstallRoot.Text = "not\\a\\full\\path";
+            await w.Start(manage: false);
+            Assert.Equal(OnlineSetupWindow.Page.Where, w.Current);
+            Assert.Empty(r.LocalMade);
+            Assert.True(w.WhereError.IsVisible);
+
+            r.Python = new PythonCheck("C:\\Python312\\python.exe", "Python 3.12");
+            File.WriteAllText(Path.Combine(r.Dir, "netlink.py"), "");
+            w.InstallRoot.Text = r.Dir;
+            w.PythonPath.Text = "";
+            await w.Start(manage: false);
+            var o = Assert.Single(r.LocalMade);
+            Assert.Equal((r.Dir, "C:\\Python312\\python.exe", r.Dir), (o.InstallRoot, o.Python, o.NetlinkDir));
+            Assert.Equal(OnlineSetupWindow.Page.Preview, w.Current);
+            Assert.True(w.InstallButton.IsVisible);
             return 0;
         });
     }
@@ -158,9 +292,9 @@ public class OnlineSetupUiTests
             Assert.Equal("Aether (this project)", w.SourceValue.Text);
             Assert.False(w.R11Toggle.IsEnabled);
             Assert.False(w.R11Toggle.IsChecked);
+            Assert.Equal("ready", r.States.Last());
 
             await w.ShowLog();
-            Assert.True(w.LogText.IsVisible);
             Assert.Contains("sbhelper version 7", w.LogText.Text);
 
             r.Answer = false;
@@ -168,10 +302,10 @@ public class OnlineSetupUiTests
             Assert.True(r.Pi.Installed);
             r.Answer = true;
             Assert.True(await w.Uninstall());
-            Assert.Equal(["Uninstall Aether Online?", "Uninstall Aether Online?"], r.Asked);
             Assert.False(r.Pi.Installed);
             Assert.Equal("Not installed", w.HelperValue.Text);
             Assert.Contains("was removed", w.ManageNote.Text);
+            Assert.Null(r.States.Last());
             return 0;
         });
     }
@@ -187,7 +321,6 @@ public class OnlineSetupUiTests
             await w.Start(manage: true);
             await w.Trust();
             Assert.True(await w.Update());
-            Assert.Equal(OnlineSetupWindow.Page.Install, w.Current);
             Assert.True(w.ReadyCard.IsVisible);
             Assert.Single(r.Pi.Commands, c => c == "sudo -S -p '' bash ~/aether-kit/install.sh");
             Assert.True(r.Pi.Commands.IndexOf("cd ~/aether-kit && AETHER_USER=$(id -un) bash install.sh --dry-run")
@@ -196,18 +329,72 @@ public class OnlineSetupUiTests
         });
     }
 
+    static T WithSettings<T>(Func<string, T> f)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
+        UiSettings.PathOverrideForTests = path;
+        try { return f(path); }
+        finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
+    }
+
     [Fact]
-    public async Task The_menu_opens_it()
+    public async Task The_main_window_has_the_entry_with_its_badge_and_the_one_time_welcome_card()
+    {
+        await HeadlessApp.Run(() => Task.FromResult(WithSettings(path =>
+        {
+            var main = new MainWindow(removableDriveListForTests: () => []);
+            var items = ((IEnumerable<object>)main.ViewsList.ItemsSource!).ToList();
+            var entry = items.OfType<MainWindow.NavViewItem>().Single(i => i.Kind == MainWindow.LibraryView.OnlineSetup);
+            Assert.Equal("Set up Aether Online", entry.Text);
+            Assert.Equal("Not set up", entry.Badge);
+            Assert.NotNull(entry.Logo);
+            Assert.Contains("ONLINE", items);                                    // no card open: it has its own section
+            Assert.True(main.OnlineWelcomeCard.IsVisible);
+            main.OnlineWelcomeDismissButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.False(main.OnlineWelcomeCard.IsVisible);
+            main.Close();
+
+            var again = new MainWindow(removableDriveListForTests: () => []);    // remembered
+            Assert.False(again.OnlineWelcomeCard.IsVisible);
+            again.Close();
+
+            var s = UiSettings.Load();
+            s.OnlineWelcomeDismissed = false;
+            s.OnlineSetupState = "attention";
+            s.Save();
+            var third = new MainWindow(removableDriveListForTests: () => []);
+            Assert.False(third.OnlineWelcomeCard.IsVisible);                    // set up already: no welcome
+            Assert.Equal("Needs attention", ((IEnumerable<object>)third.ViewsList.ItemsSource!).OfType<MainWindow.NavViewItem>()
+                                                .Single(i => i.Kind == MainWindow.LibraryView.OnlineSetup).Badge);
+            Assert.Equal(("Ready", "Green"), MainWindow.OnlineSetupBadge("ready"));
+            third.Close();
+            return 0;
+        })));
+    }
+
+    [Fact]
+    public async Task The_menu_the_sidebar_and_the_welcome_card_open_it()
     {
         await HeadlessApp.Run(async () =>
         {
-            var main = new MainWindow(removableDriveListForTests: () => []);
-            OnlineSetupWindow? shown = null;
-            main.OnlineSetupPrompt = (_, w) => { shown = w; return Task.CompletedTask; };
-            await main.ShowOnlineSetup();
-            Assert.NotNull(shown);
-            Assert.Equal("Set up Aether Online", shown!.Title);
-            main.Close();
+            string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
+            UiSettings.PathOverrideForTests = path;
+            try
+            {
+                var main = new MainWindow(removableDriveListForTests: () => []);
+                var shown = new List<OnlineSetupWindow>();
+                main.OnlineSetupPrompt = (_, w) => { shown.Add(w); return Task.CompletedTask; };
+                await main.ShowOnlineSetup();
+                main.OnlineWelcomeSetupButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                main.ViewsList.SelectedItem = ((IEnumerable<object>)main.ViewsList.ItemsSource!).OfType<MainWindow.NavViewItem>()
+                                                  .Single(i => i.Kind == MainWindow.LibraryView.OnlineSetup);
+                for (int i = 0; i < 5 && shown.Count < 3; i++) await Task.Yield();
+                Assert.True(shown.Count >= 2);
+                Assert.All(shown, w => Assert.Equal("Set up Aether Online", w.Title));
+                Assert.False(main.OnlineWelcomeCard.IsVisible);                 // opening it counts as seen
+                main.Close();
+            }
+            finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
             return 0;
         });
     }

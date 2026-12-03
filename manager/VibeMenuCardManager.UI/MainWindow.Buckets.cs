@@ -74,47 +74,114 @@ public sealed partial class MainWindow
 
     /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
     public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;
+    /// <summary>Tests: the setup window's platform (null: this computer's).</summary>
+    public Core.Online.Setup.LocalOs? OnlineSetupOsForTests;
 
-    /// <summary>The Set up Aether Online window: SSH.NET to a DreamPi (its host keys remembered in the app's data folder),
-    /// or online/service's installer on this computer; the companion page checked with a plain GET.</summary>
-    public OnlineSetupWindow NewOnlineSetupWindow()
+    static async Task<bool> ProbeUrl(string url, CancellationToken ct)
     {
-        static async Task<bool> Probe(string url, CancellationToken ct)
+        try
         {
-            try
-            {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                using var r = await http.GetAsync(url, ct);
-                return (int)r.StatusCode < 500;
-            }
-            catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return false; }
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            using var r = await http.GetAsync(url, ct);
+            return true;                                    // any answer: the server is there
         }
-        static string? Lan()
-        {
-            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
-                foreach (var a in ni.GetIPProperties().UnicastAddresses)
-                {
-                    var b = a.Address.GetAddressBytes();
-                    if (b.Length == 4 && (b[0] == 10 || b[0] == 192 && b[1] == 168 || b[0] == 172 && b[1] is >= 16 and <= 31)) return a.Address.ToString();
-                }
-            }
-            return null;
-        }
-        var os = Core.Online.Setup.LocalSetup.ThisOs;
-        OnlineSetupWindow? w = null;
-        return w = new OnlineSetupWindow(
-            () => new Core.Online.Setup.DreamPiSetup(new SshNetConnector(), new Core.Online.Setup.KnownHosts(Core.Online.Setup.KnownHosts.DefaultPath()), probePage: Probe),
-            (dir, sudo) => new Core.Online.Setup.LocalSetup(new Core.Online.Setup.ProcessRunner(), os, Core.Online.Setup.LocalSetup.DefaultInstallDir(os), dir, sudo,
-                                                             probePage: Probe, lanAddress: Lan),
-            (title, text) => (Ask ?? CardWriteGuard.Dialog)(w!, title, text),
-            settings: _settings, logo: AetherOnlineLogo.Value);
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return false; }
     }
 
-    /// <summary>File > Set up Aether Online…</summary>
-    public async Task ShowOnlineSetup() =>
-        await (OnlineSetupPrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewOnlineSetupWindow());
+    static string? LanAddress()
+    {
+        foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+            foreach (var a in ni.GetIPProperties().UnicastAddresses)
+            {
+                var b = a.Address.GetAddressBytes();
+                if (b.Length == 4 && (b[0] == 10 || b[0] == 192 && b[1] == 168 || b[0] == 172 && b[1] is >= 16 and <= 31)) return a.Address.ToString();
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The Set up Aether Online window: SSH.NET to a DreamPi, Mac or Linux PC (host keys remembered in the app's
+    /// data folder), or online/service's installer on this computer; Python found on the PATH; pages probed with a GET.</summary>
+    public OnlineSetupWindow NewOnlineSetupWindow()
+    {
+        var os = OnlineSetupOsForTests ?? Core.Online.Setup.LocalSetup.ThisOs;
+        var run = new Core.Online.Setup.ProcessRunner();
+        OnlineSetupWindow? w = null;
+        return w = new OnlineSetupWindow(new OnlineSetupDeps
+        {
+            NewRemote = kind => new Core.Online.Setup.DreamPiSetup(new SshNetConnector(), new Core.Online.Setup.KnownHosts(Core.Online.Setup.KnownHosts.DefaultPath()),
+                                                                   probePage: ProbeUrl, kind: kind),
+            NewLocal = o => new Core.Online.Setup.LocalSetup(run, o, probePage: ProbeUrl, lanAddress: LanAddress),
+            FindPython = p => Core.Online.Setup.PythonFinder.FindAsync(run, os, p),
+            ThisOs = os,
+            Ask = (title, text) => (Ask ?? CardWriteGuard.Dialog)(w!, title, text),
+            Settings = _settings,
+            Logo = AppLogoBitmap.Value,
+            StateChanged = _ => { RefreshViewsList(); RefreshOnlineWelcome(); },
+        });
+    }
+
+    /// <summary>File > Set up Aether Online…, the sidebar's entry, the Aether Online bucket's button and the welcome card.</summary>
+    public async Task ShowOnlineSetup()
+    {
+        if (_onlineSetupOpen) return;
+        if (!_settings.OnlineWelcomeDismissed) { _settings.OnlineWelcomeDismissed = true; _settings.Save(); }
+        _onlineSetupOpen = true;
+        try { await (OnlineSetupPrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewOnlineSetupWindow()); }
+        finally { _onlineSetupOpen = false; }
+        RefreshViewsList();
+        RefreshOnlineWelcome();
+    }
+
+    /// <summary>The sidebar badge's words for the setup's state.</summary>
+    public static (string Text, string Color) OnlineSetupBadge(string? state) => state switch
+    {
+        "ready" => ("Ready", "Green"),
+        "attention" => ("Needs attention", "Warn"),
+        _ => ("Not set up", "Muted"),
+    };
+
+    public string? OnlineSetupState => _settings.OnlineSetupState;
+    bool _onlineSetupOpen;
+
+    // ---------------- the one-time welcome card ("Play online?") ----------------
+
+    public readonly Border OnlineWelcomeCard = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(12), Margin = new Thickness(8, 8, 8, 0), BorderThickness = new Thickness(1) };
+    public readonly Button OnlineWelcomeSetupButton = new() { Content = "Set up Aether Online", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    public readonly Button OnlineWelcomeDismissButton = new() { Content = "Not now" };
+
+    Control BuildOnlineWelcome()
+    {
+        OnlineWelcomeCard.Bind(Border.BorderBrushProperty, "Acc");
+        OnlineWelcomeCard.Bind(Border.BackgroundProperty, "Selection");
+        OnlineWelcomeDismissButton.Background = Brushes.Transparent;
+        OnlineWelcomeDismissButton.BorderThickness = new Thickness(0);
+        OnlineWelcomeDismissButton.HorizontalAlignment = HorizontalAlignment.Center;
+        OnlineWelcomeDismissButton.Bind(Button.ForegroundProperty, "Muted");
+        OnlineWelcomeSetupButton.FontWeight = FontWeight.Bold;
+        OnlineWelcomeSetupButton.Click += async (_, _) => await ShowOnlineSetup();
+        OnlineWelcomeDismissButton.Click += (_, _) => { _settings.OnlineWelcomeDismissed = true; _settings.Save(); RefreshOnlineWelcome(); };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        if (AetherOnlineLogo.Value is { } logo) head.Children.Add(new Image { Source = logo, Width = 26, Height = 26, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = "Play online?", FontSize = 14, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center });
+        OnlineWelcomeCard.Child = new StackPanel { Spacing = 8, Children =
+        {
+            head,
+            new TextBlock { Text = "Your Saturn can play Aether Online games with friends. Set up the helper on your DreamPi or this computer in a few clicks.",
+                            TextWrapping = TextWrapping.Wrap, FontSize = 11.5, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+            OnlineWelcomeSetupButton, OnlineWelcomeDismissButton,
+        } };
+        RefreshOnlineWelcome();
+        return OnlineWelcomeCard;
+    }
+
+    void RefreshOnlineWelcome() => OnlineWelcomeCard.IsVisible = !_settings.OnlineWelcomeDismissed && _settings.OnlineSetupState == null;
+
+    /// <summary>The setup's own row in the sidebar, after the online buckets (and alone under ONLINE with no card open).</summary>
+    NavViewItem OnlineSetupItem() =>
+        new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(_settings.OnlineSetupState).Text };
 
     /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
     /// ("Saturn Bomberman", "Keriotosse!"), else the list's own title.</summary>
@@ -167,6 +234,7 @@ public sealed partial class MainWindow
 
     public readonly Button BucketAddButton = new() { Content = "Add games…" };
     public readonly Button BucketMakeOnlineButton = new() { Content = "Make Aether Online discs…" };
+    public readonly Button BucketSetupOnlineButton = new() { Content = "Set up Aether Online…" };
     public readonly Button BucketMoveButton = new() { Content = "Move to…" };
     public readonly Button BucketRemoveButton = new() { Content = "Remove" };
     public readonly Button BucketGatherButton = new() { Content = "Gather from my folders…" };
@@ -297,6 +365,7 @@ public sealed partial class MainWindow
             items.Add(new NavViewItem("◎", "Aether Online", LibraryView.AetherBucket, BucketCount(OnlineKind.AetherOnline), false) { Logo = AetherOnlineLogo.Value });
             items.Add(new NavViewItem("◎", "XBAND & NetLink", LibraryView.XbandBucket, BucketCount(OnlineKind.Xband), false) { Logo = XbandLogo.Value });
             items.Add(new NavViewItem("◎", "Online Homebrew", LibraryView.HomebrewBucket, BucketCount(OnlineKind.Homebrew), false) { Logo = HomebrewLogo.Value });
+            items.Add(OnlineSetupItem());
         }
         else items.Add(new NavViewItem("⌂", "Outside their bucket", LibraryView.OutsideBucket, OutsideBucket().Count, true));
     }
@@ -349,6 +418,7 @@ public sealed partial class MainWindow
         BucketAddButton.IsVisible = BucketMakeOnlineButton.IsVisible = _activeView != LibraryView.OutsideBucket;
         BucketLeaveButton.IsVisible = _activeView == LibraryView.OutsideBucket;
         BucketGatherButton.IsVisible = _activeView != LibraryView.AetherBucket;
+        BucketSetupOnlineButton.IsVisible = _activeView == LibraryView.AetherBucket;
         BucketMoveButton.Content = _activeView == LibraryView.OutsideBucket ? "Move to its bucket" : "Move to…";
     }
 
@@ -374,13 +444,15 @@ public sealed partial class MainWindow
     /// <summary>The bucket toolbar and the inspector's Online card (built once, from BuildLayout/BuildSidePanel).</summary>
     Control BuildBucketBar()
     {
-        foreach (var b in new[] { BucketAddButton, BucketMakeOnlineButton, BucketMoveButton, BucketRemoveButton, BucketGatherButton, BucketLeaveButton })
+        foreach (var b in new[] { BucketAddButton, BucketMakeOnlineButton, BucketSetupOnlineButton, BucketMoveButton, BucketRemoveButton, BucketGatherButton, BucketLeaveButton })
         {
             b.Margin = new Thickness(0, 0, 6, 4);
             _bucketBar.Children.Add(b);
         }
         BucketAddButton.Click += async (_, _) => await AddGames();
         BucketMakeOnlineButton.Click += async (_, _) => await MakeOnlineDiscs();
+        BucketSetupOnlineButton.Click += async (_, _) => await ShowOnlineSetup();
+        ToolTip.SetTip(BucketSetupOnlineButton, "Set up the helper your Saturn plays online through, on your DreamPi or a computer");
         BucketMoveButton.Click += async (_, _) =>
         {
             if (_activeView == LibraryView.OutsideBucket) MoveSelectedToOwnBucket(); else await MoveSelectedTo();

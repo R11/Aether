@@ -245,7 +245,7 @@ public sealed partial class MainWindow : Window
     /// views, not a folder browser -- what you want to see, not where files live. All replaces the old folder-tree
     /// browsing (now the library list's own expand-in-place, still _collapsed-driven); the others are flat,
     /// cross-folder filters, same idea as the old "\0FAV"/"\0RECENT" sentinels but named instead of stringly typed.</summary>
-    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, XbandBucket, HomebrewBucket, OutsideBucket }
+    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, XbandBucket, HomebrewBucket, OutsideBucket, OnlineSetup }
     LibraryView _activeView = LibraryView.All;
     List<object> _view = [];
     /// <summary>A game's indent level in the "All games" view's recursive folder tree (its real folder depth);
@@ -321,6 +321,7 @@ public sealed partial class MainWindow : Window
         Closing += OnClosing;
         Content = BuildLayout();
         RefreshDriveList();
+        if (ViewsList.ItemsSource == null) RefreshViewsList();      // no card yet: the ONLINE section (Set up Aether Online)
 
         // Packaging: a packaged release ships its own "release" folder next to the exe, so Build card
         // needs no setup -- auto-fill ReleasePath when one is there and looks complete, never overriding a user's
@@ -498,6 +499,9 @@ public sealed partial class MainWindow : Window
         var viewsFooter = new Border { Padding = new Thickness(10), BorderThickness = new Thickness(0, 1, 0, 0), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"), Child = ViewsFooterText };
         DockPanel.SetDock(viewsFooter, Dock.Bottom);
         leftContent.Children.Add(viewsFooter);
+        var welcome = BuildOnlineWelcome();
+        DockPanel.SetDock(welcome, Dock.Top);
+        leftContent.Children.Add(welcome);
         leftContent.Children.Add(new ScrollViewer { Content = ViewsList, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var left = leftContent;
         ViewsList.ItemTemplate = new FuncDataTemplate<object>((item, _) => item switch
@@ -1864,6 +1868,8 @@ public sealed partial class MainWindow : Window
     {
         /// <summary>A picture in place of the icon glyph (the online buckets' logos).</summary>
         public Bitmap? Logo { get; init; }
+        /// <summary>A word badge in place of the count (the online setup's state).</summary>
+        public string? Badge { get; init; }
     }
 
     static bool Under(string rowFolder, string treeFolder) => treeFolder == "" || rowFolder == treeFolder || rowFolder.StartsWith(treeFolder + "/", StringComparison.Ordinal);
@@ -1943,7 +1949,12 @@ public sealed partial class MainWindow : Window
             items.Add(new NavViewItem("⟲", "Backups", LibraryView.Backups, 0, false) { });
             ViewsFooterText.Text = $"Backed up to PC\n{backupNote}";
         }
-        else ViewsFooterText.Text = "";
+        else
+        {
+            ViewsFooterText.Text = "";
+            items.Add("ONLINE");
+            items.Add(OnlineSetupItem());
+        }
         ViewsList.ItemsSource = items;
         var sel = items.OfType<NavViewItem>().FirstOrDefault(v => v.Kind == _activeView);
         if (sel != null) ViewsList.SelectedItem = sel;
@@ -1968,7 +1979,7 @@ public sealed partial class MainWindow : Window
             : new TextBlock { Text = item.Icon, Width = 18, Margin = new Thickness(0, 0, 8, 0), TextAlignment = Avalonia.Media.TextAlignment.Center,
                               VerticalAlignment = VerticalAlignment.Center, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
         var label = new TextBlock { Text = item.Text, VerticalAlignment = VerticalAlignment.Center, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
-        var count = new Border
+        Border count = new Border
         {
             [!Border.BackgroundProperty] = AppTheme.Dyn(item.Warn && item.Count > 0 ? "Warn" : "Clear"),
             CornerRadius = new CornerRadius(10), Padding = new Thickness(7, 1), Margin = new Thickness(8, 0, 0, 0),
@@ -1976,6 +1987,18 @@ public sealed partial class MainWindow : Window
             Child = new TextBlock { Text = item.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                                     [!TextBlock.ForegroundProperty] = AppTheme.Dyn(item.Warn && item.Count > 0 ? "WarnBadgeText" : "Muted"), FontWeight = FontWeight.SemiBold, FontSize = 11 },
         };
+        if (item.Badge is string badge)
+        {
+            var (_, color) = OnlineSetupBadge(_settings.OnlineSetupState);
+            count = new Border
+            {
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(7, 1), Margin = new Thickness(8, 0, 0, 0), BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                [!Border.BorderBrushProperty] = AppTheme.Dyn(color), [!Border.BackgroundProperty] = AppTheme.Dyn("PillBg"),
+                Child = new TextBlock { Text = badge, FontSize = 10.5, FontWeight = FontWeight.SemiBold, [!TextBlock.ForegroundProperty] = AppTheme.Dyn(color) },
+            };
+            label.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("18,*,Auto"), MinHeight = 32, Margin = new Thickness(4, 0) };
         Grid.SetColumn(icon, 0); Grid.SetColumn(label, 1); Grid.SetColumn(count, 2);
         row.Children.Add(icon); row.Children.Add(label); row.Children.Add(count);
@@ -1988,6 +2011,13 @@ public sealed partial class MainWindow : Window
     {
         if (ViewsList.SelectedItem is not NavViewItem item) return;
         if (item.Kind == LibraryView.Backups) { await ShowRestoreWindow(); RefreshViewsList(); return; }
+        if (item.Kind == LibraryView.OnlineSetup)
+        {
+            // not a view: the selection goes back first (the rebuilt list's equal item would stay selected and reopen it)
+            ViewsList.SelectedItem = ((IEnumerable<object>?)ViewsList.ItemsSource)?.OfType<NavViewItem>().FirstOrDefault(v => v.Kind == _activeView);
+            if (!_onlineSetupOpen) await ShowOnlineSetup();
+            return;
+        }
         // RefreshViewsList rebuilds its own items (fresh NavViewItem instances, including a re-selection of the
         // kind already active) every time the counts change -- without this guard, re-selecting the same kind would
         // call RefreshGameList -> UpdateStatusCounts -> RefreshViewsList -> re-select -> SelectionChanged, forever.

@@ -19,6 +19,14 @@ public sealed class UiSettings
     public string? OnlineSetupHost { get; set; }
     public int? OnlineSetupPort { get; set; }
     public string? OnlineSetupUser { get; set; }
+    /// <summary>This computer's install: the folder aether-sbhelper goes in, the Python, the NetLink tunnel folder.</summary>
+    public string? OnlineSetupRoot { get; set; }
+    public string? OnlineSetupPython { get; set; }
+    public string? OnlineSetupNetlinkDir { get; set; }
+    /// <summary>The sidebar badge: null (not set up), "ready" or "attention", as the setup window last found it.</summary>
+    public string? OnlineSetupState { get; set; }
+    /// <summary>The one-time "Play online?" card was dismissed (or the setup opened from it).</summary>
+    public bool OnlineWelcomeDismissed { get; set; }
 
     /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file.</summary>
     public static string? PathOverrideForTests;

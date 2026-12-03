@@ -23,6 +23,7 @@ public sealed class FakePi : ISshConnector
     /// <summary>The helper file the install left on the Pi, when not the one uploaded (a copy that did not land).</summary>
     public byte[]? HelperOnPi;
     public string PagePort = "7969";
+    public bool MatchmakerUp = true;
     public int Logins;
     public int HostKeyChecks;
     public readonly List<string> Commands = [];
@@ -125,6 +126,22 @@ public sealed class FakePi : ISshConnector
 
         """;
 
+    public const string PcDryRun = """
+        aether-install: would: mkdir -p /home/me/aether-sbhelper
+        aether-install: would: install -m 0644 /home/me/aether-kit/sbhelper.py /home/me/aether-sbhelper/sbhelper.py
+        aether-install: would: install -m 0644 /home/me/aether-kit/aether_service.py /home/me/aether-sbhelper/aether_service.py
+        aether-install: would route 7926 in /home/me/netlink tunnel/netlink_config.ini:
+        aether-install:   helper=ours
+        aether-install:   port=20011
+        aether-install:   old=no
+        aether-install:   would: add [server:7926] -> 127.0.0.1:20011
+        aether-install: would write /etc/systemd/system/aether-sbhelper.service
+        aether-install: would: systemctl daemon-reload
+        aether-install: would: systemctl enable --now aether-sbhelper.service
+        aether-install: would: systemctl restart aether-sbhelper.service
+
+        """;
+
     public const string RefuseOut = """
         aether-install: routes: helper=refuse
         aether-install: routes: port=20011
@@ -164,7 +181,7 @@ public sealed class FakePi : ISshConnector
             if (stdin == null || Encoding.UTF8.GetString(stdin) != Password + "\n")
                 return new(1, "", "Sorry, try again.\nsudo: 1 incorrect password attempt\n");
             cmd = cmd[sudo.Length..];
-            if (cmd == "bash ~/aether-kit/install.sh")
+            if (cmd.StartsWith("bash ~/aether-kit/install.sh", StringComparison.Ordinal))
             {
                 if (Refuses) return new(1, RefuseOut, RefuseErr);
                 Installed = true;
@@ -174,7 +191,19 @@ public sealed class FakePi : ISshConnector
             if (cmd.StartsWith("journalctl", StringComparison.Ordinal)) return new(0, "Dec 03 07:00:01 dreampi python3[812]: sbhelper version 7 listening on 127.0.0.1:20011\n", "");
             return new(127, "", "unknown sudo command: " + cmd);
         }
-        if (cmd == "mkdir -p ~/aether-kit" || cmd.StartsWith("sed -i 's/\\r$//' ~/aether-kit/*.sh", StringComparison.Ordinal)) return new(0, "", "");
+        if (cmd == "mkdir -p ~/aether-kit" || cmd.StartsWith("sed -i", StringComparison.Ordinal)) return new(0, "", "");
+        // online/service's install.sh, over SSH to a Linux PC or a Mac (a Mac's runs as the user: no sudo)
+        if (cmd.StartsWith("cd ~/aether-kit && bash install.sh", StringComparison.Ordinal) && cmd.EndsWith("--dry-run", StringComparison.Ordinal))
+            return new(0, PcDryRun, "");
+        if (cmd.StartsWith("bash ~/aether-kit/install.sh", StringComparison.Ordinal)) { Installed = true; return new(0, "aether-install: done: the helper listens on 127.0.0.1:20011\n", ""); }
+        if (cmd == "bash ~/aether-kit/uninstall.sh") { Installed = false; return new(0, "aether-uninstall: done\n", ""); }
+        if (cmd.StartsWith("launchctl list net.aether.sbhelper", StringComparison.Ordinal)) return new(0, Installed ? "active\n" : "inactive\n", "");
+        if (cmd.StartsWith("ss -Htln", StringComparison.Ordinal) || cmd.StartsWith("lsof -nP", StringComparison.Ordinal)) return new(0, Installed ? "listening\n" : "none\n", "");
+        if (cmd.StartsWith("python3 -c 'import sys, urllib.request", StringComparison.Ordinal))
+            return MatchmakerUp ? new(0, "", "") : new(1, "<urlopen error timed out>\n", "");
+        if (cmd == "tail -n 50 ~/aether-sbhelper/aether_service.log") return new(0, "2026-12-03 07:00:01 aether helper started\n", "");
+        if (cmd == "md5 -r ~/aether-sbhelper/sbhelper.py")
+            return (HelperOnPi ?? Uploaded("sbhelper.py")) is { } mac ? new(0, Md5(mac) + " /Users/me/aether-sbhelper/sbhelper.py\n", "") : new(1, "", "md5: No such file\n");
         if (cmd == "cd ~/aether-kit && AETHER_USER=$(id -un) bash install.sh --dry-run")
             return Refuses ? new(1, RefuseOut, RefuseErr) : new(0, Shared ? DryRunShared : Installed ? DryRunAgain : DryRunFresh, "");
         if (cmd.StartsWith("systemctl is-active ", StringComparison.Ordinal))

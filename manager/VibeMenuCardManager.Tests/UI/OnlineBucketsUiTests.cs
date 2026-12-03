@@ -77,6 +77,13 @@ public class OnlineBucketsUiTests
 
                 w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
                 Assert.True(w.BucketAddButton.IsVisible);
+                Assert.False(w.BucketSetupOnlineButton.IsVisible);                 // only in Aether Online's own view
+                w.SelectViewForTests(MainWindow.LibraryView.AetherBucket);
+                Assert.True(w.BucketSetupOnlineButton.IsVisible);
+                var setup = ((IEnumerable<object>)w.ViewsList.ItemsSource!).ToList();
+                var homebrew = setup.OfType<MainWindow.NavViewItem>().Single(i => i.Kind == MainWindow.LibraryView.HomebrewBucket);
+                Assert.Equal(MainWindow.LibraryView.OnlineSetup, ((MainWindow.NavViewItem)setup[setup.IndexOf(homebrew) + 1]).Kind);   // right after the buckets
+                w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
                 Assert.Equal("XBAND & NetLink", w.LibraryTitle.Text);
                 Assert.Equal("XBAND & NetLink/USA", Assert.IsType<MainWindow.FolderListRow>(w.LibraryItemsForTests[0]).Folder.Path);   // its subfolders
                 Assert.Equal("XBAND & NetLink/USA/Virtual-On/VO.cue", Assert.Single(w.LibraryItemsForTests.OfType<GameRow>()).Path);

@@ -1,9 +1,14 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // "Set up Aether Online" on this computer: online/service's own installer for the OS (install.ps1 on Windows, install.sh
 // on Linux and a Mac), copied out of the app to a temporary folder and run as it is: -DryRun / --dry-run for the
-// Preview, then for real. On Linux the installer needs sudo, which reads the password from stdin. Status and the log are
-// read from the install folder (%LOCALAPPDATA%\aether-sbhelper, ~/aether-sbhelper).
+// Preview, then for real. What the installers let you choose is offered and checked first (LocalOptions.Validate):
+// where the helper goes (AETHER_HOME: <folder>/aether-sbhelper; a Mac's is fixed, its launch agent lives in that
+// home), the Python that runs it (-Python / AETHER_PYTHON, found by PythonFinder), and the NetLink tunnel folder whose
+// netlink_config.ini gets dial code 7926. The modem's serial port is netlink.py's own setting, not the installer's.
+// On Linux the installer needs sudo, which reads the password from stdin. Status and the log are read from the install
+// folder.
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
@@ -12,16 +17,19 @@ public enum LocalOs { Windows, Linux, Mac }
 
 public interface ILocalRunner
 {
-    Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default);
+    Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default,
+                                 IReadOnlyDictionary<string, string>? env = null);
 }
 
 /// <summary>Runs a process, its output read to the end (stdin written and closed first).</summary>
 public sealed class ProcessRunner : ILocalRunner
 {
-    public async Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default)
+    public async Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default,
+                                              IReadOnlyDictionary<string, string>? env = null)
     {
         var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (env != null) foreach (var (k, v) in env) psi.Environment[k] = v;
         try
         {
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("did not start");
@@ -39,38 +47,107 @@ public sealed class ProcessRunner : ILocalRunner
     }
 }
 
+/// <summary>A Python found (or not) for the helper: its full path when it is 3.5 or newer, else why not.</summary>
+public sealed record PythonCheck(string? Path, string Message)
+{
+    public bool Ok => Path != null;
+}
+
+public static class PythonFinder
+{
+    public const string DownloadUrl = "https://www.python.org/downloads/";
+    const string Probe = "import sys; print(sys.executable); print(sys.version_info[:2] >= (3, 5)); print('%d.%d' % sys.version_info[:2])";
+
+    /// <summary>`chosen` when given, else the usual names on the PATH (python and py on Windows, python3 elsewhere).</summary>
+    public static async Task<PythonCheck> FindAsync(ILocalRunner run, LocalOs os, string? chosen = null, CancellationToken ct = default)
+    {
+        var tries = !string.IsNullOrWhiteSpace(chosen) ? [chosen.Trim()] : os == LocalOs.Windows ? new[] { "python", "py", "python3" } : ["python3"];
+        string? old = null;
+        foreach (var exe in tries)
+        {
+            var r = await run.RunAsync(exe, ["-c", Probe], null, ct);
+            var lines = r.Output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            if (!r.Ok || lines.Count < 3) continue;
+            if (lines[1] == "True") return new PythonCheck(lines[0], $"Python {lines[2]} at {lines[0]}");
+            old = $"{lines[0]} is Python {lines[2]}: the helper needs 3.5 or newer.";
+        }
+        if (old != null) return new PythonCheck(null, old);
+        return new PythonCheck(null, !string.IsNullOrWhiteSpace(chosen)
+            ? $"{chosen} did not run as Python."
+            : os == LocalOs.Windows ? "Python 3 was not found. Install it from python.org (tick \"Add python.exe to PATH\"), or choose python.exe below. The Microsoft Store's python shortcut does not count."
+                                    : "python3 was not found. Install Python 3 (python.org, or your system's packages), or choose it below.");
+    }
+}
+
+/// <summary>What "This computer" installs with, chosen in the window and checked by Validate.</summary>
+public sealed record LocalOptions(LocalOs Os, string InstallRoot, string? Python, string? NetlinkDir, Secret? SudoPassword = null)
+{
+    public string InstallDir => Path.Combine(InstallRoot, "aether-sbhelper");
+
+    public static string DefaultRoot(LocalOs os) => os == LocalOs.Windows
+        ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+        : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>Only Windows and Linux let the folder be chosen (a Mac's launch agent lives in its home).</summary>
+    public static bool RootChoosable(LocalOs os) => os != LocalOs.Mac;
+
+    /// <summary>Problems with the choices, each one sentence, by field ("root", "python", "netlink"); none when fine.</summary>
+    public Dictionary<string, string> Validate()
+    {
+        var p = new Dictionary<string, string>();
+        if (string.IsNullOrWhiteSpace(InstallRoot) || !Path.IsPathFullyQualified(InstallRoot))
+            p["root"] = "Choose a folder on this computer (a full path, like " + DefaultRoot(Os) + ").";
+        else if (File.Exists(InstallRoot))
+            p["root"] = InstallRoot + " is a file, not a folder.";
+        else if (Path.GetPathRoot(InstallRoot) is { } drive && !Directory.Exists(drive))
+            p["root"] = drive + " is not there on this computer.";
+        if (Python == null) p["python"] = "No Python 3 was found: install it, or choose python" + (Os == LocalOs.Windows ? ".exe" : "3") + ".";
+        if (!string.IsNullOrWhiteSpace(NetlinkDir))
+        {
+            if (!Directory.Exists(NetlinkDir)) p["netlink"] = NetlinkDir + " is not there.";
+            else if (!File.Exists(Path.Combine(NetlinkDir, "netlink.py"))) p["netlink"] = "There is no netlink.py in " + NetlinkDir + ": choose the folder that holds it (the tunnel folder of eaudunord's Netlink).";
+        }
+        if (Os == LocalOs.Linux && (SudoPassword == null || SudoPassword.IsEmpty)) p["sudo"] = "Type your password: the installer runs with sudo.";
+        return p;
+    }
+}
+
 public sealed class LocalSetup : ISetupTarget
 {
     readonly ILocalRunner _run;
-    readonly LocalOs _os;
+    readonly LocalOptions _o;
     readonly SetupKit _kit;
-    readonly string _installDir;
-    readonly string? _netlinkDir;
     readonly Func<string, CancellationToken, Task<bool>> _probe;
     readonly Func<string?> _lan;
+    readonly Func<int, bool> _listening;
     readonly Func<TimeSpan, CancellationToken, Task> _delay;
-    Secret? _password;
     string? _kitDir;
 
-    public LocalSetup(ILocalRunner run, LocalOs os, string installDir, string? netlinkDir = null, Secret? sudoPassword = null,
-                      SetupKit? kit = null, Func<string, CancellationToken, Task<bool>>? probePage = null, Func<string?>? lanAddress = null,
-                      Func<TimeSpan, CancellationToken, Task>? delay = null)
+    public LocalSetup(ILocalRunner run, LocalOptions options, SetupKit? kit = null, Func<string, CancellationToken, Task<bool>>? probePage = null,
+                      Func<string?>? lanAddress = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<int, bool>? listening = null)
     {
-        _run = run; _os = os; _installDir = installDir; _netlinkDir = string.IsNullOrWhiteSpace(netlinkDir) ? null : netlinkDir;
-        _password = sudoPassword; _kit = kit ?? new SetupKit();
+        _run = run; _o = options; _kit = kit ?? new SetupKit();
         _probe = probePage ?? ((_, _) => Task.FromResult(false));
         _lan = lanAddress ?? (() => null);
         _delay = delay ?? Task.Delay;
+        _listening = listening ?? Listening;
+    }
+
+    /// <summary>A TCP listener on `port` on this computer (read from the system's table: no connection is made).</summary>
+    public static bool Listening(int port)
+    {
+        try { return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port); }
+        catch (NetworkInformationException) { return false; }
     }
 
     public static LocalOs ThisOs => OperatingSystem.IsWindows() ? LocalOs.Windows : OperatingSystem.IsMacOS() ? LocalOs.Mac : LocalOs.Linux;
 
-    public static string DefaultInstallDir(LocalOs os) => os == LocalOs.Windows
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aether-sbhelper")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "aether-sbhelper");
+    public LocalOptions Options => _o;
+    LocalOs Os => _o.Os;
+    string InstallDir => _o.InstallDir;
+    string? NetlinkDir => string.IsNullOrWhiteSpace(_o.NetlinkDir) ? null : _o.NetlinkDir;
 
-    public string Name => _os switch { LocalOs.Windows => "this Windows PC", LocalOs.Mac => "this Mac", _ => "this Linux PC" };
-    public bool NeedsSudo => _os == LocalOs.Linux;
+    public string Name => Os switch { LocalOs.Windows => "this Windows PC", LocalOs.Mac => "this Mac", _ => "this Linux PC" };
     public string? PageUrl { get; private set; }
 
     string KitDir()
@@ -81,29 +158,38 @@ public sealed class LocalSetup : ISetupTarget
         return _kitDir;
     }
 
-    (string File, List<string> Args, bool Sudo) Command(string script, bool dry)
+    /// <summary>The installer's command: its options as its own flags (Windows) or environment (install.sh).</summary>
+    (string File, List<string> Args, bool Sudo, Dictionary<string, string> Env) Command(string script, bool dry)
     {
         string kit = KitDir();
-        if (_os == LocalOs.Windows)
+        var env = new Dictionary<string, string>();
+        bool root = LocalOptions.RootChoosable(Os);
+        if (Os == LocalOs.Windows)
         {
             var a = new List<string> { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(kit, script + ".ps1") };
-            if (script == "install" && _netlinkDir != null) a.AddRange(["-NetlinkDir", _netlinkDir]);
+            if (script == "install" && NetlinkDir != null) a.AddRange(["-NetlinkDir", NetlinkDir]);
+            if (script == "install" && _o.Python != null) a.AddRange(["-Python", _o.Python]);
             if (dry) a.Add("-DryRun");
-            return ("powershell", a, false);
+            env["AETHER_HOME"] = _o.InstallRoot;
+            return ("powershell", a, false, env);
         }
         var b = new List<string> { Path.Combine(kit, script + ".sh") };
-        if (script == "install" && _netlinkDir != null) b.AddRange(["--netlink-dir", _netlinkDir]);
+        if (script == "install" && NetlinkDir != null) b.AddRange(["--netlink-dir", NetlinkDir]);
         if (dry) b.Add("--dry-run");
-        bool sudo = _os == LocalOs.Linux && !dry;
-        return sudo ? ("sudo", ["-S", "-p", "", "bash", .. b], true) : ("bash", b, false);
+        if (root) env["AETHER_HOME"] = _o.InstallRoot;
+        if (_o.Python != null) env["AETHER_PYTHON"] = _o.Python;
+        bool sudo = Os == LocalOs.Linux && !dry;
+        // sudo drops the caller's environment: it is passed through env(1) inside the sudo command instead
+        return sudo ? ("sudo", ["-S", "-p", "", "env", .. env.Select(kv => kv.Key + "=" + kv.Value), "bash", .. b], true, [])
+                    : ("bash", b, false, env);
     }
 
     async Task<CommandResult> Run(string script, bool dry, CancellationToken ct)
     {
-        var (file, args, sudo) = Command(script, dry);
-        if (!sudo) return await _run.RunAsync(file, args, null, ct);
-        var line = _password?.Line() ?? [(byte)'\n'];
-        try { return await _run.RunAsync(file, args, line, ct); }
+        var (file, args, sudo, env) = Command(script, dry);
+        if (!sudo) return await _run.RunAsync(file, args, null, ct, env);
+        var line = _o.SudoPassword?.Line() ?? [(byte)'\n'];
+        try { return await _run.RunAsync(file, args, line, ct, env); }
         finally { Array.Clear(line); }
     }
 
@@ -121,7 +207,7 @@ public sealed class LocalSetup : ISetupTarget
     public async Task<bool> InstallAsync(IProgress<SetupStep> progress, CancellationToken ct = default)
     {
         var steps = new List<(string Id, string Title)> { ("install", "Run the installer"), ("helper", "The helper is running") };
-        if (_netlinkDir != null) steps.Add(("routes", "Dial code 7926 is in place"));
+        if (NetlinkDir != null) steps.Add(("routes", "Dial code 7926 is in place"));
         foreach (var (id, title) in steps) progress.Report(new SetupStep(id, title, StepState.Waiting));
         string T(string id) => steps.First(s => s.Id == id).Title;
 
@@ -129,10 +215,11 @@ public sealed class LocalSetup : ISetupTarget
         var r = await Run("install", dry: false, ct);
         if (!r.Ok)
         {
-            progress.Report(new SetupStep("install", T("install"), StepState.Failed, Last(r.Error, r.Output)));
+            bool sudo = r.Error.Contains("incorrect password", StringComparison.OrdinalIgnoreCase) || r.Error.Contains("Sorry, try again", StringComparison.Ordinal);
+            progress.Report(new SetupStep("install", T("install"), StepState.Failed, sudo ? "sudo refused the password: nothing was changed." : Last(r.Error, r.Output)));
             return false;
         }
-        progress.Report(new SetupStep("install", T("install"), StepState.Done, _installDir));
+        progress.Report(new SetupStep("install", T("install"), StepState.Done, InstallDir));
 
         progress.Report(new SetupStep("helper", T("helper"), StepState.Running));
         SetupStatus st = await StatusAsync(ct);
@@ -147,7 +234,7 @@ public sealed class LocalSetup : ISetupTarget
             return false;
         }
         progress.Report(new SetupStep("helper", T("helper"), StepState.Done));
-        if (_netlinkDir != null)
+        if (NetlinkDir != null)
         {
             bool ok = RouteInPlace();
             progress.Report(new SetupStep("routes", T("routes"), ok ? StepState.Done : StepState.Failed, ok ? "" : "netlink_config.ini has no [server:7926]"));
@@ -158,8 +245,8 @@ public sealed class LocalSetup : ISetupTarget
 
     bool RouteInPlace()
     {
-        if (_netlinkDir == null) return false;
-        string ini = Path.Combine(_netlinkDir, "netlink_config.ini");
+        if (NetlinkDir == null) return false;
+        string ini = Path.Combine(NetlinkDir, "netlink_config.ini");
         return File.Exists(ini) && File.ReadAllText(ini).Contains("[server:7926]", StringComparison.Ordinal);
     }
 
@@ -178,18 +265,18 @@ public sealed class LocalSetup : ISetupTarget
 
     public Task<SetupStatus> StatusAsync(CancellationToken ct = default)
     {
-        if (!Directory.Exists(_installDir))
-            return Task.FromResult(new SetupStatus { Installed = false, Error = "Aether Online is not installed on " + Name + "." });
-        var helper = Json(Path.Combine(_installDir, "sbhelper_status.json"));
-        var service = Json(Path.Combine(_installDir, "aether_service_status.json"));
-        string sb = Path.Combine(_installDir, "sbhelper.py");
+        if (!Directory.Exists(InstallDir))
+            return Task.FromResult(new SetupStatus { Installed = false, Error = "Aether Online is not installed in " + InstallDir + "." });
+        var helper = Json(Path.Combine(InstallDir, "sbhelper_status.json"));
+        var service = Json(Path.Combine(InstallDir, "aether_service_status.json"));
+        string sb = Path.Combine(InstallDir, "sbhelper.py");
         var m = File.Exists(sb) ? System.Text.RegularExpressions.Regex.Match(File.ReadAllText(sb), @"(?m)^VERSION = (\d+)") : null;
         var obj = new Dictionary<string, object?>
         {
             ["helper_version"] = m is { Success: true } ? int.Parse(m.Groups[1].Value) : null,
             ["helper"] = helper.ValueKind == JsonValueKind.Object ? helper : null,
             ["service"] = service.ValueKind == JsonValueKind.Object ? service : null,
-            ["routes"] = _netlinkDir != null ? new Dictionary<string, object> { ["ok"] = RouteInPlace() } : null,
+            ["routes"] = NetlinkDir != null ? new Dictionary<string, object> { ["ok"] = RouteInPlace() } : null,
         };
         var st = SetupStatus.Parse(JsonSerializer.Serialize(obj), Alive(helper), false, _lan());
         if (st.PageUrl != null) PageUrl = st.PageUrl;
@@ -199,16 +286,13 @@ public sealed class LocalSetup : ISetupTarget
     public async Task<List<SetupCheck>> TestAsync(CancellationToken ct = default)
     {
         var st = await StatusAsync(ct);
-        var list = new List<SetupCheck> { new("Helper running", st.Running, st.Running ? "the helper says it is up" : "the helper is not running") };
-        list.Add(_netlinkDir == null
-            ? new("Dial code 7926 in place", false, "no NetLink tunnel folder was given")
-            : new("Dial code 7926 in place", RouteInPlace(), RouteInPlace() ? "netlink_config.ini routes 7926 to the helper" : "netlink_config.ini has no [server:7926]"));
-        if (PageUrl == null) list.Add(new("Companion page answering", false, "its address is not known (no home-network address)"));
-        else
-        {
-            bool up = await _probe(PageUrl, ct);
-            list.Add(new("Companion page answering", up, up ? PageUrl : PageUrl + " did not answer"));
-        }
+        var list = new List<SetupCheck> { SetupChecks.Helper(st.Running, null, null) };
+        list.Add(NetlinkDir != null ? SetupChecks.Route(RouteInPlace(), RouteInPlace() ? "netlink_config.ini sends 7926 to the helper" : "netlink_config.ini has no [server:7926]", false)
+                                    : SetupChecks.Listener(_listening(SetupChecks.HelperPort)));
+        list.Add(await SetupChecks.Page(PageUrl, _probe, ct));
+        string mm = _kit.MatchmakerUrl();
+        bool reach = await _probe(mm, ct);
+        list.Add(SetupChecks.Matchmaker(reach, mm, reach ? "" : "no answer from this computer"));
         return list;
     }
 
@@ -220,7 +304,7 @@ public sealed class LocalSetup : ISetupTarget
 
     public Task<string> LogAsync(CancellationToken ct = default)
     {
-        string log = Path.Combine(_installDir, "aether_service.log");
+        string log = Path.Combine(InstallDir, "aether_service.log");
         try
         {
             if (!File.Exists(log)) return Task.FromResult("No log yet: " + log);
@@ -234,8 +318,7 @@ public sealed class LocalSetup : ISetupTarget
 
     public void Dispose()
     {
-        _password?.Dispose();
-        _password = null;
+        _o.SudoPassword?.Dispose();
         if (_kitDir != null) try { Directory.Delete(_kitDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }
