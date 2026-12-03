@@ -190,23 +190,36 @@ public class OnlineIndexTests
             [new LibFolder("AetherOnlineGames", 0)], 1, 20261202));
     }
 
+    /// <summary>A line's title: the games list's name for the disc's match id, else the disc's own (payload) title, else
+    /// the library's name. R11's report (Aether issue 5): his Death Tank disc showed as "Duke Nukem 3D", the library's
+    /// title for the disc it is made from (its system IP is Duke's too).</summary>
     [Fact]
-    public void Each_disc_shows_the_name_the_library_gives_it_never_a_build_tag()
+    public void Each_disc_shows_the_lists_name_then_its_own_title_then_the_librarys()
     {
         using var t = new TempCard();
         string card = NewCard(t);
+        var duke = SystemIdReader.Make(new Dictionary<string, string>
+            { ["product"] = "T-6001H", ["area"] = "U", ["title"] = "DUKE NUKEM 3D", ["device"] = "CD-1/1" });
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xA007FED9, "DIE HARD ARCADE 2P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x59224F10, "KERIOTOSSE 4P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBBOMB"), "SBBOMB", 0xE5C67C32, "SATURN BOMBERMAN");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "MINE"), "MINE", 0x7, "DIE HARD ARCADE 2P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOLIB"), "NOLIB", 0x8, "NOT IN THE LIBRARY");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTANK"), "SBTANK", 0x543DEA01, "DEATH TANK ZWEI",
+                               ip: [.. duke, .. new byte[2048 - duke.Length]]);
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x59224F10, "");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "BARE"), "BARE", 0x8, "");
         Library(card);
-        Assert.Equal(["59224F10 4 2 1 AetherOnlineGames/K4/\tKeriotosse!\n",
-                      "00000007 2 2 1 AetherOnlineGames/MINE/\tMy Die Hard\n",                    // the user's own title
-                      "00000008 2 2 1 AetherOnlineGames/NOLIB/\tNOT IN THE LIBRARY\n",          // not scanned yet: its own
-                      "E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSaturn Bomberman\n",           // through the alias, any case
-                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDie Hard Arcade\n"],              // the rules by the tag
-                     OnlineIndex.Lines(card));
+        File.WriteAllBytes(Path.Combine(card, "aether", "LIBRARY.IDX"), LibraryIndex.Write(
+            [new LibEntry("AetherOnlineGames/SBDH/SBDH.cue", "MK-81804"), new LibEntry("AetherOnlineGames/K4/K4.cue", "T-30306G"),
+             new LibEntry("AetherOnlineGames/SBTANK/SBTANK.cue", "MK-81804", TitleOverride: "Duke Nukem 3D")],
+            [new LibFolder("AetherOnlineGames", 0)], 1, 20261203));
+        var games = Core.Online.OnlineGames.Parse("""
+            {"version":1,"games":[{"match_id":"A007FED9","title":"DIE HARD ARCADE 2P","name":"Die Hard Arcade","seats":2,
+             "min_players":2,"per_saturn":1,"folder":"SBDH"}]}
+            """, "test")!;
+        Assert.Equal(["00000008 2 2 1 AetherOnlineGames/BARE/\t\n",                       // nothing to show
+                      "59224F10 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n",              // no title of its own: the library's (rules: none)
+                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDie Hard Arcade\n",        // the list's name; the rules by the tag
+                      "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"],     // its own title, not Duke Nukem 3D
+                     OnlineIndex.Lines(card, games));
+        Assert.Contains("A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", OnlineIndex.Lines(card));   // not in the bundled list
     }
 
     [Fact]
@@ -315,6 +328,8 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "Nested", "SBKERIO4"), "SBKERIO4", 0x59224F10, "KERIOTOSSE 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBWHX"), "SBWHX", 0x3FF25F23, "WINTER HEAT 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTDD"), "SBTDD", 0x093B70B6, "THREE DIRTY DWARVES 3P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xAC673CD7, "DIE HARD ARCADE 2P");   // in the list: its name
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x12, "");                     // no title: the library's
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOPAY"), "NOPAY", 0x5, "NONE", payload: false);
         for (int i = 0; i < 4; i++)     // past the old five discs and 319 bytes, with long folder names
             OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", new string('L', 100) + i), "L", 0x300u + (uint)i, $"LONG GAME TITLE NUMBER {i}");
@@ -332,8 +347,11 @@ public class OnlineIndexTests
         File.Delete(Idx(card));
         OnlineIndex.Write(card);
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
-        Assert.Equal(11, py.Count(x => x == (byte)'\n'));
-        Assert.Contains("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSaturn Bomberman\n", Encoding.ASCII.GetString(py));
+        Assert.Equal(13, py.Count(x => x == (byte)'\n'));
+        Assert.Contains("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", Encoding.ASCII.GetString(py));   // its own title
+        Assert.Contains("AC673CD7 2 2 1 AetherOnlineGames/SBDH/\tDie Hard Arcade\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("00000012 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
         Assert.Contains("093B70B6 3 2 1 AetherOnlineGames/SBTDD/\tTHREE DIRTY DWARVES 3P\n", Encoding.ASCII.GetString(py));
         Assert.Contains("3FF25F23 4 2 1 AetherOnlineGames/SBWHX/\tWINTER HEAT 4P\n", Encoding.ASCII.GetString(py));
         Assert.Contains("EB1BE3FF 2 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));

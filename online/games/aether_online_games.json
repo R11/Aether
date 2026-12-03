@@ -4,6 +4,7 @@
     {
       "match_id": "F12F3976",
       "title": "SATURN BOMBERMAN",
+      "name": "Saturn Bomberman",
       "title_keys": [
         "BOMBERMAN"
       ],
@@ -49,6 +50,7 @@
     {
       "match_id": "A7EE8FB3",
       "title": "KERIOTOSSE 4P",
+      "name": "Keriotosse!",
       "title_keys": [
         "KERIOTOSSE 4P"
       ],
@@ -94,6 +96,7 @@
     {
       "match_id": "AC673CD7",
       "title": "DIE HARD ARCADE 2P",
+      "name": "Die Hard Arcade",
       "title_keys": [
         "DIE HARD ARCADE 2P"
       ],
@@ -140,6 +143,7 @@
     {
       "match_id": "AF77040D",
       "title": "WINTER HEAT 4P",
+      "name": "Winter Heat",
       "title_keys": [
         "WINTER HEAT 4P"
       ],
@@ -185,6 +189,7 @@
     {
       "match_id": "C8B76425",
       "title": "GUNGRIFFON II 2P",
+      "name": "Gungriffon II",
       "title_keys": [
         "GUNGRIFFON II 2P"
       ],
@@ -230,6 +235,7 @@
     {
       "match_id": "F3F51529",
       "title": "WARCRAFT II 2P",
+      "name": "WarCraft II: The Dark Saga",
       "title_keys": [
         "WARCRAFT II 2P"
       ],
@@ -275,6 +281,7 @@
     {
       "match_id": "2F940729",
       "title": "THREE DIRTY DWARVES 3P",
+      "name": "Three Dirty Dwarves",
       "title_keys": [
         "THREE DIRTY DWARVES 3P"
       ],

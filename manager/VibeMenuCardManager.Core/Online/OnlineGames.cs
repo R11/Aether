@@ -6,7 +6,7 @@
 //
 // The file: { "version": 1, "games": [ { "match_id": "E5C67C32", "title": "...", "title_keys": ["..."], "seats": 10,
 // "min_players": 2, "per_saturn": 2, "mode": "lockstep" | "relay", "folder": "Saturn Bomberman (USA)", "base": [ { "product":
-// "MK-81070", "region": "U", "version": "V1.003" } ], "patches": [ { "url": "<Base>patches/x.bps", "patch_crc32":
+// "MK-81070", "region": "U", "version": "V1.003" } ], "name": "Saturn Bomberman" (optional: the name ONLINE.IDX shows), "patches": [ { "url": "<Base>patches/x.bps", "patch_crc32":
 // "...", "source": { "crc32": "...", "size": n }, "target": { "crc32": "...", "size": n }, "file": "x (Track 01).bin" } ] } ] }
 // "version" is the format's: a newer one than Version is not read (the bundled copy is used). A game that does not
 // read is left out; a patch whose url is not under Base (this repo's online/games/ on main) is left out, so the
@@ -50,8 +50,11 @@ public static class OnlineGameNames
     }
 }
 
+/// <param name="Name">the list's display name for the disc (optional "name"): the title ONLINE.IDX shows first
+/// (Card/OnlineIndex.Lines), so a disc shows "Die Hard Arcade", not its build tag or its base disc's library title.</param>
 public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string> TitleKeys, int Seats, int MinPlayers, int PerSaturn,
-                                string Mode, string Folder, IReadOnlyList<OnlineBase> Base, IReadOnlyList<OnlinePatch> Patches);
+                                string Mode, string Folder, IReadOnlyList<OnlineBase> Base, IReadOnlyList<OnlinePatch> Patches,
+                                string? Name = null);
 
 public sealed partial class OnlineGames
 {
@@ -153,7 +156,8 @@ public sealed partial class OnlineGames
         var bases = Arr(g, "base").Where(b => b.ValueKind == JsonValueKind.Object && Str(b, "product") != null)
                                     .Select(ReadBase).ToList();
         var patches = Arr(g, "patches").Select(ReadPatch).OfType<OnlinePatch>().ToList();
-        return new OnlineGame(id, title, keys, seats, min, per, Str(g, "mode") ?? "relay", folder, bases, patches);
+        string? name = Str(g, "name") is { } n && !string.IsNullOrWhiteSpace(n) ? n : null;
+        return new OnlineGame(id, title, keys, seats, min, per, Str(g, "mode") ?? "relay", folder, bases, patches, name);
     }
 
     /// <summary>The list, or null when it does not read or is of a newer format than this app reads.</summary>

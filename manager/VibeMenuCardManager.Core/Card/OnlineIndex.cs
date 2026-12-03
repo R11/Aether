@@ -9,7 +9,9 @@
 // longest key the title contains, so KERIOTOSSE 4P is not taken for KERIOTOSSE), else 2 / 2 / 1. Every disc gets its
 // line, whole: the menu streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 // Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
-// missing file and an empty one the same: no games). The title a line shows is the library's name for the disc (Names).
+// missing file and an empty one the same: no games). The title a line shows is the games list's name for the disc's
+// match id (OnlineGame.Name), else the disc's own (payload) title, else the library's name for it (Names): R11's Death
+// Tank disc shows "DEATH TANK ZWEI", not the Duke Nukem 3D its IP and the library name.
 //
 // Art: an online disc needs no mapping. mkdisc.py rewrites only XBAND.BIN's extent and its directory record, and the
 // patch steps (mkbomb.py: the IP's first-read address and jump literal; mkgh/mkfm/mkdh/mkwh.py: the disc's own IP with
@@ -199,7 +201,10 @@ public static partial class OnlineIndex
                             .Select(p => (Path: p, Parts: Path.GetRelativePath(online, p).Split(Path.DirectorySeparatorChar)))
                             .ToList();
         cues.Sort((x, y) => ComparePaths(x.Parts, y.Parts));
-        var rules = (games ?? Online.OnlineGames.Bundled).Rules;
+        var list = games ?? Online.OnlineGames.Bundled;
+        var rules = list.Rules;
+        var listed = new Dictionary<uint, string>();
+        foreach (var g in list.Games) if (g.Name != null) listed.TryAdd(g.MatchId, Ascii(g.Name));
         var names = Names(full);
         var lines = new List<string>();
         foreach (var (cue, _) in cues)
@@ -210,16 +215,20 @@ public static partial class OnlineIndex
             var (seats, min, per) = rules.Where(r => title.Contains(r.Key, StringComparison.Ordinal)).OrderByDescending(r => r.Key.Length)
                                          .FirstOrDefault() is { Key: not null } r ? (r.Seats, r.Min, r.Per) : (2, 2, 1);
             string folder = Path.GetRelativePath(full, dir).Replace(Path.DirectorySeparatorChar, '/') + "/";
-            string shown = names.GetValueOrDefault(Path.GetRelativePath(full, cue).Replace(Path.DirectorySeparatorChar, '/'), got.Title);
+            string shown = listed.TryGetValue(got.MatchId, out var n) ? n : got.Title != "" ? got.Title
+                         : names.GetValueOrDefault(Path.GetRelativePath(full, cue).Replace(Path.DirectorySeparatorChar, '/'), "");
             lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{shown}\n"));
         }
         return lines;
     }
 
+    /// <summary>Printable ASCII, anything else '?' (online_idx.py _ascii).</summary>
+    static string Ascii(string t) => new([.. t.Select(c => c < 0x20 || c > 0x7E ? '?' : c)]);
+
     /// <summary>The name the library shows for each card path (any case): its LIBRARY.IDX title override, else its key's
-    /// GAMES.DB title (through the aliases), from the card's /aether files; none (or unreadable): the disc's payload title
-    /// is kept. So a user sees "Die Hard Arcade", never a build's tag (DIE HARD ARCADE 2P); the rules still go by the tag.
-    /// Characters outside printable ASCII become '?' (online_idx.py the same).</summary>
+    /// GAMES.DB title (through the aliases), from the card's /aether files; the last choice for a line's title, for a
+    /// disc with no list name and no payload title. Characters outside printable ASCII become '?' (online_idx.py the
+    /// same).</summary>
     static Dictionary<string, string> Names(string full)
     {
         var o = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -234,7 +243,7 @@ public static partial class OnlineIndex
             {
                 string t = e.TitleOverride != "" ? e.TitleOverride
                          : e.Key != "" && byKey.TryGetValue(db.Aliases.GetValueOrDefault(e.Key, e.Key), out var k) ? k : "";
-                t = new string([.. t.Select(c => c < 0x20 || c > 0x7E ? '?' : c)]);
+                t = Ascii(t);
                 if (t != "") o.TryAdd(e.Path.TrimStart('/'), t);
             }
         }

@@ -1,0 +1,111 @@
+"""ONLINE.IDX titles (omsat.online_idx): the games list's name for the disc's match id, else the disc's own (payload)
+title, else the library's name. The Card Manager's OnlineIndex.cs writes the same bytes (OnlineIndexTests)."""
+import json
+import struct
+from pathlib import Path
+
+from omsat import online_idx
+from omsat.gamesdb import GameRecord, write_gamesdb
+from omsat.libidx import Folder, LibEntry, write_libidx
+
+PAYLOAD_FMT = ">4sIIHBB32s24s24s96s12sIII"      # mkdisc.py's
+
+
+def _rec(name, lba, size, is_dir):
+    n = name.encode()
+    r = bytearray(33 + len(n) + (len(n) + 1) % 2)
+    r[0] = len(r)
+    r[2:6], r[6:10] = struct.pack("<I", lba), struct.pack(">I", lba)
+    r[10:14], r[14:18] = struct.pack("<I", size), struct.pack(">I", size)
+    r[25] = 2 if is_dir else 0
+    r[32] = len(n)
+    r[33:33 + len(n)] = n
+    return bytes(r)
+
+
+def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: bytes = b""):
+    """A switchboard disc as mkdisc.py lays it out (the helper tests' make_disc); ip_title goes in the system IP."""
+    folder.mkdir(parents=True, exist_ok=True)
+    pad4 = lambda b: b + b"\0" * (-len(b) % 4)
+    lib, ip, fld = b"L" * 1001, b"I" * 0x200, b"F" * 77
+    blob = pad4(b"\x00" * 100 + b"FDP2" + b"\x11" * 300)
+    blob += struct.pack(PAYLOAD_FMT, b"FDP2", 0x10004, match_id, 7, 0, 0, title.encode()[:31], b"#121#", b"#021#", b"",
+                        b"SATURN-IO", len(lib), len(ip), len(fld))
+    blob += pad4(lib) + pad4(ip) + pad4(fld)
+    sysip = bytearray(2048)
+    sysip[0:16], sysip[0x60:0x60 + len(ip_title)] = b"SEGA SEGASATURN ", ip_title
+    pvd = bytearray(2048)
+    pvd[0], pvd[1:6], pvd[6] = 1, b"CD001", 1
+    pvd[156:156 + 34] = _rec("\0", 18, 2048, True)
+    root = _rec("\0", 18, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND", 19, 2048, True)
+    xdir = _rec("\0", 19, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND.BIN;1", 20, len(blob), False)
+    sectors = {0: bytes(sysip), 16: bytes(pvd), 18: root, 19: xdir}
+    for k in range(0, len(blob), 2048):
+        sectors[20 + k // 2048] = blob[k:k + 2048]
+    with open(folder / (stem + " (Track 01).bin"), "wb") as f:
+        for lba in range(max(sectors) + 2):
+            f.write(b"\0" * 16 + sectors.get(lba, b"").ljust(2048, b"\0") + b"\0" * 288)
+    (folder / (stem + ".cue")).write_text('FILE "%s (Track 01).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n' % stem)
+
+
+def card_with(tmp_path: Path) -> Path:
+    card = tmp_path / "card"
+    (card / "aether").mkdir(parents=True)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "Die Hard Arcade 2P (USA)", "DH", 0xAC673CD7, "DIE HARD ARCADE 2P", b"DIE HARD ARCADE")
+    make_disc(on / "SBTANK", "SBTANK", 0x543DEA01, "DEATH TANK ZWEI", b"DUKE NUKEM 3D")
+    make_disc(on / "NOTITLE", "NOTITLE", 0x7, "")
+    make_disc(on / "BARE", "BARE", 0x8, "")
+    # the library: every disc keyed to a base game, Death Tank's to Duke Nukem 3D (its disc), one with no title at all
+    (card / "aether" / "GAMES.DB").write_bytes(write_gamesdb(
+        [GameRecord("MK-81057", "Die Hard Arcade (library)"), GameRecord("T-6001H", "Duke Nukem 3D"),
+         GameRecord("T-9999", "Library Name")], [], {}, 20261203))
+    (card / "aether" / "LIBRARY.IDX").write_bytes(write_libidx(
+        [LibEntry("AetherOnlineGames/Die Hard Arcade 2P (USA)/DH.cue", "MK-81057"),
+         LibEntry("AetherOnlineGames/SBTANK/SBTANK.cue", "T-6001H"),
+         LibEntry("AetherOnlineGames/NOTITLE/NOTITLE.cue", "T-9999")], [Folder("AetherOnlineGames", 0)], 1, 20261203))
+    return card
+
+
+def games_list(tmp_path: Path, names: dict[str, object]) -> Path:
+    p = tmp_path / "games.json"
+    p.write_text(json.dumps({"version": 1, "games": [{"match_id": m, "title": "T" + m, "name": n} for m, n in names.items()]}))
+    return p
+
+
+def test_the_list_name_then_the_discs_own_title_then_the_library(tmp_path):
+    card = card_with(tmp_path)
+    got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade"}))
+    assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\t\n",                              # nothing to show
+                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDie Hard Arcade\n",   # the list's name
+                   "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",               # no title: the library
+                   "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"]             # not Duke Nukem 3D
+
+
+def test_without_a_list_name_the_discs_own_title(tmp_path):
+    card = card_with(tmp_path)
+    got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "  ", "543DEA01": 5}))   # blank, not a string
+    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got
+    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n" in got
+    assert online_idx.entries(card, tmp_path / "missing.json") == online_idx.entries(card, games_list(tmp_path, {}))
+
+
+def test_a_list_name_is_written_as_printable_ascii(tmp_path):
+    card = card_with(tmp_path)
+    got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Death\tTank é\U0001F600"}))
+    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDeath?Tank ???\n" in got    # one '?' a UTF-16 unit, as C#
+
+
+def test_the_rules_still_go_by_the_discs_title(tmp_path):
+    card = card_with(tmp_path)
+    got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Something Else"}))
+    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tSomething Else\n" in got     # DEATH TANK's 7 seats
+
+
+def test_the_shipped_list_names_its_seven_games():
+    doc = json.loads(online_idx.GAMES_JSON.read_text(encoding="utf-8"))
+    assert {g["match_id"]: g["name"] for g in doc["games"]} == {
+        "F12F3976": "Saturn Bomberman", "A7EE8FB3": "Keriotosse!", "AC673CD7": "Die Hard Arcade",
+        "AF77040D": "Winter Heat", "C8B76425": "Gungriffon II", "F3F51529": "WarCraft II: The Dark Saga",
+        "2F940729": "Three Dirty Dwarves"}
+    assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())

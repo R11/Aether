@@ -52,6 +52,21 @@ public class OnlineGamesTests
             Assert.True(File.Exists(Repo.P("online/games/" + x.p.Url[OnlineGames.Base.Length..])), x.p.Url);
         });
         Assert.Single(bm.Patches);
+        // each game's display name, the title ONLINE.IDX shows (OnlineIndex.Lines; online_idx.py the same)
+        Assert.Equal(new Dictionary<uint, string?>
+        {
+            [0xF12F3976] = "Saturn Bomberman", [0xA7EE8FB3] = "Keriotosse!", [0xAC673CD7] = "Die Hard Arcade", [0xAF77040D] = "Winter Heat",
+            [0xC8B76425] = "Gungriffon II", [0xF3F51529] = "WarCraft II: The Dark Saga", [0x2F940729] = "Three Dirty Dwarves",
+        }, b.Games.ToDictionary(g => g.MatchId, g => g.Name));
+    }
+
+    [Fact]
+    public void A_games_name_is_optional()
+    {
+        static string Named(string id, string name) => Game(id, "T" + id, 2, 2, 1, "F" + id).TrimEnd('}') + ",\"name\":" + name + "}";
+        var g = OnlineGames.Parse(List(Named("00000001", "\"Die Hard Arcade\""), Named("00000002", "\"  \""), Named("00000003", "5"),
+                                       Game("00000004", "PLAIN", 2, 2, 1, "P")), "x")!;
+        Assert.Equal(["Die Hard Arcade", null, null, null], g.Games.Select(x => x.Name));
     }
 
     [Fact]

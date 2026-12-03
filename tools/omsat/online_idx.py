@@ -8,16 +8,20 @@ ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
 Seats, minimum and players per Saturn come from RULES, by title (the longest key the title contains, as the helper's
-ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. The title a line shows is the library's name
-for the disc (_names: LIBRARY.IDX / GAMES.DB), never a build's tag. Every disc gets its line, whole: the menu
+ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. The title a line shows is the games list's
+name for the disc's match id (online/games/aether_online_games.json "name"), else the disc's own title (its payload,
+as the helper shows it: R11's Death Tank disc is "DEATH TANK ZWEI", while its IP and the library say Duke Nukem 3D),
+else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). Every disc gets its line, whole: the menu
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 
-    python -m omsat.online_idx <card root> [--dry-run]
+    python -m omsat.online_idx <card root> [--dry-run] [--games aether_online_games.json]
 """
 from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +30,7 @@ OUT_NAME = "ONLINE.IDX"
 TERMS_NAME = "TERMS.TXT"
 TERMS_SRC = ROOT / "menu" / "src" / "onterms.txt"   # byte for byte (Card Manager OnlineIndex.Terms)
 FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
+GAMES_JSON = ROOT / "online" / "games" / "aether_online_games.json"   # the list the Card Manager bundles
 
 # (seats, min players, players per Saturn) by title key (the longest the title contains), from R11's docs/games.md
 RULES = {
@@ -50,11 +55,33 @@ def _reader():
     return mod.read_disc
 
 
+def _ascii(t: str) -> str:
+    """Printable ASCII, anything else '?' a UTF-16 unit (as the Card Manager's C# strings count them)."""
+    return "".join(c if " " <= c <= "~" else "?" * (2 if ord(c) > 0xFFFF else 1) for c in t)
+
+
+def _list_names(path: Path) -> dict[int, str]:
+    """Match id -> the games list's display name (a game's optional "name"; Card Manager OnlineGame.Name). A list that
+    does not read, or a game without a name, gives none."""
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out: dict[int, str] = {}
+    for g in doc.get("games", []) if isinstance(doc, dict) else []:
+        if not isinstance(g, dict):
+            continue
+        mid, name = g.get("match_id"), g.get("name")
+        if isinstance(mid, str) and re.fullmatch(r"[0-9A-Fa-f]{8}", mid) and int(mid, 16) and                 isinstance(name, str) and name.strip():
+            out.setdefault(int(mid, 16), _ascii(name))
+    return out
+
+
 def _names(card: Path) -> dict[str, str]:
     """The name the library shows for each card path (lower-cased): its LIBRARY.IDX title override, else its key's
-    GAMES.DB title (through the aliases), from the card's aether/ files; none (or unreadable): the disc's payload title is
-    kept. So a user sees "Die Hard Arcade", never a build's tag (DIE HARD ARCADE 2P); the rules still go by the tag.
-    Characters outside printable ASCII become '?' (Card Manager's OnlineIndex.Names the same)."""
+    GAMES.DB title (through the aliases), from the card's aether/ files; the last choice for a line's title, for a disc
+    with no list name and no payload title. Characters outside printable ASCII become '?' (Card Manager's
+    OnlineIndex.Names the same)."""
     from .gamesdb import read_gamesdb
     from .libidx import read_libidx
     out: dict[str, str] = {}
@@ -69,15 +96,16 @@ def _names(card: Path) -> dict[str, str]:
         by_key.setdefault(r.key, r.title_en)
     for e in ents:
         t = e.title_override or (by_key.get(aliases.get(e.key, e.key), "") if e.key else "")
-        t = "".join(c if " " <= c <= "~" else "?" for c in t)
+        t = _ascii(t)
         if t:
             out.setdefault(e.path.lstrip("/").lower(), t)
     return out
 
 
-def entries(card: Path) -> list[str]:
+def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
     read_disc = _reader()
     names = _names(card)
+    listed = _list_names(games)
     online = next((p for p in card.iterdir() if p.is_dir() and p.name.lower() == FOLDER.lower()), None)
     if online is None:
         return []
@@ -90,7 +118,8 @@ def entries(card: Path) -> list[str]:
         key = max((k for k in RULES if k in title.upper()), key=len, default=None)
         seats, mn, per = RULES[key] if key else (2, 2, 1)
         folder = cue.parent.relative_to(card).as_posix() + "/"
-        shown = names.get(cue.relative_to(card).as_posix().lower(), title)
+        own = title.replace("\ufffd", "?")      # a byte past ASCII: '?' (OnlineIndex.ReadDisc), as ASCII writes
+        shown = listed.get(match_id) or own or names.get(cue.relative_to(card).as_posix().lower(), "")
         lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{shown}\n")
     return lines
 
@@ -99,8 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("card", type=Path)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--games", type=Path, default=GAMES_JSON, help="the Aether Online games list (its display names)")
     a = ap.parse_args(argv)
-    text = "".join(entries(a.card))
+    text = "".join(entries(a.card, a.games))
     sys.stdout.write(text or "(no online discs)\n")
     if not a.dry_run:
         out = a.card / "aether" / OUT_NAME
