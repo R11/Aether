@@ -7,7 +7,8 @@ md5 3525980b0686cd79bc37107a49f887ed).
 1. /GAME2/0 (Joe's stub, retail /0 and his glue, which the stub copies to 0x002EC000): the stub's record-check call
    and the glue game layer's 11 pool words into his modem transport (exchange x3, connect, open x4, pump x2, VBL
    service) are checked against G5's words and pointed at this hook's entries; the hook replaces his transport's code
-   (0x002EC400-0x002EE1FF, file 0x4400-0x61FF), zeros after it. Nothing else in the file changes.
+   (0x002EC400-0x002EE1FF, file 0x4400-0x61FF), zeros after it; the IP block's CD wait (0x060037BC, file 0x97BC, 12
+   bytes) jumps to the hook. Nothing else in the file changes.
 2. GAMEINFO's title becomes GUNGRIFFON II 2P (the helper and Aether take a game's rules by title).
 3. R11's mkdisc.py puts the front end in XBAND/XBAND.BIN with --mailbox 06005FFC (R11's default address; the hook reads
    it in the stub's record check, before the stub's IP copy wipes it).
@@ -47,7 +48,16 @@ SITES = [
     (0x002EEBC0, 0x002EDD80, "_g5_pump"),       # the barrier loop (0x002EEB6C)
     (0x002EE3D8, 0x002EDCB4, "_g5_vbl"),        # Joe's VBL chain (0x002EE380)
 ]
-ENTRIES = sorted({s[2] for s in SITES})
+# The IP's CD wait (retail IP code in /GAME2/0's IP block, file 0x8000 -> 0x06002000): its first 12 bytes become
+# mov.l @(4,pc),r0 / jmp @r0 / nop / nop / .long _g5_cdwait (the caller's PR is kept, so the hook returns to it).
+IP_BASE, IP_OFF = 0x06002000, 0x8000
+CDWAIT = 0x060037BC
+CDWAIT_OLD = bytes.fromhex("4F22E300D43C7FFC2F320002")
+ENTRIES = sorted({s[2] for s in SITES} | {"_g5_cdwait"})
+
+
+def cdwait_bytes(sym):
+    return bytes.fromhex("D001402B00090009") + struct.pack(">I", sym["_g5_cdwait"])
 # G5's own words that point into the hook's range and are not calls (measured: G5 /GAME2/0): bytes that decode as a
 # branch, and one pool word of a transport routine only Joe's dispatch table (0x002EC080) reaches, which nothing
 # kept loads. They stay as G5 has them.
@@ -87,6 +97,9 @@ def patch_files(files, hook, sym):
         o = file_off(addr)
         if u32(b, o) != old:
             raise SystemExit("not G5's /GAME2/0: %08X holds %08X, not %08X" % (addr, u32(b, o), old))
+    co = IP_OFF + CDWAIT - IP_BASE
+    if bytes(b[co:co + 12]) != CDWAIT_OLD:
+        raise SystemExit("not G5's /GAME2/0: the IP's CD wait at %08X is %s" % (CDWAIT, bytes(b[co:co + 12]).hex()))
     end = sym["_hook_end"]
     if min(sym[e] for e in ENTRIES) < HOOK_BASE or end > HOOK_END:
         raise SystemExit("hook.bin is not linked for %08X..%08X (ends %08X)" % (HOOK_BASE, HOOK_END, end))
@@ -94,6 +107,7 @@ def patch_files(files, hook, sym):
         raise SystemExit("hook.bin longer than its own link map")
     for addr, _, entry in SITES:
         put32(b, file_off(addr), sym[entry])
+    b[co:co + 12] = cdwait_bytes(sym)
     o = file_off(HOOK_BASE)
     b[o:file_off(HOOK_END)] = hook + bytes(HOOK_END - HOOK_BASE - len(hook))   # bss ships as zeros
     g = bytearray(files["GAMEINFO/GAMEINFO.BIN"])
@@ -132,12 +146,16 @@ def verify(old, new, hook, sym):
     a, b = old["GAME2/0"], new["GAME2/0"]
     sites = {file_off(s[0]) for s in SITES}
     for i in range(len(a)):
-        if a[i] != b[i] and (i & ~3) not in sites and not file_off(HOOK_BASE) <= i < file_off(HOOK_END):
+        co = IP_OFF + CDWAIT - IP_BASE
+        if a[i] != b[i] and (i & ~3) not in sites and not file_off(HOOK_BASE) <= i < file_off(HOOK_END) and                 not co <= i < co + 12:
             fails.append("/GAME2/0 +%X changed outside the sites and the hook" % i)
             break
     for addr, _, entry in SITES:
         if u32(b, file_off(addr)) != sym[entry]:
             fails.append("%08X does not hold %s" % (addr, entry))
+    co = IP_OFF + CDWAIT - IP_BASE
+    if b[co:co + 12] != cdwait_bytes(sym):
+        fails.append("the IP's CD wait does not jump to _g5_cdwait")
     o = file_off(HOOK_BASE)
     if b[o:o + len(hook)] != hook or any(b[o + len(hook):file_off(HOOK_END)]):
         fails.append("hook image or its zero tail differs")

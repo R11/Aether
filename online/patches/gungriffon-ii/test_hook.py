@@ -391,6 +391,12 @@ class Patcher(unittest.TestCase):
             bad["GAME2/0"] = bytes(b)
             with self.assertRaises(SystemExit):
                 mkg5.patch_files(bad, hook, sym)
+        bad = dict(files)
+        b = bytearray(bad["GAME2/0"])
+        b[mkg5.IP_OFF + mkg5.CDWAIT - mkg5.IP_BASE + 5] ^= 1
+        bad["GAME2/0"] = bytes(b)
+        with self.assertRaises(SystemExit):
+            mkg5.patch_files(bad, hook, sym)
 
 
 if __name__ == "__main__":

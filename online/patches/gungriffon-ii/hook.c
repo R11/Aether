@@ -16,6 +16,7 @@
  *   g5_xbattle / g5_xmenu / g5_xconfig  the three exchanges, unmasked
  *   g5_pump    the glue's wait loops (config, barrier), unmasked
  *   g5_vbl     the VBL service (0x002EE3D8), in Joe's VBL interrupt chain once connected
+ *   g5_cdwait  the IP's CD wait (0x060037BC, jumped to from its first instruction), masked or not
  * NOTES.md has the rules and the evidence.
  */
 #include "g5_logic.h"
@@ -63,7 +64,7 @@ static u32 t_row[LS_NP];
 struct g5_state {
     u32 seed, sseed, seats, active, seat, run, stalls, fields;
     u32 menu_low_or, menu_low_and, press_low_or, held_b2_or, chk, fatal, fatal_detail, cfg_runs, battles, menus;
-    u32 rx_bad, rx_next, resends, polls;
+    u32 rx_bad, rx_next, resends, polls, cdw_calls, cdw_keep;
 };
 volatile struct g5_state g5 = { .menu_low_and = 7 };
 
@@ -395,6 +396,37 @@ u32 g5_xconfig(const pkt *tx, pkt *mo, pkt *so)
     peer->w[2] = (u16)(Cf.peer[4 * i] << 8 | Cf.peer[4 * i + 1]);
     peer->w[3] = (u16)(Cf.peer[4 * i + 2] << 8 | Cf.peer[4 * i + 3]);
     return 0;
+}
+
+/* The IP's CD wait (0x060037BC: 32,769 spins between the CD status polls of its read routine 0x06003630 and the
+ * other CD calls; every program switch reads through it, with the VBL masked for 20-200+ fields: rig r4, r5). mkg5.py
+ * points its first instruction here (jmp, the caller's PR kept). Each call drains the FIFO; while the VBL has not
+ * moved for G5_CDW_KEEP calls, an old-run STALL tells the helper this console is alive and loading. Then the same
+ * spin, and a positive r0 (0x06003786 tests it >= 0). Calls, not fields, are the clock: the FRT is the game's. */
+#define G5_CDW_KEEP 16u
+u32 g5_cdwait(void)
+{
+    static u32 vbl, still;
+    u32 sr;
+    volatile u32 i;
+
+    if (g5.active && !t_in_wait) {
+        sr = mask_irq();
+        rx_all();
+        if (g5.fields != vbl) {
+            vbl = g5.fields;
+            still = 0;
+        } else if (++still >= G5_CDW_KEEP && L.run >= 2) {
+            still = 0;
+            g5.cdw_keep++;
+            send_pkt(L.run - 2, 0, LS_STALL);
+        }
+        restore_irq(sr);
+    }
+    g5.cdw_calls++;
+    for (i = 0; i <= 0x8000u; i++)
+        ;
+    return 0x8032u;
 }
 
 void g5_pump(void)
