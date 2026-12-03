@@ -25,14 +25,16 @@ Then in a checkout of R11's switchboard: copy `build/hook.bin` and `build/hook.s
 
 ## Measured
 
-- R11's hook.c at becbe1f built here: hook.bin md5 995ec2a0f34b68e408fa6d872951395c (3,057 B), as from his tree;
-  with this change: 4a80945ef78d40018c0bec403d0f705f (3,005 B).
-- With the front end at 422d699 (switchboard.bin ee222d39...): match id EBDB4E9D, Track 01 md5
-  48fed5850bdf0bec45ea7d637c4063c3.
+- R11's hook.c at becbe1f built here: hook.bin md5 995ec2a0f34b68e408fa6d872951395c (3,057 B), as from his tree.
+- hook.c and lsnet.h here are switchboard PR #6 at a73807b byte for byte (LS_DROP_RESETS in lsnet.h's ls_wait: the
+  reset needs the carrier low on two reads in a row; wait_bundle() gone): hook.bin md5
+  c4d3a6ab244d847b02d93da64a89d942 (3,025 B), the same as built in his tree. The disc's match id and Track 01 md5 for
+  this hook are not measured yet (the earlier one-read build, 4a80945e, 3,005 B, made EBDB4E9D with the 422d699 front
+  end).
 - The return cases on two emulated Saturns: see the commit that brings this hook to becbe1f.
 
 ## In the games list
 
 Until switchboard PR #6 (this change) is merged, Aether's games list carries R11's own becbe1f hook (match id
 F12F3976, built by `online/patches/r11-lockstep/mkr11.py --bomb`), so Aether rooms match his discs. This hook's disc
-(EBDB4E9D) goes back in once his main has it.
+goes back in once his main has it.
