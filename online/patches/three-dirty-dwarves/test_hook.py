@@ -149,9 +149,31 @@ def case_apply():
             ("apply 3 0 0 0 0", "chg 1 count 2 any 1 held 0000 0000 0000 edge 0000 0000 0000 src 01 11 00")]
 
 
+def case_clock():
+    """The masked-field clock over the FRC: whole fields of FRC ticks while masked (across the 16-bit wrap), nothing
+    while unmasked (the VBL interrupt counts), a restart at each load and after an unmasked poll (no stale span). Poll:
+    FRC value in hex, m when masked, r before it when a load begins. 1000 ticks a field here."""
+    return [("clk 1000 0m 3e8m 7d0m bb8m", "3"),                  # 3 fields masked
+            ("clk 1000 0m 1f4m 3e8m 5dcm", "1"),                  # 1.5 fields: one whole
+            ("clk 1000 0m 2bcm 578m 834m bb8m", "3"),             # remainders carry: 700-tick polls, 3000 ticks
+            ("clk 1000 0 3e8 7d0 bb8", "0"),                      # unmasked: the interrupt counts
+            ("clk 1000 ff00m 2e8m 6d0m", "2"),                    # across the wrap (0x100 + 0x2e8 = 1000)
+            ("clk 1000 0m 3e8m 9000 9100m 94e8m", "2"),           # an unmasked poll restarts: 0x9000-0x9100 not counted
+            ("clk 1000 0m 3e8m 8000rm 83e8m", "2"),               # a load restarts the clock: 0x3e8-0x8000 not counted
+            ("clk 0 0m 3e8m 7d0m", "0")]                          # no tick rate (external clock): never counts
+
+
+def case_uppad():
+    """A step's pad: presses since the last step OR the pad now within 8 fields (a slow frame); after a longer stretch without
+    a step only the pad now (A, B, C and Start pressed at different moments of a load are not A+B+C+Start)."""
+    return [("uppad 0020 0000 1", "0400"), ("uppad 0020 0080 8", "0c00"), ("uppad 0070 0080 9", "0800"),
+            ("uppad 0070 0080 600", "0800"), ("uppad 00f0 0000 1", "0f00"), ("uppad 0000 0001 900", "2000")]
+
+
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
          "packets": case_packets, "due": case_due, "seats": case_seats, "wire": case_wire, "local": case_local,
-         "padmap": case_padmap, "quit": case_quit, "apply": case_apply}
+         "padmap": case_padmap, "quit": case_quit, "apply": case_apply, "clock": case_clock,
+         "uppad": case_uppad}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
@@ -172,6 +194,12 @@ MUTANTS = [
     ("bundles", "ls_wire.h", "s->cur[s->k++] |= b;", "s->cur[s->k++] |= (ls_u16)(b << 8);"),
     ("packets", "ls_wire.h", "| LS_RESETS);", ");"),
     ("due", "ls_wire.h", "pad != s->up_pad ||", ""),
+    ("clock", "tdd3_logic.h", "if (!masked || !ticks) {", "if (!ticks) {"),
+    ("clock", "tdd3_logic.h", "(frc - c->last) & 0xFFFFu", "(frc - c->last)"),
+    ("clock", "tdd3_logic.h", "c->on = 0;      /* a load begins */", "(void)c;"),
+    ("clock", "tdd3_logic.h", "c->acc -= ticks;", "c->acc = 0;"),
+    ("uppad", "tdd3_logic.h", "fields_since_step <= T3_ACC_FIELDS", "fields_since_step < 100000u"),
+    ("uppad", "tdd3_logic.h", "#define T3_ACC_FIELDS 8u", "#define T3_ACC_FIELDS 0u"),
 ]
 
 
@@ -263,6 +291,12 @@ class Logic(unittest.TestCase):
     def test_apply(self):
         self.check("apply")
 
+    def test_clock(self):
+        self.check("clock")
+
+    def test_uppad(self):
+        self.check("uppad")
+
     def test_every_mutant_fails_its_case(self):
         missed = [(k, MUTANTS[k][0]) for k in range(len(MUTANTS)) if MUTANTS[k][0] not in self.mut[k]]
         self.assertEqual(missed, [])
@@ -335,6 +369,26 @@ class Layout(unittest.TestCase):
 
     def test_title_names_the_3p_rules(self):
         self.assertEqual(self.f["GAMEINFO/GAMEINFO.BIN"][8:8 + 23], b"THREE DIRTY DWARVES 3P" + bytes(1))
+
+
+def debug_symbols(sym):
+    """The rig-only build's symbols (TDD3_DEBUG) found in a hook.sym's names."""
+    return sorted(n for n in sym if n.startswith(("_t_dbg", "_dbg_", "_t_ld_log", "_t_ld_run", "_t_ld_n")))
+
+
+@unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs build/ (build.sh)")
+class ReleaseHasNoDebug(unittest.TestCase):
+    """build/hook.bin (what mk3dd.py puts on a disc by default) carries none of the rig-only build; the rig-only build,
+    when built, carries them, so the check can fail."""
+
+    def test_release(self):
+        import mk3dd
+        self.assertEqual(debug_symbols(mk3dd.symbols(HERE / "build" / "hook.sym")), [])
+
+    @unittest.skipUnless((HERE / "build" / "dbg" / "hook.sym").exists(), "needs build/dbg (build.sh debug)")
+    def test_rig_build_is_seen(self):
+        import mk3dd
+        self.assertIn("_t_dbg_op", debug_symbols(mk3dd.symbols(HERE / "build" / "dbg" / "hook.sym")))
 
 
 @unittest.skipUnless(VAL12 and SWB and (HERE / "build" / "hook.sym").exists(),

@@ -7,8 +7,9 @@ NM      = $(SATURN_SDK_ROOT)/bin/sh-elf-nm
 # -mhitachi: the game (Hitachi SHC) keeps MACL across calls; every entry the game calls also goes through a thunk
 # that saves MACH/MACL/PR (val12 TDD_THUNK).
 CFLAGS  = -m2 -mhitachi -Os -fomit-frame-pointer -ffreestanding -fno-common -fno-tree-loop-distribute-patterns \
-          -Wall -Wextra -Wno-unused-const-variable
+          -Wall -Wextra -Wno-unused-const-variable $(EXTRA)
 
+# make B=build/dbg EXTRA=-DTDD3_DEBUG: the rig-only build (build.sh debug); never put on a disc that ships
 B = build
 
 all: $(B)/hook.bin

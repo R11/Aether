@@ -111,6 +111,28 @@ int main(void)
             else
                 for (i = 0; i < 3; i++)
                     printf("%04x%c", t3_buttons(row, a[0], i), i < 2 ? ' ' : '\n');
+        } else if (!strcmp(cmd, "clk")) {      /* clk <ticks> <frc>[m] ...: polls (m: masked); total fields counted */
+            struct t3_clk C;
+            const char *p = strchr(line, ' ');
+            unsigned ticks, frc, k = 0;
+            int used;
+            memset(&C, 0, sizeof C);
+            sscanf(p, " %u%n", &ticks, &used);
+            p += used;
+            while (sscanf(p, " %x%n", &frc, &used) == 1) {
+                p += used;
+                if (*p == 'r') {            /* r: a load begins (the clock restarts) */
+                    t3_clk_restart(&C);
+                    p++;
+                }
+                k += t3_masked_fields(&C, frc, *p == 'm', ticks);
+                if (*p == 'm')
+                    p++;
+            }
+            printf("%u\n", k);
+        } else if (!strcmp(cmd, "uppad")) {    /* uppad <acc> <local> <fields since the last step> */
+            sscanf(line, "%*s %x %x %u", &a[0], &a[1], &a[2]);
+            printf("%04x\n", t3_up_pad(a[0], a[1], a[2]));
         } else if (!strcmp(cmd, "treset")) {
             tl_reset(&T);
             puts("ok");

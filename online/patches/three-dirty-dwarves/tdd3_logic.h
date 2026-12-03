@@ -66,6 +66,17 @@ static inline ls_u16 t3_local(const tl_u32 pres[2], const tl_u32 btn[2])
     return (ls_u16)((pres[0] ? btn[0] : pres[1] ? btn[1] : 0) & TL_BUTTONS);
 }
 
+/* The pad a step sends, in the game's format: the presses parsed since the last step (so a tap between steps is not
+ * lost) and the pad now; after a stretch with no step (a load, the loading and stage-cleared screens, a video) only the
+ * pad now, or presses spread over seconds (A, then B, then C, then Start) would add up to a combo nobody held, such as
+ * A+B+C+Start (measured: the rig's P1 ended a session that way after a stage load). */
+#define T3_ACC_FIELDS 8u     /* a frame can take a few fields; a load or a screen takes seconds */
+
+static inline ls_u16 t3_up_pad(ls_u32 acc, ls_u32 local, ls_u32 fields_since_step)
+{
+    return t3_to_wire((fields_since_step <= T3_ACC_FIELDS ? acc : 0u) | local);
+}
+
 /* Seats present from the start: one bit per seat of the session, less any seat the run-0 bundle marks absent. */
 static inline ls_u32 t3_present(ls_u32 seats, ls_u32 run, const ls_u16 *row, ls_u32 present)
 {
@@ -98,6 +109,43 @@ static inline ls_u32 t3_buttons(const ls_u16 *row, ls_u32 present, ls_u32 i)
 static inline ls_u32 t3_quit(const ls_u16 *row, ls_u32 present)
 {
     return (t3_wire_buttons(row, present, 0) & T3_QUIT) == T3_QUIT;
+}
+
+/* The hook's field clock while the VBL interrupt cannot run (the game loads files with SR.I = 15). The caller polls
+ * the SH-2 free-running counter (FRC, 16 bits, SH7604 manual 11.2.1) and passes it with whether it is masked and the
+ * FRC ticks in a field: returns the whole fields since the last poll, which the caller counts (and does the VBL's UART
+ * work for). Unmasked polls count nothing (the interrupt counts) and restart the clock, as does t3_clk_restart; polls
+ * must come less than 65,536 ticks apart (the FRC wraps), or a field goes uncounted. (VDP2's TVSTAT VBLANK is no clock
+ * here: it reads 1 throughout the game's loads, measured.) */
+struct t3_clk {
+    ls_u32 last, acc, on;
+};
+
+static inline void t3_clk_restart(struct t3_clk *c)
+{
+    c->on = 0;      /* a load begins */
+}
+
+static inline ls_u32 t3_masked_fields(struct t3_clk *c, ls_u32 frc, ls_u32 masked, ls_u32 ticks)
+{
+    ls_u32 n = 0;
+
+    if (!masked || !ticks) {
+        c->on = 0;
+        return 0;
+    }
+    if (c->on) {
+        c->acc += (frc - c->last) & 0xFFFFu;
+        while (c->acc >= ticks) {
+            c->acc -= ticks;
+            n++;
+        }
+    } else {
+        c->on = 1;
+        c->acc = 0;
+    }
+    c->last = frc;
+    return n;
 }
 
 /* A bundle into the exchanged block: every player through tl_pad_write. Returns 1 when the pad count changed (the

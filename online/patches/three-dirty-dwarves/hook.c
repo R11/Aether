@@ -38,6 +38,10 @@ typedef short          s16;
 #define LSR 20
 #define MSR 24
 #define BIOS_SETUINT (*(void (*volatile *)(u32, void *))0x06000300UL)
+#define FRT_FRCH     (*(volatile u8 *)0xFFFFFE12UL)    /* SH-2 free-running counter: read H, then L (via TEMP) */
+#define FRT_FRCL     (*(volatile u8 *)0xFFFFFE13UL)
+#define FRT_TCR      (*(volatile u8 *)0xFFFFFE16UL)    /* CKS1-0: phi/8, /32, /128, external (SH7604 manual 11.2.6) */
+#define FIELD_TICKS8 55983u     /* FRC ticks a field at phi/8: 26.8435 MHz / 8 / 59.94 (the 352 dot clock: 6% more) */
 #define UART_VECTOR  0x5Cu      /* the A-bus vector the XBAND hand-off left set (val12 XB_W16_UART_VECTOR) */
 
 /* ------------------------------------------------------ game addresses (val12 port.c, measured there) --- */
@@ -69,7 +73,9 @@ typedef short          s16;
 #define TDD_FADE0        0x06058CA8UL
 #define TDD_FADE1        0x06058CC4UL
 #define TDD_PAUSE_FLAG   0x06051B90UL
-#define TDD_EXIT_WORD    0x06051CD8UL
+#define TDD_EXIT_WORD    0x06051CD8UL  /* s16: the scene-exit request (0x0602A4FC writes it and the main state) */
+#define TDD_MAIN_STATE   0x06051F40UL  /* u8: main's next state after a scene exit (0 CONTINUE, 1 next stage) */
+#define TDD_STAGE_INDEX  0x06051D98UL  /* s32 */
 #define TDD_GFS_NWEXECONE 0x06037AFCUL
 #define TDD_GFS_NWGETSTAT 0x06037A50UL
 #define TDD_STR_STOP     0x06034CA0UL
@@ -101,6 +107,7 @@ static s32 (*volatile const g_nwexec)(u32) = (s32 (*)(u32))TDD_GFS_NWEXECONE;
 static void (*volatile const g_nwstat)(u32, tl_s32 *, tl_s32 *) = (void (*)(u32, tl_s32 *, tl_s32 *))TDD_GFS_NWGETSTAT;
 static fn0 volatile const g_strstop = (fn0)TDD_STR_STOP;
 static fn0 volatile const g_strserver = (fn0)TDD_STR_SERVER;
+static s32 (*volatile const g_ldexec)(u32) = (s32 (*)(u32))TDD_GFS_NWEXECONE;   /* the sync read loop's call */
 
 /* MACH/MACL-safe thunks (val12 port.c): every entry the game calls saves MACH, MACL and PR, calls the C body with
  * r4-r7 untouched and returns its r0 (D25; the game is SHC-built). */
@@ -136,6 +143,9 @@ static u32 t_stalls;
 static u32 t_in_video, t_inj;      /* the DUKSEGA bracket; Start bits injected for a skipped INTRO */
 volatile u32 t_fatal_code, t_fatal_detail;
 volatile u32 tdd_fstep_ok;         /* R1: written and read inside one VBL-IN */
+static struct t3_clk t_clk;        /* the masked-field clock (the FRC) */
+static u32 t_step_field;           /* t_fields at the last step's end: the pause loops step once a field */
+volatile u32 t_ld_cur, t_ld_max;   /* masked fields since the last load-by-name began, the most in any (diagnostics) */
 extern const u32 tdd_busy0;        /* cdgate: always 0 (below) */
 
 /* ----------------------------------------------------------- SH-2 / UART -- */
@@ -145,6 +155,13 @@ static u32 mask_irq(void)
     u32 sr;
     __asm__ volatile("stc sr,%0" : "=r"(sr));
     __asm__ volatile("ldc %0,sr" : : "r"(sr | 0xF0) : "memory");
+    return sr;
+}
+
+static u32 __attribute__((unused)) get_sr(void)
+{
+    u32 sr;
+    __asm__ volatile("stc sr,%0" : "=r"(sr));
     return sr;
 }
 
@@ -165,6 +182,21 @@ static void __attribute__((noinline)) wr(int r, u8 v)
     UART[r] = v;
     QUIRK = 0;
 }
+
+#ifdef TDD3_DEBUG
+/* Rig-only: why the console left the session (1 P1's quit, 2 the ending, 3 CONTINUE No, 4 carrier, 5 helper RESET),
+ * held for a moment before the reset so the rig can read it. */
+volatile u32 t_dbg_why;
+#define WHY(n) (t_dbg_why = (n), dbg_hold())
+static void dbg_hold(void)
+{
+    volatile u32 i;
+    for (i = 0; i < 3000000u; i++)
+        ;
+}
+#else
+#define WHY(n) ((void)0)
+#endif
 
 /* SMPC SYSRES, as the console's own reset (R11's hooks); never returns. */
 static void __attribute__((noinline, noreturn)) sysres(void)
@@ -210,7 +242,7 @@ static void rx_all(void)
         ls_rx_byte(&L, rd(RBR));
     }
     if (L.reset)
-        sysres();                   /* the helper's RESET: a switch, a restart, or one Saturn left */
+        WHY(5), sysres();                   /* the helper's RESET: a switch, a restart, or one Saturn left */
 }
 
 /* Masked or in the VBL interrupt only. */
@@ -273,6 +305,32 @@ void tdd_duk_vbl_c(void)
 {
     vbl_core();
     g_dukvbl();
+}
+
+/* Polled where the VBL interrupt may be masked (the sync read loop, the paced pause step). Masked, the fields the FRC
+ * says went by get the VBL's work here (the FIFO read, a keepalive every 15), so a load keeps the line alive whatever
+ * the drive's speed; the FIFO is read at every masked poll as well. Unmasked, the VBL interrupt counts. Only the FRC is
+ * read (the game uses the FRT's input capture for its slave CPU and never sets TCR or the counter); reads are masked,
+ * so TEMP is ours between the two byte reads. */
+static void poll_field(void)
+{
+    u32 sr = mask_irq(), n, frc, cks;
+
+    if ((sr & 0xF0u) == 0xF0u && t_active) {
+        frc = (u32)FRT_FRCH << 8;
+        frc |= FRT_FRCL;
+        cks = FRT_TCR & 3u;
+        n = t3_masked_fields(&t_clk, frc, 1, !cks ? FIELD_TICKS8 : cks == 1u ? FIELD_TICKS8 / 4u : cks == 2u ? FIELD_TICKS8 / 16u : 0u);
+        rx_all();
+        while (n--) {
+            if (++t_ld_cur > t_ld_max)
+                t_ld_max = t_ld_cur;
+            vbl_core();
+        }
+    } else {
+        t3_masked_fields(&t_clk, 0, 0, 0);
+    }
+    restore_irq(sr);
 }
 
 /* --------------------------------------------------------- pad block ---- */
@@ -408,7 +466,7 @@ static void wait_bundle(u16 pad)
         if (got)
             break;
         if (!dcd)
-            t_end();                            /* the call is gone: this console is alone */
+            WHY(4), t_end();                            /* the call is gone: this console is alone */
         if (++spins >= 0x40000u) {              /* the VBL clock stopped (masked caller): count polls instead */
             spins = 0;
             t_fields++;
@@ -423,6 +481,34 @@ static void wait_bundle(u16 pad)
     t_in_wait = 0;
 }
 
+#ifdef TDD3_DEBUG
+/* Rig-only build (never shipped; test_hook.py checks the release image has none of it): the rig writes an op and a
+ * run here on every console, far enough ahead that no console has reached it, and each applies it inside that run's
+ * step, so the change lands at the same run everywhere. 1: the stage is won, as 0x0602A4FC(60, 1) (or, if a request
+ * is already in flight with main state 0, that state becomes 1: val12's fix #3 for the STAGE14 boss); 2: everyone is
+ * down, 0x0602A4FC(60, 0) (the CONTINUE screen). */
+volatile u32 t_dbg_op, t_dbg_run, t_dbg_done, t_dbg_last;
+volatile u32 t_ld_run, t_ld_n, t_ld_log[64];
+volatile u32 t_ldx_calls, t_ldx_vb;   /* sync-read polls, those masked (SR.I 15) */
+
+static void dbg_step(void)
+{
+    u32 op = t_dbg_op;
+
+    if (!op || L.run != t_dbg_run)
+        return;
+    if (!REG16(TDD_EXIT_WORD)) {
+        REG16(TDD_EXIT_WORD) = 60;
+        REG8(TDD_MAIN_STATE) = op == 1;
+    } else if (op == 1 && !REG8(TDD_MAIN_STATE)) {
+        REG8(TDD_MAIN_STATE) = 1;
+    }
+    t_dbg_last = op | L.run << 8;
+    t_dbg_done++;
+    t_dbg_op = 0;
+}
+#endif
+
 /* One lockstep step (the frame hook and the pause loops): this run's pad goes up, this run's bundle comes in, the
  * three players' pads go into the game's block, the lockstep counter ticks. */
 static void __attribute__((noinline)) ls_step(void)
@@ -431,7 +517,7 @@ static void __attribute__((noinline)) ls_step(void)
     u16 pad, *row;
 
     sr = mask_irq();
-    pad = t3_to_wire((u32)t_acc | t_local);
+    pad = t3_up_pad(t_acc, t_local, t_fields - t_step_field);
     t_acc = 0;
     rx_all();
     ls_lead(&L);
@@ -450,12 +536,16 @@ static void __attribute__((noinline)) ls_step(void)
     put_x(chg ? 1u : REG8(TDD_PAD_CHANGED));
     players_auto();
     quit = t3_quit(row, t_present);
+#ifdef TDD3_DEBUG
+    dbg_step();
+#endif
     L.run++;
     restore_irq(sr);
     if (quit)
-        t_end();
+        WHY(1), t_end();
     if (t_cnt_owned)
         REG32(TDD_VBLCNT) += TDD_VBL_PER_FRAME;
+    t_step_field = t_fields;
 }
 
 /* -------------------------------------------------------------- hooks -- */
@@ -513,15 +603,40 @@ static void load_note(void)
 
 u32 tdd_load_c(u32 a0, u32 a1, u32 a2, u32 a3)
 {
+    u32 r;
+
     load_note();
-    return g_load(a0, a1, a2, a3);
+    t_ld_cur = 0;
+    t3_clk_restart(&t_clk);
+    r = g_load(a0, a1, a2, a3);
+#ifdef TDD3_DEBUG
+    t_ld_log[t_ld_n++ % 64] = REG32(TDD_STAGE_INDEX) << 16 | (t_ld_cur & 0xFFFF);
+    t_ld_run = L.run;
+#endif
+    return r;
+}
+
+/* The sync read loop's GFS_NwExecOne (0x060377B4, pool 0x06037818: every GFS_Load / GFS_Fread of the game, the stage
+ * and DUKSEGA loads among them, all with SR.I = 15): online each pass polls the field clock first, so a load keeps
+ * the FIFO read and the line alive whatever the drive's speed. */
+u32 tdd_ldexec_c(u32 h)
+{
+#ifdef TDD3_DEBUG
+    t_ldx_calls++;
+    t_ldx_vb += (get_sr() & 0xF0u) == 0xF0u;
+    if (t_active)
+#else
+    if (t_active)
+#endif
+        poll_field();
+    return (u32)g_ldexec(h);
 }
 
 /* The LOGO.OVL load: after the ending video (return PC 0x06028DAC) the game ends for everyone (val12 Quit). */
 u32 tdd_logo_load_c(u32 a0, u32 a1, u32 a2, u32 ret_pc)
 {
     if (t_active && tl_is_ending_logo_load(ret_pc, TDD_ENDING_PC))
-        t_end();
+        WHY(2), t_end();
     return tdd_load_c(a0, a1, a2, 0);
 }
 
@@ -555,12 +670,17 @@ u32 tdd_post_video_c(u32 a0, u32 a1, u32 a2, u32 a3)
     return g_postvideo(a0, a1, a2, a3);
 }
 
-/* BUG-F (val12): the in-stage pause loops run one step per iteration online. */
+/* BUG-F (val12): the in-stage pause loops run one step per iteration online. They have no frame wait of their own,
+ * so each iteration first waits for the next field: one step a field, as in play (unpaced they stepped as fast as
+ * bundles came, 2.5 runs a field on the rig, and flooded the line). */
 void tdd_pause_tick_c(void)
 {
     g_pausesnd();
-    if (tl_pause_action(t_active) == TL_PAUSE_EXCHANGE)
+    if (tl_pause_action(t_active) == TL_PAUSE_EXCHANGE) {
+        while (t_fields == t_step_field)
+            poll_field();
         ls_step();
+    }
 }
 
 /* val7: CONTINUE No, its countdown, or its own A+B+C+Start: the game ends for everyone; Yes is native. */
@@ -568,7 +688,7 @@ u32 tdd_continue_c(u32 a0, u32 a1, u32 a2, u32 a3)
 {
     u32 r = g_continue(a0, a1, a2, a3);
     if (tl_continue_action(t_active, r) == TL_CONT_QUIT)
-        t_end();
+        WHY(3), t_end();
     return r;
 }
 
@@ -704,6 +824,7 @@ TDD_THUNK(tdd_pause_tick, tdd_pause_tick_c);
 TDD_THUNK(tdd_continue, tdd_continue_c);
 TDD_THUNK(tdd_exitreq, tdd_exitreq_c);
 TDD_THUNK(tdd_post_video, tdd_post_video_c);
+TDD_THUNK(tdd_ldexec, tdd_ldexec_c);
 extern void tdd_softreset(void);
 const u32 tdd_softreset_vec = (u32)tdd_softreset;   /* the game reads *vec */
 /* tdd_logo_load: like TDD_THUNK, plus r7 = the caller's PR (return address) */

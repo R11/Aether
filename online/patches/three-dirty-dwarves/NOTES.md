@@ -24,12 +24,14 @@ GAMEINFO, the IP, the library and /RALLY/0, so it changes with every hook build.
 ## What it hooks, and why
 
 val12 changed 45 words of the original game (measured: a byte diff of all 18 code images, original disc vs val12; the
-same 45 as its yaml). mk3dd points each at this hook, keeps it, or puts the original word back:
+same 45 as its yaml). mk3dd points each at this hook, keeps it, or puts the original word back, and changes one word
+val12 left alone (the sync read loop's, below): 46 sites.
 
 | val12 site(s) | here |
 |---|---|
 | frame sync 0x0602E8F4, VBL-IN 0x0602904C, SMPC parser 0x0602EC0C, FS init 0x06028E54 | hook entries: bring-up at the first frame, one `ls_step` per frame, the VBL drains the UART and keeps the line alive, the parser gate (Joe's `tl_gate`) |
-| 11 load-by-name words, LOGO load 0x06028E7C, DUKSEGA load/post-video | one old-run STALL before each load (the game loads masked); the ending quit; the INTRO skip (val12 `tl_video_skip`) |
+| 11 load-by-name words, LOGO load 0x06028E7C, DUKSEGA load/post-video | one old-run STALL before each load; the ending quit; the INTRO skip (val12 `tl_video_skip`) |
+| (not val12's) 0x06037818, GFS_NwExecOne in the sync read loop 0x060377B4 (every GFS_Load/Fread: the stage and DUKSEGA loads, all with SR.I = 15) | the masked-field clock: the FIFO read and a keepalive every 15 fields however long the load (below) |
 | pause loops, CONTINUE, exit request, LOGO soft reset, pad resets, cdgate (0BOOT + STAGE14), R1 fade (0x0602E950/54) | val12's rules, unchanged |
 | LOGO's 5 BUP words | no backup RAM online (below) |
 | DUKSEGA VBL 0x060605EC | VBL keepalive during videos |
@@ -55,8 +57,18 @@ same 45 as its yaml). mk3dd points each at this hook, keeps it, or puts the orig
 - **Hook memory:** 0x060FC100-0x060FF968 (val12's XBLIBNET + halter file area, one copy now; code, data, bss shipped as
   zeros; `hook.ld` asserts the end); the stub zeroes 0x060FF968-0x06100000 and restores the XOS header to 0x060FC000
   (zeroed after it). val12's old glue in region A stays on the disc, unreferenced.
-- **Keepalive:** an old run every 15 fields while not stepping (the template used 30): 3DD plays videos and loads
-  masked for long stretches, and the rig runs slower than real time against the helper's 1.5 s wall-clock rule.
+- **Keepalive:** an old run every 15 fields while not stepping (the template used 30). Videos and the loading screens
+  keep the VBL, so the VBL sends it. The game reads files with SR.I = 15, so there the sync read loop's GFS_NwExecOne
+  (pool 0x06037818, its only reference) polls the SH-2 FRC (SH7604 manual 11.2.1/11.3: FRCH then FRCL, masked; TCR's
+  clock, phi/8 by default, 55,983 ticks a field at 26.8435 MHz) and does the VBL's work for each whole field that went
+  by: the FIFO is read on every poll and a keepalive goes every 15 fields, whatever the drive's speed. Polls come
+  about 50 a field in a load (measured), far inside the FRC's 19.5 ms wrap. VDP2's TVSTAT VBLANK is no clock here: it
+  reads 1 for the whole load (measured: 66 polls a field, all 1). The game uses the FRT only for its slave's input
+  capture (TIER, FTCSR at 0x0602B9xx) and never writes TCR or the counter (no FE12-FE16 literal in its code).
+- **Pause:** the pause loops step once a field (they have no frame wait: unpaced they stepped as fast as bundles came).
+- **A step's pad:** the presses since the last step, but after more than 8 fields without a step (a load, the loading
+  and STAGE CLEARED screens, a video) only the pad now: presses spread over seconds added up to A+B+C+Start and ended
+  a rig session (below).
 - **Session end:** P1's A+B+C+Start (the room creator takes seat 1; the hook has no other notion of "host"), the
   ending, CONTINUE No / timeout, the helper's RESET (LEAD 0x40 says we take it), or carrier lost while waiting: SYSRES.
 - **D24/D25:** every game routine is called through a volatile pointer; every entry the game calls goes through val12's
@@ -64,41 +76,79 @@ same 45 as its yaml). mk3dd points each at this hook, keeps it, or puts the orig
 
 ## Evidence
 
-- `test_hook.py`: 12 logic cases (wire bundles, spans, rate, reset, bad packets, packets vs `ls_up`, send rule, seed
-  1-3 seats, the pad-word mapping over all 8,192 words, local pad, pad map, quit, a bundle through Joe's
-  `tl_pad_write`) against `sbhelper.py`'s own encoders; 16 mutants, each fails its case. Written first: against a stub
-  `tdd3_logic.h` 6 cases were RED (measured). With `TDD3_DISC`/`TDD3_VAL12`/`TDD3_SWB` set it also checks the built
-  disc's 45 sites, stub tables, hook image and title, and that mk3dd refuses a val12 file with one bit changed.
+- `test_hook.py`: 14 logic cases (the 12 below, the masked-field clock, a step's pad) against `sbhelper.py`'s own
+  encoders; 22 mutants, each fails its case (the clock and pad cases were RED against stubs first, measured). With
+  `TDD3_DISC`/`TDD3_VAL12`/`TDD3_SWB` set it checks the built disc's 46 sites, stub tables, hook image and title, that
+  mk3dd refuses a val12 file with one bit changed, and that build/hook.sym has none of the rig-only build's symbols
+  (and build/dbg's has them). The 12: wire bundles, spans, rate, reset, bad packets, packets vs `ls_up`, send rule,
+  seed 1-3 seats, the pad-word mapping over all 8,192 words, local pad, pad map, quit, a bundle through `tl_pad_write`.
 - Offline smoke (one kit Beetle console, LOADER boot with Start held): the SEGA logo, then the title at frame 2400 (no
-  INTRO before it), then STAGE1 play; BUP works offline (F54 = 1).
-- Emulator rig (2026-12-02; R11-style `rignet.py` adapted, in the scratch dir, not in this folder): three Windows
-  modem-kit Beetle consoles booting the built disc cold, each switchboard dialling its own Aether sbhelper (session
-  file P1-P3, pad 2, the kit's modeled CONNECT, bytes paced 16 per 2 emulated fields at 14400-baud spacing). All three
-  hooks took the mailbox (session from frame 1468 on each); P1's Start took the title to STAGE1 with three dwarves;
-  P2's Start paused the game (PAUSE on screen at frame 4500, runs advancing in the pause loop). 12,000 frames per console: 0 desyncs (the host's hash compare) and the
-  same bundle digest on all three helpers for bundles 0-9599 (`840ff84ed465f32c`); 0 rx errors, 0 bad packets,
-  2-3 go-backs per helper. The session ended only when the rig stopped the emulators. Quit run: P1 holding
-  A+B+C+Start, all three consoles left the session at the same run (2260) and reset; helpers logged "our Saturn was
-  reset". That run logged 24/43/73 kit FIFO overruns and at most 1 rx error per console with 0 desyncs (bundles 0-1799 equal).
-  Seat-drop run: consoles 2 and 3 stopped at session frame 3000; the host logged "only one Saturn is left playing;
-  our Saturn's hook resets the console at run 1757" and console 1 left the session (run 1761) within a second.
-  The rig's input delay settled at 18-29 frames (Keriotosse's rig: 8-10).
-  Stages past STAGE1, CONTINUE and the ending were not reached by any run; no run checked a video played online; no
-  two-console session (seat 3 absent) was run.
+  INTRO before it), then STAGE1 play; BUP works offline (F54 = 1). Offline, a STAGE1 clear (the exit request written)
+  shows STAGE CLEARED, waits for Start (pressed 280 or 900 frames in: both go on) and loads STAGE2 (PIT BULLY).
+- Emulator rig (2026-12-02, scratch, not in this folder: `rig3dd2.py`, `metrics.py`): three (or two) Windows modem-kit
+  Beetle consoles booting the disc cold, each switchboard dialling its own Aether sbhelper (session file, pad 2, the
+  kit's modeled CONNECT, 16 bytes into each Saturn every 2 emulated fields at 14400-baud spacing). Every number below
+  is rig-tier: emulated drive timing, a shared PC at 100% CPU. Two rig options make runs comparable: every console held
+  to 20 fields per wall second, and the helpers run as a copy with 10x Saturn-silence limits (15/60/30 s), because
+  host stalls of several seconds ended sessions with the stock 1.5 s rule in both builds alike; the hook's own silence
+  is then measured in emulated fields. Base = commit 703d8b2's disc, run at the same time as the new one:
+
+  | 12,000 frames, P2 pauses at session frame 3000 and 3200 | base (093B70B6) | new |
+  |---|---|---|
+  | longest stretch the hook's field count stood still (masked) | 164 fields (STAGE1 load) | 25 (a copy after the load, no read) |
+  | longest stretch a console sent nothing | 149 fields | 29 |
+  | UART overruns in the session (P1/P2/P3) | 24/0/0 | 0/0/0 |
+  | runs per field in the pause (most, any 120 fields) | 2.0-2.3 (earlier runs 4.2-5.3) | 1.0 |
+  | sticky "every 5 runs" switch (helpers) | 2 of 3 | 0 of 3 |
+  | input delay (host, frame-weighted median / at the end) | 28 / 27 | 9 / 10 |
+  | desyncs / bundle digests | 0 / equal to 8999 | 0 / equal to 7799 |
+
+  Why the delay was high: the masked STAGE1 load overran the FIFO and stretched the helper's round-trip samples, and
+  the unpaced pause flooded the line (round trips 534-880 ms, then the helper's session-long switch to a pad every 5
+  runs adds 4 frames); with both fixed the round trips were 319-417 ms and the delay matched Keriotosse's rig (8-10).
+  Base under the stock helper and the same load: one run lost a console to a 6.0 s silence in the STAGE1 load (the
+  old open risk, seen), others to the pause flood.
+  The final build (match B7F17C39, the pad rule below added) alone on the same rig: 12,000 frames, 0 desyncs, digests
+  equal to bundle 7799, delay median 8 (17 at the end after one late raise), 0 overruns, longest silence 29 fields.
+- Masked loads measured by the hook (fields counted masked, the longest load of each stage, in the order the game
+  played them): STAGE1 126, STAGE2 92, STAGE3 119, STAGE6 78, STAGE4 123, STAGE13 60, STAGE5 114, STAGE12 53, STAGE11 80,
+  STAGE8 100, STAGE7 114, STAGE15 94, STAGE10 77, STAGE9 101, STAGE14 99: at most 126 fields (2.1 s) on Beetle's CD
+  timing. A real drive's seeks and retries are slower; that now only lengthens the load.
+- Stages, CONTINUE, ending (the rig-only build: `./build.sh debug`, `TDD3_DEBUG`, never shipped; the rig writes an op
+  and a run ahead into every console and each applies it inside that run's step: 1 the stage is won as
+  0x0602A4FC(60, 1), 2 everyone is down as (60, 0)): STAGE1 cleared online, STAGE CLEARED, P1's Start, a video
+  (DUKSEGA, 22 fields), the PIT BULLY loading screen, STAGE2 play on all three consoles, digests equal. CONTINUE: the
+  countdown ran out and all three consoles reset at one run (2275); with P1 taking Yes the stage reloaded and play
+  went on, and the next CONTINUE's timeout reset all three at one run (2621).
+  All 15 stages in one session (16 ops; each stage played ~20 runs, then won; P1's Start on each STAGE CLEARED): every
+  stage loaded on all three consoles, digests equal at all 20 checkpoints to bundle 11999, 0 desyncs, 0 overruns.
+  After the last stage main state 4 (the ending), the ending video played online on every console (Cinepak frames on
+  screen, 15,307-15,421 fields, the VBL keepalive running: no console silent longer than 30 fields), then the LOGO load
+  at 0x06028DAC ended the session: consoles 2 and 3 reset there (run 12167); console 1, slower in wall time on the rig,
+  was still in its video and took the helper's RESET when the others left (consoles run at one speed on hardware).
+  Videos between stages ran 22 fields: the rig's random presses skip them (native).
+  Found and fixed on the way: presses during a load or a loading screen (no steps for seconds) were OR'ed into the next
+  step's pad; the rig's P1 pressed A, B, C and Start at different moments and the first step after the STAGE2 load
+  carried A+B+C+Start, which ended the session on all three consoles at one run (1374; the rig-only build's reason
+  word said "quit"). A step's pad now drops presses older than 8 fields (`t3_up_pad`).
+- Two consoles (a 2-seat session, P3 unplugged): 9,000 frames with P2's pause, 0 desyncs, digests equal to bundle
+  4799, delay median 10, 0 overruns.
+- Earlier (703d8b2, paths unchanged since): P1's A+B+C+Start reset all three at one run (2260); with two consoles
+  stopped the host reset the last one (run 1757).
 
 ## Open
 
 - Real hardware: not run.
 - Inherited from val12, not re-measured here: R5 (counter +1 per step), R6 (fade spins without a step), R13, the
-  heap carve's high-water (R1 of its NOTES), STAGE4-7/9-15 never reached by a run.
+  heap carve's high-water (R1 of its NOTES). Every stage was reached, but each was won by the rig-only build ~20 runs
+  in: the bosses, a natural win and STAGE14's boss race (val12's fix #3) were not played.
 - "Only one Saturn left ends the game": the hook takes the helper's RESET (case `reset`; live on the rig above).
   sbhelper.py's working tree (edited alongside this port) resets the last Saturn on the host (`seat_left` ->
   `end(LS_ALONE, reset=True)`) and on a non-host when the room's game ends (`end` -> `_reset_saturn` when `over` and
   the room's session); only the host path was exercised. In a room game the host's Saturn leaving ends the game for
   everyone, however many remain: the host helper is the relay.
-- Masked loads: one old-run STALL before each load buys the helper's 6 s; a stage load longer than that on a real
-  drive would end the console's session. FIFO overruns during masked phases are recovered by the helper's go-back
-  (measured above), not prevented.
+- Masked work outside the read loop is not covered: after the STAGE1 load the game copies for 25 fields with no read
+  (fixed CPU work, 0.4 s, inside the helper's 1.5 s). The longest load on a real drive is not measured.
 - The Satiator's behaviour after SYSRES under Aether (back to the switchboard image, or to the menu) is not measured.
 
 ## Credits

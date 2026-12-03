@@ -70,6 +70,7 @@ SITES = [
     ("0", 0x0602E950, 0x0605E508, 0x06040B38, "_tdd_fchg"),
     ("0", 0x0602E954, 0x0605E51E, 0x0602F4F8, "_tdd_fstep"),
     ("0", 0x06029F24, 0x060FBFFC, 0x060FFFFC, "keep"),          # heap carve: the hook lives above it
+    ("0", 0x06037818, 0x06037AFC, 0x06037AFC, "_tdd_ldexec"),   # the sync read loop (not a val12 site): masked loads
     ("LOGO/LOGO.OVL", 0x060619F0, 0x0605E5A4, 0x060347FC, "_tdd_load"),
     ("LOGO/LOGO.OVL", 0x06061B0C, 0x0605E5A4, 0x060347FC, "_tdd_load"),
     ("LOGO/LOGO.OVL", 0x06061648, 0x060FBFFC, 0x060FFFFC, "keep"),
