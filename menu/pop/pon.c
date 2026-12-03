@@ -8,12 +8,16 @@
  * each 64 x 64 output row written to VDP1 VRAM (a 2 x 2 average at 2.5:1) as soon as its source rows are in: the tile
  * fills in from the top. The blob's CRC is checked at its end (art.c's rule): a bad one shows the drawn tile instead.
  * ART.PAK is the one file open besides the music (the 2-file rule: om_art_lend closed the art job's before the open),
- * refilled between the reads, and closed when the art is in or the popup closes. BSD-3-Clause. */
+ * refilled between the reads, and closed when the art is in or the popup closes.
+ * 2026-12-03 (hardware: the tiles' art was very slow to show): a folder whose art is one of the Card Manager's shipped
+ * logos -- its row a hero alone, 160 x 160, with the CRC of a logo baked into DIAG.BIN at build time (pontiles.h) -- is
+ * drawn from the bake at open, whole, with no card read; any other art (a user's own logo) is read as above. */
 #include <string.h>
 #include "audio.h"
 #include "omlayout.h"
 #include "pdraw.h"
 #include "ponline.h"
+#include "pontiles.h"
 #include "popabi.h"
 #include "satiator.h"
 #include "sd.h"
@@ -33,6 +37,49 @@ static void close_art(void)
 {
     if (s_fd >= 0) s_close(s_fd);
     s_fd = -1;
+}
+
+/* the bake a FOLDER row is, or NULL: the shape the Card Manager writes for a 160 x 160 logo (hero alone, square) and
+ * the hero's CRC (blob_crc: the row's blobs, here the hero's alone) one of the shipped logos' */
+static const om_pon_bake *baked(const om_art_entry *e)
+{
+    uint32_t i;
+    if (e->flags != (OM_ART_HERO | OM_ART_SQUARE) || e->hero_w != HERO_W || e->hero_h != HERO_W) return 0;
+    for (i = 0; i < OM_PON_NBAKE; i++)
+        if (om_pon_bakes[i].crc == e->blob_crc) return &om_pon_bakes[i];
+    return 0;
+}
+
+static uint16_t dim(uint16_t c, uint16_t bg)       /* a dimmed folder's art: 3/8 over the panel's colour */
+{
+    uint32_t r = ((c & 31u) * 3u + (bg & 31u) * 5u) >> 3, g = ((c >> 5 & 31u) * 3u + (bg >> 5 & 31u) * 5u) >> 3,
+             b = ((c >> 10 & 31u) * 3u + (bg >> 10 & 31u) * 5u) >> 3;
+    return (uint16_t)(0x8000u | b << 10 | g << 5 | r);
+}
+
+/* tile t from bake k: its palette (dimmed as out_row would), the PackBits indices unpacked a row at a time into VRAM.
+ * The stream is the build's own (DIAG.BIN's CRC checked at load), bounded here all the same: 0 when it does not make
+ * exactly the tile */
+static int bake_tile(uint32_t t, const om_pon_bake *k)
+{
+    const om_pon *o = &s_on;
+    uint16_t pal[256], row[OM_PO_ART];
+    const uint8_t *p = k->rle, *end = k->rle + k->nbytes;
+    uint32_t i, x = 0, y = 0, n, lit = 0, run = 0, d = !om_po_ready(&o->m, t);
+    if (!k->ncolors || k->ncolors > 256u) return 0;
+    for (i = 0; i < k->ncolors; i++) pal[i] = k->pal[i] && d ? dim(k->pal[i], o->bg) : k->pal[i];
+    while (y < OM_PO_ART) {
+        if (!lit && !run) {                          /* the next PackBits code */
+            if (p + 2 > end) return 0;
+            n = *p++;
+            if (n < 128u) lit = n + 1u; else run = 257u - n;
+        }
+        if (p >= end || *p >= k->ncolors) return 0;
+        row[x] = pal[*p];
+        if (lit) { lit--; p++; } else if (!--run) p++;
+        if (++x == OM_PO_ART) { om_v1_write(o->tex[t] + y * OM_PO_ART * 2u, row, OM_PO_ART); x = 0; y++; }
+    }
+    return p == end && !lit && !run;
 }
 
 int om_pon_open(const om_pop_req *r, char *why, uint32_t why_cap)
@@ -60,6 +107,12 @@ int om_pon_open(const om_pop_req *r, char *why, uint32_t why_cap)
         om_folder_key(r->tree->fpath[r->bucket[t]], key);
         if (om_artpak_find(r->art, key, 0, &o->e[t]) && (o->e[t].flags & OM_ART_HERO) && o->e[t].hero_w == HERO_W &&
             o->e[t].hero_h == HERO_W && om_art_check(r->art, &o->e[t]) == OM_OK) {
+            const om_pon_bake *k = baked(&o->e[t]);
+            if (k && bake_tile(t, k)) {              /* a shipped logo: whole now, nothing to read */
+                o->art[t] = OM_PON_READY;
+                o->rows[t] = OM_PO_ART;
+                continue;
+            }
             o->art[t] = OM_PON_LOADING;
             o->pos[t] = om_art_blob_pos(r->art, o->e[t].hero_sec);
         }

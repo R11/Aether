@@ -172,6 +172,29 @@ def online_files(folder_id: int) -> tuple[list, list, list, dict[str, bytes]]:
     return recs, ents, folders, files
 
 
+# --soak ponline (2026-12-03, the Aether Online popup's folder art): the three online buckets, a game in each, their
+# FOLDER art in ART.PAK made from the Card Manager's shipped logos (what it writes for them: pon.c draws these from
+# DIAG.BIN's bakes, no card read). The pad: A on the root's Aether Online row (row 0) opens the popup, B two frames
+# later closes it, again every 25 frames -- a capture that shows the popup shows it at most 2 frames after it opened.
+SOAKS["ponline"] = [("", 1, 20), ("A", 1, 3), ("B", 1, 2)]
+PONLINE_BUCKETS = ("AetherOnlineGames", "XBAND & NetLink", "Online Homebrew")
+
+
+def ponline_files(folder_id: int) -> tuple[list, list, dict[str, bytes]]:
+    """--soak ponline's buckets: (LIBRARY.IDX entries, folders, files) with ART.PAK's three FOLDER rows"""
+    from .artpak import ArtEntry, folder_art_key, write_artpak
+    from .pontiles import ART, NAMES
+    folders = [Folder(b, 0) for b in PONLINE_BUCKETS]
+    ents, files, art = [], {}, []
+    for i, (b, n) in enumerate(zip(PONLINE_BUCKETS, NAMES)):
+        path = f"{b}/game{i}.iso"
+        ents.append(LibEntry(path, "", area_flags=region_flags_from("U"), image_type=2, folder_id=folder_id + i))
+        files[path] = b""
+        art.append(ArtEntry(folder_art_key(b), 0, None, Image.open(ART / f"{n}_folder.png").convert("RGB"), None, i))
+    files["aether/ART.PAK"] = write_artpak(art, DATE)
+    return ents, folders, files
+
+
 DISCSET_FOLDER = "Panzer Saga"   # --soak discset: "Panzer Saga/Disc 1/panzer1.cue", ".../Disc 2/panzer2.cue", set 1
 
 
@@ -320,6 +343,8 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
     if soak == "import" and not popup_script:    # Settings > Manage / Import Saves' card
         popup_script = "settings"
     games = _games()
+    if soak == "ponline":                        # room for the three heroes: 21 games (FAVS and RECENT's still there)
+        games = games[:21]
     if popup_script:                             # the launch panel's card with its stub (a failed popup hands off)
         tool_script = True
     if return_script:                            # as --tool-script, then the round trip back (fakepad.c k_ret*)
@@ -371,6 +396,11 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         ents = sorted(ents + oents, key=lambda e: (e.folder_id, e.path.encode()))
         folders += ofolders
         files.update(ofiles)
+    if soak == "ponline":                        # the online buckets and their FOLDER art
+        pents, pfolders, pfiles = ponline_files(len(folders))
+        ents = sorted(ents + pents, key=lambda e: (e.folder_id, e.path.encode()))
+        folders += pfolders
+        files.update(pfiles)
     if game_script or pgload_script or launch_script:   # M6 Task 18 / launch panel: game 0 has a System ID, so it
                                                           # has a game id (the panel bails to a direct launch without
                                                           # one, folders.c pg_open_selected)
@@ -471,6 +501,10 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
                                                               panel_alpha=panel_alpha).encode()
     if loading or tool_script:                  # the cover's room in the blob
         del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
+    if soak == "ponline":                        # three heroes' room (153,600 B): no theme, music or VRTILES.BIN
+        del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
+        files.pop("aether/MUSIC/BGM.MUS", None)
+        files.pop("aether/VRTILES.BIN", None)
     if soak == "online":                         # two covers' room in the blob (the online soak visits no theme)
         del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
         files.pop("aether/MUSIC/BGM.MUS", None)

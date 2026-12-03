@@ -561,6 +561,12 @@ def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:
     lib = pout / "libmenu.a"
     run([PFX + "ar", "rcs", lib, *members])
     diag_objs = [o for o in objs if o.name in {f"pop_{Path(n).stem}.o" for n in DIAG_SRCS}]
+    # 2026-12-03: the Aether Online popup's baked folder tiles (pon.c, pontiles.h), made now from the Card Manager's
+    # shipped logos (tools/omsat/pontiles.py), so they are always the art it writes; DIAG.BIN only
+    from omsat import pontiles
+    gen = pout / "pontiles.c"
+    gen.write_text(pontiles.c_source(pontiles.bakes()), newline="\n")
+    diag_objs += _compile([gen], pout, pflags + ["-Os"])
     shared = [o for o in objs if o.name in DIAG_SHARED]   # in both images (each its own copy, its own .bss)
     menu_syms = nm_symbols(menu_elf)
     imgs, patch = [], {}

@@ -80,6 +80,9 @@ CFLAGS_test_pabout := -I../pop
 # 2026-12-02: the Aether Online popup (A on the library's Aether Online row): its model, layout and VDP1 share
 EXTRA_test_ponline := ../pop/ponline.c ../pop/pgeom.c
 CFLAGS_test_ponline := -I../pop
+# 2026-12-03: its folder art -- the shipped logos baked into DIAG.BIN (tools/omsat/pontiles.py), else read from ART.PAK
+EXTRA_test_ponbake := ../pop/pon.c ../pop/ponline.c $(GEN)/pontiles.c
+CFLAGS_test_ponbake := -I../pop -I../ui -I../views -Istub -DOM_SV_POPUP
 EXTRA_test_fakefs := $(SDW) ../app/fake/fakesat.c ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c
 CFLAGS_test_fakefs := -I../app/fake
 # 2026-11-23 hardware report (a 699-name card root hung the library load): the real loader over a large fake card
@@ -144,6 +147,11 @@ $(GEN)/libupd_cases.inc: gen_libupd.py ../../contract/fixtures/scan_tree.json ..
 	mkdir -p $(GEN)
 	python3 gen_libupd.py $@
 $(GEN)/test_libupd: $(GEN)/libupd_cases.inc
+
+$(GEN)/pontiles.c $(GEN)/ponheroes.inc: ../../tools/omsat/pontiles.py $(wildcard ../../manager/VibeMenuCardManager.Core/Online/Art/*_folder.png)
+	mkdir -p $(GEN)
+	cd ../../tools && python3 -m omsat.pontiles --c ../build/host-tests/pontiles.c --heroes ../build/host-tests/ponheroes.inc
+$(GEN)/test_ponbake: $(GEN)/pontiles.c $(GEN)/ponheroes.inc
 
 $(GEN)/%: %.c th.h $(SRCS) $(SDW) $(wildcard $(SRC)/*.h) $(GEN)/cases.inc
 	$(CC) $(CFLAGS) $(CFLAGS_$*) -o $@ $< $(SRCS) $(EXTRA_$*)
