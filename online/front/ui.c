@@ -1,4 +1,5 @@
-/* ui.c - the switchboard's shell for saturn-vdp2: NBG0 cell mode set up by register, no SGL. Aether's colours. */
+/* ui.c - the switchboard's shell for saturn-vdp2: NBG0 cell mode set up by register, no SGL. Aether's colours, over the
+ * menu's Saturn theme gradient (one back-screen colour a line, as screen.c draws it). */
 
 #include <stdint.h>
 #include <string.h>
@@ -15,11 +16,18 @@
 
 #define CHAR_OFF 0x0000u    /* font: 95 cells x 32 bytes */
 #define PNT_OFF  0x4000u    /* one 64x64 page of 1-word names */
-#define BACK_OFF 0x6000u    /* back screen colour word */
+#define BACK_OFF 0x6000u    /* the back screen's 224 line colours */
 
 #define RGB(r, g, b) ((uint16_t)(0x8000u | ((b) << 10) | ((g) << 5) | (r)))
 
 static uint16_t s_shadow[UI_ROWS * UI_COLS], s_frame[UI_ROWS * UI_COLS];
+
+/* the menu's Saturn theme (menu/src/theme.c): (28,60,140) at the top to (10,20,56) at the foot, as rgb555 */
+static uint16_t grad(int y)
+{
+    int r = 28 + (10 - 28) * y / 223, g = 60 + (20 - 60) * y / 223, b = 140 + (56 - 140) * y / 223;
+    return (uint16_t)(0x8000u | (uint16_t)(b >> 3) << 10 | (uint16_t)(g >> 3) << 5 | (uint16_t)(r >> 3));
+}
 
 static saturn_result_t pal_init(void* ctx)
 {
@@ -32,7 +40,7 @@ static saturn_result_t pal_init(void* ctx)
     for (int i = 0; i < 6 * 16; i++) CRAM16[i] = 0;
     for (int b = 0; b < 6; b++) CRAM16[b * 16 + 15] = fg[b];
     saturn_font_to_4bpp(15, (uint8_t*)(0x25E00000u + CHAR_OFF));
-    VRAM16[BACK_OFF / 2] = UI_BG;
+    for (int y = 0; y < 224; y++) VRAM16[BACK_OFF / 2 + y] = grad(y);
     memset(s_shadow, 0, sizeof(s_shadow));
 
     VDP2_REG(0x10) = 0x0044;   /* CYCA0: T0-T1 NBG0 names, T2-T3 NBG0 characters */
@@ -49,7 +57,7 @@ static saturn_result_t pal_init(void* ctx)
     VDP2_REG(0x42) = VDP2_REG(0x40);
     VDP2_REG(0x78) = 0x0001;   /* zoom 1.0 */
     VDP2_REG(0x7C) = 0x0001;
-    VDP2_REG(0xAC) = 0x0000;   /* back screen: one colour at BACK_OFF */
+    VDP2_REG(0xAC) = 0x8000;   /* back screen: a colour a line from BACK_OFF (ST-058-R2 7, BKCLMD) */
     VDP2_REG(0xAE) = (uint16_t)(BACK_OFF / 2);
     VDP2_REG(0xF8) = 0x0007;   /* NBG0 priority */
     VDP2_REG(0x20) = 0x0001;   /* BGON: NBG0 */
@@ -62,7 +70,7 @@ static void pal_shutdown(void* ctx) { (void)ctx; }
 static saturn_result_t pal_flush(void* ctx, uint16_t bg, const saturn_vdp2_text_t* t, uint16_t n)
 {
     (void)ctx;
-    VRAM16[BACK_OFF / 2] = bg;
+    (void)bg;                  /* the gradient stands for UI_BG */
     memset(s_frame, 0, sizeof(s_frame));
     for (uint16_t i = 0; i < n; i++) {
         uint16_t pos = (uint16_t)(t[i].row * UI_COLS + t[i].col);

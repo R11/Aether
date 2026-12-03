@@ -1384,6 +1384,7 @@ static void poll_rooms(panel_t* p)
     }
     if (!p->have_room) return;
     if (p->opening && p->room.handle) {
+        p->room_card = p->opening == 2 && starting(p);   /* (Aether) booted into the room's start: the status card */
         p->opening = 0;
         if (p->screen != PANEL_S_ROOM && p->screen != PANEL_S_ASK) go(p, PANEL_S_ROOM);
     } else if (p->opening == 2) {
@@ -1826,6 +1827,11 @@ int panel_input(panel_t* p, unsigned pressed)
     p->follow = 0;
     if (p->screen == PANEL_S_BUSY) return PANEL_EV_NONE;
     if (p->screen == PANEL_S_MESSAGE) { back(p); return PANEL_EV_NONE; }
+    if (p->room_card) {                     /* (Aether) the room's start card: any button shows the room */
+        p->room_card = 0;
+        p->dirty = 1;
+        if (p->screen == PANEL_S_ROOM && starting(p)) return PANEL_EV_NONE;
+    }
     if (p->screen == PANEL_S_NAME) return name_input(p, pressed);
     if ((pressed & PANEL_START) && p->screen == PANEL_S_ROOM) {     /* START starts the game for the host */
         int k = find_row(p, R_START);
@@ -1937,30 +1943,72 @@ static const char* hints(const panel_t* p)
     return "A: OK  B: Back";
 }
 
+/* (Aether) The room's start as the status card, while this console waits for the others: the game, whose room, who is
+ * still loading. Not for the host while the start waits on its choice (the room's list has the choices). */
+static int room_card_up(panel_t* p)
+{
+    if (p->room_card && (p->screen != PANEL_S_ROOM || !starting(p) || (i_host(p) && p->room.phase == SB_PH_WAITING)))
+        p->room_card = 0;
+    return p->room_card;
+}
+
+static void draw_room_card(panel_t* p, const panel_draw_t* d)
+{
+    static char status[40], detail[100];
+    const sb_room_t* r = &p->room;
+    pb_t s;
+    int n = 0;
+    panel_card_t c = { PANEL_CARD_ROOM, panel_title(p, r->game), status, detail, "Press any button for the room" };
+    pb(&s, status, sizeof(status));
+    if (i_host(p)) ps(&s, "Your room");
+    else { ps(&s, "Joining "); ps(&s, host_name(p)); ps(&s, "'s room"); }
+    pb(&s, detail, sizeof(detail));
+    for (int i = 0; i < r->n; i++) {
+        const sb_member_t* m = &r->row[i];
+        if (m->seat == SB_SEAT_INVITED || !(m->flags & SB_M_LOADING)) continue;
+        ps(&s, n++ ? ", " : "Waiting for ");
+        ps(&s, mname(p, m));
+    }
+    if (!n) ps(&s, r->phase == SB_PH_WAITING && !i_host(p) ? "Waiting for the host" : "Everyone is in");
+    else if (sbc_room_secs != 0xFF) { ps(&s, " \x7F "); pnum(&s, sbc_room_secs); ps(&s, " s"); }
+    d->card(d->user, &c);
+}
+
 void panel_draw(panel_t* p, const panel_draw_t* d)
 {
     p->dirty = 0;
     d->begin(d->user);
-    if (p->screen == PANEL_S_MESSAGE) {
+    if (p->screen == PANEL_S_MESSAGE && d->card) {
+        panel_card_t c = { PANEL_CARD_MESSAGE, p->msg_title, p->msg, 0, "A: OK" };
+        d->card(d->user, &c);
+    } else if (p->screen == PANEL_S_MESSAGE) {
         draw_message(p, d);
+    } else if (p->screen == PANEL_S_BUSY && d->card) {
+        panel_card_t c = { PANEL_CARD_BUSY, 0, p->caption,
+                           p->loading && p->loading != SB_PICK_LOBBY && my_room(p) ? back_text() : 0, 0 };
+        d->card(d->user, &c);
     } else if (p->screen == PANEL_S_BUSY) {
         d->window(d->user, 40, 88, 240, 48);
         d->text(d->user, 46, 92, PANEL_CAPTION, p->caption);
         if (p->loading && p->loading != SB_PICK_LOBBY && my_room(p))
             d->text(d->user, 52, 112, PANEL_INK, back_text());
+    } else if (d->card && room_card_up(p)) {
+        draw_room_card(p, d);
     } else {
         scroll(p);
         int pin = pinned(p), n = p->n - p->top;
         if (n > PANEL_LIST_ROWS - pin) n = PANEL_LIST_ROWS - pin;
         memcpy(p->view, p->row, sizeof(p->view[0]) * (size_t)pin);
         memcpy(p->view + pin, p->row + p->top, sizeof(p->view[0]) * (size_t)n);
-        d->window(d->user, 8, 8, 304, 208);
-        d->text(d->user, 14, 12, PANEL_CAPTION, p->caption);
+        /* (Aether) the window inside the title-safe area; the hints on its last row */
+        int fy = PANEL_WIN_Y + PANEL_WIN_H - 12, right = PANEL_WIN_X + PANEL_WIN_W - 8;
+        d->window(d->user, PANEL_WIN_X, PANEL_WIN_Y, PANEL_WIN_W, PANEL_WIN_H);
+        d->text(d->user, PANEL_WIN_X + 6, PANEL_WIN_Y + 4, PANEL_CAPTION, p->caption);
         const char* h = hints(p);
-        d->text(d->user, 16, 216, PANEL_CAPTION, h);
+        d->text(d->user, PANEL_WIN_X + 8, fy, PANEL_GREY, h);
         if (p->host->footer) {
-            int room = 36 - (int)strlen(h) - 2, len = (int)strlen(p->host->footer);
-            if (room > 0) d->text(d->user, 304 - 8 * (len < room ? len : room), 216, PANEL_CAPTION,
+            int room = (PANEL_WIN_W - 16) / 8 - (int)strlen(h) - 2, len = (int)strlen(p->host->footer);
+            if (room > 0) d->text(d->user, right - 8 * (len < room ? len : room), fy, PANEL_GREY,
                                   len <= room ? p->host->footer : p->host->footer + len - room);
         }
         d->list(d->user, PANEL_LIST_X, PANEL_LIST_Y, p->view, pin + n, selectable(p, p->sel) ? pin + p->sel - p->top : -1);

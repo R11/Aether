@@ -18,9 +18,15 @@ enum { PANEL_INK = 0, PANEL_GREY = 1, PANEL_CAPTION = 2 };
 
 #define PANEL_ROW_W    31             /* characters in a list row */
 #define PANEL_MAX_ROWS 64
-#define PANEL_LIST_X   32             /* the list's first character; the cursor glyph sits 16 pixels left */
-#define PANEL_LIST_Y   24
-#define PANEL_LIST_ROWS 23            /* 8-pixel rows between the caption and the footer */
+#define PANEL_LIST_X   36             /* the list's first character; the cursor glyph sits 16 pixels left */
+#define PANEL_LIST_Y   34
+#define PANEL_LIST_ROWS 18            /* rows between the caption and the footer */
+#define PANEL_LIST_PITCH 9            /* (Aether) a row's height: the 8x8 font and a line between rows */
+/* (Aether) the list's window, inside a TV's title-safe area (x 16..303, y 12..211) */
+#define PANEL_WIN_X    16
+#define PANEL_WIN_Y    14
+#define PANEL_WIN_W    288
+#define PANEL_WIN_H    196
 
 typedef struct {
     uint8_t  kind, grey;
@@ -28,15 +34,27 @@ typedef struct {
     char     text[PANEL_ROW_W + 1];
 } panel_row_t;
 
+/* (Aether) A status card in place of a window: the busy and message screens, and a room's start while consoles load.
+ * Any field may be NULL. The program lays it out (fits, wraps, centres). */
+enum { PANEL_CARD_BUSY, PANEL_CARD_MESSAGE, PANEL_CARD_ROOM };
+typedef struct {
+    uint8_t     kind;
+    const char* title;        /* the game (a disc's all-capitals title is fine) */
+    const char* status;       /* the step: "Joining Aether Online...", "Joining GARY's room", a message's text */
+    const char* detail;       /* a quieter line: who it waits for */
+    const char* hint;         /* the buttons */
+} panel_card_t;
+
 /* The program's screen, in 320x224 pixels. One window per screen; begin..end brackets a whole screen. */
 typedef struct {
     void* user;
     void (*begin)(void* u);
     void (*window)(void* u, int x, int y, int w, int h);       /* filled box with a bevel and a title bar */
     void (*text)(void* u, int x, int y, int colour, const char* s);
-    /* rows[0..n) at (x, y + 8 i); cursor: the row with the cursor glyph at x - 16, or -1 */
+    /* rows[0..n) at (x, y + PANEL_LIST_PITCH i); cursor: the row with the cursor glyph at x - 16, or -1 */
     void (*list)(void* u, int x, int y, const panel_row_t* rows, int n, int cursor);
     void (*end)(void* u);
+    void (*card)(void* u, const panel_card_t* c);              /* (Aether) NULL: a window as before */
 } panel_draw_t;
 
 /* What only the program knows. Any hook may be NULL. */
@@ -101,6 +119,7 @@ typedef struct {
     uint8_t     stuck_asked;          /* the host was asked about consoles that did not load, this time */
     uint8_t     expand;               /* the room shows every seat, not "+ N open seats" */
     uint8_t     follow;               /* the member (idx + 1) the room's cursor follows after our own move */
+    uint8_t     room_card;            /* (Aether) a room's start shown as the status card; any button: the room */
     uint8_t     cf_kind, cf_cancel;   /* a confirm: the row it does, and whether the cursor starts on Cancel */
     uint32_t    cf_arg, cf_arg2;
     char        cf_q[40], cf_yes[PANEL_ROW_W + 1], cf_info[2][PANEL_ROW_W + 1];
