@@ -725,7 +725,10 @@ static int group_list(const om_room *r, int g, int n, int k0, int y, int rows, i
         m = om_onui_room_nth(r, (uint8_t)(k0 + i));
         member_row(r, m, g ? i : k0 + i, 204, y + 11 * j - off, 100, m == sel);
     }
-    if (s_nwin < 3) { s_win[s_nwin][0] = y; s_win[s_nwin++][1] = y + 11 * rows - 2; }
+    if (s_nwin < 3) {                                   /* a scrolling window keeps 2 px clear under its caption */
+        s_win[s_nwin][0] = y + (n > rows && in < 0 ? 2 : 0);
+        s_win[s_nwin++][1] = y + 11 * rows - 2;
+    }
     return 12 + 11 * rows;
 }
 static void lists_mask(int top, int bottom)
