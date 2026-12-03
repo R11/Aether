@@ -394,6 +394,23 @@ static void screens(void)
     memset(&u.act, 0, sizeof u.act);
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_PLAYER);   /* the card, no invite */
     u.is_host = 1; u.sc = OM_SC_ROOM;
+    {   /* Change game (2026-12-03): on the host's own place; its list from the link (OM_LE_GAMES), A the pick */
+        om_lev ge;
+        int k, found = -1;
+        u.sel = 0; om_onui_press(&u, OM_PK_A);                      /* P1: ours */
+        for (k = 0; k < u.n_acts; k++) if (u.acts[k] == OM_RA_GAME) found = k;
+        CHECK(found >= 0); CHECK_STR(om_onui_ra_name(OM_RA_GAME), "Change game\xE2\x80\xA6");
+        u.dl_sel = (uint8_t)found; memset(&u.act, 0, sizeof u.act);
+        om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_GAMES, 0, 0);
+        memset(&ge, 0, sizeof ge); ge.kind = OM_LE_GAMES; ge.step = 3;
+        om_onui_event(&u, &ge);
+        CHECK_INT(u.dl, OM_DL_GAMES); CHECK_INT(u.n_acts, 3);
+        om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_DOWN);
+        om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_SETGAME, 0, 2);   /* the last of three */
+        ge.step = 0; om_onui_event(&u, &ge);                         /* none: said so */
+        CHECK_INT(u.dl, OM_DL_CANT_JOIN); om_onui_press(&u, OM_PK_A);
+        memset(&u.act, 0, sizeof u.act);
+    }
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     memset(&u.act, 0, sizeof u.act);
     /* Online settings (Start in the Lobby), the name, the terms, Disconnect */

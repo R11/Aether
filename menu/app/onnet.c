@@ -596,6 +596,7 @@ static void lobby_of(void)
     s_l.online = s_players;
     s_l.bps = s_io ? (uint16_t)saturn_io_get_stats().baud_rate : 0;
     s_l.rtt = s_g.rtt;
+    for (i = 0; i < OM_OD_GAMES && i < OM_GLUE_GAMES; i++) s_l.gt[i] = s_g.gt[i];
     {   /* the listed rooms' games, for their covers */
         uint32_t ids[OM_OD_ROOMS];
         for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS && i < OM_OD_ROOMS; i++) ids[i] = s_g.rooms.room[i].game;

@@ -946,6 +946,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         return;
     }
+    case OM_DL_GAMES:                                   /* Change game: the same list, the games' titles */
     case OM_DL_ROOM_ACT: {                              /* a room place's actions: a list, Up / Down, A takes one */
         s_zl = 6;
         box(90, 57, 230, 57 + 26 + 16 * u->n_acts, f, edge);
@@ -956,7 +957,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
             int yy = y + 20 + 16 * i;
             uint16_t bf = i == u->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
             pen(i == u->dl_sel ? c[C_TXT] : c[C_LIT], bf);
-            tx(K_M, om_onui_ra_name(u->acts[i]), 102, yy + 11);
+            tx(K_M, u->dl == OM_DL_GAMES ? l->gt[i] : om_onui_ra_name(u->acts[i]), 102, yy + 11);
         }
         return;
     }

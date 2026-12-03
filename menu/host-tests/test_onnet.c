@@ -155,6 +155,19 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         }
         reply(SB_T_ROOM, seq, r, k);
         break;
+    case SB_T_GAMES_Q: {                                   /* in a room: the room's games (sbhelper.py room_rows) */
+        static const struct { uint32_t id; uint8_t fl; const char *t; } gm[4] = {
+            { 0x12345678u, 0x05, "SEGA RALLY" }, { 0xAAAA0001u, 0x05, "DIE HARD ARCADE 2P" },
+            { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" } };
+        int i;
+        r[0] = 1; r[1] = 0; r[2] = 4; r[3] = 0; r[4] = 4; k = 5;   /* gen, flags, total, start, rows */
+        for (i = 0; i < 4; i++) {
+            r[k++] = (uint8_t)(gm[i].id >> 24); r[k++] = (uint8_t)(gm[i].id >> 16); r[k++] = (uint8_t)(gm[i].id >> 8);
+            r[k++] = (uint8_t)gm[i].id; r[k++] = gm[i].fl; k += lenstr(r + k, gm[i].t);
+        }
+        reply(SB_T_GAMES, seq, r, k);
+        break;
+    }
     case SB_T_ROOM_DO:
         if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
         if (s_refuse) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
@@ -928,8 +941,32 @@ static void left_and_refused(void)
     frames(60);
 }
 
+/* Change game (2026-12-03): the host's list is the room's games everyone has, but the room's own (sbc_games in a
+ * room: HERE and PLAYABLE); the pick sends ROOM_DO GAME with its id, the room stays */
+static void change_game(void)
+{
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    u.sc = OM_SC_ROOM; u.is_host = 1;
+    u.act.kind = OM_LA_GAMES;
+    frames(1);
+    CHECK_INT(g.ngames, 2);                                        /* not Winter Heat (not everyone), not Sega Rally (it) */
+    CHECK_INT(g.gid[0], 0xAAAA0001u); CHECK_STR(g.gt[1], "SATURN BOMBERMAN");
+    CHECK_INT(u.dl, OM_DL_GAMES); CHECK_INT(u.n_acts, 2);
+    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
+    CHECK_INT(s_do[s_dos - 1][2], 0xAA); CHECK_INT(s_do[s_dos - 1][5], 0x03);   /* Bomberman's id */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
+
 int main(void)
 {
+    change_game();
     left_and_refused();
     load_ends_count();
     touched_poll();
