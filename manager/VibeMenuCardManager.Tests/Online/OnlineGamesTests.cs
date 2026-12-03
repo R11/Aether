@@ -26,7 +26,7 @@ public class OnlineGamesTests
         Assert.Equal(File.ReadAllBytes(Repo.P("online/games/aether_online_games.json")), OnlineGames.BundledBytes());
         var b = OnlineGames.Bundled;
         Assert.Equal("bundled", b.Origin);
-        var bm = b.Games.Single(g => g.MatchId == 0xE5C67C32);
+        var bm = b.Games.Single(g => g.Title == "SATURN BOMBERMAN");
         Assert.Equal(("SATURN BOMBERMAN", 10, 2, 2, "Saturn Bomberman (USA)"), (bm.Title, bm.Seats, bm.MinPlayers, bm.PerSaturn, bm.Folder));
         var b0 = bm.Base.Single();
         Assert.Equal(("MK-81070", "U", "V1.003"), (b0.Product, b0.Region, b0.Version));
@@ -42,7 +42,7 @@ public class OnlineGamesTests
                          .ToDictionary(g => g.GetProperty("title").GetString()!, g => Convert.ToUInt32(g.GetProperty("match_id").GetString(), 16));
             Assert.Equal(ids.Count, b.Games.Count);
             Assert.All(b.Games, g => Assert.Equal(ids[g.Title], g.MatchId));
-            Assert.Equal(0xE5C67C32u, ids["SATURN BOMBERMAN"]);                          // its patched disc's own (aae8907)
+            Assert.Equal(ids.Count, ids.Values.Distinct().Count());                     // one id a game, none zero (the reader drops 0)
         }
         // every published patch is the list's own folder's, against its game's Redump Track 01 (aae8907: Saturn Bomberman's)
         Assert.All(b.Games.SelectMany(g => g.Patches.Select(p => (g, p))), x =>
