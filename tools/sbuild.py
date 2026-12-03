@@ -575,7 +575,7 @@ def _link_overlay(out: Path, pout: Path, name: str, objs: list, lib: Path, menu_
     """one overlay (POPUP or DIAG) linked by pop.ld at OM_LW_LBG and gated; (its .BIN, its CRC-32)"""
     elf = pout / f"{name.lower()}.elf"
     mapf = pout / f"{name.lower()}.map"
-    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", POP / "pop.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
+    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", POP / "pop.ld", f"-Wl,-Map,{mapf}", "-Wl,--sort-section=alignment", "-Wl,--gc-sections",
          f"-Wl,--just-symbols={menu_elf}", *objs, lib, "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_popup FAILED ({name}.BIN): {why}"))
@@ -665,7 +665,7 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
     objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)
     elf, mapf, img = oout / "online.elf", oout / "online.map", oout / "ONLINE.BIN"
-    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
+    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--sort-section=alignment", "-Wl,--gc-sections",
          f"-Wl,--just-symbols={menu_elf}", *objs, "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_online FAILED: {why}"))
@@ -724,7 +724,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     if fake:
         objs.append(embed_blob(out, FAKECARD_BIN, "om_fakecard"))
     elf = out / "menu.elf"
-    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}",
+    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}", "-Wl,--sort-section=alignment",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
          *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep") +
            (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it

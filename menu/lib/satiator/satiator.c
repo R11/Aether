@@ -349,44 +349,34 @@ int s_rename(const char *old, const char *new) {
     return 0;
 }
 
-// Create a directory.
-int s_mkdir(const char *filename) {
+// The four calls below share one body (the name to the buffer, then one command): one copy, not four inlined ones.
+static int __attribute__((noinline)) path_call(const char *filename, int op) {
     int len = strlen(filename);
     int rc = buffer_write(filename, len);   // was ignored
     if (rc < 0)
         return rc;
-    simplecall(c_mkdir, 0, 0, len);
+    simplecall(op, 0, 0, len);
     return 0;
+}
+
+// Create a directory.
+int s_mkdir(const char *filename) {
+    return path_call(filename, c_mkdir);
 }
 
 // Delete a file.
 int s_unlink(const char *filename) {
-    int len = strlen(filename);
-    int rc = buffer_write(filename, len);   // was ignored
-    if (rc < 0)
-        return rc;
-    simplecall(c_unlink, 0, 0, len);
-    return 0;
+    return path_call(filename, c_unlink);
 }
 
 // Open a directory to read file entries.
 int s_opendir(const char *filename) {
-    int len = strlen(filename);
-    int rc = buffer_write(filename, len);   // was ignored
-    if (rc < 0)
-        return rc;
-    simplecall(c_opendir, 0, 0, len);
-    return 0;
+    return path_call(filename, c_opendir);
 }
 
 // Change working directory.
 int s_chdir(const char *filename) {
-    int len = strlen(filename);
-    int rc = buffer_write(filename, len);   // was ignored
-    if (rc < 0)
-        return rc;
-    simplecall(c_chdir, 0, 0, len);
-    return 0;
+    return path_call(filename, c_chdir);
 }
 
 // Get working directory. Adds terminating null.
