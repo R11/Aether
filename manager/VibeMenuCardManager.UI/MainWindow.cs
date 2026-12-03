@@ -2969,16 +2969,28 @@ public sealed partial class MainWindow : Window
     public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled;
     public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
-    /// <summary>The list from the repo's main branch, kept for the next start; offline or a 404 keeps the one in use.</summary>
-    public async Task RefreshOnlineList()
+    /// <summary>The list from the feed (OnlineGames.Feed), kept for the next start; offline, a 404 or a list that does
+    /// not verify keeps the one in use (false).</summary>
+    public async Task<bool> RefreshOnlineList()
     {
         using var http = UpdateHttp();
-        if (await Core.Online.OnlineGames.FetchAsync(http, AppDataDir.Get()) is { } got) OnlineList = got;
+        if (await Core.Online.OnlineGames.FetchAsync(http, OnlineDataDirForTests ?? AppDataDir.Get()) is not { } got) return false;
+        OnlineList = got;
+        return true;
     }
+
+    /// <summary>Tests: where the fetched list and patches are kept (null: the app-data folder; patches only in the real app).</summary>
+    public string? OnlineDataDirForTests;
+
+    /// <summary>Where Make disc's patches come from: the bundled ones, then the ones kept in the app-data folder (the
+    /// real app, or a test's own folder), then the feed.</summary>
+    public Core.Online.PatchSources OnlinePatchSources() => Core.Online.PatchSources.Embedded(
+        OnlineDataDirForTests != null ? Path.Combine(OnlineDataDirForTests, Core.Online.OnlineGames.PatchCacheName)
+        : OnlineSweep ? Path.Combine(AppDataDir.Get(), Core.Online.OnlineGames.PatchCacheName) : null);
 
     /// <summary>"Make Aether Online discs from my images…": the user's own images that a listed patch applies to (by
     /// size and CRC32), each made into an online disc in the card's AetherOnlineGames/ folder, then ONLINE.IDX
-    /// refreshed. Only the patches are downloaded, never an image.</summary>
+    /// refreshed. The patches come with the app (a newer game's is downloaded from the feed), never an image.</summary>
     public async Task MakeOnlineDiscs(string? dir = null)
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
@@ -3018,10 +3030,10 @@ public sealed partial class MainWindow : Window
             foreach (var f in found)
             {
                 Status.Text = $"Making {f.Game.Title}...";
-                report?.Invoke(f, "Downloading the patch, patching...", null);
+                report?.Invoke(f, "Patching...", null);
                 try
                 {
-                    var made = await Core.Online.OnlinePatcher.MakeAsync(http, fs, f);
+                    var made = await Core.Online.OnlinePatcher.MakeAsync(http, fs, f, default, OnlinePatchSources());
                     done.Add(f.Game.Title);
                     report?.Invoke(f, "Made: " + made.Folder, true);
                 }

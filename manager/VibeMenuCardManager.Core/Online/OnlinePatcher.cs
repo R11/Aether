@@ -1,9 +1,11 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // An Aether Online disc made from the user's own image: for a games-list game with a patch, an image in the user's
 // folder whose Track 01 has the patch's source size and CRC32 is the source (SourceImage: split or merged .cue/.bin,
-// CloneCD .ccd/.img, a TOSEC .iso rebuilt as raw Mode 1 sectors); the patch (a .bps under the list's own folder in the
-// repo, never anything else, never a game image) is downloaded, its own CRC32 and the source's checked, applied, the
-// result's CRC32 checked, and the disc written to the card's AetherOnlineGames/<folder>/ split as Redump's: the patched
+// CloneCD .ccd/.img, a TOSEC .iso rebuilt as raw Mode 1 sectors); the patch (PatchSources: the one bundled with the
+// app, else the one kept from an earlier download, else a .bps from the feed, never anything else, never a game image;
+// each used only when its own CRC32 and the list's patch_crc32, source and target agree, a download kept only then; a
+// download that fails or does not verify falls back to the bundled patch for the same game and source) is checked, the
+// source's CRC32 checked, applied, the result's CRC32 checked, and the disc written to the card's AetherOnlineGames/<folder>/ split as Redump's: the patched
 // Track 01 under the patch's file name, every other track its own file (a split one copied, a merged one's cut out),
 // and <folder>.cue naming them, right whatever size the patch makes Track 01. The user's files are only read. Nothing is
 // written over: a folder already on the card is refused, and a failure removes what this made. ONLINE.IDX is the
@@ -48,8 +50,79 @@ public sealed record OnlineSourceFound(OnlineGame Game, OnlinePatch Patch, strin
 /// <summary>What a folder holds for the games list: the matches, and a note for each game it has none for.</summary>
 public sealed record OnlineSurvey(List<OnlineSourceFound> Found, Dictionary<OnlineGame, string> Notes);
 
+/// <summary>Where a patch comes from before the feed: the bundled patches (by path under the feed, "patches/x.bps") and
+/// the bundled list (the fallback for a game the feed's patch cannot be had or verified for), and the folder downloaded
+/// patches are kept in (null: not kept).</summary>
+public sealed record PatchSources(Func<string, byte[]?> Bundled, OnlineGames BundledList, string? CacheDir)
+{
+    /// <summary>The app's own: its embedded patches and list.</summary>
+    public static PatchSources Embedded(string? cacheDir = null) => new(OnlineGames.BundledPatch, OnlineGames.Bundled, cacheDir);
+}
+
 public static partial class OnlinePatcher
 {
+    [GeneratedRegex("^patches/[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.bps$")]
+    private static partial Regex CacheableRel();
+
+    /// <summary>Null when `bps` is the patch the list describes (its own CRC32, patch_crc32, source and target), else why not.</summary>
+    public static string? Verify(byte[] bps, OnlinePatch patch)
+    {
+        BpsHeader h;
+        try { h = Bps.Header(bps); } catch (BpsException e) { return e.Message; }
+        if (h.PatchCrc != patch.PatchCrc) return $"the patch's CRC32 is {h.PatchCrc:X8}, the games list says {patch.PatchCrc:X8}";
+        if (h.SourceCrc != patch.SourceCrc || h.SourceSize != patch.SourceSize || h.TargetCrc != patch.TargetCrc || h.TargetSize != patch.TargetSize)
+            return "the patch is not the one the games list describes";
+        return null;
+    }
+
+    /// <summary>Where a downloaded patch is kept: CacheDir/x.bps, for a plain "patches/x.bps" only.</summary>
+    static string? CachePath(PatchSources src, string? rel) =>
+        src.CacheDir != null && rel != null && CacheableRel().IsMatch(rel) ? Path.Combine(src.CacheDir, rel["patches/".Length..]) : null;
+
+    static byte[]? ReadIfThere(string? path)
+    {
+        try { return path != null && File.Exists(path) ? File.ReadAllBytes(path) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The patch for a match, verified, and the game and patch it is (the bundled ones on a fallback): bundled
+    /// first, then kept, then downloaded (and kept); when none of those is the list's patch, the bundled patch for the
+    /// same game folder and source; else the download's error.</summary>
+    public static async Task<(OnlineGame Game, OnlinePatch Patch, byte[] Bps)> GetPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch,
+                                                                                            PatchSources src, CancellationToken token = default)
+    {
+        string? rel = OnlineGames.Rel(patch.Url);
+        if (rel != null && src.Bundled(rel) is { } b && Verify(b, patch) == null) return (game, patch, b);
+        string? kept = CachePath(src, rel);
+        if (ReadIfThere(kept) is { } k && Verify(k, patch) == null) return (game, patch, k);
+        string error;
+        try
+        {
+            byte[] got = await Download(http, patch.Url, token).ConfigureAwait(false);
+            if (Verify(got, patch) is not string why)
+            {
+                if (kept != null)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+                        string tmp = kept + ".tmp";
+                        await File.WriteAllBytesAsync(tmp, got, token).ConfigureAwait(false);
+                        File.Move(tmp, kept, overwrite: true);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+                return (game, patch, got);
+            }
+            error = why;
+        }
+        catch (OnlinePatchException e) { error = e.Message; }
+        foreach (var bg in src.BundledList.Games.Where(g => g.Folder == game.Folder))
+            foreach (var bp in bg.Patches.Where(p => p.SourceCrc == patch.SourceCrc && p.SourceSize == patch.SourceSize))
+                if (OnlineGames.Rel(bp.Url) is string brel && src.Bundled(brel) is { } bb && Verify(bb, bp) == null) return (bg, bp, bb);
+        throw new OnlinePatchException(error);
+    }
+
     public const long MaxPatch = 64L << 20;
 
     [GeneratedRegex("^(\\s*FILE\\s+)\"([^\"]+)\"(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -227,17 +300,13 @@ public static partial class OnlinePatcher
         return SourceImage.Open(path) ?? throw new OnlinePatchException($"{Path.GetFileName(path)} does not read as a disc image");
     }
 
-    /// <summary>Downloads the patch, checks it and the source, applies it, and keeps the patched Track 01 in `tempDir`
-    /// (never beside the user's image): the disc, ready to be written to the card (WriteDisc; Save changes stages it).</summary>
-    public static async Task<PendingOnlineDisc> PrepareAsync(HttpClient http, OnlineSourceFound found, string tempDir, CancellationToken token = default)
+    /// <summary>Gets the patch (GetPatchAsync: bundled, kept, else downloaded), checks it and the source, applies it,
+    /// and keeps the patched Track 01 in `tempDir` (never beside the user's image): the disc, ready to be written to the
+    /// card (WriteDisc; Save changes stages it). `sources` null: the app's embedded patches, nothing kept.</summary>
+    public static async Task<PendingOnlineDisc> PrepareAsync(HttpClient http, OnlineSourceFound found, string tempDir, CancellationToken token = default,
+                                                             PatchSources? sources = null)
     {
-        var (game, patch) = (found.Game, found.Patch);
-        byte[] bps = await Download(http, patch.Url, token).ConfigureAwait(false);
-        BpsHeader h;
-        try { h = Bps.Header(bps); } catch (BpsException e) { throw new OnlinePatchException(e.Message); }
-        if (h.PatchCrc != patch.PatchCrc) throw new OnlinePatchException($"the patch's CRC32 is {h.PatchCrc:X8}, the games list says {patch.PatchCrc:X8}");
-        if (h.SourceCrc != patch.SourceCrc || h.SourceSize != patch.SourceSize || h.TargetCrc != patch.TargetCrc || h.TargetSize != patch.TargetSize)
-            throw new OnlinePatchException("the patch is not the one the games list describes");
+        var (game, patch, bps) = await GetPatchAsync(http, found.Game, found.Patch, sources ?? PatchSources.Embedded(), token).ConfigureAwait(false);
         var img = ImageOf(found);
         byte[] src;
         try { src = await Task.Run(() => img.ReadTrack1Bytes(token), token).ConfigureAwait(false); }
@@ -320,8 +389,9 @@ public static partial class OnlinePatcher
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Downloads the patch, checks it and the source, applies it and writes the disc to the card at once.</summary>
-    public static async Task<OnlineDiscMade> MakeAsync(HttpClient http, Saves.CardFs fs, OnlineSourceFound found, CancellationToken token = default)
+    /// <summary>Gets the patch, checks it and the source, applies it and writes the disc to the card at once.</summary>
+    public static async Task<OnlineDiscMade> MakeAsync(HttpClient http, Saves.CardFs fs, OnlineSourceFound found, CancellationToken token = default,
+                                                       PatchSources? sources = null)
     {
         string folder = "/" + Card.OnlineIndex.Folder + "/" + found.Game.Folder;
         if (!fs.Absent(folder)) throw new OnlinePatchException($"{folder} is already on the card: nothing was written");
@@ -329,9 +399,9 @@ public static partial class OnlinePatcher
         var written = new List<string>();
         try
         {
-            var d = await PrepareAsync(http, found, temp, token).ConfigureAwait(false);
+            var d = await PrepareAsync(http, found, temp, token, sources).ConfigureAwait(false);
             await Task.Run(() => WriteDisc(fs, d, written, token), token).ConfigureAwait(false);
-            return new OnlineDiscMade(found.Game, folder, folder + "/" + found.Game.Folder + ".cue",
+            return new OnlineDiscMade(d.Game, folder, folder + "/" + d.Game.Folder + ".cue",
                                       [.. written.Skip(1).Select(Path.GetFileName).OfType<string>()]);
         }
         catch

@@ -207,7 +207,7 @@ def test_the_lists_patches_are_the_files_beside_it():
     for g in doc["games"]:
         for p in g.get("patches", []):
             assert p["file"] == g["folder"] + " (Track 01).bin"
-            assert p["url"] == M.BASE_URL + "patches/" + M.slug(g["title"]) + ".bps"
+            assert p["url"] == "patches/" + M.slug(g["title"]) + ".bps"
 
 
 def test_check_names_a_patch_that_is_not_what_the_list_says(tmp_path):

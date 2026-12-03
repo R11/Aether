@@ -70,7 +70,8 @@ public sealed partial class MainWindow
         (g, path) => Task.Run(() => Core.Online.OnlinePatcher.Check(g, path)),
         StageOnlineDisc,
         (g, dir) => Task.Run(() => Core.Online.OnlinePatcher.Survey(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, dir)),
-        AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName);
+        AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName,
+        async () => await RefreshOnlineList() ? OnlineList : null);
 
     /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
     public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;
@@ -201,7 +202,7 @@ public sealed partial class MainWindow
         return null;
     }
 
-    /// <summary>Make disc: downloads and applies the patch (the user's image only read), then stages the disc into
+    /// <summary>Make disc: gets (bundled, kept, else downloaded) and applies the patch (the user's image only read), then stages the disc into
     /// AetherOnlineGames/&lt;game&gt;/ for Save changes (one Ctrl+Z).</summary>
     public async Task<(bool Ok, string Message)> StageOnlineDisc(Core.Online.OnlineSourceFound found)
     {
@@ -215,7 +216,7 @@ public sealed partial class MainWindow
         try
         {
             using var http = UpdateHttp();
-            disc = await Core.Online.OnlinePatcher.PrepareAsync(http, found, OnlineWorkDir());
+            disc = await Core.Online.OnlinePatcher.PrepareAsync(http, found, OnlineWorkDir(), default, OnlinePatchSources());
         }
         catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException)
         { return (false, "Not made: " + e.Message); }

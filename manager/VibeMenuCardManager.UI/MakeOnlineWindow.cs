@@ -8,8 +8,10 @@
 //   1 "Choose your disc image…" (.cue, .iso, .ccd; a .chd gets the one-line fix), checked against the game
 //   (OnlinePatcher.Check: the data track through the cue, a merged .bin, a .ccd/.img, a TOSEC .iso rebuilt as raw Mode 1)
 //   with the answer in a card (a match, or what is wrong and the fix in one sentence: the other region's release, not a
-//   clean retail dump), and 2 "Make disc": the patch downloaded and applied (the image only read), the disc staged into
+//   clean retail dump), and 2 "Make disc": the patch (bundled with the app; a newer game's downloaded) applied (the image only read), the disc staged into
 //   AetherOnlineGames/<game>/ for Save changes (Ctrl+Z, ONLINE.IDX refreshed), and a finished card that says so.
+//   "Check for new games" fetches the games list from the feed again (a game published since shows up; offline or a
+//   list that does not verify keeps the one shown).
 //   "Find it on this PC…" looks through a folder for the game's dump (OnlinePatcher.Survey).
 using Avalonia;
 using Avalonia.Controls;
@@ -29,6 +31,7 @@ public sealed class MakeOnlineWindow : Window
     readonly Func<OnlineGame, string, Task<(OnlineSourceFound? Found, string Message)>> _check;
     readonly Func<OnlineSourceFound, Task<(bool Ok, string Message)>> _make;
     readonly Func<OnlineGame, string, Task<OnlineSurvey>> _find;
+    readonly Func<Task<OnlineGames?>>? _refresh;
     readonly Dictionary<OnlineGame, Bitmap?> _covers = [];
     readonly Bitmap? _tile;
 
@@ -36,6 +39,8 @@ public sealed class MakeOnlineWindow : Window
     public readonly Button ChooseButton = new() { Content = "Choose your disc image…", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     public readonly Button MakeButton = new() { Content = "Make disc", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     public readonly Button FindButton = new() { Content = "Find it on this PC…", HorizontalAlignment = HorizontalAlignment.Left };
+    public readonly Button CheckNewButton = new() { Content = "Check for new games", HorizontalAlignment = HorizontalAlignment.Left };
+    public readonly TextBlock CheckNewText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
     public readonly TextBlock Result = new() { TextWrapping = TextWrapping.Wrap };
     public readonly TextBlock ResultTitle = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     public readonly TextBlock ImageText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
@@ -59,20 +64,23 @@ public sealed class MakeOnlineWindow : Window
                             Func<OnlineGame, string, Task<(OnlineSourceFound? Found, string Message)>> check,
                             Func<OnlineSourceFound, Task<(bool Ok, string Message)>> make,
                             Func<OnlineGame, string, Task<OnlineSurvey>> find,
-                            Bitmap? logo = null, Bitmap? tile = null, Func<OnlineGame, string>? name = null)
+                            Bitmap? logo = null, Bitmap? tile = null, Func<OnlineGame, string>? name = null,
+                            Func<Task<OnlineGames?>>? refresh = null)
     {
-        _art = art; _check = check; _make = make; _find = find; _tile = tile;
+        _art = art; _check = check; _make = make; _find = find; _tile = tile; _refresh = refresh;
         _name = name ?? (g => Pretty(g.Title));
         Title = "Make Aether Online discs";
         Width = 960; Height = 680; MinWidth = 820; MinHeight = 560;
         AppTheme.ApplyToWindow(this);
         AppTheme.ApplyToList(Games);
-        Games.ItemsSource = OnlineGameNames.OnePerDisc(list.Games).OrderBy(g => g.Patches.Count == 0).ToList();
+        ShowList(list);
         Games.ItemTemplate = new FuncDataTemplate<OnlineGame>((g, _) => Row(g), supportsRecycling: false);
         Games.SelectionChanged += (_, _) => OnPicked();
         ChooseButton.Click += async (_, _) => await Choose();
         MakeButton.Click += async (_, _) => await Make();
         FindButton.Click += async (_, _) => await FindIn();
+        CheckNewButton.Click += async (_, _) => await CheckForNewGames();
+        CheckNewButton.IsVisible = refresh != null;
         FindButton.Background = Brushes.Transparent;
         FindButton.BorderThickness = new Thickness(0);
         FindButton.Padding = new Thickness(0, 2);
@@ -94,7 +102,7 @@ public sealed class MakeOnlineWindow : Window
         head.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children =
         {
             new TextBlock { Text = "Make Aether Online discs", FontSize = 18, FontWeight = FontWeight.Bold },
-            new TextBlock { Text = "Pick a game, choose your own disc image of it, and make its online disc. Only the patch is downloaded; your image is never changed.",
+            new TextBlock { Text = "Pick a game, choose your own disc image of it, and make its online disc. The patches come with Aether; your image is never changed.",
                             TextWrapping = TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
             new TextBlock { Text = "No games are included or downloaded. Use your own legally obtained disc images.", FontSize = 11.5,
                             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
@@ -105,6 +113,10 @@ public sealed class MakeOnlineWindow : Window
                                         [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
         DockPanel.SetDock(gamesHead, Dock.Top);
         left.Children.Add(gamesHead);
+        var checkNew = new StackPanel { Spacing = 4, Margin = new Thickness(14, 6, 14, 10), Children = { CheckNewButton, CheckNewText } };
+        CheckNewText.Bind(TextBlock.ForegroundProperty, "Muted");
+        DockPanel.SetDock(checkNew, Dock.Bottom);
+        left.Children.Add(checkNew);
         left.Children.Add(new ScrollViewer { Content = Games, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
 
         // the picked game, as the library's inspector shows a game: cover, title, chips, then the two steps
@@ -255,6 +267,31 @@ public sealed class MakeOnlineWindow : Window
         if (soon) ShowResult("…", "Muted", "Coming soon", "This game's online patch is not published yet. It will appear here when it is.");
     }
 
+    void ShowList(OnlineGames list) =>
+        Games.ItemsSource = OnlineGameNames.OnePerDisc(list.Games).OrderBy(g => g.Patches.Count == 0).ToList();
+
+    /// <summary>"Check for new games": the list fetched from the feed again; the one shown is kept when it cannot be had.</summary>
+    public async Task CheckForNewGames()
+    {
+        if (_refresh == null) return;
+        CheckNewButton.IsEnabled = false;
+        CheckNewText.Text = "Checking…";
+        try
+        {
+            int before = (Games.ItemsSource as IEnumerable<OnlineGame>)?.Count(g => g.Patches.Count > 0) ?? 0;
+            string? picked = Game?.Title;
+            if (await _refresh() is { } list)
+            {
+                ShowList(list);
+                if (picked != null) SelectGame(picked);
+                int now = (Games.ItemsSource as IEnumerable<OnlineGame>)?.Count(g => g.Patches.Count > 0) ?? 0;
+                CheckNewText.Text = now > before ? $"{now - before} new game(s) added." : "You have the latest games.";
+            }
+            else CheckNewText.Text = "Could not check right now (offline?). The games shown still work.";
+        }
+        finally { CheckNewButton.IsEnabled = true; }
+    }
+
     /// <summary>Picks a game in the list (tests and screenshots).</summary>
     public void SelectGame(string title) => Games.SelectedItem = (Games.ItemsSource as IEnumerable<OnlineGame>)?.FirstOrDefault(g => g.Title == title);
 
@@ -317,7 +354,7 @@ public sealed class MakeOnlineWindow : Window
     {
         if (Matched is not { } f || Game is not { } g) return;
         MakeButton.IsEnabled = ChooseButton.IsEnabled = false;
-        ShowResult("…", "Acc2", "Making your disc…", "Downloading the patch and applying it to a copy of your image.");
+        ShowResult("…", "Acc2", "Making your disc…", "Applying the patch to a copy of your image.");
         try
         {
             var (ok, message) = await _make(f);

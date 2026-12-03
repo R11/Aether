@@ -38,7 +38,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 JSON = ROOT / "online" / "games" / "aether_online_games.json"
 PATCHES = ROOT / "online" / "games" / "patches"
-BASE_URL = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/"   # OnlineGames.Base
+PATCH_URL = "patches/"   # a patch's url: relative to the Card Manager's feed (OnlineGames.Feed), so moving the feed needs no list change
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.()!',&+\-]{0,63}$")                  # OnlineGames.SafeName
 SECTOR, USER = 2352, 2048
 MAX_PATCH = 64 << 20                                                                    # OnlinePatcher.MaxPatch
@@ -558,7 +558,7 @@ def save_json(path: Path, doc: dict):
 def patch_entry(game: dict, patch: bytes, source: bytes, target: bytes) -> dict:
     h = header(patch)
     name = slug(game["title"]) + ".bps"
-    return {"url": BASE_URL + "patches/" + name, "patch_crc32": "%08X" % h["patch_crc"],
+    return {"url": PATCH_URL + name, "patch_crc32": "%08X" % h["patch_crc"],
             "source": {"crc32": "%08X" % crc32(source), "size": len(source)},
             "target": {"crc32": "%08X" % crc32(target), "size": len(target)},
             "file": game["folder"] + " (Track 01).bin"}
@@ -569,12 +569,12 @@ def check(doc: dict, patches: Path) -> list[str]:
     bad = []
     for g in doc["games"]:
         for p in g.get("patches", []):
-            if not p["url"].startswith(BASE_URL + "patches/"):
-                bad.append("%s: %s is not under %spatches/" % (g["title"], p["url"], BASE_URL))
+            if not p["url"].startswith(PATCH_URL) or "/" in p["url"][len(PATCH_URL):] or ".." in p["url"]:
+                bad.append("%s: %s is not in %s" % (g["title"], p["url"], PATCH_URL))
                 continue
             if not SAFE_NAME.match(p["file"]):
                 bad.append("%s: file %r is not a FAT-safe name" % (g["title"], p["file"]))
-            f = patches / p["url"][len(BASE_URL + "patches/"):]
+            f = patches / p["url"][len(PATCH_URL):]
             if not f.is_file():
                 bad.append("%s: %s is missing" % (g["title"], f))
                 continue

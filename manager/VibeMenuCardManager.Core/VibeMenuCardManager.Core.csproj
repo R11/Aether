@@ -19,12 +19,14 @@
   <ItemGroup>
     <!-- design spec §10: the About dialog shows the repository's CREDITS.md, embedded so it cannot drift -->
     <EmbeddedResource Include="..\..\CREDITS.md" LogicalName="CREDITS.md" Link="CREDITS.md" />
-    <!-- the Aether Online games list as bundled (Online/OnlineGames.cs): the start-up fetch's fallback -->
     <!-- the online buckets' folder art (Card/OnlineBuckets.cs FolderArt): written as FOLDER.PNG into the bucket folders -->
     <EmbeddedResource Include="Online\Art\xband_folder.png" LogicalName="xband_folder.png" />
     <EmbeddedResource Include="Online\Art\aether_online_folder.png" LogicalName="aether_online_folder.png" />
     <EmbeddedResource Include="Online\Art\homebrew_folder.png" LogicalName="homebrew_folder.png" />
+    <!-- the Aether Online games list as bundled (Online/OnlineGames.cs): the feed fetch's fallback -->
     <EmbeddedResource Include="..\..\online\games\aether_online_games.json" LogicalName="aether_online_games.json" Link="aether_online_games.json" />
+    <!-- its published patches, so Make disc needs no network for them (Online/OnlinePatcher.cs: bundled, then kept, then the feed) -->
+    <EmbeddedResource Include="..\..\online\games\patches\*.bps" LogicalName="patches/%(Filename)%(Extension)" Link="patches\%(Filename)%(Extension)" />
     <!-- the Aether Online setup's kit (Online/Setup/SetupKit.cs): the repository's own installers and helper, run as they are -->
     <EmbeddedResource Include="..\..\online\dreampi\install.sh" LogicalName="kit/dreampi/install.sh" Link="kit\dreampi\install.sh" />
     <EmbeddedResource Include="..\..\online\dreampi\uninstall.sh" LogicalName="kit/dreampi/uninstall.sh" Link="kit\dreampi\uninstall.sh" />

@@ -29,7 +29,7 @@
       ],
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/saturn-bomberman.bps",
+          "url": "patches/saturn-bomberman.bps",
           "patch_crc32": "A95EB447",
           "source": {
             "crc32": "5019CBB1",
@@ -79,7 +79,7 @@
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/keriotosse-4p.bps",
+          "url": "patches/keriotosse-4p.bps",
           "patch_crc32": "7739612D",
           "source": {
             "crc32": "E18A109A",
@@ -126,7 +126,7 @@
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/die-hard-arcade-2p.bps",
+          "url": "patches/die-hard-arcade-2p.bps",
           "patch_crc32": "C957B47C",
           "source": {
             "crc32": "838D0A5E",
@@ -172,7 +172,7 @@
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/winter-heat-4p.bps",
+          "url": "patches/winter-heat-4p.bps",
           "patch_crc32": "949F1F59",
           "source": {
             "crc32": "5414BE52",
@@ -218,7 +218,7 @@
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/gungriffon-ii-2p.bps",
+          "url": "patches/gungriffon-ii-2p.bps",
           "patch_crc32": "A7777470",
           "source": {
             "crc32": "DEB1D5D9",
@@ -264,7 +264,7 @@
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/warcraft-ii-2p.bps",
+          "url": "patches/warcraft-ii-2p.bps",
           "patch_crc32": "7EA752DD",
           "source": {
             "crc32": "6C5F7FA0",
@@ -310,7 +310,7 @@
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/three-dirty-dwarves-3p.bps",
+          "url": "patches/three-dirty-dwarves-3p.bps",
           "patch_crc32": "D38F13D0",
           "source": {
             "crc32": "A68779B5",

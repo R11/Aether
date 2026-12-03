@@ -290,6 +290,50 @@ public class OnlineBucketsUiTests
         }
         finally { CardBackup.RootOverrideForTests = null; }
     }
+
+    [Fact]
+    public async Task Check_for_new_games_shows_a_game_published_on_the_feed_and_keeps_the_list_when_offline()
+    {
+        using var card = new TempCard();
+        using var data = new TempCard();
+        MakeCard(card.Dir);
+        var bundled = Core.Online.OnlineGames.Bundled;
+        string feed = System.Text.Encoding.UTF8.GetString(Core.Online.OnlineGames.BundledBytes()).TrimEnd();
+        // the feed's list: the bundled one plus a game published since (relative patch url, as mkpatches writes it)
+        string added = """{"match_id":"0BADF00D","title":"NEW GAME 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"NEWGAME","base":[{"product":"T-99999G","region":"J","version":"V1.000"}],"patches":[{"url":"patches/new-game.bps","patch_crc32":"01020304","source":{"crc32":"0A0B0C0D","size":1000},"target":{"crc32":"11121314","size":1200},"file":"NEWGAME (Track 01).bin"}]}""";
+        int end = feed.LastIndexOf(']');
+        feed = feed[..end].TrimEnd() + ",\n" + added + feed[end..];
+        bool online = true;
+        var http = new VibeMenuCardManager.Tests.Update.FakeHttp(r => online && r.RequestUri!.ToString() == Core.Online.OnlineGames.Url
+            ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(feed) }
+            : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        var (titles, offlineTitles, texts) = await HeadlessApp.Run(async () =>
+        {
+            var w = Window(card.Dir);
+            w.Show();
+            w.OpenCard(card.Dir);
+            w.OnlineDataDirForTests = data.Dir;
+            w.UpdateHttpForTests = http;
+            var m = w.NewMakeOnlineWindow();
+            Assert.True(m.CheckNewButton.IsVisible);
+            Assert.DoesNotContain(((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!), g => g.Title == "NEW GAME 2P");
+            await m.CheckForNewGames();
+            var t1 = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).Select(g => g.Title).ToList();
+            string s1 = m.CheckNewText.Text ?? "";
+            online = false;
+            await m.CheckForNewGames();
+            var t2 = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).Select(g => g.Title).ToList();
+            Assert.Equal("fetched", w.OnlineList.Origin);                                         // the fetched list stays in use
+            return (t1, t2, (s1, m.CheckNewText.Text ?? ""));
+        });
+        Assert.Contains("NEW GAME 2P", titles);
+        Assert.Equal(titles, offlineTitles);
+        Assert.Equal("1 new game(s) added.", texts.s1);
+        Assert.StartsWith("Could not check right now", texts.Item2);
+        Assert.True(File.Exists(Path.Combine(data.Dir, Core.Online.OnlineGames.CacheName)));          // kept for the next start, offline too
+        Assert.Contains(Core.Online.OnlineGames.Load(data.Dir).Games, g => g.Title == "NEW GAME 2P");
+        Assert.Equal(bundled.Games.Count + 1, Core.Online.OnlineGames.Load(data.Dir).Games.Count);
+    }
 }
 
 public class OnlineCoverTests

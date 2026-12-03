@@ -1,16 +1,21 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Aether Online games list, online/games/aether_online_games.json: bundled with the app (embedded, so it cannot
-// drift from the repo's file), fetched from the repo's main branch at start-up and kept in the app-data folder, so a
-// game added there reaches every Card Manager without a new release. Offline, a 404, a timeout or a body that does not
-// read leaves the kept copy as it was; with no kept copy the bundled one is used.
+// The Aether Online games list, online/games/aether_online_games.json, and its patches (online/games/patches/*.bps):
+// both bundled with the app (embedded, so they cannot drift from the repo's files and Make disc works offline), and the
+// list fetched from the feed (Feed: one constant) at start-up and on "Check for new games", then kept in the app-data
+// folder, so a game published there reaches every Card Manager without a new release. A new game's patch is fetched
+// from the feed when it is first made and kept too (OnlinePatcher). Offline, a 404, a timeout or a body that does not
+// read leaves the kept copy as it was; with no kept copy the bundled one is used. Nothing fetched is trusted unchecked:
+// the list must read (format, every entry's fields), and a patch must carry its own CRC32 and the list's patch_crc32,
+// source and target (Bps.Header), or it is not used.
 //
 // The file: { "version": 1, "games": [ { "match_id": "E5C67C32", "title": "...", "title_keys": ["..."], "seats": 10,
 // "min_players": 2, "per_saturn": 2, "mode": "lockstep" | "relay", "folder": "Saturn Bomberman (USA)", "base": [ { "product":
-// "MK-81070", "region": "U", "version": "V1.003" } ], "name": "Saturn Bomberman" (optional: the name ONLINE.IDX shows), "patches": [ { "url": "<Base>patches/x.bps", "patch_crc32":
+// "MK-81070", "region": "U", "version": "V1.003" } ], "name": "Saturn Bomberman" (optional: the name ONLINE.IDX shows), "patches": [ { "url": "patches/x.bps", "patch_crc32":
 // "...", "source": { "crc32": "...", "size": n }, "target": { "crc32": "...", "size": n }, "file": "x (Track 01).bin" } ] } ] }
 // "version" is the format's: a newer one than Version is not read (the bundled copy is used). A game that does not
-// read is left out; a patch whose url is not under Base (this repo's online/games/ on main) is left out, so the
-// Card Manager never downloads anything else -- never a game image.
+// read is left out. A patch's url is relative to the feed ("patches/x.bps"; an absolute one must be under Feed), so
+// moving the feed is a one-line change; any other place is left out, so the Card Manager never downloads anything
+// else -- never a game image.
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
@@ -59,16 +64,24 @@ public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string
 public sealed partial class OnlineGames
 {
     public const int Version = 1;
-    /// <summary>The list on the repo's main branch (a 404 until it is merged there).</summary>
-    public const string Url = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/aether_online_games.json";
-    /// <summary>Where patches may come from: the list's own folder.</summary>
-    public static readonly string Base = Url[..(Url.LastIndexOf('/') + 1)];
+    /// <summary>The feed: the folder the games list and its patches are fetched from. The one place to change to move
+    /// it (a release tag, another host); for now the repo's main branch (a 404 until branch AO is merged there, when
+    /// the bundled list and patches are used).</summary>
+    public const string Feed = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/";
     public const string CacheName = "aether_online_games.json";
+    /// <summary>The list at the feed.</summary>
+    public const string Url = Feed + CacheName;
+    /// <summary>Where patches may come from: the feed (a list's relative url is resolved against it).</summary>
+    public const string Base = Feed;
+    /// <summary>The app-data folder fetched patches are kept in.</summary>
+    public const string PatchCacheName = "online-patches";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);
 
     public required IReadOnlyList<OnlineGame> Games { get; init; }
     /// <summary>"bundled", "cache" or "fetched".</summary>
     public required string Origin { get; init; }
+    /// <summary>The games and patches in the file that did not read (left out). A fetched list with any is not taken.</summary>
+    public int Dropped { get; init; }
 
     [GeneratedRegex(@"^[0-9A-Fa-f]{8}$")] private static partial Regex Hex8();
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9 _.()!',&+\-]{0,63}$")] private static partial Regex SafeName();   // FAT-safe game titles
@@ -102,6 +115,25 @@ public sealed partial class OnlineGames
         return m.ToArray();
     }
 
+    /// <summary>A bundled patch by its path under the feed ("patches/x.bps"), else null.</summary>
+    public static byte[]? BundledPatch(string rel)
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(rel);
+        if (s == null) return null;
+        using var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    }
+
+    /// <summary>The bundled patches' paths under the feed.</summary>
+    public static IEnumerable<string> BundledPatchNames() =>
+        Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n => n.StartsWith("patches/", StringComparison.Ordinal));
+
+    /// <summary>A patch url's path under the feed ("patches/x.bps"), else null.</summary>
+    public static string? Rel(string url) =>
+        url.StartsWith(Base, StringComparison.Ordinal) && !url.Contains("..", StringComparison.Ordinal) && !url.Contains('?') && !url.Contains('#')
+            ? url[Base.Length..] : null;
+
     static uint? Crc(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && Hex8().IsMatch(v.GetString()!)
             ? Convert.ToUInt32(v.GetString(), 16) : null;
@@ -120,6 +152,7 @@ public sealed partial class OnlineGames
         if (p.ValueKind != JsonValueKind.Object) return null;
         string? url = Str(p, "url"), file = Str(p, "file");
         if (url == null || file == null || !SafeName().IsMatch(file)) return null;
+        if (!url.Contains("://", StringComparison.Ordinal) && !url.StartsWith('/') && !url.Contains('\\')) url = Base + url;   // relative to the feed
         if (!url.StartsWith(Base, StringComparison.Ordinal) || url.Contains("..", StringComparison.Ordinal) || url.Contains('?') || url.Contains('#'))
             return null;
         if (!p.TryGetProperty("source", out var s) || !p.TryGetProperty("target", out var t) || s.ValueKind != JsonValueKind.Object || t.ValueKind != JsonValueKind.Object)
@@ -169,7 +202,9 @@ public sealed partial class OnlineGames
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || Int(root, "version", 1, int.MaxValue) is not int v || v > Version) return null;
             if (!root.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array) return null;
-            return new OnlineGames { Games = [.. games.EnumerateArray().Select(ReadGame).OfType<OnlineGame>()], Origin = origin };
+            var read = games.EnumerateArray().Select(ReadGame).OfType<OnlineGame>().ToList();
+            int all = games.GetArrayLength(), patches = games.EnumerateArray().Sum(g => g.ValueKind == JsonValueKind.Object ? Arr(g, "patches").Count() : 0);
+            return new OnlineGames { Games = read, Origin = origin, Dropped = all - read.Count + patches - read.Sum(g => g.Patches.Count) };
         }
         catch (JsonException) { return null; }
     }
@@ -186,8 +221,9 @@ public sealed partial class OnlineGames
         return Bundled;
     }
 
-    /// <summary>Fetches Url; when it reads, keeps it in `dir` (write then replace) and returns it. Null, and the kept
-    /// copy untouched, whenever it cannot be had (offline, timeout, 404, a body that does not read).</summary>
+    /// <summary>Fetches Url; when it reads in full (every game and patch entry; the patches themselves are checked by
+    /// their CRC32s when used), keeps it in `dir` (write then replace) and returns it. Null, and the kept copy untouched,
+    /// whenever it cannot be had (offline, timeout, 404, a body that does not read or has an entry that does not).</summary>
     public static async Task<OnlineGames?> FetchAsync(HttpClient http, string dir, CancellationToken token = default)
     {
         string body;
@@ -205,7 +241,7 @@ public sealed partial class OnlineGames
         {
             return null;
         }
-        if (Parse(body, "fetched") is not { } got) return null;
+        if (Parse(body, "fetched") is not { Dropped: 0 } got) return null;
         try
         {
             Directory.CreateDirectory(dir);

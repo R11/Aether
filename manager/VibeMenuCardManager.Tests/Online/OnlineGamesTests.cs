@@ -52,6 +52,18 @@ public class OnlineGamesTests
             Assert.True(File.Exists(Repo.P("online/games/" + x.p.Url[OnlineGames.Base.Length..])), x.p.Url);
         });
         Assert.Single(bm.Patches);
+        // and every one is bundled, byte for byte the repo's file, and is the patch its entry describes: Make disc needs no network
+        Assert.All(b.Games.SelectMany(g => g.Patches), p =>
+        {
+            string rel = OnlineGames.Rel(p.Url)!;
+            var bundled = OnlineGames.BundledPatch(rel);
+            Assert.NotNull(bundled);
+            Assert.Equal(File.ReadAllBytes(Repo.P("online/games/" + rel)), bundled);
+            Assert.Null(OnlinePatcher.Verify(bundled!, p));
+        });
+        Assert.Equal(Directory.GetFiles(Repo.P("online/games/patches"), "*.bps").Select(f => "patches/" + Path.GetFileName(f)).Order(),
+                     OnlineGames.BundledPatchNames().Order());
+        Assert.Equal(0, b.Dropped);
         // each game's display name, the title ONLINE.IDX shows (OnlineIndex.Lines; online_idx.py the same)
         Assert.Equal(new Dictionary<uint, string?>
         {
@@ -107,6 +119,14 @@ public class OnlineGamesTests
         var p = OnlineGames.Parse(List(Game("00000001", "G", 2, 2, 1, "G", Patch(ok))), "x")!.Games.Single().Patches.Single();
         Assert.Equal((ok, 0x01020304u, 0x0A0B0C0Du, 1000L, 0x11121314u, 1200L), (p.Url, p.PatchCrc, p.SourceCrc, p.SourceSize, p.TargetCrc, p.TargetSize));
         Assert.Equal("https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/aether_online_games.json", OnlineGames.Url);
+        // a url relative to the feed is resolved against it (moving the feed is one constant); one that climbs out is not
+        Assert.Equal(ok, OnlineGames.Parse(List(Game("00000001", "G", 2, 2, 1, "G", Patch("patches/x.bps"))), "x")!.Games.Single().Patches.Single().Url);
+        foreach (var bad in new[] { "../x.bps", "/x.bps", "patches/../x.bps", "patches/x.bps?y" })
+        {
+            var g = OnlineGames.Parse(List(Game("00000001", "G", 2, 2, 1, "G", Patch(bad))), "x")!;
+            Assert.Empty(g.Games.Single().Patches);
+            Assert.Equal(1, g.Dropped);
+        }
     }
 
     [Fact]
@@ -125,6 +145,9 @@ public class OnlineGamesTests
         foreach (var answer in new Func<HttpRequestMessage, HttpResponseMessage>[]
                  { _ => new HttpResponseMessage(HttpStatusCode.NotFound), _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("not json") },
                    _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"version":9,"games":[]}""") },
+                   // an entry that does not verify (a bad id; a patch from elsewhere): the whole list is not taken
+                   _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(List(Game("00000077", "FETCHED", 3, 2, 1, "F"), Game("XYZ", "BAD", 2, 2, 1, "B"))) },
+                   _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(List(Game("00000077", "FETCHED", 3, 2, 1, "F", Patch("https://example.com/x.bps")))) },
                    _ => throw new HttpRequestException("offline") })
         {
             Assert.Null(await OnlineGames.FetchAsync(new HttpClient(new FakeHttp(answer)), dir));
