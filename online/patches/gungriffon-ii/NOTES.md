@@ -87,7 +87,7 @@ in the helper is width-generic. Without the entry the helper relays the disc and
   the disc cold, each front end (eeaa35f, dialling 7926) on its own Aether sbhelper, a scratch copy of HEAD's with the
   four width-4 lines above; SAT1 makes the room, SAT2 joins, SAT1 starts; pads: the relay rig's G5 script (Start and
   A taps for 6000 fields, then random directions and buttons) on both. Rig-tier: emulated drive timing, a shared PC.
-  Run r4 (the current hook but for the release's match id):
+  Run r4 (this hook; disc match id 09FE2240):
   - both hooks read the mailbox (seed 4C530204, the canary) at fields 1002-1006; seats 0 and 1 at run 19-21;
   - menus at one exchange a field, the config stream (runs - menu exchanges = 56), the battle at one exchange every
     3 fields (20 a second);
