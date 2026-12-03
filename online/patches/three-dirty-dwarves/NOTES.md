@@ -64,7 +64,9 @@ val12 left alone (the sync read loop's, below): 46 sites.
   by: the FIFO is read on every poll and a keepalive goes every 15 fields, whatever the drive's speed. Polls come
   about 50 a field in a load (measured), far inside the FRC's 19.5 ms wrap. VDP2's TVSTAT VBLANK is no clock here: it
   reads 1 for the whole load (measured: 66 polls a field, all 1). The game uses the FRT only for its slave's input
-  capture (TIER, FTCSR at 0x0602B9xx) and never writes TCR or the counter (no FE12-FE16 literal in its code).
+  capture (TIER, FTCSR at 0x0602B9xx): over the 18 code images (exe, 16 overlays, DUKSEGA) no pool word reaches
+  FRC, TCR or TOCR (the 32-bit 0xFFFFFE1x scan and the mov.w literal scan; two 0xFE12/0xFE17 halfwords are data no
+  instruction loads). The hook reads TCR's clock at every poll anyway, and a write to FRC costs one field's count.
 - **Pause:** the pause loops step once a field (they have no frame wait: unpaced they stepped as fast as bundles came).
 - **A step's pad:** the presses since the last step, but after more than 8 fields without a step (a load, the loading
   and STAGE CLEARED screens, a video) only the pad now: presses spread over seconds added up to A+B+C+Start and ended
@@ -123,7 +125,7 @@ val12 left alone (the sync read loop's, below): 46 sites.
   All 15 stages in one session (16 ops; each stage played ~20 runs, then won; P1's Start on each STAGE CLEARED): every
   stage loaded on all three consoles, digests equal at all 20 checkpoints to bundle 11999, 0 desyncs, 0 overruns.
   After the last stage main state 4 (the ending), the ending video played online on every console (Cinepak frames on
-  screen, 15,307-15,421 fields, the VBL keepalive running: no console silent longer than 30 fields), then the LOGO load
+  screen, 15,202-15,434 fields with no step; the longest silence in that window 18-23 fields), then the LOGO load
   at 0x06028DAC ended the session: consoles 2 and 3 reset there (run 12167); console 1, slower in wall time on the rig,
   was still in its video and took the helper's RESET when the others left (consoles run at one speed on hardware).
   Videos between stages ran 22 fields: the rig's random presses skip them (native).
@@ -131,7 +133,7 @@ val12 left alone (the sync read loop's, below): 46 sites.
   step's pad; the rig's P1 pressed A, B, C and Start at different moments and the first step after the STAGE2 load
   carried A+B+C+Start, which ended the session on all three consoles at one run (1374; the rig-only build's reason
   word said "quit"). A step's pad now drops presses older than 8 fields (`t3_up_pad`).
-- Two consoles (a 2-seat session, P3 unplugged): 9,000 frames with P2's pause, 0 desyncs, digests equal to bundle
+- Two consoles (a 2-seat session, P3 unplugged; match 52C97C11, the build before the pad rule): 9,000 frames with P2's pause, 0 desyncs, digests equal to bundle
   4799, delay median 10, 0 overruns.
 - Earlier (703d8b2, paths unchanged since): P1's A+B+C+Start reset all three at one run (2260); with two consoles
   stopped the host reset the last one (run 1757).
