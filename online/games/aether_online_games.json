@@ -46,7 +46,7 @@
       }
     },
     {
-      "match_id": "5E9B64AE",
+      "match_id": "A7EE8FB3",
       "title": "KERIOTOSSE 4P",
       "title_keys": [
         "KERIOTOSSE 4P"
@@ -72,18 +72,18 @@
       ],
       "build": {
         "name": "K10a",
-        "track01_md5": "a9958814fae2ba822c1725049ec5102c"
+        "track01_md5": "d0f0b50c8184f55c6fed0c7e67ba3ec0"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/keriotosse-4p.bps",
-          "patch_crc32": "32FD0718",
+          "patch_crc32": "7739612D",
           "source": {
             "crc32": "E18A109A",
             "size": 86360736
           },
           "target": {
-            "crc32": "4C84E76C",
+            "crc32": "C9BDC4D6",
             "size": 89510064
           },
           "file": "Keriotosse! 4P (Japan) (Track 01).bin"
@@ -182,31 +182,52 @@
       ]
     },
     {
-      "match_id": "0736C3CA",
-      "title": "GUNGRIFFON II XBAND G5",
+      "match_id": "C8B76425",
+      "title": "GUNGRIFFON II 2P",
       "title_keys": [
-        "GUNGRIFFON II XBAND"
+        "GUNGRIFFON II 2P"
       ],
       "seats": 2,
       "min_players": 2,
       "per_saturn": 1,
-      "mode": "relay",
-      "folder": "Gungriffon II XBAND (Japan)",
+      "mode": "lockstep",
+      "folder": "Gungriffon II 2P (Japan)",
       "base": [
         {
           "product": "T-4511G",
           "region": "J",
-          "version": "V1.001"
+          "version": "V1.001",
+          "redump": "Gungriffon II (Japan)",
+          "track01": {
+            "size": 84255696,
+            "crc32": "DEB1D5D9",
+            "md5": "7a99d7ec075940a750a792ff8aaf541a",
+            "sha1": "4a9b2612d5a1642a7adce0228b3b1b9e88d73b82"
+          }
         }
       ],
       "build": {
-        "name": "G5",
-        "track01_md5": "3525980b0686cd79bc37107a49f887ed"
+        "name": "G5 on R11's lockstep wire",
+        "track01_md5": "e075a0a92783ef3db8b6402ee28dac79"
       },
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/gungriffon-ii-2p.bps",
+          "patch_crc32": "A7777470",
+          "source": {
+            "crc32": "DEB1D5D9",
+            "size": 84255696
+          },
+          "target": {
+            "crc32": "E39D6E39",
+            "size": 88602192
+          },
+          "file": "Gungriffon II 2P (Japan) (Track 01).bin"
+        }
+      ]
     },
     {
-      "match_id": "9173E2B8",
+      "match_id": "F3F51529",
       "title": "WARCRAFT II 2P",
       "title_keys": [
         "WARCRAFT II 2P"
@@ -232,18 +253,18 @@
       ],
       "build": {
         "name": "WC2 2P (RC2 on the lockstep wire)",
-        "track01_md5": "82475d7c613f6c3d325e5b3c0b403bb0"
+        "track01_md5": "51201ea030a8402c8392c9684778d361"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/warcraft-ii-2p.bps",
-          "patch_crc32": "01B6B93B",
+          "patch_crc32": "7EA752DD",
           "source": {
             "crc32": "6C5F7FA0",
             "size": 617084832
           },
           "target": {
-            "crc32": "48255877",
+            "crc32": "DEDA0C8B",
             "size": 622179264
           },
           "file": "WarCraft II 2P (USA) (Track 01).bin"
@@ -251,7 +272,7 @@
       ]
     },
     {
-      "match_id": "B7F17C39",
+      "match_id": "2F940729",
       "title": "THREE DIRTY DWARVES 3P",
       "title_keys": [
         "THREE DIRTY DWARVES 3P"
@@ -277,18 +298,18 @@
       ],
       "build": {
         "name": "val12 3P",
-        "track01_md5": "f61975ec32dbe86bc98ecc0a1d14185b"
+        "track01_md5": "c7734f671867ce240c438fb87415eb8a"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/three-dirty-dwarves-3p.bps",
-          "patch_crc32": "B63D5726",
+          "patch_crc32": "D38F13D0",
           "source": {
             "crc32": "A68779B5",
             "size": 190095696
           },
           "target": {
-            "crc32": "CAA8AF9B",
+            "crc32": "5C36ECD5",
             "size": 193412016
           },
           "file": "Three Dirty Dwarves 3P (USA) (Track 01).bin"
