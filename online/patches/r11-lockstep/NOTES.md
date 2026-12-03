@@ -1,4 +1,4 @@
-# R11's lockstep Die Hard Arcade and Winter Heat on the Aether front end
+# R11's lockstep Die Hard Arcade and Winter Heat (and Saturn Bomberman) on the Aether front end
 
 Aether Online plays **R11's** lockstep ports of Die Hard Arcade (`DIE HARD ARCADE 2P`, his SBDHL) and Winter Heat
 (`WINTER HEAT 4P`, his SBWH4) in place of eaudunord's XBAND relay builds (H8, W17), as R11's own switchboard did (his
@@ -12,34 +12,40 @@ describe the hooks, the game facts and his own measurements.
 
 ```sh
 python mkr11.py SWITCHBOARD_CHECKOUT online/front/build/switchboard.bin H2H_LIB OUT \
-    --dh "Die Hard Arcade (USA).cue" --wh "Winter Heat (USA).cue"          # OUT/online/SBDHL/, OUT/online/SBWH4/
+    --bomb "Saturn Bomberman (USA) (1S).cue" --dh "Die Hard Arcade (USA).cue" --wh "Winter Heat (USA).cue"
 ```
+OUT/online/SBBOMB/, OUT/online/SBDHL/, OUT/online/SBWH4/.
 
-- SWITCHBOARD_CHECKOUT: R11's switchboard at `6b8b0e6` (main after `56618c7`; the hooks on `patches/common/lsnet.h`).
-  `mkr11.py` builds both hooks in his toolchain image (`switchboard-build`, his `patches/common/hook.mk`) and refuses
-  any other bytes: die-hard `0fa8f7603b12fab7ccd1828e2e12bb30`, winter-heat `7ba95d6972aaca64f60cd1e770021057`. His
-  `mkonline.py` REF_IMAGES still name the 2026-11-27 kit's hooks (before `lsnet.h`), so they are not the check here.
-- Front end: `online/front` at `eeaa35f`, `switchboard.bin` md5 `cffa24de9096fee5a43523368cb8f35e` (the image the
-  Bomberman and relay patches were made with; rebuilt from HEAD it is the same bytes).
+- SWITCHBOARD_CHECKOUT: R11's switchboard at `becbe1f` (main; his 2026-12-03 live-test builds, A+B+C+Start leaves to
+  the room). `mkr11.py` builds the hooks in his toolchain image (`switchboard-build`, his `patches/common/hook.mk`) and
+  refuses any other bytes: bomberman `995ec2a0f34b68e408fa6d872951395c`, die-hard `1aa31793cee5d9dc749839acc89a2a1f`,
+  winter-heat `fd3ddd005e769987b7aa82eb0a403449`; then any match id but his. His `mkonline.py` REF_IMAGES still name
+  the 2026-11-27 kit's hooks, so they are not the check here.
+- Front end: `online/front` at `422d699`, `switchboard.bin` md5 `ee222d3967136c2ec79c93b5e27c8433`. The match id does
+  not cover it.
 - H2H_LIB: Sega's XBAND H2H library files (LOADER.BIN, FLD_KNL.BIN, XBLIBUS.BIN, XBAND.BIN, DRAMDB.BIN, XBAND.DAT,
   GAMEINFO.BIN, XBMAP.BIN), the md5s in R11's `docs/patch-your-own.md` and in `mkr11.py`. Sega's, never committed.
-- Sources: Die Hard Arcade (USA) MK-81057 V1.001, Track 01 md5 `cf92e7e4283e4b00a74855d5ec98a35f`; Winter Heat (USA)
+- Sources: Saturn Bomberman (USA) (1S) MK-81070 V1.003, Track 01 md5 `b0911243c1b96bdab6ecb5a641e81b4b`;
+  Die Hard Arcade (USA) MK-81057 V1.001, Track 01 md5 `cf92e7e4283e4b00a74855d5ec98a35f`; Winter Heat (USA)
   MK-81129 V1.001, Track 01 md5 `3a10f37b8fec880a0981868242809b28` (the images R11's tools require; Redump).
 - Then `tools/omsat/mkpatches.py make --scrub` (XBAND.DAT, DRAMDB.BIN and 282 sectors no file uses zeroed: the patch
   carries no XBAND interface). The rig ran the scrubbed discs.
 
-| | DIE HARD ARCADE 2P | WINTER HEAT 4P |
-|---|---|---|
-| match id (read as the helper reads it) | CB20CFE2 | 67FB02E0 |
-| Track 01 md5, built / scrubbed | c9f4d62f... / e4812521999ea72f4fc97054157f3655 | b600a600... / e4a9aaf4aa600c4604fbf8b612939713 |
-| scrubbed Track 01 (CRC32, size) | 3145A67C, 68,685,456 B | 4BB4463B, 60,051,264 B |
-| seats / per Saturn | 2 / 1 | 4 / 1 |
-| our helper (online/sbhelper) | ROOM_GAMES: 2 lockstep seats, 2-byte pads, delay 6; TITLE_START | 4 seats, the same; TITLE_START |
+| | SATURN BOMBERMAN | DIE HARD ARCADE 2P | WINTER HEAT 4P |
+|---|---|---|---|
+| match id (read as the helper reads it) = R11's becbe1f build | F12F3976 | AC673CD7 | AF77040D |
+| Track 01 md5, built / scrubbed | 0f72635a... (the same: nothing to scrub) | 28ee1875... / 2a8a4bd24bcd3fc7b34f6fe64fcab7ab | d4d17e63... / 43473d25cab7a7e1a6e06b9d77b010bd |
+| scrubbed Track 01 (CRC32, size) | D2A8C9B3, 143,399,088 B | 9B11D7B8, 68,685,456 B | AD56A7EC, 60,051,264 B |
+| patch (.bps) | 257,036 B | 363,354 B | 369,422 B |
+| seats / per Saturn | 10 / 2 | 2 / 1 | 4 / 1 |
+| our helper (online/sbhelper) | ROOM_GAMES: 10 lockstep seats | ROOM_GAMES: 2 lockstep seats, 2-byte pads, delay 6; TITLE_START | 4 seats, the same; TITLE_START |
 
 The match id is the CRC of the game's own files (the hook lives in the game's IP), not of the front end: these discs
-play against R11's own `6b8b0e6` discs. His older (17f87e0) hooks gave 90BFC757 / 1242C543.
+play against R11's own `becbe1f` discs. Earlier hooks gave other ids: `6b8b0e6` CB20CFE2 / 67FB02E0, `17f87e0`
+90BFC757 / 1242C543. Saturn Bomberman takes R11's hook here until Aether's carrier-loss change
+(`online/patches/bomberman`, switchboard PR #6) is merged there; that hook makes another id (EBDB4E9D).
 
-## Emulator rig (2026-12-02/03; the rig is scratch, not in this folder)
+## Emulator rig (2026-12-02/03, on the `6b8b0e6` hooks; the rig is scratch, not in this folder)
 
 N Windows modem-kit Beetle consoles boot the scrubbed disc cold; each front end dials 7926, the rig gives the kit's
 modelled CONNECT and pipes the UART to that console's own Aether sbhelper (`2b757c6`; bytes in at 16 per 2 fields,

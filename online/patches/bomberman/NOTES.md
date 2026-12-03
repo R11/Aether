@@ -30,3 +30,9 @@ Then in a checkout of R11's switchboard: copy `build/hook.bin` and `build/hook.s
 - With the front end at 422d699 (switchboard.bin ee222d39...): match id EBDB4E9D, Track 01 md5
   48fed5850bdf0bec45ea7d637c4063c3.
 - The return cases on two emulated Saturns: see the commit that brings this hook to becbe1f.
+
+## In the games list
+
+Until switchboard PR #6 (this change) is merged, Aether's games list carries R11's own becbe1f hook (match id
+F12F3976, built by `online/patches/r11-lockstep/mkr11.py --bomb`), so Aether rooms match his discs. This hook's disc
+(EBDB4E9D) goes back in once his main has it.

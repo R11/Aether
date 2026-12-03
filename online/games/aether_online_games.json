@@ -2,7 +2,7 @@
   "version": 1,
   "games": [
     {
-      "match_id": "EBDB4E9D",
+      "match_id": "F12F3976",
       "title": "SATURN BOMBERMAN",
       "title_keys": [
         "BOMBERMAN"
@@ -29,20 +29,21 @@
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/saturn-bomberman.bps",
-          "patch_crc32": "5AF9D60D",
+          "patch_crc32": "A95EB447",
           "source": {
             "crc32": "5019CBB1",
             "size": 143399088
           },
           "target": {
-            "crc32": "914292AE",
+            "crc32": "D2A8C9B3",
             "size": 143399088
           },
           "file": "Saturn Bomberman (USA) (Track 01).bin"
         }
       ],
       "build": {
-        "track01_md5": "48fed5850bdf0bec45ea7d637c4063c3"
+        "name": "SBBOMB, R11's hook at switchboard becbe1f (until switchboard PR #6, Aether's carrier-loss SYSRES, is merged)",
+        "track01_md5": "0f72635a4e0275e9d7ef6408a6b33b1c"
       }
     },
     {
@@ -91,7 +92,7 @@
       ]
     },
     {
-      "match_id": "CB20CFE2",
+      "match_id": "AC673CD7",
       "title": "DIE HARD ARCADE 2P",
       "title_keys": [
         "DIE HARD ARCADE 2P"
@@ -117,19 +118,19 @@
         }
       ],
       "build": {
-        "name": "SBDHL",
-        "track01_md5": "4adff8da6a3f2b270cf01c0823f27e8b"
+        "name": "SBDHL at switchboard becbe1f",
+        "track01_md5": "2a8a4bd24bcd3fc7b34f6fe64fcab7ab"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/die-hard-arcade-2p.bps",
-          "patch_crc32": "29FF30C8",
+          "patch_crc32": "C957B47C",
           "source": {
             "crc32": "838D0A5E",
             "size": 66081792
           },
           "target": {
-            "crc32": "63D9E214",
+            "crc32": "9B11D7B8",
             "size": 68685456
           },
           "file": "Die Hard Arcade 2P (USA) (Track 01).bin"
@@ -137,7 +138,7 @@
       ]
     },
     {
-      "match_id": "67FB02E0",
+      "match_id": "AF77040D",
       "title": "WINTER HEAT 4P",
       "title_keys": [
         "WINTER HEAT 4P"
@@ -162,19 +163,19 @@
         }
       ],
       "build": {
-        "name": "SBWH4",
-        "track01_md5": "d8fdbab13cfc5bec9ea9202e2fe5402e"
+        "name": "SBWH4 at switchboard becbe1f",
+        "track01_md5": "43473d25cab7a7e1a6e06b9d77b010bd"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/winter-heat-4p.bps",
-          "patch_crc32": "3337A832",
+          "patch_crc32": "949F1F59",
           "source": {
             "crc32": "5414BE52",
             "size": 57442896
           },
           "target": {
-            "crc32": "3E7EAF9D",
+            "crc32": "AD56A7EC",
             "size": 60051264
           },
           "file": "Winter Heat 4P (USA) (Track 01).bin"
