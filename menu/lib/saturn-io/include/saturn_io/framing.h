@@ -25,7 +25,9 @@
 #include <stdbool.h>
 
 /** Maximum payload size inside a single frame. */
+#ifndef SATURN_IO_MAX_PAYLOAD   /* Aether: overridable (ONLINE.BIN reads raw, never a frame: tools/sbuild.py makes it 4) */
 #define SATURN_IO_MAX_PAYLOAD  128
+#endif
 
 typedef enum {
     SATURN_IO_FRAME_LEN_HI = 0,   /* Waiting for length high byte */

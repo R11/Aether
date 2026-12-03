@@ -9,11 +9,12 @@
 #include "onlink.h"
 
 enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOMS,
-       OM_SC_PICK_GAME, OM_SC_PICK_VERSION, OM_SC_ROOM_SETTINGS, OM_SC_ROOM, OM_SC_CLASSIC, OM_SC_SETTINGS,
+       OM_SC_PICK_GAME, OM_SC_ROOM_SETTINGS, OM_SC_ROOM, OM_SC_SETTINGS,
        OM_SC_TERMS };
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST };
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT };   /* NAME_OK: "Use GARY?" (Yes /
+       * Edit), A in the name editor; COUNT: the room's start counting down */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
 #define OM_ONUI_BLANK ' '                  /* the name editor's empty place: trailing ones are dropped, inner ones refused */
@@ -42,7 +43,8 @@ typedef struct om_onui {
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];            /* the name editor (OM_SC_NAME): Up / Down change the letter at cur through
                                             * A-Z 0-9 _ and a blank, Left / Right move; Right past the end adds a blank,
-                                            * Left off a trailing blank drops it; A takes it when om_name_valid */
+                                            * Left off a trailing blank drops it; A asks "Use GARY?" (OM_DL_NAME_OK) when
+                                            * om_name_valid, its Yes takes it, its Edit (or B) returns here */
     uint8_t cur;
     om_onhl hl;                            /* the highlighted row (the view's) */
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
@@ -53,6 +55,10 @@ typedef struct om_onui {
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
+    uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
+    uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
+    uint8_t xband;                         /* A on the Lobby's "Classic NetLink / XBAND games": the library's XBAND &
+                                            * NetLink folder opens (onnet.c OM_ON_F_XBAND, then cleared) */
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat (watching, waiting, invited) */
 enum { OM_RA_TAKE, OM_RA_READY, OM_RA_UNREADY, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
@@ -65,9 +71,6 @@ const char *om_onui_ra_name(uint8_t ra);
 typedef struct { const char *title; uint8_t versions; om_game_rules g; const char *ver[3]; } om_ongame;
 void om_onui_set_card(const om_ongame *games, uint8_t n);
 const om_ongame *om_onui_card(uint8_t *n);   /* what om_onui_set_card gave (NULL, 0: none) */
-/* the card's Classic NetLink / XBAND games (F11.2: their own folder) */
-void om_onui_set_classic(const char *const *titles, uint8_t n);
-const char *const *om_onui_classic(uint8_t *n);
 /* a player's card rows (OM_PR_*): how many */
 uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3]);
 /* an input delay mode's name (Adaptive, Fixed, At breaks) and its term (onterms.c) */
@@ -80,4 +83,10 @@ void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (ad
 void om_onui_press(om_onui *u, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
+/* the room's start: n seconds left (OM_DL_COUNT over the screen; its host's B cancels it), 0: over or cancelled.
+ * OM_ON_COUNTDOWN 0 builds it out (onglue.c, ondraw.c, onhint.c): ONLINE.BIN until its 52 KB has the room */
+#ifndef OM_ON_COUNTDOWN
+#define OM_ON_COUNTDOWN 1
+#endif
+void om_onui_count(om_onui *u, uint8_t n);
 #endif

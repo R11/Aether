@@ -659,10 +659,15 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     Returns the file and {0.BIN offset: bytes} for om_online_crc."""
     oout = out / "online"
     _fresh(oout)
-    oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os"]
+    oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os",
+                      "-DSB_ROOM_IDX=1",   # online/sbc.h: the menu reads no member idx from ROOMS (onnet.c), one kept
+                      "-DSB_MAX_PEERS=12",   # and keeps the STATE rows the Lobby can list (ondraw.h OM_OD_PEERS)
+                      "-DOM_ON_COUNTDOWN=0"]   # the room start's countdown (onui.h): 572 B past the 52 KB for now
     objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
     objs += _compile([SATIO / "src" / "net.c"], oout,   # net.c includes at.c; no TX buffer (README.md there)
-                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4"])
+                     oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4",
+                               "-DSATURN_IO_RINGBUF_SIZE=2",    # polled (onnet.c use_irq false): the IRQ ring unused
+                               "-DSATURN_IO_MAX_PAYLOAD=4"])    # raw I/O (saturn_io_read_raw): no frame is ever read
     objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
     objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)

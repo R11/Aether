@@ -29,11 +29,24 @@ int main(void)
     bar(&u, "A Open|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "JOE");         /* F2.1: on a player */
     bar(&u, "A Invite JOE|X Players|!C Disconnect|B Library");
+    strcpy(u.me, "GARY"); strcpy(u.hl.name, "GARY");          /* our own row: nothing for A */
+    bar(&u, "X Players|!C Disconnect|B Library");
+    strcpy(u.hl.name, "JOE");
     u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
     bar(&u, "+ST Start|A Choose|X Invite|R Help|B Leave");
     u.is_host = 0;
     bar(&u, "A Choose|R Help|B Leave");               /* F5.3, F6.3 */
+    {   /* in a seat: Ready one press away (hardware 2026-12-02: it hid behind A on our own seat) */
+        static const om_game_rules g4 = { 4, 2, 1 };
+        strcpy(u.me, "GARY");
+        om_room_init(&u.room, "RUDGER", &g4, 0);
+        om_room_join(&u.room, "GARY", 0);
+        bar(&u, "Y Ready|A Choose|R Help|B Leave");
+        om_room_set_ready(&u.room, "GARY", 1);
+        bar(&u, "Y Not ready|A Choose|R Help|B Leave");
+        memset(&u.room, 0, sizeof u.room);
+    }
     u.sc = OM_SC_ROOMS; u.sel = 0;
     bar(&u, "A Create|B Back");                              /* F3.1 */
     u.sel = 2;
@@ -51,16 +64,20 @@ int main(void)
     bar(&u, "A Open|B Back");                                /* G.3 */
     u.sc = OM_SC_TERMS;
     bar(&u, "B Back");                                       /* G.4 */
-    u.sc = OM_SC_CLASSIC;
-    bar(&u, "A Play|B Back");                                /* F11.2 */
     u.sc = OM_SC_NAME;
-    bar(&u, "A Next|+ST Done|B Cancel");                              /* F1.b7: renaming, online */
+    bar(&u, "A Done|B Cancel");                              /* F1.b7: renaming, online */
     u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
     bar(&u, "B Cancel");
+    u.ret = 1;                                                /* back from a room's game, before the modem */
+    bar(&u, "B Stay offline");
+    u.ret = 0;
     u.sess.st = OM_SS_OFF;
     bar(&u, "A Try again|B Back");
     u.sc = OM_SC_NAME;
-    bar(&u, "A Next|+ST Done|B Back");
+    bar(&u, "A Done|B Back");
+    u.dl = OM_DL_NAME_OK;                                     /* "Use GARY?": Yes / Edit */
+    bar(&u, "A OK|B Edit");
+    u.dl = OM_DL_NONE;
     u.sc = OM_SC_ROOM_SETTINGS;
     bar(&u, "A Change|B Back");
     u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;

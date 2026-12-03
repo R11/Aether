@@ -485,8 +485,6 @@ static const char *peer_line(const om_odpeer *p, char *t)
 
 static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char *t)
 {   /* row i of the screen showing; 0: none */
-    uint8_t n;
-    const om_ongame *g = om_onui_card(&n);
     static const char *const k_rs[3][2] = { { "Who can join", "Anyone" }, { "Input delay", 0 },
                                             { "Open the room", "" } };
     static const char *const k_set[OM_ONUI_SET_ROWS] = { "Go online at start", "Your name", "Invites pop up",
@@ -521,24 +519,11 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
         if (i >= OM_ONUI_SET_ROWS) return 0;
         r->a = k_set[i]; r->val = set_val(u, i);
         return 1;
-    case OM_SC_CLASSIC: {                               /* F11.2 */
-        uint8_t m;
-        const char *const *cl = om_onui_classic(&m);
-        if (i >= m) return 0;
-        r->a = cl[i]; r->kind = RK_TILE;
-        return 1;
-    }
     case OM_SC_PLAYERS:
         if (i >= l->np) return 0;
         r->a = l->p[i].name; r->b = peer_line(&l->p[i], t); r->kind = RK_AVATAR;
         r->tg = l->p[i].where == OM_ODP_LOBBY ? "FREE" : l->p[i].where == OM_ODP_PLAYING ? "PLAYING" : 0;
         r->tc = l->p[i].where == OM_ODP_LOBBY ? RGB(0xC8F5DB) : RGB(0xFFD9A0);
-        return 1;
-    case OM_SC_PICK_VERSION:
-        if (u->game >= n || i >= g[u->game].versions || i > 2) return 0;
-        if (g[u->game].ver[i]) cat(cat(t, g[u->game].ver[i]), DOT "Aether Online");
-        else num(cat(t, "Version "), (uint32_t)i + 1u);
-        r->a = t; r->kind = RK_TILE;
         return 1;
     case OM_SC_ROOM_SETTINGS:
         if (i > 2) return 0;
@@ -715,7 +700,7 @@ static void room(const om_onui *u, const om_odlobby *l)
 /* --- dialogs and the help bubble ------------------------------------------------------------------------------- */
 static void bubble(const om_onui *u)
 {   /* G.1 / G.2: the highlighted item's term, its line in up to three lines broken at spaces */
-    const char *s = u->dl_line;
+    const char *s = om_term_line(u->dl_title);         /* TERMS.TXT's, read on a quiet frame (onnet.c terms_tick) */
     char ln[64];
     int base = 138, n, k;
     s_zl = 6;                                           /* in front of the cells' words */
@@ -772,6 +757,26 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         break;
     case OM_DL_NAME_TAKEN: cat(cat(t, u->me[0] ? u->me : u->edit), " is taken"); ti = t; b[0] = "Pick another"; break;
+    case OM_DL_NAME_OK:                                 /* A in the name editor: the name as entered (onui.c name_of) */
+        for (i = (int)(cat(cat(t, "Use "), u->edit) - t); i > 4 && t[i - 1] == OM_ONUI_BLANK; i--)
+            ;
+        cat(t + i, "?");
+        ti = t; b[0] = "Yes"; b[1] = "Edit";
+        break;
+#if OM_ON_COUNTDOWN
+    case OM_DL_COUNT: {                                 /* the room's start: the game, its seconds, who plays */
+        char *o = num(cat(t2, "Starting in "), u->count);
+        int k = om_room_find(&u->room, u->me);
+        ti = *game_of(u, l) ? game_of(u, l) : "The game";
+        if (k >= 0 && u->room.m[k].role != OM_RM_PLAYER) cat(o, DOT "You're watching");
+        else
+            for (i = 0; i < u->room.n && o - t2 < 24; i++)   /* t2: 48 B */
+                if (u->room.m[i].role == OM_RM_PLAYER)
+                    o = cat(num(cat(o, DOT "P"), om_member_seat(&u->room.m[i])), " "), o = cat(o, u->room.m[i].name);
+        ln = t2; b[0] = 0;                              /* no button: the host's B cancels (the hint bar) */
+        break;
+    }
+#endif
     case OM_DL_RECONNECT_FAILED: ti = "Couldn't reconnect"; b[0] = "Try again"; b[1] = "Stay offline"; break;
     case OM_DL_CONNTEST:                                /* the modem's link and the DreamPi's answer (frames: ~17 ms) */
         if (u->sess.st != OM_SS_ONLINE || !l->bps) { ln = "Go online first."; break; }
@@ -843,7 +848,7 @@ void om_ondraw_hl(om_onui *u, const om_odlobby *l)
     if (p) { h->kind = OM_HL_PEER; h->id = p->idx; h->flags = p->where; strcpy(h->name, p->name); }
 }
 
-/* --- the player's card (F2.3), Online settings (F1.b6), Online terms (G.4), the classic folder (F11.2) ------------ */
+/* --- the player's card (F2.3), Online settings (F1.b6), Online terms (G.4) ----------------------------------------- */
 static const om_odpeer *peer_named(const om_odlobby *l, const char *n)
 {
     uint8_t i;
@@ -855,8 +860,8 @@ static const om_odpeer *peer_named(const om_odlobby *l, const char *n)
 static void card(const om_onui *u, const om_odlobby *l)
 {
     const om_odpeer *p = peer_named(l, u->card.name);
-    uint8_t r[3], n = om_onui_card_rows(u, r), i, ng;
-    int y1 = 124 + 17 * n;
+    uint8_t r[3], n = om_onui_card_rows(u, r);
+    int y1 = 91 + 17 * n;                               /* no "games you both have" stand-ins (no data: art audit) */
     char t[48];
     crumb("Online " ARR " Players", 0);
     box(40, 40, 280, y1, c[C_BOX], c[C_ACC2]);
@@ -866,12 +871,8 @@ static void card(const om_onui *u, const om_odlobby *l)
     pen(c[C_DIM], c[C_BOX]);
     if (p) tx(K_W, peer_line(p, t), 77, 72);
     if (p) bars(262, 60, p->ping);
-    pen(0, c[C_BOX]);
-    caption("GAMES YOU BOTH HAVE", 50, 86);
-    om_onui_card(&ng);
-    for (i = 0; i < ng && i < 4; i++) tile(50 + 25 * i, 90, 70 + 25 * i, 117);
     s_lbg = c[C_BOX];
-    list(u, l, 123, 50, 270, 3);
+    list(u, l, 90, 50, 270, 3);
     s_lbg = 0;
 }
 
@@ -903,21 +904,6 @@ static void terms(const om_onui *u)
         s_mq = i == u->sel;                             /* the highlighted term's line scrolls when cut */
         tx(K_W, k->line, 22, y + 28);
     }
-}
-
-static void classic(const om_onui *u, const om_odlobby *l)
-{
-    uint8_t n;
-    crumb("Classic NetLink / XBAND games", 0);
-    om_onui_classic(&n);
-    if (!n) {
-        pen(c[C_TXT], bgat(160, 100));
-        s_al = 2;
-        tx(K_W, "No Classic NetLink / XBAND games on this card", 160, 104);
-        return;
-    }
-    list(u, l, 47, 10, 196, 7);
-    tile(206, 47, 305, 146);
 }
 
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame)
@@ -979,13 +965,6 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
         list(u, l, 48, 10, 196, 7);
         break;
     }
-    case OM_SC_PICK_VERSION: {
-        uint8_t n;
-        const om_ongame *g = om_onui_card(&n);
-        crumb("Online " ARR " Rooms " ARR " New room " ARR " ", u->game < n ? g[u->game].title : "");
-        list(u, l, 48, 10, 196, 3);
-        break;
-    }
     case OM_SC_ROOM_SETTINGS: {                         /* F3.3 */
         static const char *const ch[4] = { "ROOM", "Public", "IN ROOM", "1 / 12" };
         crumb("Online " ARR " Rooms " ARR " New room", 0);
@@ -998,7 +977,6 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     case OM_SC_PLAYER: card(u, l); break;
     case OM_SC_SETTINGS: settings(u, l); break;
     case OM_SC_TERMS: terms(u); break;
-    case OM_SC_CLASSIC: classic(u, l); break;
     default: break;
     }
 }

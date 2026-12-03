@@ -27,7 +27,10 @@
  * the same state without duplicating logic. Not for public consumption.
  *============================================================================*/
 
+#ifndef SATURN_IO_RINGBUF_SIZE        /* Aether: overridable (ONLINE.BIN polls with no IRQ: the ISR's ring is never
+                                       * filled, tools/sbuild.py makes it 2 bytes) */
 #define SATURN_IO_RINGBUF_SIZE  512   /* Must be power of 2 */
+#endif
 #define SATURN_IO_RINGBUF_MASK  (SATURN_IO_RINGBUF_SIZE - 1)
 
 /* Hard upper bound on the optional TX ring buffer capacity. */

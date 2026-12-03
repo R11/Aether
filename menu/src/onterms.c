@@ -2,37 +2,69 @@
 #include "onterms.h"
 #include <string.h>
 
-static const om_term k_terms[] = {
-    { "Lobby", "Where you land online. Rooms left, free players right." },
-    { "Room", "Up to 12 people. The game sets how many play; the rest watch." },
-    { "Host", "Picks the game, starts and ends it, can remove players." },
-    { "Seat", "A player slot in this game. Pick your own with Y." },
-    { "Ready", "Set to start." },
-    { "Watching", "In the room, not playing this game. Needs the game." },
-    { "Private", "Invite only." },
-    { "Ping", "Time for a press to reach a player and back. Lower is better." },
-    { "Bars", "Link quality: 3 good, 1 laggy." },
-    { "Input delay", "Frames each press waits so every Saturn stays in step." },
-    { "Adaptive delay", "Rises when a link slows, falls slowly when it is steady." },
-    { "Fixed delay", "Measured in the first minute of a game, then kept." },
-    { "Delay at breaks", "Changes only when play pauses, like between rounds." },
-    { "Host's save", "The game uses the host's save. Yours isn't touched." },
-    { "Other version", "Your online version doesn't match the host's." },
-    { "End for all", "Host's A+B+C+Start ends the game for everyone." },
-    { "Leave", "Anyone else's A+B+C+Start leaves. The game goes on." },
-    { "Idle", "A dropped player's character stands still." },
-    { "Online version", "A game patched for online play." },
-    { "Classic games", "Patched NetLink / XBAND games, for players not on Aether." },
-};
+static const char k_names[] =             /* the terms' names, in TERMS.TXT's order, one after another */
+    "Lobby\0Room\0Host\0Seat\0Ready\0Watching\0Private\0Ping\0Bars\0"
+    "Input delay\0Adaptive delay\0Fixed delay\0Delay at breaks\0Host's save\0"
+    "Other version\0End for all\0Leave\0Idle\0Online version\0Classic games\0";
+#define N_TERMS 20u
+static const char *name_at(uint8_t i)
+{
+    const char *p = k_names;
+    while (i--) p += strlen(p) + 1;
+    return p;
+}
 
-uint8_t om_term_count(void) { return (uint8_t)(sizeof k_terms / sizeof k_terms[0]); }
+static char s_win[OM_TERMS_WIN][OM_TERMS_LINE];
+static int16_t s_first = -1, s_want = -1;   /* the window's first term (-1: none read); the one asked for */
+static uint8_t s_missing;
+static om_term s_ret;
 
-const om_term *om_term_at(uint8_t i) { return i < om_term_count() ? &k_terms[i] : 0; }
+uint8_t om_term_count(void) { return (uint8_t)N_TERMS; }
+
+static const char *line_of(uint8_t i)
+{
+    if (s_missing) return OM_TERMS_MISSING;
+    if (s_first >= 0 && i >= s_first && i < s_first + OM_TERMS_WIN) return s_win[i - s_first];
+    if (s_want < 0) s_want = i;
+    return "";
+}
+
+const om_term *om_term_at(uint8_t i)
+{
+    if (i >= N_TERMS) return 0;
+    s_ret.term = name_at(i);
+    s_ret.line = line_of(i);
+    return &s_ret;
+}
 
 const char *om_term_line(const char *term)
 {
     uint8_t i;
-    for (i = 0; i < om_term_count(); i++)
-        if (!strcmp(k_terms[i].term, term)) return k_terms[i].line;
+    for (i = 0; i < N_TERMS; i++)
+        if (!strcmp(name_at(i), term)) return line_of(i);
     return "";
+}
+
+int om_terms_want(void) { return s_missing ? -1 : s_want; }
+
+int om_terms_load(int (*rd)(uint32_t off, void *dst, uint32_t len), uint32_t size, uint8_t first)
+{   /* the file in 64-byte reads: line ln's text after its tab kept while ln is in the window (the lines are the
+     * names' order: onterms.txt) */
+    uint32_t buf[16], off, n, k;
+    uint8_t ln = 0, col = 0, tab = 0;
+    memset(s_win, 0, sizeof s_win);
+    s_first = first;
+    s_want = -1;
+    s_missing = !size;
+    for (off = 0; off < size && ln < first + OM_TERMS_WIN; off += n) {
+        n = size - off < sizeof buf ? size - off : sizeof buf;
+        if (rd(off, buf, n) < 0) { s_missing = 1; break; }
+        for (k = 0; k < n; k++) {
+            char ch = ((const char *)buf)[k];
+            if (ch == '\n') ln++, col = tab = 0;
+            else if (!tab) tab = ch == '\t';
+            else if (ln >= first && ln < first + OM_TERMS_WIN && col + 1u < OM_TERMS_LINE) s_win[ln - first][col++] = ch;
+        }
+    }
+    return s_missing ? -1 : 0;
 }

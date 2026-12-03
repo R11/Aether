@@ -13,10 +13,10 @@
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
 /* handle: the link's; ping: its host's, ms (0 or 0xFFFF: unknown) */
-typedef struct { char host[OM_NAME_MAX + 1]; const char *game; uint8_t n, flags, handle; uint16_t ping; } om_odroom;
+typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping; } om_odroom;   /* host: the link's */
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
 /* where: in the lobby, in a room ("In <what>", e.g. "RUDGER's room . Bomberman"), playing ("Playing <what>") */
-typedef struct { char name[OM_NAME_MAX + 1]; uint8_t where, idx; const char *what; uint16_t ping; } om_odpeer;   /* idx: sbc's */
+typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; } om_odpeer;   /* idx: sbc's; name: the link's */
 #define OM_OD_ROOMS 8
 #define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
 typedef struct {

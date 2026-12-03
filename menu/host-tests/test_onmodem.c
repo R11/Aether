@@ -34,7 +34,7 @@ static saturn_io_status_t open_cold(uint32_t boot_ms)
     saturn_io_status_t st;
     s_ms = 0; s_boot_ms = boot_ms; s_writes = 0;
     c.on_frame = on_frame;
-    c.dial_number = "199469";
+    c.dial_number = "7926";                   /* onglue.h OM_GLUE_CODE: the helper, room -1 */
     c.profile = SATURN_IO_PROFILE_XBAND;
     c.advanced.use_irq = false;
     c.advanced.clock_ms = clock_ms;

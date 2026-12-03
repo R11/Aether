@@ -29,10 +29,12 @@ int saturn_io_read_raw(uint8_t *buf, int max)
 
 /* the modem (om_nh_*): found or not; the call up after 3 steps, or failing */
 static int s_modem = 1, s_call = 1, s_dial_steps, s_hangups, s_dials;
-int om_nh_modem(void) { return s_modem ? 0 : -1; }
+static int s_held;                                             /* a call a disc left up (DCD) when the modem is opened */
+static uint32_t s_modem_at;
+int om_nh_modem(void) { s_modem_at = g_frames; return !s_modem ? -1 : s_held ? 1 : 0; }
 int om_nh_dial_begin(void) { s_dial_steps = 0; s_dials++; return 0; }
 int om_nh_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
-void om_nh_hangup(void) { s_hangups++; }
+void om_nh_hangup(void) { s_hangups++; s_held = 0; }
 static int s_handovers, s_loadings, s_loadings_at_handover;
 static uint8_t s_loading[5];                                  /* the last LOADING's body: the game, failed */
 int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; return 1; }
@@ -51,8 +53,15 @@ static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, GARY watching and first in
  * the wait line, MAYU P2 */
 static int s_invited, s_in_room;
+static int s_ready_tail, s_mayu_ready;
+static int s_phase = SB_PH_IDLE;                               /* the room's start (ROOM's tail) */                         /* the ROOM tail's Ready bytes (a helper with ROOM_DO 19) */
 static uint8_t s_sent[16][2];                                  /* HELLO and POLL frames as they came: type, seq */
 static int s_nsent;
+static int s_hello_any, s_a5;                                  /* a HELLO came; 0xA5 bytes before the first one */
+static uint32_t s_a5_at;                                       /* the frame the first of them went out */
+static int s_mg_total, s_mg_n, s_mg_bad;                       /* MY_GAMES as it came: the total, the games */
+static uint32_t s_mg_id[64];
+static char s_mg_title[64][25];
 
 static void reply(uint8_t type, uint8_t seq, const uint8_t *body, int n)
 {
@@ -75,6 +84,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     uint8_t r[SB_MAX_BODY];
     int k = 0;
     memset(r, 0, sizeof r);
+    if (type == SB_T_HELLO) s_hello_any = 1;
     if ((type == SB_T_HELLO || type == SB_T_POLL) && s_nsent < 16) {
         s_sent[s_nsent][0] = type;
         s_sent[s_nsent++][1] = seq;
@@ -129,9 +139,13 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
             r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "GARY");
             r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "MAYU");
-            r[k++] = SB_PH_IDLE; r[k++] = 2; r[k++] = 0; r[k++] = 0;   /* phase, used, news seq, news "" */
+            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = 0; r[k++] = 0;   /* phase, used, news seq, news "" */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;                    /* next host, delay mode */
             r[k++] = 3; r[k++] = 0; r[k++] = 1; r[k++] = 0;            /* each row's place in the wait line */
+            if (s_ready_tail) {                                        /* (Aether) pings: none; Ready a row */
+                r[k++] = 0;
+                r[k++] = 3; r[k++] = 0; r[k++] = (uint8_t)(s_mayu_ready << 2);   /* count, BE mask: row 2 */
+            }
         }
         reply(SB_T_ROOM, seq, r, k);
         break;
@@ -148,6 +162,19 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_byes++;
         reply(SB_T_OK, seq, r, 2);
         break;
+    case SB_T_MY_GAMES: {                                  /* gen, 0, total, start, k, then k (id, title) */
+        int at = 5, i;
+        s_mg_total = b[2];
+        if (b[3] != s_mg_n) s_mg_bad++;                    /* each body starts where the last one ended */
+        for (i = 0; i < b[4] && at + 5 <= n && s_mg_n < 64; i++) {
+            s_mg_id[s_mg_n] = (uint32_t)b[at] << 24 | (uint32_t)b[at + 1] << 16 | (uint32_t)b[at + 2] << 8 | b[at + 3];
+            memcpy(s_mg_title[s_mg_n], b + at + 5, b[at + 4]);
+            s_mg_title[s_mg_n++][b[at + 4]] = 0;
+            at += 5 + b[at + 4];
+        }
+        reply(SB_T_OK, seq, r, 2);
+        break;
+    }
     default:
         reply(SB_T_OK, seq, r, 2);
         break;
@@ -157,8 +184,10 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
 int saturn_io_write_raw(const uint8_t *buf, int len)
 {
     int i;
-    for (i = 0; i < len; i++)
+    for (i = 0; i < len; i++) {
+        if (!s_hello_any && buf[i] == 0xA5u && !s_a5++) s_a5_at = g_frames;
         if (sb_dec_feed(&s_hd, buf[i])) helper(sb_type(&s_hd), sb_seq(&s_hd), sb_body(&s_hd), sb_body_len(&s_hd));
+    }
     return len;
 }
 
@@ -176,6 +205,7 @@ static void reset(const char *name)
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
     s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0;
     s_handovers = s_loadings = s_loadings_at_handover = 0;
+    s_held = s_hello_any = s_a5 = 0; s_nsent = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
@@ -405,8 +435,8 @@ static void prelaunch(void)
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
-    CHECK_INT(g.room.handle, 5);
-    g.room.game = 0xAABBCCDDu;
+    CHECK_INT(g.rhandle, 5);
+    g.rgame = 0xAABBCCDDu;
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
     CHECK_INT(game, 0xAABBCCDDu); CHECK_INT(s_loadings, 1); CHECK_INT(loading_game(), 0xAABBCCDDu);
     CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
@@ -416,7 +446,7 @@ static void prelaunch(void)
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
-    g.room.game = 0xAABBCCDDu;
+    g.rgame = 0xAABBCCDDu;
     s_load = 1;
     frames(120);
     CHECK_INT(g.load.game, 0x12345678u);
@@ -426,6 +456,55 @@ static void prelaunch(void)
     reset("GARY");
     CHECK_INT(om_glue_prelaunch(&g, &game), 0);
     CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 0);
+}
+
+/* return to the room: a call a disc left up (DCD at the modem's open) is re-attached as R11's integrating-a-menu.md
+ * step 3 says -- 1.2 s quiet, eight 0xA5, HELLO -- with no hang-up and no dial; a re-attach nobody answers is hung up
+ * and the helper dialled as before */
+static void reattach(void)
+{
+    int k;
+    reset("GARY");
+    s_held = 1;
+    go_online();
+    frames(100);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(s_dials, 0); CHECK_INT(s_hangups, 0);                /* the call kept: no ATH0, no dial */
+    CHECK(s_a5 >= 8);                                              /* the marker before HELLO */
+    CHECK((int)(s_a5_at - s_modem_at) >= (int)(g_fps * 6u / 5u)); /* after 1.2 s of quiet */
+    CHECK_INT(s_hello_n, 16); CHECK(!memcmp(s_hello + 10, "AETHER", 6));
+    /* nobody answers the re-attach: hung up, then the dial */
+    reset("GARY");
+    s_held = 1; s_silent = 1;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 400 && !s_hangups; k++) frames(1);
+    CHECK_INT(s_hangups, 1); CHECK_INT(s_dials, 0); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    s_silent = 0;
+    frames(60);
+    CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+}
+
+/* after a room's game (onnet.c sets back when Aether boots from it): Online opens on our room, not the lobby; not in a
+ * room any more: the lobby; back is used once */
+static void back_to_room(void)
+{
+    reset("GARY");
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(g.back, 0);
+    reset("GARY");                                                 /* a plain Go online: the lobby, as before */
+    s_in_room = 1; s_room_gen++;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_LOBBY);
+    reset("GARY");                                                 /* back, but the room is gone: the lobby */
+    s_room_gen++;
+    g.back = 1;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(g.back, 0);
 }
 
 static void translate(void)
@@ -454,10 +533,269 @@ static void translate(void)
     s.dmode = SB_DM_FIXED; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_FIXED);
     s.seats = 12; s.used = 10; om_glue_room_of(&s, &r);           /* hardware 2026-12-02: a Bomberman room is 12, */
     CHECK_INT(r.g.seats, 10);                                      /* its game 10 seats (the rest watch or wait) */
+    {   /* hardware 2026-12-02 (Bomberman, room 716E48A3): EMUSAT hosted, our room screen said "GARY's room". The head's
+         * host (its peer idx; 0 is us) names the host, whichever row comes first and whatever the rows' flags say */
+        sb_room_t e;
+        om_room q;
+        memset(&e, 0, sizeof e); memset(&q, 0, sizeof q);
+        e.seats = 2; e.n = 2; e.host = 5;
+        e.row[0].idx = 0; e.row[0].seat = 0; strcpy(e.row[0].name, "GARY");
+        e.row[1].idx = 5; e.row[1].seat = 1; strcpy(e.row[1].name, "EMUSAT");
+        om_glue_room_of(&e, &q);
+        CHECK_STR(om_room_host(&q), "EMUSAT");
+        e.host = 0xFF; e.row[1].flags = SB_M_HOST;                 /* the host's idx unknown: its row's flag */
+        om_glue_room_of(&e, &q);
+        CHECK_STR(om_room_host(&q), "EMUSAT");
+        e.host = 0; e.row[1].flags = 0;                            /* we host */
+        om_glue_room_of(&e, &q);
+        CHECK_STR(om_room_host(&q), "GARY");
+    }
+}
+
+/* --- /aether/ONLINE.IDX streamed (om_idx_scan, om_idx_at): no cap on its lines, folders or titles ------------- */
+static char s_file[16384];
+static uint32_t s_fsize, s_read_bytes;
+static int s_reads, s_misaligned;
+static int f_rd(uint32_t off, void *dst, uint32_t len)
+{   /* the Satiator's reads: om_sd_read_seq's 4-aligned buffer, never past the end */
+    if ((uintptr_t)dst & 3u) s_misaligned++;
+    if (off + len > s_fsize || !len) return -1;
+    memcpy(dst, s_file + off, len);
+    s_reads++;
+    s_read_bytes += len;
+    return 0;
+}
+#define IDX_N 40
+static char s_dir[IDX_N][260], s_title[IDX_N][40];
+static void idx_file(void)
+{   /* 40 discs: folders up to 230 bytes, 32-byte titles, and between them lines that are no disc (no id, no seats, no
+     * tab, a line longer than any card path) */
+    int i, k;
+    char *o = s_file;
+    for (i = 0; i < IDX_N; i++) {
+        int dl = 10 + (i * 37) % 221;
+        strcpy(s_dir[i], "AetherOnlineGames/");
+        for (k = (int)strlen(s_dir[i]); k < dl; k++) s_dir[i][k] = (char)('a' + (i + k) % 26);
+        s_dir[i][dl] = '/'; s_dir[i][dl + 1] = 0;
+        sprintf(s_title[i], "GAME %02d %s", i, i % 3 ? "WITH A LONG TITLE HERE.." : "X");
+        if (i % 3) s_title[i][32] = 0;
+        o += sprintf(o, "%08X %d 2 %d %s\t%s\n", 0x10000u + (unsigned)i, i == 7 ? 10 : 2, i == 7 ? 2 : 1, s_dir[i],
+                     s_title[i]);
+        if (i == 5) o += sprintf(o, "00000000 2 2 1 AetherOnlineGames/NOID/\tNO ID\n");
+        if (i == 9) o += sprintf(o, "0000ABCD 0 2 1 AetherOnlineGames/NOSEATS/\tNO SEATS\n");
+        if (i == 11) o += sprintf(o, "0000ABCE 2 2 1 AetherOnlineGames/NOTAB/ NO TAB\n");
+        if (i == 20) {                                             /* 600 bytes: skipped whole, the next line read */
+            o += sprintf(o, "0000ABCF 2 2 1 ");
+            for (k = 0; k < 600; k++) *o++ = 'L';
+            o += sprintf(o, "/\tTOO LONG\n");
+        }
+    }
+    s_fsize = (uint32_t)(o - s_file);
+}
+static int s_seen[IDX_N], s_nseen, s_bad_line;
+static int each_line(const om_idx_line *l, void *ctx)
+{
+    int i = (int)(l->id - 0x10000u);
+    (void)ctx;
+    if (i < 0 || i >= IDX_N || l->k != s_nseen || strcmp(l->dir, s_dir[i]) || strcmp(l->title, s_title[i])) s_bad_line++;
+    else s_seen[i]++;
+    if (i == 7 && (l->g.seats != 10 || l->g.min_players != 2 || l->g.per_saturn != 2)) s_bad_line++;
+    if (i == 8 && (l->g.seats != 2 || l->g.min_players != 2 || l->g.per_saturn != 1)) s_bad_line++;
+    s_nseen++;
+    return 0;
+}
+static int stop_at_3(const om_idx_line *l, void *ctx) { *(uint32_t *)ctx = l->next; return l->k == 3; }
+
+static void idx_stream(void)
+{
+    int i, bad = 0;
+    om_idx_cur c;
+    uint32_t id, next = 0;
+    idx_file();
+    CHECK(s_fsize > 6000u);                                        /* far past the old 319 bytes */
+    s_nseen = s_bad_line = 0; memset(s_seen, 0, sizeof s_seen);
+    CHECK_INT(om_idx_scan(f_rd, s_fsize, 0, 0, each_line, 0), 0);
+    CHECK_INT(s_nseen, IDX_N); CHECK_INT(s_bad_line, 0);          /* every disc, whole; nothing else */
+    for (i = 0; i < IDX_N; i++) bad += s_seen[i] != 1;
+    CHECK_INT(bad, 0);
+    CHECK_INT(s_misaligned, 0);
+    CHECK_INT(om_idx_scan(f_rd, s_fsize, 0, 0, stop_at_3, &next), 0);   /* stopped at line 3, then on from there */
+    s_nseen = 4; s_bad_line = 0; memset(s_seen, 0, sizeof s_seen);
+    CHECK_INT(om_idx_scan(f_rd, s_fsize, next, 4, each_line, 0), 0);
+    CHECK_INT(s_nseen, IDX_N); CHECK_INT(s_bad_line, 0); CHECK_INT(s_seen[3], 0); CHECK_INT(s_seen[4], 1);
+    CHECK_INT(om_idx_scan(f_rd, s_fsize + 1u, 0, 0, each_line, 0) < 0, 1);   /* a read that fails: an error */
+    /* by index, as sbc_my_games asks (the same index again after a full body): once through the file, not once a game */
+    om_idx_cur_init(&c, f_rd, s_fsize);
+    s_read_bytes = 0; bad = 0;
+    for (i = 0; i < IDX_N; i++) {
+        const char *t = om_idx_at(&c, i, &id);
+        bad += id != 0x10000u + (uint32_t)i || strcmp(t, s_title[i]);
+        t = om_idx_at(&c, i, &id);
+        bad += id != 0x10000u + (uint32_t)i || strcmp(t, s_title[i]);
+    }
+    CHECK_INT(bad, 0);
+    CHECK(s_read_bytes <= 2u * s_fsize);
+    CHECK_INT((int)strlen(om_idx_at(&c, 2, &id)), (int)strlen(s_title[2]));   /* back: from the start again */
+    CHECK_INT(id, 0x10002u);
+    CHECK_STR(om_idx_at(&c, IDX_N, &id), ""); CHECK_INT(id, 0);   /* past the last */
+}
+
+/* MY_GAMES after HELLO: every game the card has (the protocol's count is a byte: 255 at most), its bodies in order */
+static om_idx_cur s_mgc;
+static const char *mg_at(int i, uint32_t *id) { return om_idx_at(&s_mgc, i, id); }
+static void my_games(void)
+{
+    int i, bad = 0;
+    idx_file();
+    om_idx_cur_init(&s_mgc, f_rd, s_fsize);
+    reset("GARY");
+    s_mg_total = s_mg_n = s_mg_bad = 0;
+    om_glue_set_my_games(&g, IDX_N, mg_at);
+    go_online();
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_bad, 0);
+    for (i = 0; i < IDX_N; i++) bad += s_mg_id[i] != 0x10000u + (uint32_t)i || strncmp(s_mg_title[i], s_title[i], 24);
+    CHECK_INT(bad, 0);
+    om_glue_set_my_games(&g, 0, 0);
+}
+
+/* the overlay reads the card only while no reply is due (between POLLs): a POLL unanswered is not quiet */
+static void quiet(void)
+{
+    int k;
+    reset("GARY");
+    CHECK_INT(om_glue_quiet(&g), 1);                               /* offline */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(om_glue_quiet(&g), 0);                               /* the modem, the call */
+    frames(20);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(om_glue_quiet(&g), 1);
+    s_silent = 1;
+    for (k = 0; k < 200 && om_glue_quiet(&g); k++) frames(1);
+    CHECK_INT(om_glue_quiet(&g), 0);                               /* a POLL's try unanswered: its reply is due */
+    s_silent = 0;
+    for (k = 0; k < 200 && !om_glue_quiet(&g); k++) frames(1);
+    CHECK_INT(om_glue_quiet(&g), 1); CHECK_INT(g.st, OM_GS_ONLINE);
+}
+
+/* hardware 2026-12-02 (card cb68cdb): the Lobby's players listed everyone but us, though the count has us; and Ready on
+ * our seat showed "Not ready" again (no ROOM_DO carries it: the helper has no ready op, so each ROOM refresh reset it) */
+static void lobby_self_and_ready(void)
+{
+    om_glue_row r;
+    int i, n = 0;
+    reset("GARY");
+    go_online();
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 0, &r), 1);
+    CHECK_STR(r.name, "GARY"); CHECK_INT(r.where, OM_HLP_LOBBY); CHECK_INT(r.idx, 0);   /* we come first */
+    g.state.n = 2;
+    g.state.peer[0].idx = 4; strcpy(g.state.peer[0].name, "JOE"); g.state.peer[0].where = SB_W_MENU;
+    g.state.peer[1].idx = 7; strcpy(g.state.peer[1].name, "MAYU"); g.state.peer[1].where = SB_W_LOADING;
+    for (i = 0; i < 30; i++) n += om_glue_peer(&g, u.me, 1, i, &r);
+    CHECK_INT(n, om_glue_players(&g));                             /* the rows agree with the count */
+    om_glue_peer(&g, u.me, 1, 0, &r); CHECK_INT(r.where, OM_HLP_ROOM);
+    om_glue_peer(&g, u.me, 1, 2, &r); CHECK_STR(r.name, "MAYU"); CHECK_INT(r.where, OM_HLP_PLAYING); CHECK_INT(r.idx, 7);
+    s_in_room = 1; s_room_gen++;                                   /* in RUDGER's room: MAYU on P2 */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    i = om_room_find(&u.room, "MAYU");
+    om_room_set_ready(&u.room, "MAYU", 1);
+    CHECK_INT(u.room.m[i].st, OM_ST_READY);
+    s_room_gen++;                                                  /* the room again from the helper */
+    frames(120);
+    i = om_room_find(&u.room, "MAYU");
+    CHECK(i >= 0); CHECK_INT(u.room.m[i].st, OM_ST_READY);         /* still ready */
+    om_room_set_ready(&u.room, "MAYU", 0);
+    s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.m[om_room_find(&u.room, "MAYU")].st, OM_ST_NOT_READY);
+}
+
+/* ROOM_DO 19 / 20 (the helper's Ready, eeaa35f's successor): Y sends it, and every member's Ready is the ROOM's */
+static void ready_op(void)
+{
+    int i;
+    reset("GARY");
+    go_online();
+    s_ready_tail = 1; s_mayu_ready = 1;
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    i = om_room_find(&u.room, "MAYU");
+    CHECK(i >= 0); CHECK_INT(u.room.m[i].st, OM_ST_READY);         /* MAYU's Ready, from her helper */
+    s_mayu_ready = 0; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.m[om_room_find(&u.room, "MAYU")].st, OM_ST_NOT_READY);
+    u.act.kind = OM_LA_READY; u.act.a = 1;
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_READY);
+    u.act.kind = OM_LA_READY; u.act.a = 0;
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_UNREADY);
+    s_ready_tail = 0;
+}
+
+/* the boot after a room's game: OM_GLUE_BACK_HOLD_S of "B Stay offline" before the modem; B dials nothing and lands
+ * in the library offline; no press goes on to the room */
+static void stay_offline(void)
+{
+    reset("GARY");
+    om_glue_back(&g, &u, g_frames);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* the AUTO press's "Go online?" A, yes */
+    frames((int)(g_fps * 2u));
+    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.ret, 1); CHECK_INT(s_dials, 0); CHECK_INT(g.st, OM_GS_MODEM);
+    om_onui_press(&u, OM_PK_B);                                    /* Stay offline */
+    frames((int)(g_fps * 3u));
+    CHECK_INT(s_dials, 0); CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(g.st, OM_GS_OFF);
+    CHECK_INT(g.back, 0); CHECK_INT(u.ret, 0);
+    reset("GARY");                                                  /* no press: on to the call, then the room */
+    om_glue_back(&g, &u, g_frames);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    frames((int)(g_fps * 3u) + 20);
+    CHECK_INT(u.ret, 0); CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE);
+}
+
+/* the room's start counts down (OM_DL_COUNT, OM_GLUE_COUNT_S): shown when its phase is LOADING, the seconds follow
+ * the start's end, the host's B cancels it (ROOM_DO 12 cancel), a guest's B does nothing, and it ends by itself */
+static void countdown(void)
+{
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    frames(91);                                                    /* the next POLL brings the ROOM */
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK(u.count >= 4 && u.count <= OM_GLUE_COUNT_S);
+    frames((int)g_fps * 2);
+    CHECK(u.count >= 2 && u.count <= 3);                           /* two seconds on */
+    om_onui_press(&u, OM_PK_B);                                    /* a guest: nothing */
+    frames(1);
+    CHECK_INT(u.dl, OM_DL_COUNT);
+    frames((int)g_fps * 4);
+    CHECK_INT(u.count, 0); CHECK_INT(u.dl, OM_DL_NONE);            /* over: on to the launch */
+    s_phase = SB_PH_IDLE; s_room_gen++;                            /* the start over */
+    frames(120);
+    s_phase = SB_PH_LOADING; s_room_gen++;                         /* a new start, and we host it */
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_COUNT);
+    u.is_host = 1;
+    om_onui_press(&u, OM_PK_B);
+    frames(1);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DECIDE); CHECK_INT(s_do[s_dos - 1][1], SB_DEC_CANCEL);
+    s_phase = SB_PH_IDLE;
 }
 
 int main(void)
 {
+    countdown();
+    stay_offline();
+    ready_op();
+    lobby_self_and_ready();
+    CHECK_STR(OM_GLUE_CODE, "7926");                               /* the helper's number: room -1, shared with switchboard */
+    idx_stream();
+    my_games();
+    quiet();
     translate();
     connect();
     failures();
@@ -465,5 +803,7 @@ int main(void)
     link_lost();
     stepping();
     prelaunch();
+    reattach();
+    back_to_room();
     return th_done("test_onnet");
 }

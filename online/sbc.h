@@ -56,13 +56,15 @@ enum { SB_LB_OFF = 0, SB_LB_LOOKING = 1, SB_LB_IN = 2, SB_LB_IDLE_LEFT = 3, SB_L
 
 enum { SB_ROLE_WAIT = 0, SB_ROLE_JOIN = 1, SB_ROLE_AUTO = 2, SB_ROLE_DIRECT = 3 };
 
+#ifndef SB_MAX_PEERS                 /* (Aether) the rows kept; STATE's n counts them all (ONLINE.BIN keeps 12) */
 #define SB_MAX_PEERS 20
+#endif
 #define SB_PAGE      5                /* STATE rows per POLL */
 
 typedef struct {
     uint8_t  idx, where;
-    uint32_t game;
     uint8_t  i_ready, they_ready;    /* we chose to start this game with them / they chose us */
+    uint32_t game;                   /* (Aether: after the bytes, no padding: 24 B a peer) */
     char     name[13];
     uint16_t ping;                   /* (Aether) the round trip to its helper, ms; SB_PING_NONE: unknown */
 } sb_peer_t;
@@ -119,14 +121,17 @@ enum { SB_PH_IDLE = 0, SB_PH_LOADING = 1, SB_PH_WAITING = 2, SB_PH_PLAYING = 3 }
 /* ROOM_DO ops: a and b as in notes/design.md; peer idx 0 is this console. */
 enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_RO_ANSWER = 5, SB_RO_GAME = 6,
        SB_RO_PRIVATE = 7, SB_RO_SEAT = 8, SB_RO_REQUEST = 9, SB_RO_GRANT = 10, SB_RO_START = 11, SB_RO_DECIDE = 12,
-       SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18 };
+       SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18,
+       SB_RO_READY = 19, SB_RO_UNREADY = 20 };   /* (Aether) Ready shows only: Start does not wait for it */
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
 enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_COUNT = 3, SB_DM_NONE = 0xFF };
 /* SB_RO_DECIDE's a, while the start waits for consoles that did not load. */
 enum { SB_DEC_GO = 1, SB_DEC_WAIT = 2, SB_DEC_CANCEL = 3 };
 
 #define SB_MAX_ROOMS 8
+#ifndef SB_ROOM_IDX                  /* (Aether) ONLINE.BIN reads no member idx from ROOMS: tools/sbuild.py keeps one */
 #define SB_ROOM_IDX  16
+#endif
 #define SB_ROOM_ROWS 24
 #define SB_NEWS_MAX  40
 
@@ -148,6 +153,7 @@ typedef struct {
     uint8_t line;                     /* its place in the wait line (1: next), 0: not waiting */
     char    name[13];
     uint16_t ping;                    /* (Aether) ms, SB_PING_NONE: unknown (ours, the invited, an older helper) */
+    uint8_t ready;                    /* (Aether) 1: Ready (ROOM_DO 19 / 20); sb_room_t.n_ready 0: a helper without it */
 } sb_member_t;
 
 typedef struct {
@@ -159,6 +165,7 @@ typedef struct {
     uint8_t     dmode;                /* the input delay mode (SB_DM_*; SB_DM_NONE: a helper without the setting) */
     uint32_t    game;
     int         n;
+    uint8_t     n_ready;              /* (Aether) the rows the ROOM tail gave a Ready byte (0: an older helper) */
     sb_member_t row[SB_ROOM_ROWS];    /* seated in seat order, then watching, then invited */
 } sb_room_t;
 
