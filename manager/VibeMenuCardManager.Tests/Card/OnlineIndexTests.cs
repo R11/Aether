@@ -158,17 +158,17 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "W1"), "W1", 0x1, "WINTER HEAT");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "W2"), "W2", 0x2, "WINTER HEAT 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X1"), "X1", 0x3, "DIE HARD ARCADE 2P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X2"), "X2", 0x4, "GUNGRIFFON II XBAND G5");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X2"), "X2", 0x4, "GUNGRIFFON II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X3"), "X3", 0x5, "WARCRAFT II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X4"), "X4", 0x093B70B6, "THREE DIRTY DWARVES 3P");
         Assert.Equal(["15899F14 2 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n", "59224F10 4 2 1 AetherOnlineGames/K4/\tKERIOTOSSE 4P\n",
                       "00000001 4 2 1 AetherOnlineGames/W1/\tWINTER HEAT\n", "00000002 4 2 1 AetherOnlineGames/W2/\tWINTER HEAT 4P\n",
-                      "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n", "00000004 2 2 1 AetherOnlineGames/X2/\tGUNGRIFFON II XBAND G5\n",
+                      "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n", "00000004 2 2 1 AetherOnlineGames/X2/\tGUNGRIFFON II 2P\n",
                       "00000005 2 2 1 AetherOnlineGames/X3/\tWARCRAFT II 2P\n",
                       "093B70B6 3 2 1 AetherOnlineGames/X4/\tTHREE DIRTY DWARVES 3P\n"],
                      OnlineIndex.Lines(card));
         Assert.DoesNotContain(OnlineIndex.Rules, r => r.Key.Contains("HARD XBAND") || r.Key.Contains("HEAT XBAND") ||
-                                                      r.Key == "WARCRAFT II XBAND");     // R11's lockstep disc replaces it
+                                                      r.Key == "WARCRAFT II XBAND" || r.Key == "GUNGRIFFON II XBAND");   // R11's lockstep discs replace them
         foreach (var k in new[] { "WARCRAFT II 2P", "GUNGRIFFON II 2P" })
         {
             var r = OnlineIndex.Rules.Single(x => x.Key == k);
