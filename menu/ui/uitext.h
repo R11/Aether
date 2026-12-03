@@ -23,6 +23,9 @@ typedef struct {
 
 void om_ut_reset_pool(void);
 uint32_t om_ut_pool_used(void);                         /* bytes of OM_VRAM_UI handed out */
+/* swaps the pool's next byte and end with *pool / *end: om_ut_alloc hands out another range until swapped back
+ * (the loading screen's slots, menu/src/ldtext.h) */
+void om_ut_pool_swap(uint32_t *pool, uint32_t *end);
 int om_ut_pool_cap(uint32_t end);                       /* no allocation past end from now on (OM_E_FULL if one is) */
 int om_ut_alloc(om_ut *t, int cap, int h);              /* OM_E_FULL if the pool is out of room */
 /* Rasterise s in face (only if face, string or clipw changed); returns 1 if it re-rasterised, 0 if unchanged, -1 if the

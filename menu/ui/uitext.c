@@ -41,6 +41,11 @@ uint16_t om_ut_frc(void) { return frc(); }
 uint32_t om_ut_frc_us(uint16_t ticks) { return frc_us(ticks); }
 
 void om_ut_reset_pool(void) { s_pool = OM_VRAM_UI; }
+void om_ut_pool_swap(uint32_t *pool, uint32_t *end)
+{
+    uint32_t p = s_pool, e = s_end;
+    s_pool = *pool; s_end = *end; *pool = p; *end = e;
+}
 
 int om_ut_pool_cap(uint32_t end)
 {   /* the art cache takes the pool's unused top; refused if something already lies above end */

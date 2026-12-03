@@ -25,6 +25,7 @@
 #include "audio.h"
 #include "fade.h"
 #include "layout.h"
+#include "ldtext.h"
 #include "loadbg.h"
 #include "loading.h"
 #include "logo.h"
@@ -68,7 +69,7 @@
 #define REFL_BANDS  4                /* the reflection: 4 strips of 8 rows below the cover (mockup 38 rows, 198-236) */
 #define REFL_BAND   8
 #define REFL_H      (REFL_BANDS * REFL_BAND)
-#define OM_VRAM_REFL OM_VRAM_BOOTANIM    /* its 8 bpp texture, at most 160 x 32 = 5,120 B (boot-only range, free here) */
+#define OM_VRAM_REFL OM_LDT_REFL         /* its 8 bpp texture, at most 160 x 32 = 5,120 B (boot-only range, free here) */
 #define REFL_CRAM   768u             /* its 3-3-2 palette: CRAM 768-1023 (the boot animation's, free here) */
 #define REFL_DC_HI  0x0300u          /* color bank DC10-8 = 3 -> CRAM 768 + dot (HWF-44) */
 #define REFL_PR     0x2000u          /* sprite type 3 PR1-0 = 01 -> priority register 1 (HWF-48) */
@@ -875,10 +876,16 @@ static void bg_work(int check, uint16_t t0)
 
 /* --- the screen --------------------------------------------------------------------------------------------------- */
 static om_ut s_lab, s_title[2], s_meta[2], s_step[3], s_stepa[3], s_hint, s_status, s_b1, s_noart;
+/* the slots in the loading range (ldtext.h): all but the wordmark, which the menu's header shows while online */
+static om_ut *const k_ldt[] = { &s_lab, &s_title[0], &s_title[1], &s_meta[0], &s_meta[1], &s_step[0], &s_step[1],
+                                &s_step[2], &s_stepa[0], &s_stepa[1], &s_stepa[2], &s_hint, &s_status, &s_noart };
 
 void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h))
-{
+{   /* 2026-12-03: out of the menu's pool, which then leaves room for the cover cache's fifth slot (ldtext.h; the
+     * range's room for these sizes: test_ldtext) */
     int hl = om_uf_height(&om_face_label), hh = om_uf_height(&om_face_hero), hs = om_uf_height(&om_face_small), i;
+    uint32_t pool = OM_LDT_BASE, end = OM_LDT_END;
+    om_ut_pool_swap(&pool, &end);
     alloc(&s_lab, 128, hl);
     for (i = 0; i < 2; i++) {
         alloc(&s_title[i], 504, hh);
@@ -890,9 +897,10 @@ void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h))
     }
     alloc(&s_hint, 168, hs);
     alloc(&s_status, 504, hs);
+    alloc(&s_noart, 40, hs);
+    om_ut_pool_swap(&pool, &end);
     alloc(&s_b1, om_icon_wordmark_s.w, om_icon_wordmark_s.h);   /* the Aether wordmark (uifont.py WORDMARKS) */
     om_ut_icon(&s_b1, &om_icon_wordmark_s);
-    alloc(&s_noart, 40, hs);
 }
 
 om_ut *om_loading_wordmark(void) { return &s_b1; }
@@ -1375,6 +1383,11 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
     x.err = env->sty->err;
     if (LD_VERBOSE)                                      /* the menu's own diagnostic rows */
         for (i = 24; i < 28; i++) om_text_put(0, i, "", 40);
+    for (i = 0; i < (int)(sizeof k_ldt / sizeof k_ldt[0]); i++) {   /* the range's other tenants wrote it since */
+        k_ldt[i]->key = 0;
+        k_ldt[i]->lut_ok = 0;
+        k_ldt[i]->blut_ok = 0;
+    }
     {   /* the still first frame must be whole when the screen fades up: if the menu's fade-out did not bring the keyframe
          * in, read it now, while black (<= ~50 KB; bounded: 2 s, then the dark fallback and the loop's own start) */
         uint32_t v0 = om_v2_vblanks();
