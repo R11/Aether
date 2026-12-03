@@ -7,8 +7,10 @@ read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/sb
 ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
-Seats, minimum and players per Saturn come from RULES, by title (any title containing the key, as the helper's
-ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1.
+Seats, minimum and players per Saturn come from RULES, by title (the longest key the title contains, as the helper's
+ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. The title a line shows is the library's name
+for the disc (_names: LIBRARY.IDX / GAMES.DB), never a build's tag. Every disc gets its line, whole: the menu
+streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 
     python -m omsat.online_idx <card root> [--dry-run]
 """
@@ -21,19 +23,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_NAME = "ONLINE.IDX"
+TERMS_NAME = "TERMS.TXT"
+TERMS_SRC = ROOT / "menu" / "src" / "onterms.txt"   # byte for byte (Card Manager OnlineIndex.Terms)
 FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
-MAX_GAMES = 5           # onnet.c ON_GAMES
-MAX_BYTES = 319         # onnet.c s_idx, less its terminator
 
-# (seats, min players, players per Saturn) by title key (any title containing it), from R11's docs/games.md
+# (seats, min players, players per Saturn) by title key (the longest the title contains), from R11's docs/games.md
 RULES = {
+    "GUNGRIFFON II XBAND": (2, 2, 1),   # the XBAND relay discs (GUNGRIFFON II XBAND G5, WARCRAFT II XBAND): two
+                                        # consoles; Die Hard and Winter Heat are R11's lockstep discs (DIE HARD, WINTER HEAT)
+    "WARCRAFT II XBAND": (2, 2, 1),
     "BOMBERMAN": (10, 2, 2),      # Saturn Bomberman: 2-10 players, two pads a console
     "GUARDIAN HEROES": (6, 2, 1),
     "FIGHTERS MEGAMIX": (2, 2, 1),
     "DIE HARD": (2, 2, 1),
     "DEATH TANK": (7, 2, 1),
     "WINTER HEAT": (4, 2, 1),
-    "KERIOTOSSE": (4, 2, 1),      # 4 consoles, one player each (the Aether port of the user's K10a; helper ROOM_GAMES)
+    "THREE DIRTY DWARVES 3P": (3, 2, 1),   # the 3-console port, one player each
+    "KERIOTOSSE 4P": (4, 2, 1),   # the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's 2-console
+                                  # relay disc) takes the default
 }
 
 
@@ -44,8 +51,34 @@ def _reader():
     return mod.read_disc
 
 
+def _names(card: Path) -> dict[str, str]:
+    """The name the library shows for each card path (lower-cased): its LIBRARY.IDX title override, else its key's
+    GAMES.DB title (through the aliases), from the card's aether/ files; none (or unreadable): the disc's payload title is
+    kept. So a user sees "Die Hard Arcade", never a build's tag (DIE HARD ARCADE 2P); the rules still go by the tag.
+    Characters outside printable ASCII become '?' (Card Manager's OnlineIndex.Names the same)."""
+    from .gamesdb import read_gamesdb
+    from .libidx import read_libidx
+    out: dict[str, str] = {}
+    try:
+        a = card / "aether"
+        recs, _, aliases = read_gamesdb((a / "GAMES.DB").read_bytes())
+        ents = read_libidx((a / "LIBRARY.IDX").read_bytes())[0]
+    except Exception:       # no built card, or files that do not read: the payload titles
+        return out
+    by_key: dict[str, str] = {}
+    for r in recs:
+        by_key.setdefault(r.key, r.title_en)
+    for e in ents:
+        t = e.title_override or (by_key.get(aliases.get(e.key, e.key), "") if e.key else "")
+        t = "".join(c if " " <= c <= "~" else "?" for c in t)
+        if t:
+            out.setdefault(e.path.lstrip("/").lower(), t)
+    return out
+
+
 def entries(card: Path) -> list[str]:
     read_disc = _reader()
+    names = _names(card)
     online = next((p for p in card.iterdir() if p.is_dir() and p.name.lower() == FOLDER.lower()), None)
     if online is None:
         return []
@@ -55,10 +88,12 @@ def entries(card: Path) -> list[str]:
         if not got:
             continue
         match_id, title = got
-        seats, mn, per = next((v for k, v in RULES.items() if k in title.upper()), (2, 2, 1))
+        key = max((k for k in RULES if k in title.upper()), key=len, default=None)
+        seats, mn, per = RULES[key] if key else (2, 2, 1)
         folder = cue.parent.relative_to(card).as_posix() + "/"
-        lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{title}\n")
-    return lines[:MAX_GAMES]
+        shown = names.get(cue.relative_to(card).as_posix().lower(), title)
+        lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{shown}\n")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,14 +102,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     text = "".join(entries(a.card))
-    if len(text.encode("ascii")) > MAX_BYTES:
-        print(f"{OUT_NAME} would be {len(text)} B; the menu reads {MAX_BYTES}", file=sys.stderr)
-        return 1
     sys.stdout.write(text or "(no online discs)\n")
     if not a.dry_run:
         out = a.card / "aether" / OUT_NAME
         out.write_bytes(text.encode("ascii"))
         print(f"wrote {out} ({len(text)} B)")
+        terms = a.card / "aether" / TERMS_NAME          # the help terms ONLINE.BIN reads (menu/src/onterms.h)
+        terms.write_bytes(TERMS_SRC.read_bytes())
     return 0
 
 

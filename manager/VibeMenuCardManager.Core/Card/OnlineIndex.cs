@@ -5,11 +5,11 @@
 // reads them (Track 01's ISO9660, XBAND/XBAND.BIN, the mkdisc.py payload at its end). One ASCII line per disc:
 //     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>\n
 // with <folder> relative to the card root, '/' separated, ending '/'. Seats, minimum and players per Saturn come from
-// the Aether Online games list (Online/OnlineGames.cs: its title keys, then Rules for the keys it does not have; first
-// title that contains a key), else 2 / 2 / 1.
+// the Aether Online games list (Online/OnlineGames.cs: its title keys, then Rules for the keys it does not have; the
+// longest key the title contains, so KERIOTOSSE 4P is not taken for KERIOTOSSE), else 2 / 2 / 1. Every disc gets its
+// line, whole: the menu streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 // Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
-// missing file and an empty one the same: no games); over the menu's 319 bytes (onnet.c s_idx) the last whole lines are
-// left out (online_idx.py refuses and writes nothing); a title byte outside ASCII becomes '?' (online_idx.py fails).
+// missing file and an empty one the same: no games). The title a line shows is the library's name for the disc (Names).
 //
 // Art: an online disc needs no mapping. mkdisc.py rewrites only XBAND.BIN's extent and its directory record, and the
 // patch steps (mkbomb.py: the IP's first-read address and jump literal; mkgh/mkfm/mkdh/mkwh.py: the disc's own IP with
@@ -25,23 +25,50 @@ public static partial class OnlineIndex
 {
     public const string Name = "ONLINE.IDX";
     public const string SdPath = "/aether/" + Name;
-    public const int MaxGames = 5;      // onnet.c ON_GAMES
-    public const int MaxBytes = 319;    // onnet.c s_idx, less its terminator
+    public const string TermsPath = "/aether/TERMS.TXT";
+    /// <summary>/aether/TERMS.TXT: Aether Online's help terms (menu/src/onterms.txt, byte for byte; ONLINE.BIN reads
+    /// them from the card, menu/src/onterms.h), written with every card build.</summary>
+    public static readonly byte[] Terms = Encoding.ASCII.GetBytes(
+        "Lobby\tWhere you land online. Rooms left, free players right.\n" +
+        "Room\tUp to 12 people. The game sets how many play; the rest watch.\n" +
+        "Host\tPicks the game, starts and ends it, can remove players.\n" +
+        "Seat\tA player slot in this game. Pick your own with Y.\n" +
+        "Ready\tSet to start.\n" +
+        "Watching\tIn the room, not playing this game. Needs the game.\n" +
+        "Private\tInvite only.\n" +
+        "Ping\tTime for a press to reach a player and back. Lower is better.\n" +
+        "Bars\tLink quality: 3 good, 1 laggy.\n" +
+        "Input delay\tFrames each press waits so every Saturn stays in step.\n" +
+        "Adaptive delay\tRises when a link slows, falls slowly when it is steady.\n" +
+        "Fixed delay\tMeasured in the first minute of a game, then kept.\n" +
+        "Delay at breaks\tChanges only when play pauses, like between rounds.\n" +
+        "Host's save\tThe game uses the host's save. Yours isn't touched.\n" +
+        "Other version\tYour online version doesn't match the host's.\n" +
+        "End for all\tHost's A+B+C+Start ends the game for everyone.\n" +
+        "Leave\tAnyone else's A+B+C+Start leaves. The game goes on.\n" +
+        "Idle\tA dropped player's character stands still.\n" +
+        "Online version\tA game patched for online play.\n" +
+        "Classic games\tPatched NetLink / XBAND games, for players not on Aether.\n");
 
     /// <summary>The card's folder of online discs (any case).</summary>
     public const string Folder = "AetherOnlineGames";
 
     /// <summary>(title key, seats, min players, players per Saturn): any title containing the key, as the helper's
-    /// ROOM_GAMES; from R11's docs/games.md; first match wins. The built-in table, under the games list's own keys.</summary>
+    /// ROOM_GAMES; from R11's docs/games.md; the longest key wins. The built-in table, under the games list's own keys.</summary>
     public static readonly (string Key, int Seats, int Min, int Per)[] Rules =
     [
+        ("GUNGRIFFON II XBAND", 2, 2, 1),   // the XBAND relay discs (GUNGRIFFON II XBAND G5, WARCRAFT II XBAND): two
+                                            // consoles; Die Hard and Winter Heat are R11's lockstep discs (DIE HARD, WINTER HEAT)
+        ("WARCRAFT II XBAND", 2, 2, 1),
         ("BOMBERMAN", 10, 2, 2),       // Saturn Bomberman: 2-10 players, two pads a console
         ("GUARDIAN HEROES", 6, 2, 1),
         ("FIGHTERS MEGAMIX", 2, 2, 1),
         ("DIE HARD", 2, 2, 1),
         ("DEATH TANK", 7, 2, 1),
         ("WINTER HEAT", 4, 2, 1),
-        ("KERIOTOSSE", 4, 2, 1),       // 4 consoles, one player each (the Aether port of the user's K10a)
+        ("THREE DIRTY DWARVES 3P", 3, 2, 1),   // the 3-console port, one player each
+        ("KERIOTOSSE 4P", 4, 2, 1),    // the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's
+                                       // 2-console relay disc) takes the default
     ];
 
     const int Sector = 2352, User = 2048, PayloadSize = 216;
@@ -160,7 +187,7 @@ public static partial class OnlineIndex
         return a.Length.CompareTo(b.Length);
     }
 
-    /// <summary>The card's ONLINE.IDX lines, in online_idx.py's order, at most MaxGames (its entries()).</summary>
+    /// <summary>The card's ONLINE.IDX lines, in online_idx.py's order, one a disc (its entries()).</summary>
     public static List<string> Lines(string card, Online.OnlineGames? games = null)
     {
         string full = Path.GetFullPath(card);
@@ -174,47 +201,62 @@ public static partial class OnlineIndex
                             .ToList();
         cues.Sort((x, y) => ComparePaths(x.Parts, y.Parts));
         var rules = (games ?? Online.OnlineGames.Bundled).Rules;
+        var names = Names(full);
         var lines = new List<string>();
         foreach (var (cue, _) in cues)
         {
             if (ReadDisc(cue) is not { } got) continue;
             string dir = Path.GetDirectoryName(cue)!;
             string title = got.Title.ToUpperInvariant();
-            var (seats, min, per) = rules.FirstOrDefault(r => title.Contains(r.Key, StringComparison.Ordinal)) is { Key: not null } r
-                ? (r.Seats, r.Min, r.Per) : (2, 2, 1);
+            var (seats, min, per) = rules.Where(r => title.Contains(r.Key, StringComparison.Ordinal)).OrderByDescending(r => r.Key.Length)
+                                         .FirstOrDefault() is { Key: not null } r ? (r.Seats, r.Min, r.Per) : (2, 2, 1);
             string folder = Path.GetRelativePath(full, dir).Replace(Path.DirectorySeparatorChar, '/') + "/";
-            lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{got.Title}\n"));
+            string shown = names.GetValueOrDefault(Path.GetRelativePath(full, cue).Replace(Path.DirectorySeparatorChar, '/'), got.Title);
+            lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{shown}\n"));
         }
-        return lines.Count > MaxGames ? lines[..MaxGames] : lines;
+        return lines;
     }
 
-    /// <summary>The lines the file gets: Lines, less any last whole lines past MaxBytes.</summary>
-    static List<string> Fitted(string card, Online.OnlineGames? games)
+    /// <summary>The name the library shows for each card path (any case): its LIBRARY.IDX title override, else its key's
+    /// GAMES.DB title (through the aliases), from the card's /aether files; none (or unreadable): the disc's payload title
+    /// is kept. So a user sees "Die Hard Arcade", never a build's tag (DIE HARD ARCADE 2P); the rules still go by the tag.
+    /// Characters outside printable ASCII become '?' (online_idx.py the same).</summary>
+    static Dictionary<string, string> Names(string full)
     {
-        var o = new List<string>();
-        int total = 0;
-        foreach (var l in Lines(card, games))
+        var o = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
         {
-            int n = Encoding.ASCII.GetByteCount(l);
-            if (total + n > MaxBytes) break;
-            o.Add(l);
-            total += n;
+            string a = Path.Combine(full, CardPaths.Folder);
+            var db = Formats.GamesDb.Read(File.ReadAllBytes(Path.Combine(a, "GAMES.DB")));
+            var lib = Formats.LibraryIndex.Read(File.ReadAllBytes(Path.Combine(a, "LIBRARY.IDX")));
+            var byKey = new Dictionary<string, string>();
+            foreach (var r in db.Records) byKey.TryAdd(r.Key, r.TitleEn);
+            foreach (var e in lib.Entries)
+            {
+                string t = e.TitleOverride != "" ? e.TitleOverride
+                         : e.Key != "" && byKey.TryGetValue(db.Aliases.GetValueOrDefault(e.Key, e.Key), out var k) ? k : "";
+                t = new string([.. t.Select(c => c < 0x20 || c > 0x7E ? '?' : c)]);
+                if (t != "") o.TryAdd(e.Path.TrimStart('/'), t);
+            }
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Formats.FormatException or ArgumentException
+                                       or InvalidDataException) { o.Clear(); }
         return o;
     }
 
     /// <summary>The file's bytes, or null when the card has no online discs (then there is no file).</summary>
-    public static byte[]? Build(string card, Online.OnlineGames? games = null) => Fitted(card, games) is { Count: > 0 } l ? Encoding.ASCII.GetBytes(string.Concat(l)) : null;
+    public static byte[]? Build(string card, Online.OnlineGames? games = null) => Lines(card, games) is { Count: > 0 } l ? Encoding.ASCII.GetBytes(string.Concat(l)) : null;
 
     /// <summary>Writes /aether/ONLINE.IDX (write-then-replace), or removes it when the card has no online discs; on the
     /// confirmed volume only. Returns the lines written.</summary>
     public static List<string> Write(string card, string? confirmedIdentity = null, Online.OnlineGames? games = null)
     {
-        var lines = Fitted(card, games);
+        var lines = Lines(card, games);
         var fs = new Saves.CardFs(card, confirmedIdentity);
         fs.Verify();
         if (lines.Count > 0) fs.WriteReplace(SdPath, Encoding.ASCII.GetBytes(string.Concat(lines)));
         else if (!fs.Absent(SdPath)) fs.Delete(SdPath);
+        fs.WriteReplace(TermsPath, Terms);                 // the help terms, online discs or none
         return lines;
     }
 }

@@ -133,32 +133,101 @@ public class OnlineIndexTests
     }
 
     [Fact]
-    public void The_menu_takes_five_discs_at_most()
-    {
+    public void Every_disc_is_written_however_many()
+    {   // the menu streams the file (onnet.c): no cap on the discs
         using var t = new TempCard();
         string card = NewCard(t);
-        for (int i = 0; i < 6; i++)
-            OnlineDiscFixture.Make(Path.Combine(card, "aetheronlinegames", $"G{i}"), $"G{i}", 0x100u + (uint)i, $"GAME {i}");
-        OnlineIndex.Write(card);
+        for (int i = 0; i < 12; i++)
+            OnlineDiscFixture.Make(Path.Combine(card, "aetheronlinegames", $"G{i:D2}"), $"G{i:D2}", 0x100u + (uint)i, $"GAME {i}");
+        var written = OnlineIndex.Write(card);
         var lines = File.ReadAllText(Idx(card), Encoding.ASCII).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(5, lines.Length);
-        Assert.Equal("00000100 2 2 1 aetheronlinegames/G0/\tGAME 0", lines[0]);
-        Assert.Equal("00000104 2 2 1 aetheronlinegames/G4/\tGAME 4", lines[4]);
+        Assert.Equal(12, lines.Length);
+        Assert.Equal(12, written.Count);
+        Assert.Equal("00000100 2 2 1 aetheronlinegames/G00/\tGAME 0", lines[0]);
+        Assert.Equal("0000010B 2 2 1 aetheronlinegames/G11/\tGAME 11", lines[11]);
     }
 
     [Fact]
-    public void Never_more_than_the_menus_319_bytes_and_never_a_torn_line()
+    public void The_most_specific_title_key_wins()
+    {   // the bundled list has KERIOTOSSE (the user's 2-console relay disc) and KERIOTOSSE 4P (the 4-console port); the
+        // XBAND relay discs are two consoles; R11's lockstep discs go by their base game (WINTER HEAT 4P: 4)
+        using var t = new TempCard();
+        string card = NewCard(t);
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K2"), "K2", 0x15899F14, "KERIOTOSSE");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x59224F10, "KERIOTOSSE 4P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "W1"), "W1", 0x1, "WINTER HEAT");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "W2"), "W2", 0x2, "WINTER HEAT 4P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X1"), "X1", 0x3, "DIE HARD ARCADE 2P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X2"), "X2", 0x4, "GUNGRIFFON II XBAND G5");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X3"), "X3", 0x5, "WARCRAFT II XBAND");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X4"), "X4", 0x093B70B6, "THREE DIRTY DWARVES 3P");
+        Assert.Equal(["15899F14 2 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n", "59224F10 4 2 1 AetherOnlineGames/K4/\tKERIOTOSSE 4P\n",
+                      "00000001 4 2 1 AetherOnlineGames/W1/\tWINTER HEAT\n", "00000002 4 2 1 AetherOnlineGames/W2/\tWINTER HEAT 4P\n",
+                      "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n", "00000004 2 2 1 AetherOnlineGames/X2/\tGUNGRIFFON II XBAND G5\n",
+                      "00000005 2 2 1 AetherOnlineGames/X3/\tWARCRAFT II XBAND\n",
+                      "093B70B6 3 2 1 AetherOnlineGames/X4/\tTHREE DIRTY DWARVES 3P\n"],
+                     OnlineIndex.Lines(card));
+        Assert.DoesNotContain(OnlineIndex.Rules, r => r.Key.Contains("HARD XBAND") || r.Key.Contains("HEAT XBAND"));
+    }
+
+    /// <summary>The card's library (LIBRARY.IDX, GAMES.DB) as a build leaves it, for the online discs below</summary>
+    static void Library(string card)
+    {
+        GameRecord R(string key, string title) => new() { Key = key, TitleEn = title };
+        File.WriteAllBytes(Path.Combine(card, "aether", "GAMES.DB"), GamesDb.Write(
+            [R("MK-81804", "Die Hard Arcade"), R("T-30306G", "Keriotosse!"), R("MK-81070", "Saturn Bomberman")], [],
+            new Dictionary<string, string> { ["MK-81070-50"] = "MK-81070" }, 20261202));
+        File.WriteAllBytes(Path.Combine(card, "aether", "LIBRARY.IDX"), LibraryIndex.Write(
+            [new LibEntry("AetherOnlineGames/SBDH/SBDH.cue", "MK-81804"), new LibEntry("AetherOnlineGames/K4/K4.cue", "T-30306G"),
+             new LibEntry("AetherOnlineGames/sbbomb/SBBOMB.cue", "MK-81070-50"),
+             new LibEntry("AetherOnlineGames/MINE/MINE.cue", "MK-81804", TitleOverride: "My Die Hard")],
+            [new LibFolder("AetherOnlineGames", 0)], 1, 20261202));
+    }
+
+    [Fact]
+    public void Each_disc_shows_the_name_the_library_gives_it_never_a_build_tag()
     {
         using var t = new TempCard();
         string card = NewCard(t);
-        string longDir = new('D', 40);
-        for (int i = 0; i < 5; i++)     // each line: 9 + 7 + "AetherOnlineGames/" 18 + 41 + 1 + 30 + 1 = 107 B
-            OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", longDir + i), "X", 0x200u + (uint)i, new string((char)('A' + i), 30));
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xA007FED9, "DIE HARD ARCADE 2P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x59224F10, "KERIOTOSSE 4P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBBOMB"), "SBBOMB", 0xE5C67C32, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "MINE"), "MINE", 0x7, "DIE HARD ARCADE 2P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOLIB"), "NOLIB", 0x8, "NOT IN THE LIBRARY");
+        Library(card);
+        Assert.Equal(["59224F10 4 2 1 AetherOnlineGames/K4/\tKeriotosse!\n",
+                      "00000007 2 2 1 AetherOnlineGames/MINE/\tMy Die Hard\n",                    // the user's own title
+                      "00000008 2 2 1 AetherOnlineGames/NOLIB/\tNOT IN THE LIBRARY\n",          // not scanned yet: its own
+                      "E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSaturn Bomberman\n",           // through the alias, any case
+                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDie Hard Arcade\n"],              // the rules by the tag
+                     OnlineIndex.Lines(card));
+    }
+
+    [Fact]
+    public void Every_build_writes_the_terms_the_menu_reads()
+    {   // ONLINE.BIN keeps the help terms' lines out of its 52 KB: /aether/TERMS.TXT, menu/src/onterms.txt byte for byte
+        Assert.Equal(File.ReadAllBytes(Repo.P("menu/src/onterms.txt")), OnlineIndex.Terms);
+        using var t = new TempCard();
+        string card = NewCard(t);
+        OnlineIndex.Write(card);                                       // no online discs: the terms all the same
+        Assert.Equal(OnlineIndex.Terms, File.ReadAllBytes(Path.Combine(card, "aether", "TERMS.TXT")));
+        Assert.False(File.Exists(Idx(card)));
+    }
+
+    [Fact]
+    public void Long_folder_names_and_titles_are_written_whole()
+    {   // no byte cap and nothing shortened (each line: 9 + 6 + "AetherOnlineGames/" 18 + 121 + 1 + 1 + 31 + 1 = 188 B)
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string longDir = new('D', 120);
+        for (int i = 0; i < 5; i++)
+            OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", longDir + i), "X", 0x200u + (uint)i, new string((char)('A' + i), 31));
         OnlineIndex.Write(card);
         var b = File.ReadAllBytes(Idx(card));
-        Assert.True(b.Length <= OnlineIndex.MaxBytes, $"{b.Length} B");
+        Assert.Equal(5 * 188, b.Length);
         Assert.Equal((byte)'\n', b[^1]);
-        Assert.Equal(2, b.Count(x => x == (byte)'\n'));
+        Assert.Equal(5, b.Count(x => x == (byte)'\n'));
+        Assert.EndsWith($"AetherOnlineGames/{longDir}4/\t{new string('E', 31)}\n", Encoding.ASCII.GetString(b));
     }
 
     [Fact]
@@ -237,7 +306,13 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "sbgh"), "SBGH", 0x1DC88C5E, "GUARDIAN HEROES", magic: "FDP3");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTANK"), "SBTANK", 0xC667E8AA, "DEATH TANK", magic: "FDP4");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "Nested", "SBKERIO"), "SBKERIO", 0xEB1BE3FF, "KERIOTOSSE");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "Nested", "SBKERIO4"), "SBKERIO4", 0x59224F10, "KERIOTOSSE 4P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBWHX"), "SBWHX", 0x3FF25F23, "WINTER HEAT 4P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTDD"), "SBTDD", 0x093B70B6, "THREE DIRTY DWARVES 3P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOPAY"), "NOPAY", 0x5, "NONE", payload: false);
+        for (int i = 0; i < 4; i++)     // past the old five discs and 319 bytes, with long folder names
+            OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", new string('L', 100) + i), "L", 0x300u + (uint)i, $"LONG GAME TITLE NUMBER {i}");
+        Library(card);                  // the library's names, read by both
         ProcessStartInfo psi = new("python", ["-m", "omsat.online_idx", card])
             { WorkingDirectory = Repo.P("tools"), RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         Process? p = null;
@@ -247,9 +322,15 @@ public class OnlineIndexTests
         p.WaitForExit();
         Assert.True(p.ExitCode == 0, outp);
         var py = File.ReadAllBytes(Idx(card));
+        Assert.Equal(OnlineIndex.Terms, File.ReadAllBytes(Path.Combine(card, "aether", "TERMS.TXT")));   // its terms too
         File.Delete(Idx(card));
         OnlineIndex.Write(card);
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
-        Assert.Equal(4, py.Count(x => x == (byte)'\n'));
+        Assert.Equal(11, py.Count(x => x == (byte)'\n'));
+        Assert.Contains("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSaturn Bomberman\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("093B70B6 3 2 1 AetherOnlineGames/SBTDD/\tTHREE DIRTY DWARVES 3P\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("3FF25F23 4 2 1 AetherOnlineGames/SBWHX/\tWINTER HEAT 4P\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("EB1BE3FF 2 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("59224F10 4 2 1 AetherOnlineGames/Nested/SBKERIO4/\tKERIOTOSSE 4P\n", Encoding.ASCII.GetString(py));
     }
 }
