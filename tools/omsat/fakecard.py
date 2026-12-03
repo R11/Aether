@@ -103,32 +103,75 @@ SOAKS = {
                                                      ("B", 3, 120)] + [("Y", 3, 30)] * 4
                + [("", 1, 240), ("Y", 3, 120)] + [("U", 3, 20)] * 5 + [("", 1, 120)],
 }
-# 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c): the Online row, Go online? (A OK | B Cancel), the
-# connect screen (the interstitial's scene, a step every 2.5 s; the first call is not answered: A Try again), the name
-# GARY typed, the Lobby. 2026-12-02: Down to RUDGER's room, A: the Rooms list (F5.1), R its help, B; Right: a player
-# (A Invite JOE), A: JOE's card (F2.3), B; Start: Online settings (F1.b6, Your name), Down to Online terms (G.3), A: the
-# terms (G.4), scrolled, B, B; Down x12 to the classic row, A: the folder (F11.2), B; X All players, B; A: the Rooms
-# list on Create (F3.1), A Bomberman, A its settings, Start: our room fills (a guest a second, their pings F3.6), R Help,
-# R, X Invite, B; B Leave? (on Stay, F3.b3), Left, A; B to the library: RUDGER's invite 4 s later (the toast, the row's
-# badge); A on the row: the invite, A: RUDGER's room; B Leave?, Left, A; C Disconnect? (on Cancel), Left, A: the
-# library, offline. Then the pad rests.
+# 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c), for visual checks (2026-12-02: the name step as
+# it is now): the Online row, Go online? (A), the connect screen (the first call is not answered: A Try again), the name
+# GARY typed (Up / Down a letter, Right the next one), A "Use GARY?", A Yes: the Lobby (its rooms' rows). Down to
+# RUDGER's room, A: the Rooms list on it, A: joined, RUDGER's room (a guest's room screen: the game's cover and name);
+# B Leave? (on Stay), Left, A: the Lobby; RUDGER's invite some 4 s later (the invite dialog), A Accept: his room again;
+# B, Left, A; X All players, Down, A: JOE's card, B, B; A on Create: the Rooms list, A: New room's game picker (the
+# library's AetherOnlineGames folder), B back; C Disconnect? (on Cancel), Left, A: the library, offline. Then the pad
+# rests. Each screen holds about 4 s (a row's 240 frames) so a capture lands on it.
 SOAKS["online"] = (
     [("", 1, 240), ("A", 3, 240), ("A", 3, 150), ("", 1, 255)]                         # row, Go online?, dialing:
     + [("A", 3, 255), ("", 1, 255), ("", 1, 255)]                                       # no answer; Try again: in
     + [("U", 3, 8)] * 6 + [("R", 3, 8), ("U", 3, 8), ("R", 3, 8)] + [("U", 3, 8)] * 18 + [("R", 3, 8)]
-    + [("D", 3, 8)] * 13 + [("", 1, 240), ("A", 3, 200)]                               # G A R Y, then Done
-    + [("D", 3, 240), ("A", 3, 240), ("T", 3, 240), ("T", 3, 60), ("B", 3, 120)]     # a room: Rooms list, its help
-    + [("R", 3, 240), ("A", 3, 240), ("B", 3, 120)]                                     # a player, their card
-    + [("S", 3, 120), ("D", 3, 240)] + [("D", 3, 30)] * 3 + [("", 1, 180), ("A", 3, 240)]   # settings, the terms
-    + [("D", 3, 30)] * 5 + [("", 1, 180), ("B", 3, 60), ("B", 3, 120)]
-    + [("D", 3, 15)] * 12 + [("A", 3, 240), ("B", 3, 120)]                              # the classic folder
-    + [("X", 3, 240), ("B", 3, 60)]                                                      # All players
-    + [("A", 3, 240), ("A", 3, 240), ("A", 3, 240), ("S", 3, 60), ("", 1, 255), ("", 1, 120)]   # Create: fills
-    + [("T", 3, 240), ("T", 3, 60), ("X", 3, 240), ("B", 3, 60)]                         # Help, Invite
-    + [("B", 3, 240), ("L", 3, 30), ("A", 3, 60)]                                        # Leave? (Stay), Leave
-    + [("B", 3, 255), ("", 1, 255), ("A", 3, 240), ("A", 3, 255), ("", 1, 60)]       # library, invite, RUDGER's room
-    + [("B", 3, 240), ("L", 3, 30), ("A", 3, 120), ("C", 3, 240), ("L", 3, 30), ("A", 3, 240)]   # Leave, Disconnect
+    + [("D", 3, 8)] * 13 + [("", 1, 240), ("A", 3, 120), ("A", 3, 240)]               # G A R Y, Use GARY?, Yes
+    + [("", 1, 240), ("D", 3, 240), ("A", 3, 240), ("A", 3, 255), ("", 1, 255)]       # Lobby, RUDGER's, Rooms, join
+    + [("B", 3, 120), ("L", 3, 30), ("A", 3, 255), ("", 1, 255)]                       # Leave: the Lobby, the invite
+    + [("A", 3, 255), ("", 1, 255), ("B", 3, 120), ("L", 3, 30), ("A", 3, 240)]       # his room; Leave
+    + [("X", 3, 240), ("D", 3, 60), ("A", 3, 240), ("B", 3, 60), ("B", 3, 120)]       # All players, JOE's card
+    + [("A", 3, 240), ("A", 3, 255), ("", 1, 120), ("B", 3, 240)]                      # Create: the picker, back
+    + [("C", 3, 240), ("L", 3, 30), ("A", 3, 240)]                                      # Disconnect
     + [("", 1, 255)] * 40)
+# --soak online: two of the Aether Online games on the card, in the library's AetherOnlineGames bucket with their
+# /aether/ONLINE.IDX lines (tools/omsat/online_idx.py's format; Saturn Bomberman's match id is the games list's) and
+# their covers in a small ART.PAK, so the Online screens' covers can be checked: real covers from the user's Rings cover
+# project zip when it is on this PC (one square, one tall), else generated ones. A cover is 51,200 B: the TEST theme and
+# the music leave this card to make room for two (MAX_BLOB).
+ONLINE_GAMES = [   # (key, title, folder under AetherOnlineGames, match id, seats, min, per Saturn, cover in the zip)
+    ("MK-81070", "Saturn Bomberman", "Saturn Bomberman", 0xE5C67C32, 10, 2, 2,
+     "SEGA SATURN RINGS Cover Project/JAPAN/Saturn Bomberman (Japan).png"),
+    ("FK-ON02", "Guardian Heroes", "Guardian Heroes", 0x6A4D1E02, 6, 2, 1,
+     "SEGA SATURN RINGS Cover Project/US/Guardian Heroes (USA).jpg"),
+]
+
+
+def _online_cover(member: str, title: str, tall: bool) -> Image.Image:
+    import io
+    import zipfile
+    if COVER_ZIP.is_file():
+        with zipfile.ZipFile(COVER_ZIP) as z:
+            if member in z.namelist():
+                return Image.open(io.BytesIO(z.read(member))).convert("RGB")
+    from PIL import ImageDraw
+    w, h = (128, 200) if tall else (160, 160)
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):                                       # a gradient, the title across it: a cover stand-in
+        d.line([(0, y), (w, y)], fill=(40 + 150 * y // h, 60, 200 - 120 * y // h))
+    d.rectangle([3, 3, w - 4, h - 4], outline=(255, 255, 255))
+    d.text((8, h // 2 - 6), title, fill=(255, 255, 255))
+    return img
+
+
+def online_files(folder_id: int) -> tuple[list, list, list, dict[str, bytes]]:
+    """--soak online's games: (GAMES.DB records, LIBRARY.IDX entries, folders, files) with ONLINE.IDX and ART.PAK"""
+    from .artpak import ArtEntry, write_artpak
+    folders = [Folder("AetherOnlineGames", 0)] + [Folder(f"AetherOnlineGames/{g[2]}", folder_id) for g in ONLINE_GAMES]
+    recs, ents, files, idx, art = [], [], {}, [], []
+    for i, (key, title, sub, mid, seats, mn, per, member) in enumerate(ONLINE_GAMES):
+        path = f"AetherOnlineGames/{sub}/{sub}.cue"
+        recs.append(GameRecord(key, title, maker="OMSAT TEST", genre=0, region_flags=region_flags_from("U"),
+                               players=seats, year=1996))
+        ents.append(LibEntry(path, key, area_flags=region_flags_from("U"), image_type=1, folder_id=folder_id + 1 + i))
+        files[path] = b""
+        idx.append(f"{mid:08X} {seats} {mn} {per} AetherOnlineGames/{sub}/\t{title.upper()}\n")
+        art.append(ArtEntry(key, 1, None, _online_cover(member, title, i == 1), None, i))
+    files["aether/ONLINE.IDX"] = "".join(idx).encode("ascii")
+    files["aether/ART.PAK"] = write_artpak(art, DATE)
+    return recs, ents, folders, files
+
+
 DISCSET_FOLDER = "Panzer Saga"   # --soak discset: "Panzer Saga/Disc 1/panzer1.cue", ".../Disc 2/panzer2.cue", set 1
 
 
@@ -322,6 +365,12 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
             files[p] = make_system_id(**dict(GAME0_IP, product="T-9999G", device=f"CD-{d}/2", area="J",
                                              title="PANZER SAGA")).ljust(2048, bytes(1))
         ents.sort(key=lambda e: (e.folder_id, e.path.encode()))
+    if soak == "online":                         # the Aether Online games, their ONLINE.IDX and covers
+        orecs, oents, ofolders, ofiles = online_files(len(folders))
+        recs += orecs
+        ents = sorted(ents + oents, key=lambda e: (e.folder_id, e.path.encode()))
+        folders += ofolders
+        files.update(ofiles)
     if game_script or pgload_script or launch_script:   # M6 Task 18 / launch panel: game 0 has a System ID, so it
                                                           # has a game id (the panel bails to a direct launch without
                                                           # one, folders.c pg_open_selected)
@@ -422,6 +471,9 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
                                                               panel_alpha=panel_alpha).encode()
     if loading or tool_script:                  # the cover's room in the blob
         del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
+    if soak == "online":                         # two covers' room in the blob (the online soak visits no theme)
+        del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
+        files.pop("aether/MUSIC/BGM.MUS", None)
     return files
 
 
