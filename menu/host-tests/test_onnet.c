@@ -584,8 +584,11 @@ static void idx_file(void)
         s_dir[i][dl] = '/'; s_dir[i][dl + 1] = 0;
         sprintf(s_title[i], "GAME %02d %s", i, i % 3 ? "WITH A LONG TITLE HERE.." : "X");
         if (i % 3) s_title[i][32] = 0;
-        o += sprintf(o, "%08X %d 2 %d %s\t%s\n", 0x10000u + (unsigned)i, i == 7 ? 10 : 2, i == 7 ? 2 : 1, s_dir[i],
+        o += sprintf(o, "%08X %d 2 %d %s\t%s", 0x10000u + (unsigned)i, i == 7 ? 10 : 2, i == 7 ? 2 : 1, s_dir[i],
                      s_title[i]);
+        if (i % 4 == 1) o += sprintf(o, "\tGame %02d shown", i);     /* 2026-12-03: the display name, a third column */
+        if (i % 4 == 2) o += sprintf(o, "\r");                       /* a CR before the newline: not in the title */
+        *o++ = '\n';
         if (i == 5) o += sprintf(o, "00000000 2 2 1 AetherOnlineGames/NOID/\tNO ID\n");
         if (i == 9) o += sprintf(o, "0000ABCD 0 2 1 AetherOnlineGames/NOSEATS/\tNO SEATS\n");
         if (i == 11) o += sprintf(o, "0000ABCE 2 2 1 AetherOnlineGames/NOTAB/ NO TAB\n");
@@ -602,7 +605,10 @@ static int each_line(const om_idx_line *l, void *ctx)
 {
     int i = (int)(l->id - 0x10000u);
     (void)ctx;
+    char d[24];
+    sprintf(d, "Game %02d shown", i);
     if (i < 0 || i >= IDX_N || l->k != s_nseen || strcmp(l->dir, s_dir[i]) || strcmp(l->title, s_title[i])) s_bad_line++;
+    else if (strcmp(l->display, i % 4 == 1 ? d : s_title[i])) s_bad_line++;   /* the third column, else the title */
     else s_seen[i]++;
     if (i == 7 && (l->g.seats != 10 || l->g.min_players != 2 || l->g.per_saturn != 2)) s_bad_line++;
     if (i == 8 && (l->g.seats != 2 || l->g.min_players != 2 || l->g.per_saturn != 1)) s_bad_line++;

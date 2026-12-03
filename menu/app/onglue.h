@@ -35,7 +35,8 @@ void om_nh_hangup(void);
 int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
 
 /* the card's online games: /aether/ONLINE.IDX (tools/omsat/online_idx.py, Card Manager's OnlineIndex), a line a disc,
- * "<match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>\n", streamed (no cap on its lines: the
+ * "<match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>[\t<display name>]\n" (the title is what
+ * the helper matches and MY_GAMES sends; the display name, 2026-12-03, what players see -- the title when absent), streamed (no cap on its lines: the
  * overlay keeps only what each use needs). rd(off, dst, len): len bytes at off into a 4-aligned dst (om_sd_read_seq),
  * 0 or < 0. A line is a disc when its id and seats are not 0 and it has the tab; OM_IDX_LINE bytes at most (a card
  * path's 255 for the folder (sd.c, spec section 2), the payload's 32 for the title), a longer one is skipped whole */
@@ -45,7 +46,7 @@ typedef int (*om_idx_read_fn)(uint32_t off, void *dst, uint32_t len);
 typedef struct {
     uint32_t id;
     om_game_rules g;
-    const char *dir, *title;                /* in the scan's buffer: until each() returns */
+    const char *dir, *title, *display;      /* in the scan's buffer: until each() returns */
     uint32_t next;                          /* the next line's offset (a scan from there goes on) */
     uint16_t k;                             /* the disc's number (0 first, the lines that are no disc not counted) */
 } om_idx_line;

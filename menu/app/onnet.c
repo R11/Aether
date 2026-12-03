@@ -87,9 +87,17 @@ static void idx_close(void)
     if (s_fd >= 0) s_close(s_fd);
     s_fd = -1;
 }
+static void idx_size(void)
+{   /* the file's size now (R11's rig, 2026-12-03: ONLINE.IDX grew 2 bytes while Online was up and the last title came
+     * through as "WINTER HEAT 4": the size was read once, when ONLINE.BIN loaded); ART.PAK closed first (idx_rd) */
+    om_art_invalidate();
+    if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
+}
 static int idx_scan(int (*each)(const om_idx_line *l, void *ctx), void *ctx)
 {
-    int r = s_isize ? om_idx_scan(idx_rd, s_isize, 0, 0, each, ctx) : 0;
+    int r;
+    idx_size();
+    r = s_isize ? om_idx_scan(idx_rd, s_isize, 0, 0, each, ctx) : 0;
     idx_close();
     return r;
 }
@@ -453,7 +461,11 @@ static int count_one(const om_idx_line *l, void *ctx)
     if (s_ngames < 255u) s_ngames++;
     return 0;
 }
-static const char *my_at(int i, uint32_t *id) { return om_idx_at(&s_mgc, i, id); }   /* link_tick lets the file go */
+static const char *my_at(int i, uint32_t *id)
+{   /* MY_GAMES' discs by number (link_tick lets the file go); its first, at each HELLO: the file's size now */
+    if (!i) { idx_size(); om_idx_cur_init(&s_mgc, idx_rd, s_isize); }
+    return om_idx_at(&s_mgc, i, id);
+}
 static void games_load(void)
 {
     om_onui_set_card(0, 0);                 /* New room's game: none until one is picked */
@@ -490,7 +502,7 @@ static int pick_one(const om_idx_line *l, void *ctx)
     om_libidx_entry(&g_card.lib, *(const uint16_t *)ctx, &e);
     if (!strstr(e.path, l->dir)) return 0;
     s_win_id = l->id;
-    strncpy(s_win_t, l->title, sizeof s_win_t - 1u);
+    strncpy(s_win_t, l->display, sizeof s_win_t - 1u);   /* shown; the helper gets the id */
     s_win.title = s_win_t;
     s_win.versions = 1;
     s_win.g = l->g;
@@ -521,10 +533,10 @@ static int title_one(const om_idx_line *l, void *ctx)
 {
     uint8_t k;
     (void)ctx;
-    uint32_t n = strlen(l->title) + 1u;
+    uint32_t n = strlen(l->display) + 1u;            /* what players see (ONLINE.IDX's third column, else the title) */
     for (k = 0; k < s_nrt; k++)
         if (s_rt_id[k] == l->id && s_rt_at[k] == RT_POOL && s_rt_used + n <= RT_POOL) {
-            memcpy(s_rt_pool + s_rt_used, l->title, n);
+            memcpy(s_rt_pool + s_rt_used, l->display, n);
             s_rt_at[k] = s_rt_used;
             s_rt_used = (uint8_t)(s_rt_used + n);
         }

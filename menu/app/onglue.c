@@ -71,7 +71,11 @@ int om_idx_scan(om_idx_read_fn rd, uint32_t size, uint32_t off, uint16_t k,
             while (*p && *p != '\t') p++;
             if (*p == '\t' && l.id && l.g.seats) {
                 *p++ = 0;
-                l.title = p;
+                l.title = l.display = p;
+                while (*p && *p != '\t' && *p != '\r') p++;   /* a third column: the display name */
+                if (*p == '\t') { *p++ = 0; l.display = p; while (*p && *p != '\r') p++; }
+                *p = 0;
+                if (!*l.display) l.display = l.title;
                 l.next = off + n;
                 l.k = k++;
                 if (each(&l, ctx)) return 0;
