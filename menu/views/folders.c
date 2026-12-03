@@ -2201,7 +2201,9 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
         if (nd) e.disc_total = (uint8_t)nd;                /* "Disc n of N": the set's discs, not IP.BIN's m */
         om_load_meta(&e, have ? &gm : NULL, have ? om_gamesdb_genre(&c->db, gm.genre) : NULL, ip, g.meta1,
                      sizeof g.meta1, g.meta2, sizeof g.meta2);
-        g.art = !om_art_loading() && om_art_hero(&tex, &w, &h, &tall);   /* never the previous game's cover */
+        g.art = !om_art_loading() && om_art_shows(row) && om_art_hero(&tex, &w, &h, &tall);   /* this game's own
+                                                                    * cover, else NO ART (a room's game: the art shown
+                                                                    * is the Online tile's or another game's) */
         g.square = g.art ? !tall : placeholder_square(c);
         g.path = e.path;                                   /* in the LIBRARY.IDX pool (HWRAM s_libbuf) */
         g.area = area;
