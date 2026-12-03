@@ -12,6 +12,8 @@
 #define OM_LIB_SCAN_MISSING 1
 #define OM_LIB_SCAN_STALE   2
 #define OM_LIB_IDX_KEPT     3     /* stale, but the card is too big to rescan on the console: the index is kept */
+#define OM_LIB_LAST_SCAN    4     /* LIBRARY.IDX stale or missing; LIBSCAN.IDX, the menu's last scan, fits the card */
+#define OM_PATH_LIBSCAN     "/aether/LIBSCAN.IDX"   /* written after each scan (card.c); the Card Manager's is LIBRARY.IDX */
 
 typedef struct {
     uint8_t *gamesdb; uint32_t gamesdb_cap;
