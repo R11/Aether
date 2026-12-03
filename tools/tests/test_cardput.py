@@ -17,7 +17,7 @@ def _release(tmp_path: Path) -> Path:
         (rel / "card" / n).write_bytes(n.encode())
     (rel / "card" / "GAMES.DB").write_bytes(           # filled: the install refuses a raw one
         (Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "tiny.games.db").read_bytes())
-    for n in ("autoboot.iso", "LOADBG.BIN", "VRTILES.BIN", "BGM.MUS", "THEMES/SAMPLE/THEME.INI", "THEMES/SAMPLE/BG.BIN"):
+    for n in ("autoboot.iso", "LOADBG.BIN", "VRTILES.BIN", "TERMS.TXT", "BGM.MUS", "THEMES/SAMPLE/THEME.INI", "THEMES/SAMPLE/BG.BIN"):
         (rel / n).write_bytes(n.encode())
     body = b"\x09\x00" * 64
     (rel / "LAUNCHER.BIN").write_bytes(make_header(body) + body)
@@ -47,13 +47,29 @@ def test_put_twice_is_idempotent_and_leaves_games_alone(tmp_path):
     assert (card / "aether" / "MUSIC" / "BGM.MUS").read_bytes() == b"BGM.MUS"
     assert (card / "aether" / "THEMES" / "SAMPLE" / "BG.BIN").is_file()
     assert (card / "aether" / "VRTILES.BIN").read_bytes() == b"VRTILES.BIN"     # the root folders' tiles
+    assert (card / "aether" / "TERMS.TXT").read_bytes() == b"TERMS.TXT"         # the Online Terms (onterms.h)
     text = man.read_text(encoding="utf-8")
-    assert text.count("  OK  ") == 11 and "MISMATCH" not in text and "Free space" in text
+    assert text.count("  OK  ") == 12 and "aether/TERMS.TXT" in text and "MISMATCH" not in text and "Free space" in text
     before = sorted(p.relative_to(card).as_posix() for p in card.rglob("*"))
     assert _run(card, rel, man, sha) == 0                      # rerun: nothing new, no backups
     assert sorted(p.relative_to(card).as_posix() for p in card.rglob("*")) == before
     assert "install skipped" in man.read_text(encoding="utf-8")
     assert (card / "Games" / "Gex (USA)" / "game.cue").read_bytes() == b"cue"
+
+
+def test_changed_terms_are_rewritten_and_a_release_without_them_stops(tmp_path):
+    rel, card = _release(tmp_path), _card(tmp_path)
+    sha = hashlib.sha256(b"official v71").hexdigest()
+    man = tmp_path / "card_manifest.txt"
+    assert _run(card, rel, man, sha) == 0
+    (rel / "TERMS.TXT").write_bytes(b"terms v2")               # only the terms changed: the install runs again
+    assert _run(card, rel, man, sha) == 0
+    assert (card / "aether" / "TERMS.TXT").read_bytes() == b"terms v2"
+    assert "install skipped" not in man.read_text(encoding="utf-8")
+    (rel / "TERMS.TXT").unlink()
+    with pytest.raises(SystemExit, match="TERMS.TXT"):
+        _run(card, rel, man, sha)
+    assert (card / "aether" / "TERMS.TXT").read_bytes() == b"terms v2"
 
 
 def test_foreign_menu_bin_is_never_replaced(tmp_path):

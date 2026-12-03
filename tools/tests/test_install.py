@@ -44,7 +44,7 @@ def test_install_backs_up_and_never_touches_menu_bin(tmp_path):
     assert (t / "autoboot.cue").read_bytes() == b"cue"          # only autoboot.iso is ever backed up
     assert not (t / "autoboot.cue.bak-S1").exists()
     assert sorted(p.name for p in (t / "aether").iterdir()) == ["ART.PAK", "GAMES.DB", "LAUNCHER.BIN", "LIBRARY.IDX",
-                                                                     "SAVES", "VRTILES.BIN", "trip"]   # M6 C3
+                                                                     "SAVES", "TERMS.TXT", "VRTILES.BIN", "trip"]   # M6 C3
     assert not any((t / "aether" / "SAVES").iterdir())   # empty (made for a fresh card's first import)
     # 0.2: the cheat trip marker (menu/app/sd.h), its text pop/ptrip.c's; a card's own copy is kept on a re-install
     assert [p.name for p in (t / "aether" / "trip").iterdir()] == ["AETHER.TRP"]
@@ -379,6 +379,29 @@ def test_install_vrtiles_m6_c3(tmp_path):
     with pytest.raises(SystemExit, match="missing"):
         install(t, iso, lb, data, stamp="S1", vrtiles=tmp_path / "missing.bin")
     assert (t / "aether" / "VRTILES.BIN").read_bytes() == VRTILES_ASSET.read_bytes()
+
+
+
+def test_install_terms_txt(tmp_path):
+    """TERMS.TXT (the Online Terms ONLINE.BIN reads, menu/src/onterms.h) is part of every install, by default the
+    committed menu/src/onterms.txt byte for byte (as omsat.online_idx writes it); a reinstall replaces an old copy in
+    the same plan, and a missing source is refused before anything changes."""
+    from omsat.install import TERMS_ASSET
+    from omsat.online_idx import TERMS_SRC
+    assert TERMS_ASSET == TERMS_SRC and TERMS_ASSET.is_file()
+    t, iso, lb, data = _setup(tmp_path)
+    rep = install(t, iso, lb, data, stamp="S0")
+    assert (t / "aether" / "TERMS.TXT").read_bytes() == TERMS_ASSET.read_bytes()
+    assert "TERMS.TXT" in rep["copied"]
+    mine = tmp_path / "terms.txt"
+    mine.write_bytes(b"new terms")
+    install(t, iso, lb, data, stamp="S1", terms=mine)
+    assert (t / "aether" / "TERMS.TXT").read_bytes() == b"new terms"
+    assert not list((t / "aether").glob("TERMS.TXT.*"))       # no staged or held copy left
+    before = _snapshot(t)
+    with pytest.raises(SystemExit, match="missing"):
+        install(t, iso, lb, data, stamp="S2", terms=tmp_path / "missing.txt")
+    assert _snapshot(t) == before
 
 
 # after a fully committed install, deleting a moved-aside original that is read-only raised

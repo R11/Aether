@@ -62,6 +62,7 @@ sh tools/sbuild.sh --app-fake
 
 # 2. release artifacts
 cp menu/launcher/out/LAUNCHER.BIN menu/app/assets/LOADBG.BIN menu/app/assets/VRTILES.BIN "$REL/"   # VRTILES: M6 C3
+cp menu/src/onterms.txt "$REL/TERMS.TXT"                       # the Online Terms ONLINE.BIN reads (/aether/TERMS.TXT)
 if [ ! -f "$REL/BGM.MUS" ] || [ "$WAV" -nt "$REL/BGM.MUS" ]; then
     ( cd tools && python -m omsat.sound music "../$WAV" --out "../$REL/BGM.MUS" --trim-start 300 --start 0 )   # the mix from 5:00
 fi
@@ -93,14 +94,14 @@ python -c "
 import json; r = json.load(open('$REL/card_report.json', encoding='utf-8'))
 print('cardbuild:', r['scan']['entries'], 'images,', r['scan']['matched'], 'matched; covers', r['covers'], '; jp', r['jp']['rendered'], '/', r['jp']['denominator'], '; folder art', r['folder_art'])
 "
-( cd "$REL" && sha256sum autoboot.iso LAUNCHER.BIN LOADBG.BIN VRTILES.BIN BGM.MUS menu.bin THEMES/SAMPLE/THEME.INI THEMES/SAMPLE/BG.BIN \
+( cd "$REL" && sha256sum autoboot.iso LAUNCHER.BIN LOADBG.BIN VRTILES.BIN TERMS.TXT BGM.MUS menu.bin THEMES/SAMPLE/THEME.INI THEMES/SAMPLE/BG.BIN \
     card/LIBRARY.IDX card/GAMES.DB card/ART.PAK > SHA256SUMS.txt && cat SHA256SUMS.txt )
 
 # 3. staged install (never the card)
 rm -rf "$REL/stage" && mkdir -p "$REL/stage"
 printf 'placeholder official menu for staging only\n' > "$REL/stage/menu.bin"
 ( cd tools && python -m omsat.install --target "../$REL/stage" --iso "../$REL/autoboot.iso" --launcher "../$REL/LAUNCHER.BIN" \
-    --data "../$REL/card" --loadbg "../$REL/LOADBG.BIN" --vrtiles "../$REL/VRTILES.BIN" --music "../$REL/BGM.MUS" --theme "SAMPLE=../$REL/THEMES/SAMPLE" )
+    --data "../$REL/card" --loadbg "../$REL/LOADBG.BIN" --vrtiles "../$REL/VRTILES.BIN" --terms "../$REL/TERMS.TXT" --music "../$REL/BGM.MUS" --theme "SAMPLE=../$REL/THEMES/SAMPLE" )
 
 # 4. the card
 [ -n "$CARD" ] || { echo "m3_release: done (no --card: no card touched)"; exit 0; }

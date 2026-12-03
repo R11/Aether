@@ -2,7 +2,7 @@
 --manifest build/release/card_manifest.txt` -- put a release on the user's SD card (Task 16; tools/m3_release.sh step 4).
 
 Writes ONLY: /menu.bin (the official menu, when the card has none), and through omsat.install's transactional plan
-/autoboot.iso and /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,LAUNCHER.BIN,LOADBG.BIN,VRTILES.BIN,MUSIC/BGM.MUS,
+/autoboot.iso and /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,LAUNCHER.BIN,LOADBG.BIN,VRTILES.BIN,TERMS.TXT,MUSIC/BGM.MUS,
 THEMES/SAMPLE/*}, and /aether/CHEATS.PAK merged with the card's own (plus the card's copy kept as CHEATS.BAK, or CHEATSn.BAK, when any of it is unreadable).
 Never writes, moves or deletes anything else, except the folders named in RETIRED (content-checked; M3.5 Task 2: the
 one named exception is aether/THEMES/BRIGHTTEST, a diagnostic theme hardware run 2 left on the card, removed only when
@@ -61,7 +61,7 @@ def plan(rel: Path) -> list[tuple[str, Path]]:
     return ([("autoboot.iso", rel / "autoboot.iso")]
             + [(f"aether/{n}", c / n) for n in ("LIBRARY.IDX", "GAMES.DB", "ART.PAK")]
             + [("aether/LAUNCHER.BIN", rel / "LAUNCHER.BIN"), ("aether/LOADBG.BIN", rel / "LOADBG.BIN"),
-               ("aether/VRTILES.BIN", rel / "VRTILES.BIN"),
+               ("aether/VRTILES.BIN", rel / "VRTILES.BIN"), ("aether/TERMS.TXT", rel / "TERMS.TXT"),
                ("aether/MUSIC/BGM.MUS", rel / "BGM.MUS")]
             + [(f"aether/THEMES/SAMPLE/{n}", rel / "THEMES" / "SAMPLE" / n) for n in ("THEME.INI", "BG.BIN")])
 
@@ -159,7 +159,7 @@ def main(argv=None) -> int:
         log.append("aether: every file already matches the release, install skipped")
     else:
         rep = install(card, rel / "autoboot.iso", rel / "LAUNCHER.BIN", rel / "card", loadbg=rel / "LOADBG.BIN",
-                      vrtiles=rel / "VRTILES.BIN", music=rel / "BGM.MUS", themes={"SAMPLE": rel / "THEMES" / "SAMPLE"},
+                      vrtiles=rel / "VRTILES.BIN", terms=rel / "TERMS.TXT", music=rel / "BGM.MUS", themes={"SAMPLE": rel / "THEMES" / "SAMPLE"},
                       cheats=rel_cheats if want_cheats is not None else None)
         log.append(f"install: copied {len(rep['copied'])} files, backups {rep['backups'] or 'none'}, "
                    f"menu.bin unchanged {rep['menu_bin_unchanged']}")
