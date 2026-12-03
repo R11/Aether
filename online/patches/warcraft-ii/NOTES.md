@@ -102,9 +102,11 @@ Everything below is emulator-tier (Beetle, the modem kit's modelled 16550 and CO
     Joe's stall watchdog halted SAT1 960 fields later (phase 15). With the idle rule (the final build, match id
     9173E2B8): SAT2's call cut and its console stopped at field 6,213 (551 exchanges into the lobby), SAT1 reset 60
     fields later, its front end re-attached ("ended (our Saturn re-attached)"), no halt, 0 overruns in play.
-  - Builds: the lobby and SAT1-quit runs used the build with the prefill fix; the SAT2-quit run added the seat
-    handshake's bound; the drop run is the final build (adds the idle rule). Each later change only adds a path that
-    ends the session; the exchange path is the same.
+  - Final build (match id 9173E2B8), play and quit: lobby, Start Game, SYNCHRONIZING, the map on both, play to SAT1's
+    A+B+C+Start at field 10,773 (2,741 exchanges): both consoles reset at 10,896 / 10,908, no halt, 0 overruns in play.
+  - Builds: the 30,000-field lobby run and the first SAT1 quit used the build with the prefill fix; the SAT2-quit run
+    added the seat handshake's bound; the drop run and the play-and-quit run above are the final build (adds the idle
+    rule).
   - Rig options: `--tolerant` (R11's: helpers with 10x silence limits) only on the SAT2-quit run, after a run on a
     starved PC lost SAT2's helper to "silent 3 s" before its game booted.
 
