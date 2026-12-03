@@ -76,3 +76,47 @@ _ker_atan2_thunk:
 2:      jmp     @r0
         cmp/pz  r5
 #endif
+
+#ifdef KER_R1_FIX
+/*
+ * ker_g5_rand (K11, xbandpatcher 33210b3; docs/ports/keriotosse-d28-audit.md 4.2 fix B):
+ * online, GAME5's per-VBL hook 0x06022478 calls this instead of slRandom
+ * 0x06012270 (pools 0x0602260C / 0x060226D0). Same LCG and return shaping as
+ * 0x06012270-0x0601228C (s = s*0x41C64E6D + 0x3039; r0 = (s >> 16) + bit 15),
+ * on a private word, so the lockstep RNG (GBR+0x33C = 0x060FFF3C, the check
+ * word) is drawn only by lockstep code. Runs in the VBL interrupt: no call,
+ * MACL saved/restored as the original does (MACH untouched: mul.l writes MACL
+ * only), and only r0/r1/r3 change, as in the original.
+ */
+        .align  2
+        .global _ker_g5_rand
+_ker_g5_rand:
+        mov.l   r2, @-r15
+        mov.l   4f, r2
+        mov.l   5f, r1
+        mov.l   @r2, r0
+        sts     macl, r3
+        mul.l   r1, r0
+        mov.l   6f, r1
+        sts     macl, r0
+        add     r1, r0
+        mov.l   r0, @r2
+        swap.w  r0, r1
+        shlr16  r0
+        lds     r3, macl
+        shll    r1
+        mov     #0, r1
+        mov.l   @r15+, r2
+        rts
+        addc    r1, r0
+        .align  2
+4:      .long   _ker_g5_seed
+5:      .long   0x41C64E6D
+6:      .long   0x00003039
+
+        .data
+        .align  2
+        .global _ker_g5_seed
+_ker_g5_seed:
+        .long   0x4B455231
+#endif

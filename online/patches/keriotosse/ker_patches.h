@@ -43,6 +43,7 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 #define KV_SELSYNC ((u32)ker_sel_synch)
 #define KV_SELWRAP ((u32)ker_select_wrap)
 #define KV_ATAN2   ((u32)ker_atan2_thunk)
+#define KV_G5RAND  ((u32)ker_g5_rand)
 
 /* H9: entry trampoline on the kernel load routine (covers the kernel main
  * loop's loads and every in-module load). Applied in ker_early_init with SR
@@ -218,6 +219,10 @@ static const struct ker_patch ker_game5_online[] = {
     KP(0x0601D79C, 4, 0x0600A8E0, KV_CDPLAY),    /* CD-DA play -> arm countdown */
     KP(0x0601E254, 4, 0x0600A8E0, KV_CDPLAY),    /* CD-DA play -> arm countdown */
     KP(0x0601E280, 4, 0x0600A8E0, KV_CDPLAY),    /* CD-DA play -> arm countdown */
+#ifdef KER_R1_FIX
+    KP(0x0602260C, 4, 0x06012270, KV_G5RAND),    /* K11 R1 (d28 audit 4.2 B): VBL hook slRandom (loader 0x060225C0) -> private LCG */
+    KP(0x060226D0, 4, 0x06012270, KV_G5RAND),    /* K11 R1 (d28 audit 4.2 B): VBL hook slRandom (loader 0x06022670) -> private LCG */
+#endif
 #ifdef KER_ATAN2_FIX
     KP(0x060353BC, 4, 0x44118D02, 0xC702D101),   /* atan2(0,0) fix: mova @(atan2+0xC),r0; mov.l @(L1),r1 */
     KP(0x060353C0, 4, 0xE100644B, 0x412B0009),   /* jmp @r1; nop */

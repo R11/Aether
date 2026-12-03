@@ -61,6 +61,7 @@ u32  ker_cdplay_wrap(u32 ply);
 u32  ker_load_orig(u32 id, u32 ofs, u32 buf, u32 size);   /* ker_asm.S */
 void ker_sel_synch(void);                                  /* ker_asm.S */
 void ker_atan2_thunk(void);                                /* ker_asm.S: K10a atan2(0,0) fix */
+u32  ker_g5_rand(void);                                   /* ker_asm.S: K11 R1, GAME5 VBL hook's private slRandom */
 void ker_sel_frame(kl_u32 *loc);
 u32  ker_select_wrap(void);
 u32  ker_load_wrap(u32 a0, u32 a1, u32 a2, u32 a3);

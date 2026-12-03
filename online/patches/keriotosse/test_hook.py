@@ -308,5 +308,64 @@ class Patcher(unittest.TestCase):
                 mkker4.patch_keri0(bytes(bad), hook, sym)
 
 
+
+R1_POOLS = {0x0602260C: 0x060225C0, 0x060226D0: 0x06022670}    # GAME5 VBL hook's slRandom pool word -> its sole loader
+
+
+def game5_table():
+    """ker_game5_online's KER_R1_FIX entries: {addr: (orig, value)}."""
+    t = (HERE / "ker_patches.h").read_text().split("/* @table ker_game5_online ", 1)[1].split("/* @end */", 1)[0]
+    r1 = t.split("#ifdef KER_R1_FIX", 1)[1].split("#endif", 1)[0] if "#ifdef KER_R1_FIX" in t else ""
+    out = {}
+    for line in r1.splitlines():
+        if line.strip().startswith("KP("):
+            a, w, o, v = (x.strip() for x in line.split("KP(", 1)[1].split(")", 1)[0].split(","))
+            out[int(a, 16)] = (int(w), int(o, 16), v)
+    return out
+
+
+class R1Fix(unittest.TestCase):
+    """K11's R1 fix (xbandpatcher 33210b3, d28 audit 4.2 B): GAME5's per-VBL lightning hook draws a private LCG online,
+    never the lockstep RNG (0x060FFF3C, the check word)."""
+
+    def test_game5_table_redirects_both_vbl_draws(self):
+        self.assertEqual(game5_table(), {a: (4, 0x06012270, "KV_G5RAND") for a in R1_POOLS})
+        self.assertIn("#define KV_G5RAND  ((u32)ker_g5_rand)", (HERE / "ker_patches.h").read_text())
+
+    def test_built_with_the_fix(self):
+        mk = (HERE / "Makefile").read_text()
+        self.assertEqual(mk.count("-DKER_R1_FIX"), 2, "CFLAGS and the ker_asm.o rule")
+
+    @unittest.skipUnless((HERE / "build" / "hook.lst").exists(), "needs build/")
+    def test_g5_rand_no_call_macl_kept_private_state(self):
+        lst = (HERE / "build" / "hook.lst").read_text().split("<_ker_g5_rand>:", 1)[1].split(chr(10) * 2, 1)[0]
+        ins = [" ".join(ln.split(chr(9))[2:]).strip() for ln in lst.splitlines() if ln.count(chr(9)) >= 2]
+        body = ins[:ins.index("rts") + 2]
+        ops = [x.split()[0] for x in body]
+        for op in ("jsr", "bsr", "jmp", "braf", "bsrf", "trapa"):
+            self.assertNotIn(op, ops)
+        self.assertFalse([x for x in body if "mach" in x or "gbr" in x], body)
+        self.assertEqual([x for x in body if "macl" in x], ["sts macl,r3", "sts macl,r0", "lds r3,macl"])
+        self.assertIn("<_ker_g5_seed>", lst)
+        self.assertNotIn("60fff3c", lst.lower())
+        sym = {ln.split()[2]: int(ln.split()[0], 16) for ln in (HERE / "build" / "hook.sym").read_text().splitlines()
+               if len(ln.split()) == 3}
+        self.assertEqual(sym["_ker_g5_seed"] & 3, 0)
+
+    @unittest.skipUnless(K10A and SWB, "needs KER4_K10A (the K10a cue) and KER4_SWB")
+    def test_orig_on_the_k10a_disc_and_sole_loaders(self):
+        g5 = track_files(K10A, [("KERI", "GAME5.BIN")])["KERI/GAME5.BIN"]
+        base = 0x0601D000
+        for a in R1_POOLS:
+            self.assertEqual(struct.unpack_from(">I", g5, a - base)[0], 0x06012270)
+        loads = {a: [] for a in R1_POOLS}
+        for o in range(0, len(g5) - 1, 2):
+            op = (g5[o] << 8) | g5[o + 1]
+            if op >> 12 == 0xD:
+                t = ((base + o + 4) & ~3) + (op & 0xFF) * 4
+                if t in loads:
+                    loads[t].append(base + o)
+        self.assertEqual(loads, {a: [ld] for a, ld in R1_POOLS.items()})
+
 if __name__ == "__main__":
     unittest.main()

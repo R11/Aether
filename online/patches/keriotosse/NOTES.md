@@ -2,7 +2,8 @@
 
 Four consoles, one player each: console k's pad is P*k*. Built on **LikeAGFeld's Keriotosse XBAND port K10a**
 (xbandpatcher, `keriotosse_k10a2.yaml`: Joe's K10 plus the atan2(0,0) fix; disc Track 01 md5
-`d0fc4bbcf3741c69739ef2a160dfa4fd`). The lockstep wire and the hook pattern are **R11's** (switchboard,
+`d0fc4bbcf3741c69739ef2a160dfa4fd`), plus the user's **K11 R1 fix** (xbandpatcher 33210b3, see "GAME5 lightning").
+The lockstep wire and the hook pattern are **R11's** (switchboard,
 `patches/guardian-heroes`, `notes/design.md` "Lockstep sessions").
 
 ## Build
@@ -21,7 +22,8 @@ R11's `mkdisc.py --mailbox 060F3BFC` for `XBAND/XBAND.BIN`. It refuses any other
 K10a's three kernel pool words now point at the hook (`/KERI/0` kernel image): 0x060040A4 (first kernel call,
 was 0x060F9384), 0x060042E0 (main-loop slIntFunction, 0x060F93C8), 0x060042FC (module dispatch, 0x060F9468).
 Everything else is K10a's, unchanged: `ker_logic.h`, `ker_patches.h` (orig-verified RAM patches of MENU, STORY,
-GAME1-9), `ker_cdda.h`, `ker_asm.S`, `ker_abi.h` are copied verbatim from `direct-k10/glue/ports/keriotosse`.
+GAME1-9), `ker_cdda.h`, `ker_asm.S`, `ker_abi.h` are copied verbatim from `direct-k10/glue/ports/keriotosse`, plus
+K11's two GAME5 entries and `ker_g5_rand` under `-DKER_R1_FIX`.
 
 | K10a (XBAND, 2 consoles) | Here (lockstep, 1-4 consoles) |
 |---|---|
@@ -40,15 +42,38 @@ GAME1-9), `ker_cdda.h`, `ker_asm.S`, `ker_abi.h` are copied verbatim from `direc
   the kernel's first call and clears them.
 - **Stub data:** the K10a stub copied the frontend's dial strings into the old glue's buffer at 0x060FA9A0 (inside
   the hook now); mkker4 sets its rebase flag to 0.
-- **Hook memory:** 0x060F6000-0x060F81E8 (code, data, bss, shipped as zeros), inside K10a's glue segment
+- **Hook memory:** 0x060F6000-0x060F823C (code, data, bss, shipped as zeros), inside K10a's glue segment
   (0x060F6000-0x060FB790; the stub zeroes from 0x060FB790, so `hook.ld` asserts the end).
 - **Session end:** P1's A+B+C+Start (the room creator takes seat 1; the hook has no other notion of "host"), the
   helper's RESET (LEAD 0x40 says we take it), or carrier lost while waiting: SYSRES.
 - **D24/D25:** every game routine is called through a volatile pointer; every entry saves MACH/MACL; built with
   `-mhitachi`.
 
+## GAME5 lightning (K11's R1 fix)
+
+GAME5 registers a V-blank function, 0x06022478, that runs a lightning flash. Every 30 VBLs it draws `slRandom`
+(0x06012270), whose state 0x060FFF3C is the lockstep RNG and the check word (xbandpatcher
+docs/ports/keriotosse-d28-audit.md section 4). The lockstep wait makes the number of VBLs per step differ between
+consoles, so the draws land on different steps and the consoles fork. K11 (xbandpatcher 33210b3, the d28 audit's fix B)
+points the hook's two `slRandom` pool words, 0x0602260C (loader 0x060225C0) and 0x060226D0 (loader 0x06022670), at
+`ker_g5_rand`. That is the same LCG and return shaping on a private word (`ker_g5_seed`), with no call and MACL kept,
+so only lockstep code draws the RNG. Ported as K11 has it: two `ker_game5_online` entries and `ker_asm.S`
+`ker_g5_rand`, both behind `-DKER_R1_FIX` (Makefile, both rules). The lightning and thunder still run per VBL on
+each console, at different moments on each. That is cosmetic: the flash state 0x06048AD8..0x06048AE8 has no reader
+outside the hook (audit 4.1).
+
+GAME5 is reachable online: K10a's `ker_menu_always` makes MENU's stage select read 5 for the unlock byte
+(0x06020B0E), so VS offers 8 stages and Up x4 from the first stage is GAME5 (MENU 0x06020AE8 returns the stage,
+module index = stage + 11).
+
 ## Evidence
 
+- `test_hook.py`: R1Fix cases: the GAME5 table holds both redirects with orig 0x06012270; the Makefile builds both
+  objects with the flag; `ker_g5_rand` in build/hook.lst has no jsr/bsr/jmp/braf/bsrf/trapa, no MACH/GBR, MACL
+  saved then restored, the state word `_ker_g5_seed`, not 0x060FFF3C; with `KER4_K10A`, both pool words read
+  0x06012270 on the K10a disc and each has exactly one mov.l @(disp,PC) loader in GAME5.BIN (all 267,120 halfwords).
+  7 mutants (an entry dropped, a wrong orig, the asm rule without the flag, MACL not restored, a call, the unfixed
+  image, a wrong loader) each fail a case. 19 tests in all.
 - `test_hook.py`: 10 logic cases (bundles, spans, rate, reset, bad packets, packets vs `ls_up`, send rule, seed,
   local pad, pad map, quit) against `sbhelper.py`'s own encoders; 12 mutants, each fails its case.
   With `KER4_DISC`/`KER4_K10A`/`KER4_SWB` set it also checks the built disc's layout and that mkker4 refuses a
@@ -62,11 +87,23 @@ GAME1-9), `ker_cdda.h`, `ker_asm.S`, `ker_abi.h` are copied verbatim from `direc
   An earlier run without the rig's pacing (the helper paces by wall time; the rig ran at 0.4x real time) overran
   the kit's 16-byte FIFO 1,000-2,000 times per console and logged desyncs: the 8-bit check let corrupted bundles
   through. On a real line the helper's pacing keeps the FIFO from overrunning; not measured on hardware.
+- GAME5, four consoles (2026-12-02, the same rig, the 7926 front end md5 cffa24de, P1 picks stage 5 with Up x4 then A;
+  the rig in the agent's scratch, not in this folder):
+  - **Without the fix** (match 59224F10): all four entered GAME5 at run 535. The host's hash compare logged
+    653 desyncs, the first at lockstep frame 620 (seat 2's hash differed from the other three). The lockstep RNG,
+    sampled at each run's first field, differed between consoles on 2,571 of 4,008 GAME5 runs. The hook's
+    VBL counter 0x06048AE4 differed on 3,924 of them.
+  - **With the fix** (match 5E9B64AE): all four entered GAME5 at run 551 (field ~3,345) and played 4,971 runs there, to field
+    14,000. 0 desyncs, the same bundle digest on all four helpers (bundles 0-5399), and the lockstep RNG equal on
+    every run. 0 rx errors, 0 go-backs. The hook's VBL counter still differed on 4,618 of 4,971 runs (the phase
+    difference is still there). `ker_g5_seed` moved 339 times on console 1 and differed between consoles on
+    443 runs, so the lightning drew its private word and stayed out of the check.
+  - Fixed disc, the other checks: VS GAME1 for 10,000 fields with 0 desyncs and the same digest on all four helpers
+    (bundles 0-3599). P1's A+B+C+Start: P1's console reset at the quit run and the helper ended the session for
+    the other three. The unfixed disc behaves the same on the current helper.
 
 ## Open
 
 - Real hardware: not run.
-- GAME5's VBL-registered lightning hook draws slRandom per VBL (K11's R1 finding); K10a, and so this disc, does not
-  carry K11's fix. A four-console GAME5 can desync.
 - "Only one Saturn left ends the game" needs the helper to send RESET to the last console (it does not yet).
 - The Satiator's behaviour after SYSRES under Aether (back to the switchboard image, or to the menu) is not measured.

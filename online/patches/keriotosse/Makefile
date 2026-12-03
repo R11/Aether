@@ -6,7 +6,7 @@ OBJDUMP = $(SATURN_SDK_ROOT)/bin/sh-elf-objdump
 NM      = $(SATURN_SDK_ROOT)/bin/sh-elf-nm
 # -mhitachi: the game (Hitachi SHC) keeps MACL across calls; the hook also saves MACH/MACL at every entry (ker_abi.h).
 CFLAGS  = -m2 -mhitachi -Os -fomit-frame-pointer -ffreestanding -fno-common -fno-tree-loop-distribute-patterns \
-          -Wall -Wextra -Wno-unused-const-variable -DKER_ATAN2_FIX
+          -Wall -Wextra -Wno-unused-const-variable -DKER_ATAN2_FIX -DKER_R1_FIX
 
 B = build
 
@@ -18,7 +18,7 @@ $(B)/hook.o: hook.c keriotosse.h ker_logic.h ker_patches.h ker_cdda.h ker_abi.h 
 
 $(B)/ker_asm.o: ker_asm.S
 	mkdir -p $(B)
-	$(CC) -m2 -DKER_ATAN2_FIX -c $< -o $@
+	$(CC) -m2 -DKER_ATAN2_FIX -DKER_R1_FIX -c $< -o $@
 
 $(B)/hook.elf: $(B)/hook.o $(B)/ker_asm.o hook.ld
 	$(CC) -m2 -nostdlib -nostartfiles -T hook.ld $(B)/hook.o $(B)/ker_asm.o -o $@ -lgcc
