@@ -66,6 +66,16 @@ uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16
 void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z)
 { (void)xa; (void)ya; (void)xb; (void)yb; (void)color; (void)pmod; (void)z; }
 void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
+/* art.c's hero (the room head's cover, ondraw.c cover): the entry shown, its texture */
+uint16_t om_art_want_lib;
+uint8_t om_art_hold;
+static int s_shown = -1, s_scaled, s_scaled_y1;
+int om_art_shows(uint16_t idx) { return (int)idx == s_shown; }
+int om_art_loading(void) { return 0; }
+int om_art_hero(uint32_t *tex, int *w, int *h, int *tall) { *tex = 0x1000; *w = 128; *h = 200; *tall = 1; return s_shown >= 0; }
+void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
+                  int z)
+{ (void)x0; (void)y0; (void)x1; (void)tex; (void)w; (void)h; (void)lut; (void)gour; (void)pmod; (void)z; s_scaled++; s_scaled_y1 = y1; }
 
 /* the popup: pdraw.c's alloc over the real om_pd_slots; it rasterises and colours every slot it shows */
 static uint32_t p_pool;
@@ -126,5 +136,18 @@ int main(void)
     saver_logo();
     f = run(f + 2, 60, &bad);
     CHECK_INT(bad, 0);
+
+    /* the room head's cover (onnet.c asks for it with om_art_want_lib): the game's hero when art shows that entry, the
+     * stand-in when it shows another (the library's selection) or nothing was asked */
+    u.sc = OM_SC_ROOM; u.room.g.seats = 2;
+    om_art_want_lib = 8; s_shown = 7; s_scaled = 0;
+    om_ondraw(&u, &l, &sty, 256, f++);
+    CHECK_INT(s_scaled, 1); CHECK_INT(s_scaled_y1, 89);              /* a tall cover in its 30x46 box */
+    s_shown = 3; s_scaled = 0;                                       /* art still shows another entry */
+    om_ondraw(&u, &l, &sty, 256, f++);
+    CHECK_INT(s_scaled, 0);
+    om_art_want_lib = 0; s_shown = 7;                                /* nothing asked (the library's own art) */
+    om_ondraw(&u, &l, &sty, 256, f++);
+    CHECK_INT(s_scaled, 0);
     return th_done("test_chipvram");
 }

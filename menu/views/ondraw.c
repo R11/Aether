@@ -4,6 +4,7 @@
  * 52 KB holds the client too): one pen for the text, one list for every list screen. BSD-3-Clause. */
 #include <string.h>
 #include "anim.h"
+#include "art.h"
 #include "omlayout.h"
 #include "ondraw.h"
 #include "onhint.h"
@@ -577,10 +578,22 @@ static void chiplet(const char *const *kv, int x, int y)
     s_cx = x + w + 3;
 }
 
+static void cover(void)
+{   /* the room's game's cover (art.c: onnet.c asks for it with om_art_want_lib), a 30x46 box; the stand-in while it
+     * loads, when the game is not in the library, or for square art's want of a tall box */
+    uint32_t tex;
+    int w, h, tall;
+    if (om_art_want_lib && om_art_shows((uint16_t)(om_art_want_lib - 1u)) && !om_art_loading() &&
+        om_art_hero(&tex, &w, &h, &tall))
+        om_v1_scaled(12, tall ? 44 : 52, 41, tall ? 89 : 81, tex, w, h, 0, 0, 0, ZZ(ZO_DECO));
+    else
+        tile(12, 48, 43, 79);
+}
+
 static void head(const om_onui *u, const om_odlobby *l, const char *const *ch, int n)
-{   /* a room's head: the cover stand-in, the game, the chips (ROOM Public, INPUT DELAY ...) */
+{   /* a room's head: the cover, the game, the chips (ROOM Public, INPUT DELAY ...) */
     int i;
-    tile(12, 48, 43, 79);
+    cover();
     pen(c[C_TXT], bgat(60, 54));
     s_clip = 250;
     s_mq = 1;
