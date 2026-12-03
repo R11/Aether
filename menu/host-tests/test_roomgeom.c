@@ -234,5 +234,31 @@ int main(void)
             CHECK(tb[1].x0 - tb[0].x1 >= 6 && tb[2].x0 - tb[1].x1 >= 6);
         }
     }
+    {   /* every dialog (both selections), its boxes dumped for an A/B of a refactor (ROOMGEOM_DUMP), and none past the
+         * body or into the button bar */
+        int dl, sel, bad = 0;
+        room_case(10, 3, 3);
+        l.nr = 2; l.r[0].host = "RUDGER"; l.r[0].game = "Bomberman"; l.r[0].n = 5; l.r[0].seats = 10; l.r[0].taken = 10;
+        l.r[1].host = "LEO"; l.r[1].game = "Sega Rally"; l.r[1].n = 1; l.r[1].seats = 2; l.r[1].taken = 1;
+        l.bps = 14400; l.rtt = 9;
+        strcpy(u.inv, "RUDGER"); strcpy(u.edit, "FARKUS"); u.count = 3; u.n_acts = 2; u.acts[0] = 0; u.acts[1] = 3;
+        for (dl = 1; dl <= OM_DL_JOINQ; dl++)
+            for (sel = 0; sel < 2; sel++) {
+                char nm[32];
+                int i;
+                u.dl = (uint8_t)dl; u.dl_sel = (uint8_t)sel; u.dl_title = "Title"; u.dl_line = "A line";
+                u.sel = (uint8_t)(dl == OM_DL_JOINQ ? 1 + sel : 11);
+                u.is_host = (uint8_t)sel;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                s_nb = 0;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                snprintf(nm, sizeof nm, "dialog_%02d_%d", dl, sel);
+                dump(nm);
+                for (i = 0; i < s_nb; i++)
+                    if (s_b[i].y0 >= 40 && s_b[i].y0 < 199 && s_b[i].y1 > 198 && s_b[i].y1 - s_b[i].y0 < 150) bad++;
+            }
+        u.dl = OM_DL_NONE;
+        CHECK_INT(bad, 0);
+    }
     return th_done("test_roomgeom");
 }
