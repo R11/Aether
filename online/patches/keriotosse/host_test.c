@@ -80,16 +80,17 @@ int main(void)
             for (i = 0; i < 4; i++)
                 row[i] = (ls_u16)a[2 + i];
             printf("%x\n", k4_present(a[0], a[1], row, a[6]));
-        } else if (!strcmp(cmd, "buttons") || !strcmp(cmd, "quit")) {
+        } else if (!strcmp(cmd, "buttons")) {
             ls_u16 row[4];
             sscanf(line, "%*s %x %x %x %x %x", &a[0], &a[1], &a[2], &a[3], &a[4]);
             for (i = 0; i < 4; i++)
                 row[i] = (ls_u16)a[1 + i];
-            if (!strcmp(cmd, "quit"))
-                printf("%u\n", k4_quit(row, a[0]));
-            else
-                for (i = 0; i < 4; i++)
-                    printf("%04x%c", k4_buttons(row, a[0], i), i < 3 ? ' ' : '\n');
+            for (i = 0; i < 4; i++)
+                printf("%04x%c", k4_buttons(row, a[0], i), i < 3 ? ' ' : '\n');
+        } else if (!strcmp(cmd, "field")) {     /* field <acc> <this field's pad>: the new acc, and leave */
+            sscanf(line, "%*s %x %x", &a[0], &a[1]);
+            n = k4_field(&S, a[0], a[1]);
+            printf("%04x %u\n", n, S.leave);
         } else {
             printf("? %s\n", cmd);
         }

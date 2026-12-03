@@ -182,7 +182,7 @@ u32 ker_vbl_core(void)
     k4_fields++;
     if (!k4_active)
         return 0;
-    k4_acc |= local_pad();
+    k4_acc = (u16)k4_field(&L, k4_acc, local_pad());
     rx_all();                       /* the 16-byte FIFO, once a field (the helper's pacing assumes it) */
     if (!k4_in_wait && ++k4_quiet >= (L.v2 ? 30u : 8u) && L.run >= 2)
         send_pkt(L.run - 2, 0, 0);  /* alive while it loads: an old run the helper ignores */
@@ -336,8 +336,9 @@ static void ker_session_start(void)
     vbl_install();
 }
 
-/* The game ends for everyone at this run: P1's A+B+C+Start, or K10a's post-match Main Menu / pause Quit (both from
- * the bundles, so every console is here at the same run). Each console resets into its disc's switchboard. */
+/* K10a's post-match Main Menu / pause Quit (from the bundles, so every console is here at the same run), or the call
+ * is gone: each console resets into its disc's switchboard. A player's A+B+C+Start is no end here: it is our LEAD's
+ * leave, and the helper ends the game and resets the consoles (R11's leave, switchboard becbe1f). */
 static void __attribute__((noreturn)) ker_end(void)
 {
     sysres();
@@ -386,11 +387,11 @@ static void wait_bundle(u16 pad)
  * records are written from it. */
 static void ls_step(void)
 {
-    u32 sr, i, quit;
+    u32 sr, i;
     u16 pad, *row;
 
     sr = mask_irq();
-    pad = (u16)(k4_acc | local_pad());
+    pad = (u16)k4_field(&L, k4_acc, local_pad());
     k4_acc = 0;
     rx_all();
     ls_lead(&L);
@@ -409,11 +410,8 @@ static void ls_step(void)
     }
     for (i = 0; i < 4; i++)
         ker_pad_write(i, k4_buttons(row, k4_present_mask, i), (k4_present_mask >> i) & 1);
-    quit = k4_quit(row, k4_present_mask);
     L.run++;
     restore_irq(sr);
-    if (quit)
-        ker_end();
 }
 
 /* -------------------------------------------------------------- hooks -- */

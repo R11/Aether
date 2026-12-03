@@ -8,6 +8,7 @@
  *                           A8 | frame | runs | chk  send a run every `runs` runs; from then on our packets are A4
  *                           A9 | 52 | 53 | chk       reset the console (we set LEAD 0x40, so the helper may send it)
  * Up (Saturn -> helper):    A5/A6 | run | pad hi | pad lo | info | chk,  A4 | run | pad hi | pad lo | info | LEAD | chk
+ *                           LEAD 0x80: our player leaves (R11's lsnet.h LS_LEAVING, switchboard becbe1f)
  * chk: c = 5A; for each byte after the sync: c = rol8(c) ^ b.
  */
 #ifndef LS_WIRE_H
@@ -26,6 +27,7 @@ typedef unsigned int   ls_u32;
 #define LS_NONE     31          /* LEAD: no step since the last packet */
 #define LS_EVERY    0x20        /* LEAD: we send every run */
 #define LS_RESETS   0x40        /* LEAD: we take RESET */
+#define LS_LEAVING  0x80        /* LEAD: our player held A+B+C+Start: the helper idles our pad, then ends our game */
 #define LS_STALL    0x80        /* info: a repeat while waiting for this run's bundle */
 #define LS_VALID    0x40        /* info: the low 6 bits carry aux (by run % 4: hash, stalls, drops, rx errors) */
 #define LS_QN       32          /* bundles held; the helper never sends one LS_QN or more past our run */
@@ -36,7 +38,7 @@ typedef unsigned int   ls_u32;
 
 struct ls {
     ls_u8 seats, st, rem, k, c, extra, v2, v3;
-    ls_u8 every, rate, lo, waited, upk, reset, pad_;
+    ls_u8 every, rate, lo, waited, upk, reset, leave;
     ls_u16 rx_bad, up_pad;
     ls_u32 run, rx_next, up_run;
     ls_u16 q[LS_QN][LS_NP], last[LS_NP], cur[LS_NP];
@@ -155,7 +157,8 @@ static inline void ls_take(struct ls *s, ls_u16 pad)
     }
 }
 
-/* An up packet for run `run` into out[7]; returns its length. A v3 packet carries LEAD (and resets lo). */
+/* An up packet for run `run` into out[7]; returns its length. A v3 packet carries LEAD (and resets lo); once our
+ * player is leaving (s->leave, sticky) every one says so: the helper acts on the first it parses. */
 static inline ls_u32 ls_packet(struct ls *s, ls_u32 run, ls_u16 pad, ls_u8 info, ls_u8 *out)
 {
     ls_u32 i, n = 6;
@@ -166,7 +169,7 @@ static inline ls_u32 ls_packet(struct ls *s, ls_u32 run, ls_u16 pad, ls_u8 info,
     out[3] = (ls_u8)pad;
     out[4] = info;
     if (s->v3) {
-        out[5] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS);
+        out[5] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS | (s->leave ? LS_LEAVING : 0));
         s->lo = LS_NONE;
         n = 7;
     }

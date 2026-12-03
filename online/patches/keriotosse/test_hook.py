@@ -120,21 +120,41 @@ def case_padmap():
             ("buttons f 0 0807 0 0", "0000 0800 0000 0000")]     # bits below L are never a button
 
 
-def case_quit():
-    """P1's A+B+C+Start ends the game for everyone; nobody else's, and nothing less."""
-    return [("quit f 0f00 0 0 0", "1"), ("quit f 8f08 0 0 0", "1"), ("quit f 0 0f00 0 0", "0"),
-            ("quit f 0 0 0 0f00", "0"), ("quit f 0e00 0 0 0", "0"), ("quit f 0700 0 0 0", "0"),
-            ("quit e 0f00 0 0 0", "0")]
+def case_leave():
+    """R11's leave (switchboard becbe1f, lsnet.h LS_LEAVING): St A C B held together in one field of this console's
+    own pad says LEAD 0x80 on every v3 packet from then on (the helper idles our pad and ends our part of the game, or
+    the whole game when we are its host). Four buttons pressed in different fields add up in the step's pad but are no
+    leave (three-dirty-dwarves NOTES: presses over a load added up to A+B+C+Start). The pad itself goes up as it is."""
+    base = 3 | sb.LS_LEAD_EVERY | sb.LS_LEAD_RESET
+    out = [("init 4", "ok"), ("rx " + h(sb.ls_rate(0, 1)), "ok"),
+           ("field 0 0800", "0800 0"), ("field 0800 0400", "0c00 0"), ("field 0c00 0300", "0f00 0"),
+           ("field 0 0e00", "0e00 0"), ("field 0 0700", "0700 0"), ("field 0 0b08", "0b08 0"),
+           ("pkt 10 0f00 42 3", h(sb.ls_up(10, 0x0F00, 0x42, W, lead=base))),
+           ("field 0400 8f08", "8f08 1"),
+           ("pkt 11 8f08 42 3", h(sb.ls_up(11, 0x8F08, 0x42, W, lead=base | sb.LS_LEAD_LEAVE))),
+           ("field 0 0", "0000 1"),
+           ("pkt 12 0 42 3", h(sb.ls_up(12, 0, 0x42, W, lead=base | sb.LS_LEAD_LEAVE))),
+           ("init 2", "ok"), ("field 0 0f00", "0f00 1"),                  # before the rate: A5 carries no LEAD
+           ("pkt 13 0f00 41 1f", h(sb.ls_up(13, 0x0F00, 0x41, W))),
+           ("rx " + h(sb.ls_rate(0, sb.LS_UPK)), "ok"),
+           ("pkt 14 0 41 1f", h(sb.ls_up(14, 0, 0x41, W, lead=31 | sb.LS_LEAD_RESET | sb.LS_LEAD_LEAVE)))]
+    got = sb.LsUpParser(W).feed(bytes.fromhex(out[10][1]))
+    assert got == [(11, 0x8F08, 0x42, base | sb.LS_LEAD_LEAVE)], got
+    assert sb.LS_LEAD_LEAVE == 0x80
+    return out
 
 
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
          "packets": case_packets, "due": case_due, "seats": case_seats, "local": case_local, "padmap": case_padmap,
-         "quit": case_quit}
+         "leave": case_leave}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
-    ("quit", "ker4_logic.h", "k4_buttons(row, present, 0) & K4_QUIT", "k4_buttons(row, present, 1) & K4_QUIT"),
-    ("quit", "ker4_logic.h", "== K4_QUIT;", "!= 0;"),
+    ("leave", "ker4_logic.h", "if ((pad & K4_LEAVE) == K4_LEAVE)", "if (((acc | pad) & K4_LEAVE) == K4_LEAVE)"),
+    ("leave", "ker4_logic.h", "if ((pad & K4_LEAVE) == K4_LEAVE)", "if (pad & K4_LEAVE)"),
+    ("leave", "ker4_logic.h", "return acc | pad;", "return pad;"),
+    ("leave", "ls_wire.h", " | (s->leave ? LS_LEAVING : 0)", ""),
+    ("leave", "ls_wire.h", "#define LS_LEAVING  0x80", "#define LS_LEAVING  0x08"),
     ("padmap", "ker4_logic.h", "return row[i] & K4_BUTTONS;", "return row[(i + 1) % LS_NP] & K4_BUTTONS;"),
     ("padmap", "ker4_logic.h", "if (row[i] == LS_ABSENT)", "if (0)"),
     ("reset", "ls_wire.h", "s->reset = 1;", "s->reset = 0;"),
@@ -143,7 +163,7 @@ MUTANTS = [
     ("bundles", "ls_wire.h", "s->cur[s->k++] |= b;", "s->cur[s->k++] |= (ls_u16)(b << 8);"),
     ("seats", "ker4_logic.h", "n > LS_NP", "n > 12"),
     ("local", "ker4_logic.h", "~data[i] & K4_BUTTONS", "~data[i]"),
-    ("packets", "ls_wire.h", "| LS_RESETS);", ");"),
+    ("packets", "ls_wire.h", " | LS_RESETS | (s->leave", " | (s->leave"),
     ("due", "ls_wire.h", "pad != s->up_pad ||", ""),
 ]
 
@@ -226,12 +246,34 @@ class Logic(unittest.TestCase):
     def test_padmap(self):
         self.check("padmap")
 
-    def test_quit(self):
-        self.check("quit")
+    def test_leave(self):
+        self.check("leave")
 
     def test_every_mutant_fails_its_case(self):
         missed = [(k, MUTANTS[k][0]) for k in range(len(MUTANTS)) if MUTANTS[k][0] not in self.mut[k]]
         self.assertEqual(missed, [])
+
+
+def step_quits(src):
+    """What in hook.c's ls_step could end the game on a bundle's pads (P1's A+B+C+Start once did: every console reset
+    itself at that run, before any helper knew). Under R11's leave the hook only says LEAD 0x80, and the helper ends
+    the game and resets the consoles (switchboard becbe1f, sbhelper.py _leave_for)."""
+    body = src.split("static void ls_step(void)", 1)[1].split("\n}\n", 1)[0]
+    return [w for w in ("ker_end", "sysres", "quit") if w in body]
+
+
+class Leave(unittest.TestCase):
+    def test_a_bundle_never_ends_the_step(self):
+        src = (HERE / "hook.c").read_text()
+        self.assertEqual(step_quits(src), [])
+        bad = src.replace("    L.run++;\n    restore_irq(sr);\n}", "    L.run++;\n    restore_irq(sr);\n"
+                          "    if (k4_quit(row, k4_present_mask))\n        ker_end();\n}", 1)
+        self.assertNotEqual(bad, src)
+        self.assertEqual(step_quits(bad), ["ker_end", "quit"])          # the check can fail
+
+    def test_the_vbl_and_the_step_judge_each_field(self):
+        src = (HERE / "hook.c").read_text()
+        self.assertEqual(src.count("k4_field(&L, "), 2)                # ker_vbl_core and ls_step
 
 
 DISC, SWB, K10A = (os.environ.get(k) for k in ("KER4_DISC", "KER4_SWB", "KER4_K10A"))

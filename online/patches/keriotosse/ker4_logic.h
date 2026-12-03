@@ -3,8 +3,9 @@
  *
  * One player per Saturn: each console sends its own pad; the helper puts console k's pad in seat k, and every console
  * plays seat k's pad as player k (P1..P4). A seat with no console at the start (the helper sends LS_ABSENT at run 0)
- * and every seat past the session's count is a CPU player for the session, as K10a's missing pads. P1's
- * A+B+C+Start in a bundle ends the game on every console at the same run.
+ * and every seat past the session's count is a CPU player for the session, as K10a's missing pads. A player who holds
+ * A+B+C+Start leaves (R11's leave, switchboard becbe1f): our packets say LEAD 0x80, and the helper ends the game for
+ * everyone when that player is its host, else takes only this console out; either way it resets the console.
  */
 #ifndef KER4_LOGIC_H
 #define KER4_LOGIC_H
@@ -18,7 +19,7 @@
 #define K4_A          0x0400u
 #define K4_C          0x0200u
 #define K4_B          0x0100u
-#define K4_QUIT       (K4_START | K4_A | K4_B | K4_C)
+#define K4_LEAVE      (K4_START | K4_A | K4_B | K4_C)
 
 /* Seats in a lockstep START seed for this disc, 0 if it is not one (offline: the stock K10a game). */
 static inline ls_u32 k4_seats(ls_u32 seed)
@@ -70,10 +71,13 @@ static inline ls_u32 k4_buttons(const ls_u16 *row, ls_u32 present, ls_u32 i)
     return row[i] & K4_BUTTONS;
 }
 
-/* P1 (the room's first seat) holds A+B+C+Start: the game ends for everyone at this run. */
-static inline ls_u32 k4_quit(const ls_u16 *row, ls_u32 present)
+/* One field of this console's own pad (active high): every press is kept for the next step's pad (returned), and
+ * St A C B held together in this one field means our player leaves (s->leave, sticky; ls_packet's LEAD says it). */
+static inline ls_u32 k4_field(struct ls *s, ls_u32 acc, ls_u32 pad)
 {
-    return (k4_buttons(row, present, 0) & K4_QUIT) == K4_QUIT;
+    if ((pad & K4_LEAVE) == K4_LEAVE)
+        s->leave = 1;
+    return acc | pad;
 }
 
 #endif
