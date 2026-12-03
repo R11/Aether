@@ -17,11 +17,20 @@ int om_ds_assign(const om_ds_item *it, uint32_t n, uint16_t *flags, uint8_t *scr
 /* the masked path (every disc number '#'); stem: cut just after its first disc token. out: strlen(s) + 1 bytes */
 void om_ds_mask(const char *s, char *out, int stem);
 
+/* USEREDIT.INI [DISCSETS] (DiscSetOverrides.cs): a line per image, in the file's order; set: the set's place among
+ * the file's sets in order of first appearance (1..; the "=0" lines are one set too), disc 0 = split (in no set) */
+typedef struct { const char *path; uint16_t set; uint8_t disc, alt; } om_ds_user;
+
 typedef struct {
     const om_libidx *old;         /* the stale index; NULL: none */
     const uint8_t *keep;          /* old->count entry bytes then old->nfolders folder bytes: 1 = still on the card */
     const om_libidx *nw;          /* a scan of the new names only (its folder 0 is the card root); NULL: none */
     const char *const *nprod;     /* nw's entries' IP.BIN product numbers ("" or NULL: none) */
+    const char *const *kprod;     /* old's entries' products read again (NULL array or entry: not read; it keeps its
+                                   * old set bits, as its disc count's sets lost and gained nothing) */
+    const uint8_t *kdisc;         /* with kprod: 2 bytes an old entry, IP.BIN's disc n and m */
+    const om_ds_user *user;       /* the user's sets, nuser lines */
+    uint32_t nuser;
     int root_box;                 /* the card root has a BOX.TGA: the box flag of its loose images */
     uint32_t fp;                  /* the card root's fingerprint */
 } om_lf_in;

@@ -1,9 +1,13 @@
-"""menu/host-tests/gen_libupd.py OUT -- test_libupd's cards and the LIBRARY.IDX the card builders write for each.
+"""menu/host-tests/gen_libupd.py OUT [CARDS_DIR] -- test_libupd's cards and the LIBRARY.IDX the card builders write.
 
-contract/fixtures/scan_tree.json is the base card; each variant adds or removes root names. The expected index is
-tools/omsat's (the Card Manager's CardScanner + DiscSets are ports of it, pinned to the same goldens): scan, the disc
-sets (discsets.apply), the user's titles by path (CardRebuilder), build date 0 (the menu has no clock to write). Also
-contract/fixtures/discsets.json as C, for the Assign port."""
+contract/fixtures/scan_tree.json is the base card; each variant adds or removes root names, and may carry a
+USEREDIT.INI ([DISCSETS] user disc sets, [MATCH] keys). The expected index is tools/omsat's scan (the Card Manager's
+CardScanner is a port of it, pinned to the same goldens) with the Card Manager's rebuild applied as CardRebuilder.Run
+does: [MATCH] keys (ForcedKeys), DiscSets.Resolve/Apply (user sets, then discsets.assign over the rest; ported below
+from DiscSets.cs and DiscSetOverrides.cs), the user's titles by path, build date 0 (the menu has no clock to write).
+With CARDS_DIR, each variant is also written there as a card folder (IP.BIN headers, cue sheets, aether/USEREDIT.INI)
+and its expected index as <name>.idx, for a check against the Card Manager itself. Also contract/fixtures/discsets.json
+as C, for the Assign port."""
 import copy
 import json
 import sys
@@ -55,7 +59,140 @@ def variants():
     both = copy.deepcopy(add)
     drop(both, "RPG")
     drop(both, "Racing")
-    return [("BASE", base), ("ADD", add), ("REM", rem), ("BOTH", both)]
+    # a new disc that joins a game whose other disc is already on the card (its own folder, as Redump names them)
+    j1 = copy.deepcopy(base)
+    j1["tree"][""]["dirs"] += ["Lunar (Disc 1)"]
+    j1["tree"]["Lunar (Disc 1)"] = {"dirs": [], "files": ["lunar.iso"]}
+    j1["sysids"]["Lunar (Disc 1)/lunar.iso"] = {"product": "T-27901G", "area": "J", "device": "CD-1/2", "title": "LUNAR"}
+    j2 = copy.deepcopy(j1)
+    j2["tree"][""]["dirs"] += ["Lunar (Disc 2)"]
+    j2["tree"]["Lunar (Disc 2)"] = {"dirs": [], "files": ["lunar.iso"]}
+    j2["sysids"]["Lunar (Disc 2)/lunar.iso"] = {"product": "T-27901G", "area": "J", "device": "CD-2/2", "title": "LUNAR"}
+    # the user's sets and keys: a pair made of two single discs, Grandia's disc 2 split off, a set of one disc (no
+    # set), and a new game's key chosen by hand
+    u1 = copy.deepcopy(j1)
+    u1["useredit"] = USEREDIT
+    u2 = copy.deepcopy(j2)
+    for k in ("Zed Game",):
+        u2["tree"][""]["dirs"].append(k)
+    u2["tree"]["Zed Game"] = {"dirs": [], "files": ["zed.iso"]}
+    u2["sysids"]["Zed Game/zed.iso"] = {"product": "T-9999X", "area": "U", "device": "CD-1/1", "title": "ZED"}
+    u2["useredit"] = USEREDIT
+    return [("BASE", base), ("ADD", add), ("REM", rem), ("BOTH", both), ("J1", j1), ("J2", j2), ("U1", u1), ("U2", u2)]
+
+
+USEREDIT = """[GS-9047]
+title=Sega Rally Championship
+
+[DISCSETS]
+Homebrew/a.iso=1 Homebrew Pair
+Homebrew/b.iso=2 homebrew pair
+RPG/Grandia/disc2.cue=0
+Racing/Sega Rally/rally.iso=1a Lonely
+Homebrew/a.iso=2 Ignored
+bad line
+Homebrew/openmenu/game.iso=x Not A Number
+
+[MATCH]
+Zed Game/zed.iso=GS-9001
+"""
+
+
+def parse_discsets(text):
+    """DiscSetOverrides.Parse: [{name, split, members: [(path, disc, alt)]}] in the file's order"""
+    sets, by_name, split, seen, insec = [], {}, None, set(), False
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line[0] == "#":
+            continue
+        if line[0] == "[" and line.endswith("]"):
+            insec = line[1:-1].strip() == "DISCSETS"
+            continue
+        if not insec:
+            continue
+        eq = line.rfind("=")
+        if eq <= 0:
+            continue
+        path, v = line[:eq].strip(), line[eq + 1:].strip()
+        if not path or path in seen:
+            continue
+        seen.add(path)
+        if v == "0":
+            if split is None:
+                split = {"name": "", "split": True, "members": []}
+                sets.append(split)
+            split["members"].append((path, 0, False))
+            continue
+        sp = v.find(" ")
+        if sp < 0:
+            seen.discard(path)
+            continue
+        num, name = v[:sp], "".join(ch for ch in v[sp + 1:] if ch >= " " and ch not in "=\x7f").strip()
+        alt = num.endswith("a")
+        if alt:
+            num = num[:-1]
+        if not name or not num.isdigit() or not num.isascii() or not 1 <= int(num) <= 9:
+            seen.discard(path)
+            continue
+        key = name.lower()
+        if key not in by_name:
+            by_name[key] = {"name": name, "split": False, "members": []}
+            sets.append(by_name[key])
+        by_name[key]["members"].append((path, int(num), alt))
+    return sets
+
+
+def parse_match(text):
+    o, insec = {}, False
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line[0] == "#":
+            continue
+        if line[0] == "[" and line.endswith("]"):
+            insec = line[1:-1].strip() == "MATCH"
+            continue
+        if not insec:
+            continue
+        eq = line.rfind("=")
+        if eq < 0:
+            continue
+        path, key = line[:eq].strip(), line[eq + 1:].strip()
+        if path and key:
+            o[path] = key
+    return o
+
+
+def resolve(items, edits):
+    """DiscSets.Resolve: [(user, [(index, disc, alt)])] in LIBRARY.IDX order of their first image, at most 4,095"""
+    idx = {}
+    for i, it in enumerate(items):
+        idx.setdefault(it[0], i)
+    taken, user = set(), []
+    for e in edits:
+        present = [m for m in e["members"] if m[0] in idx and idx[m[0]] not in taken]
+        for m in present:
+            taken.add(idx[m[0]])
+        if e["split"]:
+            continue
+        groups = {}
+        for m in present:
+            if 1 <= m[1] <= 9:
+                groups.setdefault(m[1], []).append(m)
+        ms = []
+        for d, lst in groups.items():
+            lead = next((k for k, m in enumerate(lst) if not m[2]), 0)
+            ms += [(idx[m[0]], d, k != lead) for k, m in enumerate(lst)]
+        if len({m[1] for m in ms}) >= 2:
+            user.append((True, ms))
+    rest = [i for i in range(len(items)) if i not in taken]
+    flags = discsets.assign([items[i] for i in rest])
+    det = {}
+    for k, i in enumerate(rest):
+        if flags[k] >> 4:
+            det.setdefault(flags[k] >> 4, []).append((i, items[i][2], bool(flags[k] & 4)))
+    out = user + [(False, ms) for ms in det.values()]
+    out.sort(key=lambda r: min(m[0] for m in r[1]))
+    return out[:4095]
 
 
 def drop(v, top):
@@ -68,8 +205,18 @@ def drop(v, top):
 
 
 def index(v, keys, aliases, titles):
+    """CardRebuilder.Run's LIBRARY.IDX for the card v: scan with ForcedKeys, DiscSets.Apply with the user's sets, titles"""
     r = scan(TreeSource(v["tree"], v["sysids"], v["cues"]), keys, aliases, 0)
-    discsets.apply(r, 0)
+    text = v.get("useredit", "")
+    for e in r.entries:
+        e.key = parse_match(text).get(e.path, e.key)
+    items = [(e.path, r.products.get(e.path, ""), e.disc, e.disc_total) for e in r.entries]
+    for s, (is_user, ms) in enumerate(resolve(items, parse_discsets(text))):
+        total = max(m[1] for m in ms)
+        for i, disc, alt in ms:
+            r.entries[i].sets = (s + 1) << 4 | (discsets.FLAG_ALT if alt else 0)
+            if is_user:
+                r.entries[i].disc, r.entries[i].disc_total = disc, total
     for e in r.entries:
         e.title_override = titles.get(e.path, "")
     return write_libidx(r.entries, r.folders, r.fingerprint, 0)
@@ -79,7 +226,32 @@ def blob(name, b):
     return f"static const uint8_t {name}[{len(b)}] = {{ " + ", ".join(str(x) for x in b) + " };\n"
 
 
-def main(out):
+def write_card(root, v):
+    """the card v as folders: as test_libupd.c's card() writes it (IP.BIN headers from omsat.iphdr, cue FILE lines)"""
+    import shutil
+    from omsat.iphdr import make_system_id
+    if root.exists():
+        shutil.rmtree(root)
+    for path, node in v["tree"].items():
+        d = root / path
+        d.mkdir(parents=True, exist_ok=True)
+        for f in node["files"]:
+            (d / f).write_bytes(b"x")
+    for path, f in v["sysids"].items():
+        ip = make_system_id(**f).ljust(2048, b"\0")
+        if path.endswith(".cue"):
+            names = v["cues"].get(path) or [Path(path).stem + ".bin"]
+            text = "".join(f'FILE "{n}" BINARY\r\n' for n in names) + "  TRACK 01 MODE1/2048\r\n"
+            (root / path).write_bytes(text.encode())
+            (root / path).parent.joinpath(names[0]).write_bytes(ip)
+        else:
+            (root / path).write_bytes(ip)
+    (root / "aether").mkdir(exist_ok=True)
+    if v.get("useredit"):
+        (root / "aether" / "USEREDIT.INI").write_text(v["useredit"], encoding="utf-8")
+
+
+def main(out, cards=None):
     recs, _, aliases = read_gamesdb((FIX / "tiny.games.db").read_bytes())
     keys = [r.key for r in recs]
     o = ["/* generated by menu/host-tests/gen_libupd.py -- do not edit */\n"]
@@ -100,7 +272,11 @@ def main(out):
         o.append("  { NULL, NULL, NULL, NULL, NULL, NULL } };\n")
         o.append(blob(f"{name}_CM", index(v, keys, aliases, TITLES)))      # the Card Manager's, with the titles
         o.append(blob(f"{name}_SCAN", index(v, keys, aliases, {})))        # a card with no index: no titles
+        o.append(f"static const char {name}_UE[] = {c(v.get('useredit', ''))};\n")
         names.append(name)
+        if cards:
+            write_card(Path(cards) / name, v)
+            (Path(cards) / f"{name}.idx").write_bytes(index(v, keys, aliases, TITLES))
     ds = json.loads((FIX / "discsets.json").read_text(encoding="utf-8"))["cases"]
     o.append("static const struct { const char *path, *product; unsigned disc, total, set, alt; } DS[] = {\n")
     for x in ds:
@@ -111,4 +287,4 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)

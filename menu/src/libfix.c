@@ -255,17 +255,142 @@ static int put(pool *p, const char *s, int is_title, uint32_t n_rows, uint32_t *
     return OM_OK;
 }
 
+/* the image's product for Assign: a new image's (its scan), a kept one's when read again; NULL: not known */
+static const char *prod_of(const mctx *m, uint16_t e)
+{
+    if (e & NB) return m->in->nprod && m->in->nprod[e & 0x7FFFu] ? m->in->nprod[e & 0x7FFFu] : "";
+    return m->in->kprod ? m->in->kprod[e] : NULL;
+}
+
+static int ucmp(const void *ctx, uint16_t a, uint16_t b)
+{
+    const om_lf_in *in = (const om_lf_in *)ctx;
+    return strcmp(in->user[a].path, in->user[b].path);
+}
+
+/* eflag: the box bit | set id << 4 | the alternate bit; udisc: 2 bytes an entry (disc n, m), 0 = the row's own */
+static int sets(const mctx *m, const uint16_t *ord, uint32_t n, uint16_t *eflag, uint8_t *udisc, uint8_t *p,
+                uint32_t left)
+{
+    const om_lf_in *in = m->in;
+    uint32_t i, j, k, nk = 0, nu = in->nuser, ns = 0, sid = 0;
+    uint16_t *uof = take(&p, &left, 2 * n + 2), *uord = take(&p, &left, 2 * nu + 2), *utmp = take(&p, &left, 2 * nu + 2);
+    uint16_t *ui = take(&p, &left, 2 * nu + 2), *kat = take(&p, &left, 2 * n + 2), *kfl = take(&p, &left, 2 * n + 2);
+    uint16_t *knum = take(&p, &left, 2 * n + 2), *onum = take(&p, &left, 2 * 4096);
+    uint16_t *unum, *lead;
+    uint8_t *ualt = take(&p, &left, n + 1), *uok, *utot;
+    om_ds_item *items = take(&p, &left, (uint32_t)sizeof *items * n + 8);
+    int rc;
+    for (j = 0; j < nu; j++) if (in->user[j].set > ns) ns = in->user[j].set;
+    unum = take(&p, &left, 2 * ns + 2); uok = take(&p, &left, ns + 1); utot = take(&p, &left, ns + 1);
+    lead = take(&p, &left, 2 * 10 * (ns + 1));
+    if (!uof || !uord || !utmp || !ui || !kat || !kfl || !knum || !onum || !ualt || !items || !unum || !uok || !utot || !lead)
+        return OM_E_FULL;
+    for (j = 0; j < nu; j++) { uord[j] = (uint16_t)j; ui[j] = 0xFFFF; }
+    om_msort(uord, nu, utmp, ucmp, in);
+    for (i = 0; i < n; i++) {                                /* each image: the box bit, its [DISCSETS] line, IP's disc */
+        uint16_t e = m->ent[ord[i]];
+        const char *path = epath(m, e);
+        uint16_t box = (uint16_t)(om_be16(erow(m, e) + 0x1A) & OM_LIB_BOX);
+        uint32_t lo = 0, hi = nu;
+        if (!(e & NB) && m->efold[ord[i]] == 0 && !strchr(path, '/')) box = in->root_box ? OM_LIB_BOX : 0;
+        eflag[i] = box;
+        udisc[2 * i] = udisc[2 * i + 1] = 0;
+        if (!(e & NB) && prod_of(m, e)) { udisc[2 * i] = in->kdisc[2 * e]; udisc[2 * i + 1] = in->kdisc[2 * e + 1]; }
+        uof[i] = 0xFFFF;
+        while (lo < hi) {
+            uint32_t mid = (lo + hi) / 2;
+            int d = strcmp(in->user[uord[mid]].path, path);
+            if (!d) { uof[i] = uord[mid]; ui[uord[mid]] = (uint16_t)i; break; }
+            if (d < 0) lo = mid + 1; else hi = mid;
+        }
+        if (!(i & 63u)) om_yield();
+    }
+    /* the user's sets (Resolve): each set's members on the card in the file's order; per disc number the first that is
+     * not an alternate launches (else the first); the rest are alternates; a set needs 2 disc numbers. Split: none. */
+    memset(uok, 0, ns + 1); memset(utot, 0, ns + 1); memset(unum, 0, 2 * ns + 2);
+    for (j = 0; j < 10 * (ns + 1); j++) lead[j] = 0xFFFF;   /* per set and disc: the first non-alternate, else the first */
+    for (j = 0; j < nu; j++) {
+        const om_ds_user *u = &in->user[j];
+        if (ui[j] == 0xFFFF || !u->disc || u->alt || lead[10 * u->set + u->disc] != 0xFFFF) continue;
+        lead[10 * u->set + u->disc] = (uint16_t)j;
+    }
+    for (j = 0; j < nu; j++) {
+        const om_ds_user *u = &in->user[j];
+        if (ui[j] == 0xFFFF || !u->disc || lead[10 * u->set + u->disc] != 0xFFFF) continue;
+        lead[10 * u->set + u->disc] = (uint16_t)j;
+    }
+    for (k = 1; k <= ns; k++) {
+        uint32_t d, c = 0;
+        for (d = 1; d <= 9; d++)
+            if (lead[10 * k + d] != 0xFFFF) { c++; utot[k] = (uint8_t)d; }
+        uok[k] = c >= 2;
+    }
+    for (j = 0; j < nu; j++)
+        if (ui[j] != 0xFFFF) ualt[ui[j]] = (uint8_t)(in->user[j].disc && lead[10 * in->user[j].set + in->user[j].disc] != j);
+    /* Assign over the images in no user line whose product is known: only its candidates (a product, CD-n/m with m 2..9)
+     * can be in a set, and the others change nothing, so only they are passed (Assign's memory is per image) */
+    for (i = 0; i < n; i++) {
+        uint16_t e = m->ent[ord[i]];
+        const char *pr;
+        char np[11];
+        uint8_t d, t;
+        kat[i] = 0xFFFF;
+        if (uof[i] != 0xFFFF || !(pr = prod_of(m, e))) continue;
+        d = udisc[2 * i] ? udisc[2 * i] : erow(m, e)[0x10];
+        t = udisc[2 * i] ? udisc[2 * i + 1] : erow(m, e)[0x11];
+        normp(pr, np);
+        if (!np[0] || t < 2 || t > 9 || d < 1 || d > t) continue;
+        items[nk].path = epath(m, e);
+        items[nk].product = pr;
+        items[nk].disc = d;
+        items[nk].total = t;
+        kat[i] = (uint16_t)nk++;
+    }
+    if (nk && (rc = om_ds_assign(items, nk, kfl, p, left)) != OM_OK) return rc;
+    /* numbered by each set's first image (Resolve's OrderBy(First), at most 4,095) */
+    memset(knum, 0, 2 * n + 2);
+    memset(onum, 0, 2 * 4096);
+    for (i = 0; i < n; i++) {
+        uint16_t e = m->ent[ord[i]], s, *slot;
+        if (uof[i] != 0xFFFF) {
+            const om_ds_user *u = &in->user[uof[i]];
+            if (!u->disc || !uok[u->set]) continue;
+            slot = &unum[u->set];
+            if (!*slot && sid < 4095u) *slot = (uint16_t)++sid;
+            if (!*slot) continue;
+            eflag[i] |= (uint16_t)(*slot << 4 | (ualt[i] ? 4u : 0u));
+            udisc[2 * i] = u->disc;
+            udisc[2 * i + 1] = utot[u->set];
+        } else if (prod_of(m, e)) {
+            if (kat[i] == 0xFFFF) continue;
+            s = (uint16_t)(kfl[kat[i]] >> 4);
+            if (!s) continue;
+            slot = &knum[s];
+            if (!*slot && sid < 4095u) *slot = (uint16_t)++sid;
+            if (*slot) eflag[i] |= (uint16_t)(*slot << 4 | (kfl[kat[i]] & 4u));
+        } else {
+            uint16_t fl = om_be16(erow(m, e) + 0x1A);
+            s = (uint16_t)(fl >> 4);
+            if (!s) continue;
+            slot = &onum[s];
+            if (!*slot && sid < 4095u) *slot = (uint16_t)++sid;
+            if (*slot) eflag[i] |= (uint16_t)(*slot << 4 | (fl & 4u));
+        }
+    }
+    return OM_OK;
+}
+
 int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, uint8_t *arena, uint32_t arena_cap)
 {   /* arena: 8-aligned */
     const om_libidx *o = in->old, *nw = in->nw;
     uint32_t no = o ? o->count : 0, nn = nw ? nw->count : 0, ofn = o ? o->nfolders : 0, nfn = nw ? nw->nfolders : 0;
-    uint32_t F = 1 + ofn + nfn, NE = no + nn, i, j, k, n = 0, qn, sid = 0, nnew = 0;
+    uint32_t F = 1 + ofn + nfn, NE = no + nn, i, j, k, n = 0, qn;
     uint8_t *p = arena;
     uint32_t left = arena_cap;
     mctx m;
-    uint16_t *ord, *tmp, *cpar, *cnew, *queue, *opos, *npos, *eflag, *setmap, *smap, *nfl, *nlist;
-    uint8_t *lost;
-    om_ds_item *items;
+    uint16_t *ord, *tmp, *cpar, *cnew, *queue, *opos, *npos, *eflag;
+    uint8_t *udisc;
     pool pl;
     int rc;
     m.in = in;
@@ -274,12 +399,10 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
     ord = take(&p, &left, 2 * (NE > F ? NE : F)); tmp = take(&p, &left, 2 * (NE > F ? NE : F));
     m.cf = take(&p, &left, 2 * F); cpar = take(&p, &left, 2 * F); cnew = take(&p, &left, 2 * F);
     queue = take(&p, &left, 2 * F); opos = take(&p, &left, 2 * ofn + 2); npos = take(&p, &left, 2 * nfn + 2);
-    setmap = take(&p, &left, 2 * 4096); lost = take(&p, &left, 4096);
-    smap = take(&p, &left, 2 * nn + 2); nfl = take(&p, &left, 2 * nn + 2); nlist = take(&p, &left, 2 * nn + 2);
-    items = take(&p, &left, (uint32_t)sizeof *items * nn + 4);
+    udisc = take(&p, &left, 2 * NE + 2);
     pl.toff = take(&p, &left, 4 * NE + 4);
-    if (!m.ent || !m.efold || !eflag || !ord || !tmp || !m.cf || !cpar || !cnew || !queue || !opos || !npos || !setmap ||
-        !lost || !smap || !nfl || !nlist || !items || !pl.toff)
+    if (!m.ent || !m.efold || !eflag || !ord || !tmp || !m.cf || !cpar || !cnew || !queue || !opos || !npos || !udisc ||
+        !pl.toff)
         return OM_E_FULL;
     /* folders: the card root, the stale index's still on the card, the new scan's; parents as positions */
     k = 0;
@@ -322,68 +445,11 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
     if (n > OM_SCAN_MAXENT) return OM_E_FULL;
     for (i = 0; i < n; i++) ord[i] = (uint16_t)i;
     om_msort(ord, n, tmp, cmp_ent, &m);
-    /* disc sets: Assign over the new images (in LIBRARY.IDX order); a kept set as it was, unless it lost an image */
-    for (i = 0; i < n; i++) {
-        uint16_t e = m.ent[ord[i]];
-        if (!(e & NB)) continue;
-        const uint8_t *r = erow(&m, e);
-        items[nnew].path = epath(&m, e);
-        items[nnew].product = in->nprod ? in->nprod[e & 0x7FFFu] : "";
-        items[nnew].disc = r[0x10];
-        items[nnew].total = r[0x11];
-        nlist[nnew++] = (uint16_t)i;
-    }
-    if (nnew && (rc = om_ds_assign(items, nnew, nfl, p, left)) != OM_OK) return rc;
-    memset(lost, 0, 4096);
-    memset(setmap, 0, 2 * 4096);
-    for (i = 0; i < no; i++)
-        if (!in->keep[i]) lost[om_be16(o->table + 32 * i + 0x1A) >> 4] = 1;
-    lost[0] = 0;
-    for (i = 0; i < n; i++) {                                /* the box bit and the old set bits, per entry */
-        uint16_t e = m.ent[ord[i]];
-        const uint8_t *r = erow(&m, e);
-        uint16_t fl = om_be16(r + 0x1A);
-        const char *path = epath(&m, e);
-        uint16_t box = (uint16_t)(fl & OM_LIB_BOX);
-        if (!(e & NB) && m.efold[ord[i]] == 0 && !strchr(path, '/')) box = in->root_box ? OM_LIB_BOX : 0;
-        eflag[i] = (uint16_t)(box | (e & NB ? 0 : (fl & 0xFFFCu)));
-    }
-    for (j = 1; j < 4096; j++) {                             /* a kept set that lost an image: as the rule re-forms it */
-        uint16_t discs = 0, prim = 0;
-        if (!lost[j]) continue;
-        for (i = 0; i < n; i++)
-            if ((eflag[i] >> 4) == j) {
-                uint8_t d = erow(&m, m.ent[ord[i]])[0x10];
-                if (d >= 1 && d <= 9) { discs |= (uint16_t)(1u << d); if (!(eflag[i] & 4u)) prim |= (uint16_t)(1u << d); }
-            }
-        for (i = 0; i < n; i++)
-            if ((eflag[i] >> 4) == j) {
-                uint8_t d = erow(&m, m.ent[ord[i]])[0x10];
-                if (pop9(discs) < 2) eflag[i] &= OM_LIB_BOX;
-                else if (d >= 1 && d <= 9 && !(prim & (1u << d))) { eflag[i] &= (uint16_t)~4u; prim |= (uint16_t)(1u << d); }
-            }
-    }
-    for (i = 0; i <= nnew; i++) smap[i] = 0;
-    for (i = 0, k = 0; i < n; i++) {                          /* ids again, by each set's first image */
-        uint16_t e = m.ent[ord[i]], s, *slot;
-        if (e & NB) {
-            while (nlist[k] != i) k++;
-            s = (uint16_t)(nfl[k] >> 4);
-            slot = &smap[k];
-            if (s) {                                         /* the new set's slot: its first image's */
-                uint32_t x;
-                for (x = 0; x < k && (nfl[x] >> 4) != s; x++) ;
-                slot = &smap[x];
-            }
-            if (s && !*slot && sid < 4095u) *slot = (uint16_t)++sid;
-            eflag[i] = (uint16_t)((eflag[i] & OM_LIB_BOX) | (s && *slot ? (*slot << 4) | (nfl[k] & 4u) : 0));
-        } else {
-            s = (uint16_t)(eflag[i] >> 4);
-            if (s && !setmap[s] && sid < 4095u) setmap[s] = (uint16_t)++sid;
-            eflag[i] = (uint16_t)((eflag[i] & (OM_LIB_BOX | 4u)) | (s && setmap[s] ? setmap[s] << 4 : 0));
-            if (!(eflag[i] >> 4)) eflag[i] &= OM_LIB_BOX;
-        }
-    }
+    /* disc sets, DiscSets.Resolve: the user's sets (USEREDIT.INI [DISCSETS]) take their images first; Assign runs over
+     * every other image whose IP.BIN product is known (the new ones, and the kept ones read again: libupd.c reads every
+     * kept image of a disc count a new or lost image has, so a bucket is whole); a kept image not read keeps its old set;
+     * then every set is numbered by its first image */
+    if ((rc = sets(&m, ord, n, eflag, udisc, p, left)) != OM_OK) return rc;
     /* LibraryIndex.Write */
     pl.out = out; pl.cap = cap; pl.nt = 0;
     pl.p_off = 64 + 32 * n + 8 * qn;
@@ -398,6 +464,7 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
         const char *t = etitle(&m, e);
         if ((rc = put(&pl, epath(&m, e), 0, i, &po)) != OM_OK || (rc = put(&pl, t, 1, i, &to)) != OM_OK) return rc;
         memcpy(w, r, 0x14);                                  /* key, disc, disc total, area, image type */
+        if (udisc[2 * i]) { w[0x10] = udisc[2 * i]; w[0x11] = udisc[2 * i + 1]; }   /* a user set's, or IP.BIN's */
         om_put32(w + 0x14, po);
         om_put16(w + 0x18, m.efold[ord[i]]);
         om_put16(w + 0x1A, (uint16_t)(eflag[i] | (*t ? OM_LIB_TITLE : 0)));

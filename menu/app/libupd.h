@@ -24,8 +24,8 @@ typedef struct {
 
 /* what the last run did (tests; LIBUPD.BIN's own .bss on the console) */
 typedef struct {
-    uint32_t added, removed, kept, scanned, len;
-    int incremental, recovered, wrote, write_rc, fallback;
+    uint32_t added, removed, kept, scanned, len, reread;   /* reread: kept images' IP.BIN read again (disc sets) */
+    int incremental, recovered, wrote, write_rc, fallback, user_full;   /* user_full: USEREDIT.INI past the room kept */
 } om_lu_stats;
 extern om_lu_stats om_lu_last;
 

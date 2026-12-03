@@ -205,12 +205,19 @@ static void assign_gate(void)
 }
 
 /* the stale case: the Card Manager's index of BASE on the card, then the card changed to v */
+static const lu_dir *s_bdirs = BASE_DIRS;              /* the card before the change, its Card Manager index, its */
+static const lu_sys *s_bsys = BASE_SYS;                /* USEREDIT.INI ("": none) */
+static const uint8_t *s_bcm = BASE_CM;
+static uint32_t s_bcmn = sizeof BASE_CM;
+static const char *s_ue = "";
+
 static void stale_case(const om_card_bufs *b, const char *name, const lu_dir *dirs, const lu_sys *sys,
                        const uint8_t *want, uint32_t wn, int want_lists, uint32_t want_scanned)
 {
     int op0, w0;
-    card(BASE_DIRS, BASE_SYS);
-    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    card(s_bdirs, s_bsys);
+    if (s_ue[0]) put("aether/USEREDIT.INI", s_ue, (uint32_t)strlen(s_ue)); else rm("aether/USEREDIT.INI");
+    put("aether/LIBRARY.IDX", s_bcm, s_bcmn);
     CHECK_INT(boot(b), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
     card(dirs, sys);
@@ -224,9 +231,9 @@ static void stale_case(const om_card_bufs *b, const char *name, const lu_dir *di
     CHECK_INT(om_lu_last.scanned, want_scanned);
     CHECK(same_file("aether/LIBRARY.IDX", want, wn));       /* the card builders' index of the changed card */
     CHECK(c.lib.count * 32 + 64 <= wn && !memcmp(c.lib.table, want + 64, 32 * c.lib.count));
-    printf("test_libupd: %s: +%u names, -%u images, %u kept, %u scanned, %d folder listings, %u B written\n", name,
-           (unsigned)om_lu_last.added, (unsigned)om_lu_last.removed, (unsigned)om_lu_last.kept,
-           (unsigned)om_lu_last.scanned, fake_c_opendir - op0, (unsigned)om_lu_last.len);
+    printf("test_libupd: %s: +%u names, -%u images, %u kept, %u scanned, %u kept read again, %d folder listings, "
+           "%u B written\n", name, (unsigned)om_lu_last.added, (unsigned)om_lu_last.removed, (unsigned)om_lu_last.kept,
+           (unsigned)om_lu_last.scanned, (unsigned)om_lu_last.reread, fake_c_opendir - op0, (unsigned)om_lu_last.len);
     op0 = fake_c_opendir; w0 = fake_c_write;                 /* the next start-up: no scan, nothing written */
     CHECK_INT(boot(b), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
@@ -384,6 +391,35 @@ int main(void)
     CHECK_STR(title_of("RPG/Grandia/disc2.cue"), "Grandia Remix");
     stale_case(&b, "removed", REM_DIRS, REM_SYS, REM_CM, sizeof REM_CM, 1, 0);
     stale_case(&b, "both", BOTH_DIRS, BOTH_SYS, BOTH_CM, sizeof BOTH_CM, 4, 4);
+    /* disc sets (DiscSets.Resolve, the Card Manager's rule): a new disc joins its game's other disc, already on the
+     * card -- the kept images of that disc count are read again, so the set is formed as the Card Manager forms it */
+    s_bdirs = J1_DIRS; s_bsys = J1_SYS; s_bcm = J1_CM; s_bcmn = sizeof J1_CM;
+    stale_case(&b, "a disc joins its game", J2_DIRS, J2_SYS, J2_CM, sizeof J2_CM, 2, 1);
+    {
+        uint32_t i, sets = 0;
+        om_lib_entry e;
+        for (i = 0; i < c.lib.count; i++) {
+            om_libidx_entry(&c.lib, i, &e);
+            if (strstr(e.path, "Lunar (Disc")) { CHECK((e.flags >> 4) != 0); sets |= e.flags >> 4; }
+        }
+        CHECK(sets != 0);
+    }
+    /* the user's own sets and keys (USEREDIT.INI [DISCSETS], [MATCH]): a pair of single discs, a disc split off, a set
+     * of one (none), a hand-picked key for a new game; the kept user-set images read again for their own disc numbers */
+    s_bdirs = U1_DIRS; s_bsys = U1_SYS; s_bcm = U1_CM; s_bcmn = sizeof U1_CM; s_ue = U1_UE;
+    stale_case(&b, "user sets", U2_DIRS, U2_SYS, U2_CM, sizeof U2_CM, 3, 2);
+    /* no index: the whole card scanned, the user's sets and keys applied: the Card Manager's index (no titles) */
+    put("aether/USEREDIT.INI", U2_UE, (uint32_t)strlen(U2_UE));
+    rm("aether/LIBRARY.IDX");
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_SCAN_MISSING);
+    CHECK(same_file("aether/LIBRARY.IDX", U2_SCAN, sizeof U2_SCAN));
+    card(J2_DIRS, J2_SYS);
+    rm("aether/USEREDIT.INI");
+    rm("aether/LIBRARY.IDX");
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK(same_file("aether/LIBRARY.IDX", J2_SCAN, sizeof J2_SCAN));
+    s_bdirs = BASE_DIRS; s_bsys = BASE_SYS; s_bcm = BASE_CM; s_bcmn = sizeof BASE_CM; s_ue = "";
     /* the update's status line */
     card(BASE_DIRS, BASE_SYS);
     put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
