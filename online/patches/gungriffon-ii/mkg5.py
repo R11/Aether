@@ -9,7 +9,8 @@ md5 3525980b0686cd79bc37107a49f887ed).
    service) are checked against G5's words and pointed at this hook's entries; the hook replaces his transport's code
    (0x002EC400-0x002EE1FF, file 0x4400-0x61FF), zeros after it; the IP block's CD wait (0x060037BC, file 0x97BC, 12
    bytes) jumps to the hook. Nothing else in the file changes.
-2. /GAME2/ROBSYS.BIN: the game's own A+B+C+Start soft-reset detectors (4 stores) become nop (SOFTRESET).
+2. The game's own A+B+C+Start soft resets off (HALFWORDS): ROBSYS.BIN's 4 detector stores become nop, the pad
+   routine's branch past the soft-reset jump in /2 and /1 becomes unconditional.
 3. GAMEINFO's title becomes GUNGRIFFON II 2P (the helper and Aether take a game's rules by title).
 4. R11's mkdisc.py puts the front end in XBAND/XBAND.BIN with --mailbox 06005FFC (R11's default address; the hook reads
    it in the stub's record check, before the stub's IP copy wipes it).
@@ -61,8 +62,17 @@ ENTRIES = sorted({s[2] for s in SITES} | {"_g5_cdwait"})
 # 20th held run, the guest played on). Online A+B+C+Start is the helper's (host ends the game for all, a guest leaves
 # alone): the four stores (mov.b r13,@r14) become nop. The flag's other writers (0x06011978's menu choice, the clears)
 # stay.
+# /2 and /1 (loaded at 0x0600E800): their pad routine (0x06023A58 in /2, the same code in /1) jumps through the soft-reset
+# pointer (0x06023B98 in /2: the BIOS exit or the game's restart) when St, A, C and B are all down in a port's raw pad,
+# unless bit 0x80 of the port's block is set (rig q2: the guest's console restarted the game on the KEY ASSIGN screen
+# by itself). Its `bf` over the jump becomes `bra`.
 ROBSYS, ROBSYS_LOAD = "GAME2/ROBSYS.BIN", 0x0600E800
 SOFTRESET = [0x0600FE36, 0x0600FF58, 0x06010044, 0x060101D6]
+# (file, load address, address, G5's halfword, ours)
+HALFWORDS = [(ROBSYS, ROBSYS_LOAD, a, 0x2ED0, 0x0009) for a in SOFTRESET] + [
+    ("GAME2/2", 0x0600E800, 0x06023B20, 0x8B07, 0xA007),
+    ("GAME2/1", 0x0600E800, 0x060106EC, 0x8B07, 0xA007)]
+HW_FILES = sorted({h[0] for h in HALFWORDS})
 
 
 def cdwait_bytes(sym):
@@ -109,11 +119,11 @@ def patch_files(files, hook, sym):
     co = IP_OFF + CDWAIT - IP_BASE
     if bytes(b[co:co + 12]) != CDWAIT_OLD:
         raise SystemExit("not G5's /GAME2/0: the IP's CD wait at %08X is %s" % (CDWAIT, bytes(b[co:co + 12]).hex()))
-    r = bytearray(files[ROBSYS])
-    for a in SOFTRESET:
-        if struct.unpack_from(">H", r, a - ROBSYS_LOAD)[0] != 0x2ED0:
-            raise SystemExit("not G5's ROBSYS.BIN: %08X is not mov.b r13,@r14" % a)
-        struct.pack_into(">H", r, a - ROBSYS_LOAD, 0x0009)
+    hw = {f: bytearray(files[f]) for f in HW_FILES}
+    for f, load, a, old, new in HALFWORDS:
+        if struct.unpack_from(">H", hw[f], a - load)[0] != old:
+            raise SystemExit("not G5's %s: %08X is not %04X" % (f, a, old))
+        struct.pack_into(">H", hw[f], a - load, new)
     end = sym["_hook_end"]
     if min(sym[e] for e in ENTRIES) < HOOK_BASE or end > HOOK_END:
         raise SystemExit("hook.bin is not linked for %08X..%08X (ends %08X)" % (HOOK_BASE, HOOK_END, end))
@@ -126,7 +136,9 @@ def patch_files(files, hook, sym):
     b[o:file_off(HOOK_END)] = hook + bytes(HOOK_END - HOOK_BASE - len(hook))   # bss ships as zeros
     g = bytearray(files["GAMEINFO/GAMEINFO.BIN"])
     g[8:72] = TITLE.ljust(64, b"\x00")
-    return {"GAME2/0": bytes(b), "GAMEINFO/GAMEINFO.BIN": bytes(g), ROBSYS: bytes(r)}
+    out = {"GAME2/0": bytes(b), "GAMEINFO/GAMEINFO.BIN": bytes(g)}
+    out.update({f: bytes(v) for f, v in hw.items()})
+    return out
 
 
 def kept_refs(b):
@@ -179,12 +191,14 @@ def verify(old, new, hook, sym):
         fails.append("references into the hook's range %s, not the sites %s" % (
             " ".join("%08X->%08X" % r for r in got if r not in want) or "-",
             " ".join("%08X->%08X" % r for r in want if r not in got) or "-"))
-    ra, rb = old[ROBSYS], new[ROBSYS]
-    want = {a - ROBSYS_LOAD for a in SOFTRESET}
-    diff = {i & ~1 for i in range(len(ra)) if ra[i] != rb[i]}
-    if len(ra) != len(rb) or diff != want or any(rb[o:o + 2] != b"\x00\x09" for o in want):
-        fails.append("ROBSYS.BIN: changed at %s, not only the 4 soft-reset stores (as nop)" %
-                     " ".join("+%X" % o for o in sorted(diff ^ want)))
+    for f in HW_FILES:
+        fa, fb = old[f], new[f]
+        want = {a - load: v for g, load, a, _, v in HALFWORDS if g == f}
+        diff = {i & ~1 for i in range(len(fa)) if fa[i] != fb[i]}
+        if len(fa) != len(fb) or diff != set(want) or \
+                any(struct.unpack_from(">H", fb, o)[0] != v for o, v in want.items()):
+            fails.append("%s: changed at %s, not only its soft-reset edits" % (
+                f, " ".join("+%X" % o for o in sorted(diff ^ set(want))) or "the right places, to other values"))
     if new["GAMEINFO/GAMEINFO.BIN"][8:8 + len(TITLE) + 1] != TITLE + b"\x00":
         fails.append("GAMEINFO title")
     ga, gb = old["GAMEINFO/GAMEINFO.BIN"], new["GAMEINFO/GAMEINFO.BIN"]
@@ -214,7 +228,7 @@ def find_rec(mkdisc, t1, path):
 def read_files(cue, swb):
     mkdisc, _, t1 = track(cue, swb)
     out = {}
-    for p in ("GAME2/0", "GAMEINFO/GAMEINFO.BIN", ROBSYS):
+    for p in ["GAME2/0", "GAMEINFO/GAMEINFO.BIN"] + HW_FILES:
         r = find_rec(mkdisc, t1, p)
         out[p] = t1.extent(r[2], r[3])
     return out
@@ -239,7 +253,7 @@ def main():
         raise SystemExit("Track 01 md5 %s is not G5's %s (--force to try)" % (md5, G5_MD5))
     hook = (Path(a.hook) / "hook.bin").read_bytes()
     sym = symbols(Path(a.hook) / "hook.sym")
-    recs = {p: find_rec(mkdisc, t1, p) for p in ("GAME2/0", "GAMEINFO/GAMEINFO.BIN", ROBSYS)}
+    recs = {p: find_rec(mkdisc, t1, p) for p in ["GAME2/0", "GAMEINFO/GAMEINFO.BIN"] + HW_FILES}
     old = {p: t1.extent(r[2], r[3]) for p, r in recs.items()}
     o = recs["GAME2/0"][2] * mkdisc.SECTOR
     if mode1_sector(recs["GAME2/0"][2], t1.user(recs["GAME2/0"][2])) != bytes(t1.data[o:o + mkdisc.SECTOR]):

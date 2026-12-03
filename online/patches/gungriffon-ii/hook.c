@@ -64,7 +64,7 @@ static u32 t_row[LS_NP];
 struct g5_state {
     u32 seed, sseed, seats, active, seat, run, stalls, fields;
     u32 menu_low_or, menu_low_and, press_low_or, held_b2_or, chk, fatal, fatal_detail, cfg_runs, battles, menus;
-    u32 rx_bad, rx_next, resends, polls, cdw_calls, cdw_keep;
+    u32 rx_bad, rx_next, resends, polls, cdw_calls, cdw_keep, held_or, menu_quits;
 };
 volatile struct g5_state g5 = { .menu_low_and = 7 };
 
@@ -328,6 +328,7 @@ u32 g5_xbattle(const pkt *tx, pkt *mo, pkt *so)
 
     g5.press_low_or |= tx->w[1] & 7u;
     g5.held_b2_or |= tx->w[0] & 4u;
+    g5.held_or |= tx->w[0];
     g5.chk = tx->w[3];
     g5.battles++;
     row = step(g5_battle_word(tx->w[0], tx->w[1]), g5_hash6(tx->w[3]));
@@ -349,6 +350,8 @@ u32 g5_xmenu(const pkt *tx, pkt *mo, pkt *so)
     g5.menu_low_or |= tx->w[1] & 7u;
     g5.menu_low_and &= tx->w[1] & 7u;
     g5.menus++;
+    if ((~tx->w[0] & G5_QUIT) == G5_QUIT)
+        g5.menu_quits++;
     row = step(g5_menu_word(tx->w[0], tx->w[1], tx->w[2] & 1u), 0);
     for (s = 0; s < LS_NP; s++) {
         pkt *p = slot_pkt(mo, so, s);

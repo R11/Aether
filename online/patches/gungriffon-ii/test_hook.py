@@ -413,12 +413,15 @@ class Patcher(unittest.TestCase):
             bad["GAME2/0"] = bytes(b)
             with self.assertRaises(SystemExit):
                 mkg5.patch_files(bad, hook, sym)
-        bad = dict(files)
-        b = bytearray(bad[mkg5.ROBSYS])
-        b[mkg5.SOFTRESET[2] - mkg5.ROBSYS_LOAD + 1] ^= 1
-        bad[mkg5.ROBSYS] = bytes(b)
-        with self.assertRaises(SystemExit):
-            mkg5.patch_files(bad, hook, sym)
+        for f, load, addr, _, _ in mkg5.HALFWORDS[2:]:
+            bad = dict(files)
+            b = bytearray(bad[f])
+            b[addr - load + 1] ^= 1
+            bad[f] = bytes(b)
+            with self.assertRaises(SystemExit):
+                mkg5.patch_files(bad, hook, sym)
+        for f in mkg5.HW_FILES:
+            self.assertNotEqual(mkg5.verify(files, dict(new, **{f: files[f]}), hook, sym), [], f)
         bad = dict(files)
         b = bytearray(bad["GAME2/0"])
         b[mkg5.IP_OFF + mkg5.CDWAIT - mkg5.IP_BASE + 5] ^= 1
