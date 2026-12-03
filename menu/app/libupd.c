@@ -20,7 +20,7 @@ __attribute__((section(".luhdr"), used)) const om_lu_hdr om_lu_header = {
     OM_LU_MAGIC, OM_LU_VERSION, (uint32_t)__lu_img_len, (uint32_t)__lu_bss_start, (uint32_t)__lu_bss_end,
     om_libupd_run };
 #else
-static uint8_t s_stage[OM_LW_STAGE_MAX] __attribute__((aligned(4)));
+static uint8_t s_stage[OM_LW_STAGE_MAX] __attribute__((aligned(8)));
 #define STAGE s_stage
 int om_lu_fail_load;                       /* tests: the menu's load of LIBUPD.BIN fails with this rc (libupdld.c) */
 int om_libupd(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
@@ -38,19 +38,16 @@ om_lu_stats om_lu_last;
 #define KEEP_MAX  0x2000u
 #define LIST_OFF  0xA000u
 #define NEW_OFF   0xF000u
+#define IPOOL_OFF 0x1A000u                  /* the changed rows' names (8 KB), then USEREDIT.INI's strings (12 KB) */
+#define UPOOL_OFF 0x1C000u
+#define NEW_END   IPOOL_OFF
 #define FALLBACK  1                         /* incremental(): do a whole card scan instead */
 #define OM_PATH_USEREDIT "/aether/USEREDIT.INI"   /* the Card Manager's edits (read here: [DISCSETS], [MATCH]) */
 typedef char lu_list_fits[(LIST_OFF + sizeof(om_listing) <= NEW_OFF) ? 1 : -1];
 
 typedef struct { uint32_t crc; char product[12]; } prod_rec;
-typedef struct { const om_scan_fs *base; const om_listing *root; uint32_t nprod; } wctx;
-
-static int w_list(void *ctx, const char *path, om_listing *out)
-{   /* the card root: the new names only (incremental); any other folder as it is */
-    wctx *w = (wctx *)ctx;
-    if (!path[0] && w->root) { memcpy(out, w->root, sizeof *out); return 0; }
-    return w->base->list(w->base->ctx, path, out);
-}
+typedef struct { const om_scan_fs *base; const om_listing *root; uint32_t nprod; int filter; } wctx;
+static int w_list(void *ctx, const char *path, om_listing *out);
 
 static int w_sysid(void *ctx, const char *path, om_sysid *out)
 {   /* the IP.BIN read the scan makes anyway: its product number kept for the disc sets (DiscSets.cs Items) */
@@ -91,7 +88,8 @@ static uint32_t align4(uint32_t n) { return (n + 7u) & ~7u; }   /* 8: the host's
  * sets and "Match to game" keys, by SD path, which the card builders apply to every index they write */
 #define U_MAX 512u
 #define M_MAX 256u
-static char s_upool[12288];
+#define s_upool ((char *)(STAGE + UPOOL_OFF))
+#define UPOOL_CAP (OM_LW_STAGE_MAX - UPOOL_OFF)
 static uint32_t s_uused, s_nuser, s_nset, s_nmatch, s_split;
 static om_ds_user s_user[U_MAX];
 static const char *s_setname[U_MAX + 1];
@@ -113,7 +111,7 @@ static const char *keep_str(const char *s)
 {
     uint32_t n = (uint32_t)strlen(s) + 1;
     char *d;
-    if (s_uused + n > sizeof s_upool) { om_lu_last.user_full = 1; return NULL; }
+    if (s_uused + n > UPOOL_CAP) { om_lu_last.user_full = 1; return NULL; }
     d = s_upool + s_uused;
     memcpy(d, s, n);
     s_uused += n;
@@ -194,10 +192,14 @@ static void user_line(char *line, int sec)
 
 static int u_cmp(const void *ctx, uint16_t a, uint16_t b) { (void)ctx; return strcmp(s_user[a].path, s_user[b].path); }
 
+static int s_ue_read;
 static void read_useredit(void)
-{   /* streamed (the file also holds every metadata edit): a line at a time, the two sections kept */
+{   /* streamed (the file also holds every metadata edit): a line at a time, the two sections kept; once a run, and
+     * only when an index is to be made (a start-up with nothing to update never reads it) */
     uint32_t size, off = 0, ll = 0, i;
     int fd, sec = 0;
+    if (s_ue_read) return;
+    s_ue_read = 1;
     s_uused = s_nuser = s_nset = s_nmatch = s_split = 0;
     if (om_sd_size(OM_PATH_USEREDIT, &size) < 0 || (fd = om_sd_open(OM_PATH_USEREDIT)) < 0) return;
     while (off < size) {
@@ -261,7 +263,7 @@ static void match_keys(const om_libidx *l)
  * A kept image is read again (its product and disc numbers) when the sets of its disc count can change -- a new or a
  * removed image of that count -- or when it is in one of the user's sets, so those buckets are whole for Assign. */
 static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const uint8_t *keep, const om_libidx *nw,
-                 uint32_t nprods, int root_box, uint32_t *len)
+                 uint32_t nprods, int root_box, uint32_t *len, int *same)
 {
     uint8_t *w = (uint8_t *)b->work, *arena, *kdisc = NULL;
     uint32_t no = old ? old->count : 0, k = nw ? nw->count : 0, i, j, cap, off, touched = 0;
@@ -269,6 +271,7 @@ static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const 
     char (*kstore)[12];
     om_lf_in in;
     int rc;
+    memset(&in, 0, sizeof in);
     cap = 64 + 32 * (no + k) + 8 * (1 + (old ? old->nfolders : 0) + (nw ? nw->nfolders : 0)) +
           (old ? old->pool_size : 0) + (nw ? nw->pool_size : 0) + 8;      /* the merged index can be no bigger */
     if (cap > b->lib_cap - 4) cap = b->lib_cap - 4;
@@ -313,11 +316,28 @@ static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const 
         kprod[i] = kstore[i];
         om_lu_last.reread++;
     }
+    {   /* an image scanned again (its folder changed) keeps its title (CardRebuilder: titles by path) */
+        const char **nt = (const char **)(void *)(w + off);
+        off += align4((uint32_t)sizeof *nt * k + 8);
+        for (i = 0; i < k; i++) {
+            const char *path = nw->pool + om_be32(nw->table + 32 * i + 0x14);
+            nt[i] = NULL;
+            for (j = 0; j < no; j++) {
+                const uint8_t *r = old->table + 32 * j;
+                if (!keep[j] && (om_be16(r + 0x1A) & OM_LIB_TITLE) && !strcmp(old->pool + om_be32(r + 0x14), path)) {
+                    nt[i] = old->pool + om_be32(r + 0x1C);
+                    break;
+                }
+            }
+        }
+        in.ntitle = nt;
+    }
     arena = w + off;
-    memset(&in, 0, sizeof in);
     in.old = old; in.keep = keep; in.nw = nw; in.nprod = np; in.root_box = root_box; in.fp = c->card_fp;
     in.kprod = no ? kprod : NULL; in.kdisc = kdisc; in.user = s_user; in.nuser = s_nuser;
     if ((rc = om_lf_merge(&in, w, cap, len, arena, (uint32_t)sizeof *b->work - off)) != OM_OK) return rc;
+    *same = old && *len == om_be32(b->lib + 0x38) + 4 && !memcmp(w, b->lib, *len);
+    if (*same) return OM_OK;                               /* b->lib and c->lib as they were */
     memcpy(b->lib, w, *len);
     return om_libidx_open(&c->lib, b->lib, *len);
 }
@@ -394,57 +414,376 @@ static int find_top(const char *const *nm, const uint16_t *idx, uint32_t n, cons
     return -1;
 }
 
-static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
+/* ---- the containers: games added inside a folder the index lists (2026-12-03) ----
+ * The card root's fingerprint sees only root names, and a FAT/exFAT folder's date does not change when files are added
+ * inside it (measured on the user's card), so on every start-up the index's folder rows -- the folders a game can be
+ * added to without a root name changing: each holds subfolders or 2 images, the online buckets among them -- are listed
+ * and compared with what the index says is in each. One listing a folder (its open and an entry a command), checked
+ * against the clock: the start-up's 4.0 s minimum hides them, and what does not fit is checked at the next start-up
+ * (the place to start from kept in LIBCHK.BIN, written only then). A folder whose names differ is scanned again with
+ * its games (only its IP.BIN reads), the rest of the index kept as it is. */
+#define OM_PATH_LIBCHK "/aether/LIBCHK.BIN"
+#define INC_MAX 64u
+static const char *s_inc[INC_MAX];          /* rows scanned again (they changed), and rows gone from the card */
+static const char *s_gone[INC_MAX];
+static uint32_t s_ninc, s_ngone;
+/* a changed row is scanned again in part: only the names added in it ("d" or "f" + name, NUL-separated); the names gone
+ * from it are dropped with all inside them; what stays is kept as it is. In full (all of it scanned again) when it
+ * could fold into its parent now (one image, no folder), a .cue was added (it may make a kept .iso its data), or the
+ * names do not fit here */
+#define s_ipool ((char *)(STAGE + IPOOL_OFF))
+#define IPOOL_CAP (UPOOL_OFF - IPOOL_OFF)
+static uint32_t s_iused;
+static struct { const char *add, *rem; uint16_t nadd, nrem; uint8_t full, box, calls; } s_ix[INC_MAX];
+
+#ifdef __sh__
+#include "boottime.h"
+#include "text.h"
+#include "vdp2theme.h"
+/* the frame by which the listings stop: the loading screen's minimum (interstitial.c SHOW_AT + MIN_UI) from the
+ * interstitial's start, less a reserve for the start-up after the card load (the tree, SETTINGS.INI, FAVS/RECENT, the
+ * sort: ~2.1 s for the whole start-up of an indexed 842-game card on the host model, test_framepace) */
+#define LU_BUDGET_NTSC (30u + 240u - 90u)
+#define LU_BUDGET_PAL  (30u + 200u - 75u)
+static uint32_t s_deadline;
+static void lu_clock(void) { s_deadline = om_boot_timing_get()->start_vbl + (om_tv_is_pal() ? LU_BUDGET_PAL : LU_BUDGET_NTSC); }
+static int lu_late(void) { return (int32_t)(om_v2_vblanks() - s_deadline) >= 0; }
+#else
+uint32_t (*om_lu_now)(void);               /* tests: a clock and its deadline (no clock: no limit) */
+uint32_t om_lu_deadline;
+static void lu_clock(void) { }
+static int lu_late(void) { return om_lu_now && (int32_t)(om_lu_now() - om_lu_deadline) >= 0; }
+#endif
+
+static int under(const char *path, const char *dir)
+{   /* path is dir or inside it */
+    size_t n = strlen(dir);
+    return !strncmp(path, dir, n) && (!path[n] || path[n] == '/');
+}
+
+static int in_any(const char *path, const char *const *list, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++) if (under(path, list[i])) return 1;
+    return 0;
+}
+
+static int lu_is_image(const char *n)
+{
+    size_t k = strlen(n);
+    if (k < 4 || n[k - 4] != '.') return 0;
+    return ((n[k - 3] | 32) == 'c' && (n[k - 2] | 32) == 'u' && (n[k - 1] | 32) == 'e')
+        || ((n[k - 3] | 32) == 'i' && (n[k - 2] | 32) == 's' && (n[k - 1] | 32) == 'o');
+}
+
+static int lu_ieq(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++)
+        if ((*a >= 'A' && *a <= 'Z' ? *a + 32 : *a) != (*b >= 'A' && *b <= 'Z' ? *b + 32 : *b)) return 0;
+    return *a == *b;
+}
+
+typedef struct { const char *name; uint16_t len, fold; } child;
+typedef struct { const child *c; } ch_ctx;
+static int ch_cmp(const void *ctx, uint16_t a, uint16_t b)
+{
+    const child *x = ((const ch_ctx *)ctx)->c + a, *y = ((const ch_ctx *)ctx)->c + b;
+    uint16_t n = x->len < y->len ? x->len : y->len;
+    int d;
+    if (x->fold != y->fold) return x->fold < y->fold ? -1 : 1;
+    if ((d = memcmp(x->name, y->name, n)) != 0) return d;
+    return x->len == y->len ? 0 : x->len < y->len ? -1 : 1;
+}
+
+static const char *fold_path(const om_libidx *l, uint32_t f) { return l->pool + om_be32(l->fold + 8 * f); }
+
+static int ipool_add(char kind, const char *name, size_t nl)
+{
+    if (s_iused + nl + 2 > IPOOL_CAP) return 0;
+    s_ipool[s_iused++] = kind;
+    memcpy(s_ipool + s_iused, name, nl);
+    s_ipool[s_iused + nl] = 0;
+    s_iused += (uint32_t)nl + 1;
+    return 1;
+}
+
+/* row f's listing against its children in the index (ch[lo..hi), by name): 1 changed (s_ix[x] filled), 0 the same */
+static int row_changed(const om_libidx *l, uint32_t f, const om_listing *li, const child *ch, uint16_t *ci, uint32_t lo,
+                       uint32_t hi, uint8_t *seen, char *cue, uint32_t cue_cap, uint32_t x)
+{
+    const char *fp = fold_path(l, f), *q;
+    uint32_t i, depth = 1, ncue = 0, dirs = 0, imgs = 0, at = s_iused;
+    int cues_read = 0, ok = 1, box = 0;
+    for (q = fp; *q; q++) depth += *q == '/';
+    memset(seen + lo, 0, hi - lo);
+    memset(&s_ix[x], 0, sizeof s_ix[x]);
+    s_ix[x].add = s_ipool + s_iused;
+    for (i = 0; i < li->n; i++) {
+        const char *nm = om_listing_name(li, i);
+        int dir = om_listing_isdir(li, i);
+        uint32_t a = lo, z = hi;
+        size_t nl = strlen(nm);
+        if (!dir && !strcmp(nm, "BOX.TGA")) box = 1;
+        if (om_is_hidden_name(nm, 0) || (!dir && !lu_is_image(nm))) continue;
+        while (a < z) {                                      /* the name among the row's children (by name) */
+            uint32_t mid = (a + z) / 2;
+            const child *c = &ch[ci[mid]];
+            int d = memcmp(c->name, nm, c->len < nl ? c->len : nl);
+            if (!d) d = c->len == nl ? 0 : c->len < nl ? -1 : 1;
+            if (d < 0) a = mid + 1; else z = mid;
+        }
+        if (a < hi && ch[ci[a]].len == nl && !memcmp(ch[ci[a]].name, nm, nl)) {
+            for (; a < hi && ch[ci[a]].len == nl && !memcmp(ch[ci[a]].name, nm, nl); a++) seen[a] = 1;   /* all of its */
+            if (dir) dirs++; else imgs++;
+            continue;
+        }
+        if (dir) {
+            if (depth >= OM_SCAN_MAXDEPTH) continue;         /* past the scan's depth: not scanned */
+        } else {
+            if (!cues_read) {                                /* an image a .cue of this folder names is its data */
+                uint32_t k;
+                char path[260];
+                cues_read = 1;
+                for (k = 0; k < li->n; k++) {
+                    const char *cn = om_listing_name(li, k);
+                    size_t cl = strlen(cn);
+                    int got;
+                    if (om_listing_isdir(li, k) || cl < 4 || !lu_ieq(cn + cl - 4, ".cue")) continue;
+                    if (strlen(fp) + 1 + cl > 255 || ncue + 260 > cue_cap) continue;
+                    strcpy(path, fp); strcat(path, "/"); strcat(path, cn);
+                    if ((got = om_satfs()->cue_files(om_satfs()->ctx, path, cue + ncue, cue_cap - ncue)) > 0) {
+                        const char *r = cue;
+                        r = cue + ncue;
+                        while (got-- > 0) r += strlen(r) + 1;
+                        ncue = (uint32_t)(r - cue);
+                    }
+                }
+            }
+            {
+                const char *r = cue;
+                int ref = 0;
+                while (r < cue + ncue && !ref) { ref = lu_ieq(r, nm); r += strlen(r) + 1; }
+                if (ref) continue;
+            }
+            if (lu_ieq(nm + nl - 4, ".cue")) s_ix[x].full = 1;
+        }
+        if (dir) dirs++; else imgs++;
+        ok &= ipool_add(dir ? 'd' : 'f', nm, nl);
+        s_ix[x].nadd++;
+    }
+    s_ix[x].rem = s_ipool + s_iused;
+    for (i = lo; i < hi; i++)
+        if (!seen[i]) { ok &= ipool_add('-', ch[ci[i]].name, ch[ci[i]].len); s_ix[x].nrem++; }
+    if (!s_ix[x].nadd && !s_ix[x].nrem) { s_iused = at; return 0; }
+    if (!ok || (!dirs && imgs <= 1)) s_ix[x].full = 1;
+    s_ix[x].box = (uint8_t)box;
+    return 1;
+}
+
+/* every folder row of the index (but the root), from the cursor on, until the clock's deadline (at least one row):
+ * changed rows into s_inc, rows gone into s_gone; keep[] (entries then rows) as before */
+static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
+{
+    const om_libidx *l = &c->lib;
+    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, start = 0, done = 0;
+    uint8_t *pool = (uint8_t *)b->work->pool, *p = pool;
+    child *ch = (child *)(void *)p;
+    uint16_t *ci, *tmp, *lo;
+    uint8_t *seen, *order;
+    char *cue;
+    om_listing *li = &b->work->b;
+    uint32_t cur[2] = { 0, 0 }, len;
+    ch_ctx cc;
+    s_ninc = s_ngone = 0;
+    s_iused = 0;
+    lu_clock();
+    if (nf < 2) return;
+    p += (uint32_t)sizeof *ch * (ne + nf);
+    ci = (uint16_t *)(void *)p; p += 2 * (ne + nf);
+    tmp = (uint16_t *)(void *)p; p += 2 * (ne + nf);
+    lo = (uint16_t *)(void *)p; p += 2 * (nf + 1);
+    seen = p; p += ne + nf;
+    order = p; p += nf;
+    cue = (char *)p;
+    if (p + 4096 > pool + sizeof b->work->pool) return;    /* (an index this large has a full pool: not checked) */
+    for (i = 0; i < ne; i++) {                               /* each entry: the name it has in its row's folder */
+        const uint8_t *r = l->table + 32 * i;
+        uint16_t f = om_be16(r + 0x18);
+        const char *path = l->pool + om_be32(r + 0x14), *rel = path, *sl;
+        if (!keep[i] || f >= nf) continue;
+        if (f) rel = path + strlen(fold_path(l, f)) + 1;
+        sl = strchr(rel, '/');
+        ch[n].name = rel; ch[n].len = (uint16_t)(sl ? (size_t)(sl - rel) : strlen(rel)); ch[n].fold = f;
+        ci[n] = (uint16_t)n; n++;
+    }
+    for (i = 1; i < nf; i++) {                               /* each row: its name in its parent's folder */
+        uint16_t par = om_be16(l->fold + 8 * i + 4);
+        const char *path = fold_path(l, i);
+        if (!keep[ne + i] || par >= nf) continue;
+        ch[n].name = par ? path + strlen(fold_path(l, par)) + 1 : path;
+        ch[n].len = (uint16_t)strlen(ch[n].name); ch[n].fold = par;
+        ci[n] = (uint16_t)n; n++;
+    }
+    cc.c = ch;
+    om_msort(ci, n, tmp, ch_cmp, &cc);
+    for (i = 0, j = 0; i <= nf; i++) {                       /* lo[f]..lo[f+1]: row f's children */
+        while (j < n && ch[ci[j]].fold < i) j++;
+        lo[i] = (uint16_t)j;
+    }
+    if (om_sd_read_all(OM_PATH_LIBCHK, cur, sizeof cur, &len) == 0 && len >= 4) start = cur[0] % (nf - 1);
+    memset(order, 0, nf);
+    for (j = 0; j < nf - 1 && s_ninc < INC_MAX && s_ngone < INC_MAX; j++) {
+        uint32_t f = 1 + (start + j) % (nf - 1);             /* every row in turn (the online buckets among them) */
+        int rc;
+        if (order[f] || !keep[ne + f]) continue;
+        if (done && lu_late()) { om_lu_last.cut = 1; break; }
+        order[f] = 1;
+        cur[0] = (start + j + 1) % (nf - 1);
+        om_yield();                                          /* a frame between path commands (the loading screen) */
+        rc = om_satfs()->list(om_satfs()->ctx, fold_path(l, f), li);
+        done++;
+        om_lu_last.checked++;
+        if (rc == OM_SD_NOFILE || rc == om_sd_err(-5)) {     /* FR_NO_PATH: the folder is gone */
+            s_gone[s_ngone++] = fold_path(l, f);
+            continue;
+        }
+        if (rc || li->overflow) continue;                    /* cannot tell this time */
+        om_listing_sort(li);                                 /* (om_listing_name reads the sorted order) */
+        if (row_changed(l, f, li, ch, ci, lo[f], lo[f + 1], seen, cue, 4096, s_ninc) > 0) s_inc[s_ninc++] = fold_path(l, f);
+    }
+    if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here */
+        om_lu_last.next = cur[0];
+        om_sd_write_buf(OM_PATH_LIBCHK, cur, 4);
+    }
+    om_lu_last.changed = s_ninc;
+    om_lu_last.gone = s_ngone;
+}
+
+static int w_list(void *ctx, const char *path, om_listing *out)
+{   /* the card root and the folders above one scanned again: only the names on the way to it (and, at the root, the
+     * new root names). A row scanned again in part: as it is when the scan first lists it (from its parent: the row's
+     * kind, as the Card Manager sees it), then only its added names (and BOX.TGA) for its own turn. Inside it: as is. */
+    wctx *w = (wctx *)ctx;
+    uint32_t i, k;
+    size_t pl = strlen(path);
+    if (!w->filter) return w->base->list(w->base->ctx, path, out);
+    for (i = 0; i < s_ninc && strcmp(s_inc[i], path); i++) ;
+    if (i < s_ninc) {
+        const char *a = s_ix[i].add;
+        if (s_ix[i].full || !s_ix[i].calls++) return w->base->list(w->base->ctx, path, out);
+        om_listing_reset(out);
+        for (k = 0; k < s_ix[i].nadd; k++, a += strlen(a) + 1) om_listing_add(out, a + 1, a[0] == 'd');
+        if (s_ix[i].box) om_listing_add(out, "BOX.TGA", 0);
+        return 0;
+    }
+    if (in_any(path, s_inc, s_ninc)) return w->base->list(w->base->ctx, path, out);
+    for (i = 0; i < s_ninc && (pl ? strncmp(s_inc[i], path, pl) || s_inc[i][pl] != '/' : 0); i++) ;
+    if (pl && i == s_ninc) return w->base->list(w->base->ctx, path, out);
+    if (!pl && w->root) memcpy(out, w->root, sizeof *out); else om_listing_reset(out);
+    for (i = 0; i < s_ninc; i++) {
+        const char *rest = s_inc[i] + (pl ? pl + 1 : 0), *sl;
+        char comp[256];
+        size_t cl;
+        if (pl && (strncmp(s_inc[i], path, pl) || s_inc[i][pl] != '/')) continue;
+        sl = strchr(rest, '/');
+        cl = sl ? (size_t)(sl - rest) : strlen(rest);
+        if (cl > 255) continue;
+        memcpy(comp, rest, cl); comp[cl] = 0;
+        for (k = 0; k < out->n && strcmp(out->buf + out->off[k], comp); k++) ;
+        if (k == out->n) om_listing_add(out, comp, 1);
+    }
+    return 0;
+}
+
+/* an entry's or row's path inside a changed row: dropped when the row is scanned again in full, or when the name it
+ * has in that row (its first component there) is gone from it; else kept as it is */
+static int dropped(const char *p)
+{
+    uint32_t i, k;
+    for (i = 0; i < s_ngone; i++) if (under(p, s_gone[i])) return 1;
+    for (i = 0; i < s_ninc; i++) {
+        size_t fl = strlen(s_inc[i]), cl;
+        const char *rest, *sl, *r = s_ix[i].rem;
+        if (!under(p, s_inc[i])) continue;
+        if (s_ix[i].full) return 1;
+        if (!p[fl]) continue;                                /* the row itself: kept (the scan's copy is the same row) */
+        rest = p + fl + 1;
+        sl = strchr(rest, '/');
+        cl = sl ? (size_t)(sl - rest) : strlen(rest);
+        for (k = 0; k < s_ix[i].nrem; k++, r += strlen(r) + 1)
+            if (strlen(r + 1) == cl && !memcmp(r + 1, rest, cl)) return 1;
+    }
+    return 0;
+}
+
+/* the index brought up to date: the root names it does not know (a stale index: root_changed), the rows whose
+ * folders changed inside (check_rows), the rest kept as it is. Nothing changed: nothing written (c->lib as it was). */
+static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int root_changed)
 {
     const om_libidx *old = &c->lib;
     uint8_t *keep = STAGE + KEEP_OFF, *known;
     om_listing *add = (om_listing *)(void *)(STAGE + LIST_OFF);
     const char **nm = (const char **)(void *)(STAGE + NEW_OFF);
-    uint32_t maxn = (uint32_t)((OM_LW_STAGE_MAX - NEW_OFF) / (sizeof(char *) + 5u)), n, i, len = 0, nlen = 0;
+    uint32_t maxn = (uint32_t)((NEW_END - NEW_OFF) / (sizeof(char *) + 5u)), n, i, len = 0, nlen = 0;
     uint16_t *idx = (uint16_t *)(void *)(nm + maxn), *tmp = idx + maxn;
     int32_t got;
-    int root_box = 0, rc;
+    int root_box = -1, rc, same = 0;
     om_libidx nw;
     wctx w;
     om_scan_fs fs;
     known = (uint8_t *)(tmp + maxn);
-    if (old->count + old->nfolders > KEEP_MAX) return FALLBACK;
-    if ((got = root_names(c, b, nm, idx, tmp, maxn)) < 0) return FALLBACK;
-    n = (uint32_t)got;
-    memset(known, 0, n);
-    for (i = 0; i < old->count + old->nfolders; i++) {    /* the stale index's entries and folders still on the card */
+    if (old->count + old->nfolders > KEEP_MAX) return root_changed ? FALLBACK : OM_OK;
+    om_listing_reset(add);
+    memset(keep, 1, old->count + old->nfolders);
+    if (root_changed) {
+        if ((got = root_names(c, b, nm, idx, tmp, maxn)) < 0) return FALLBACK;
+        n = (uint32_t)got;
+        root_box = 0;
+        memset(known, 0, n);
+        for (i = 0; i < old->count + old->nfolders; i++) {   /* the stale index's entries and folders still on the card */
+            const char *p = i < old->count ? old->pool + om_be32(old->table + 32 * i + 0x14)
+                                           : old->pool + om_be32(old->fold + 8 * (i - old->count));
+            int r = i == old->count ? -2 : find_top(nm, idx, n, p);   /* the root folder is always kept */
+            keep[i] = r != -1;
+            if (r >= 0) known[r] = 1;
+            else if (r == -1 && i < old->count) om_lu_last.removed++;
+        }
+        for (i = 0; i < n; i++) {                             /* the names the stale index does not know: scanned */
+            if (!strcmp(nm[i], "BOX.TGA")) root_box = 1;
+            if (known[i]) continue;
+            if (om_listing_add(add, nm[i], is_dir(nm[i])) != 0 || add->overflow) return FALLBACK;
+            om_lu_last.added++;
+        }
+    }
+    check_rows(c, b, keep);
+    if (!root_changed && !s_ninc && !s_ngone) return OM_OK;  /* every row listed as the index has it: nothing to do */
+    for (i = 0; i < old->count + old->nfolders; i++) {       /* rows changed or gone: scanned again, or dropped */
         const char *p = i < old->count ? old->pool + om_be32(old->table + 32 * i + 0x14)
                                        : old->pool + om_be32(old->fold + 8 * (i - old->count));
-        int r = i == old->count ? -2 : find_top(nm, idx, n, p);   /* the root folder is always kept */
-        keep[i] = r != -1;
-        if (r >= 0) known[r] = 1;
-        else if (r == -1 && i < old->count) om_lu_last.removed++;
-    }
-    om_listing_reset(add);
-    for (i = 0; i < n; i++) {                             /* the names the stale index does not know: scanned */
-        if (!strcmp(nm[i], "BOX.TGA")) root_box = 1;
-        if (known[i]) continue;
-        if (om_listing_add(add, nm[i], is_dir(nm[i])) != 0 || add->overflow) return FALLBACK;
-        om_lu_last.added++;
+        if (i != old->count && dropped(p)) keep[i] = 0;
     }
     memset(&w, 0, sizeof w);
     w.base = om_satfs();
-    w.root = add;
+    w.root = root_changed ? add : NULL;
+    w.filter = 1;
     fs.ctx = &w; fs.list = w_list; fs.sysid = w_sysid; fs.progress = w_progress; fs.cue_files = w_cue;
-    if (add->n) {
+    if (add->n || s_ninc) {
         st(ctx, "LIBRARY.IDX: scanning the new games");
-        rc = om_scan(&fs, c->db_rc ? NULL : &c->db, b->work, 0, STAGE + NEW_OFF, OM_LW_STAGE_MAX - NEW_OFF, &nlen,
+        rc = om_scan(&fs, c->db_rc ? NULL : &c->db, b->work, 0, STAGE + NEW_OFF, NEW_END - NEW_OFF, &nlen,
                      &c->scan);
-        if (rc == OM_E_FULL) return FALLBACK;
-        if (rc) return rc;
-        if ((rc = om_libidx_open(&nw, STAGE + NEW_OFF, nlen)) != OM_OK) return rc;
+        if (rc == OM_E_FULL) return root_changed ? FALLBACK : OM_OK;
+        if (rc) return root_changed ? rc : OM_OK;
+        if ((rc = om_libidx_open(&nw, STAGE + NEW_OFF, nlen)) != OM_OK) return root_changed ? rc : OM_OK;
+        read_useredit();
         match_keys(&nw);
         om_lu_last.scanned = nw.count;
     }
+    read_useredit();
     st(ctx, "LIBRARY.IDX: updating");
-    rc = merge(c, b, old, keep, add->n ? &nw : NULL, w.nprod, root_box, &len);
-    if (rc == OM_E_FULL) return FALLBACK;
-    if (rc) return rc;
+    rc = merge(c, b, old, keep, (add->n || s_ninc) ? &nw : NULL, w.nprod, root_box, &len, &same);
+    if (rc == OM_E_FULL) return root_changed ? FALLBACK : OM_OK;
+    if (rc) return root_changed ? rc : OM_OK;
+    if (same) return OM_OK;                                  /* the same index after all: nothing written */
     om_lu_last.incremental = 1;
     om_lu_last.kept = c->lib.count - om_lu_last.scanned;
     c->lib_source = OM_LIB_UPDATED;
@@ -455,7 +794,7 @@ static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void 
 static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int user)
 {
     uint32_t len;
-    int rc;
+    int rc, same;
     wctx w;
     om_scan_fs fs;
     om_libidx nw;
@@ -477,11 +816,12 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
     }
     if (rc || (rc = om_libidx_open(&nw, b->lib, len)) != OM_OK)
         return rc;
+    read_useredit();
     match_keys(&nw);
     c->lib = nw;
     om_lu_last.scanned = nw.count;
     /* the disc sets, as the card builders add them; the list is shown either way, written only when it loses nothing */
-    if (merge(c, b, NULL, NULL, &nw, w.nprod, 0, &len) != OM_OK) {
+    if (merge(c, b, NULL, NULL, &nw, w.nprod, 0, &len, &same) != OM_OK) {
         c->lib = nw;
         return OM_OK;
     }
@@ -495,7 +835,9 @@ int om_libupd_run(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
     uint32_t len;
     int rc, user = 0;
     memset(&om_lu_last, 0, sizeof om_lu_last);
-    read_useredit();
+    s_ue_read = 0;
+    if (!c->idx_rc && c->lib.fingerprint == c->card_fp)   /* the index fits the card's root: its rows checked */
+        return incremental(c, b, st, ctx, 0);
     if (c->idx_rc == OM_SD_NOFILE && om_sdw_read_file(OM_PATH_LIBIDX, b->lib, b->lib_cap, &len) == 0 &&
         om_libidx_open(&c->lib, b->lib, len) == OM_OK) {
         /* a save cut between its unlink and its rename: LIBRARY.IDX.NEW is the whole new file (sdwrite.h); renamed now */
@@ -508,13 +850,13 @@ int om_libupd_run(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         c->idx_rc = OM_OK;
         if (c->lib.fingerprint == c->card_fp) {
             c->lib_source = OM_LIB_FROM_IDX;
-            return OM_OK;
+            return incremental(c, b, st, ctx, 0);
         }
     }
     if (!c->idx_rc) {
         user = has_user_data(&c->lib);
         c->lib_source = OM_LIB_SCAN_STALE;
-        if ((rc = incremental(c, b, st, ctx)) != FALLBACK)
+        if ((rc = incremental(c, b, st, ctx, 1)) != FALLBACK)
             return rc;
         om_lu_last.fallback = 1;                           /* b->lib and c->lib are still the stale index */
     }

@@ -77,7 +77,8 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
     if (!c->idx_rc)
         c->idx_rc = om_libidx_open(&c->lib, b->lib, len);
     if (!c->idx_rc && c->lib.fingerprint == c->card_fp) {
-        c->lib_source = OM_LIB_FROM_IDX;
+        c->lib_source = OM_LIB_FROM_IDX;           /* and its folders checked for games added inside them (libupd.h); */
+        (void)om_libupd(c, b, st, ctx);            /* LIBUPD.BIN not loaded: the index as it is */
         return OM_OK;
     }
     /* stale or missing: brought up to date and saved (libupd.h, LIBUPD.BIN). When that fails (LIBUPD.BIN missing or

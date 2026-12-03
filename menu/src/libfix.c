@@ -206,6 +206,7 @@ static const char *epath(const mctx *m, uint16_t e) { return src_of(m, e)->pool 
 static const char *etitle(const mctx *m, uint16_t e)
 {
     const uint8_t *r = erow(m, e);
+    if ((e & NB) && m->in->ntitle && m->in->ntitle[e & 0x7FFFu]) return m->in->ntitle[e & 0x7FFFu];
     return om_be16(r + 0x1A) & OM_LIB_TITLE ? src_of(m, e)->pool + om_be32(r + 0x1C) : "";
 }
 static const char *fpath(const mctx *m, uint16_t f)
@@ -293,7 +294,7 @@ static int sets(const mctx *m, const uint16_t *ord, uint32_t n, uint16_t *eflag,
         const char *path = epath(m, e);
         uint16_t box = (uint16_t)(om_be16(erow(m, e) + 0x1A) & OM_LIB_BOX);
         uint32_t lo = 0, hi = nu;
-        if (!(e & NB) && m->efold[ord[i]] == 0 && !strchr(path, '/')) box = in->root_box ? OM_LIB_BOX : 0;
+        if (in->root_box >= 0 && !(e & NB) && m->efold[ord[i]] == 0 && !strchr(path, '/')) box = in->root_box > 0 ? OM_LIB_BOX : 0;
         eflag[i] = box;
         udisc[2 * i] = udisc[2 * i + 1] = 0;
         if (!(e & NB) && prod_of(m, e)) { udisc[2 * i] = in->kdisc[2 * e]; udisc[2 * i + 1] = in->kdisc[2 * e + 1]; }
@@ -410,7 +411,13 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
     for (i = 1; i < ofn; i++)
         if (in->keep[no + i]) { opos[i] = (uint16_t)k; m.cf[k++] = (uint16_t)i; } else opos[i] = 0xFFFF;
     if (ofn) opos[0] = 0;
-    for (i = 1; i < nfn; i++) { npos[i] = (uint16_t)k; m.cf[k++] = (uint16_t)(NB | i); }
+    for (i = 1; i < nfn; i++) {                              /* a new scan's row that is a kept one (an ancestor of a */
+        uint32_t x;                                          /* folder scanned again): that one, not a second copy */
+        const char *fp = fpath(&m, (uint16_t)(NB | i));
+        for (x = 1; x < k && ((m.cf[x] & NB) || strcmp(fpath(&m, m.cf[x]), fp)); x++) ;
+        if (x < k) { npos[i] = (uint16_t)x; continue; }
+        npos[i] = (uint16_t)k; m.cf[k++] = (uint16_t)(NB | i);
+    }
     if (nfn) npos[0] = 0;
     for (i = 1; i < k; i++) {
         uint16_t par = fparent(&m, m.cf[i]);

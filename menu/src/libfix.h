@@ -26,12 +26,13 @@ typedef struct {
     const uint8_t *keep;          /* old->count entry bytes then old->nfolders folder bytes: 1 = still on the card */
     const om_libidx *nw;          /* a scan of the new names only (its folder 0 is the card root); NULL: none */
     const char *const *nprod;     /* nw's entries' IP.BIN product numbers ("" or NULL: none) */
+    const char *const *ntitle;    /* nw's entries' titles (an image scanned again keeps its own; NULL: none) */
     const char *const *kprod;     /* old's entries' products read again (NULL array or entry: not read; it keeps its
                                    * old set bits, as its disc count's sets lost and gained nothing) */
     const uint8_t *kdisc;         /* with kprod: 2 bytes an old entry, IP.BIN's disc n and m */
     const om_ds_user *user;       /* the user's sets, nuser lines */
     uint32_t nuser;
-    int root_box;                 /* the card root has a BOX.TGA: the box flag of its loose images */
+    int root_box;                 /* the card root has a BOX.TGA: the box flag of its loose images (-1: as they are) */
     uint32_t fp;                  /* the card root's fingerprint */
 } om_lf_in;
 /* out: the whole LIBRARY.IDX (build date 0). arena: about 24 B an entry and 12 B a folder, + 8 KB. OM_E_FULL: out or

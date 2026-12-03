@@ -26,6 +26,8 @@ typedef struct {
 typedef struct {
     uint32_t added, removed, kept, scanned, len, reread;   /* reread: kept images' IP.BIN read again (disc sets) */
     int incremental, recovered, wrote, write_rc, fallback, user_full;   /* user_full: USEREDIT.INI past the room kept */
+    uint32_t checked, changed, gone, next;   /* folder rows listed, changed inside, gone; LIBCHK.BIN's next row */
+    int cut;                                 /* the clock stopped the listings: the rest at the next start-up */
 } om_lu_stats;
 extern om_lu_stats om_lu_last;
 

@@ -54,6 +54,8 @@ int main(void)
     snprintf(p, sizeof p, "%s/aether", root); mkdir(p, 0755);
     snprintf(p, sizeof p, "%s/Racing", root); mkdir(p, 0755);
     snprintf(p, sizeof p, "%s/RPG", root); mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/Racing/Daytona USA", root); mkdir(p, 0755);   /* the fixture's games' folders (each */
+    snprintf(p, sizeof p, "%s/RPG/Grandia", root); mkdir(p, 0755);          /* row is listed at start-up: libupd.h) */
     sysid_iso(root, "unknown.iso", "T-8113H");
     f = th_load(FIX("tiny.games.db"), &n); put(root, "aether/GAMES.DB", f, n); free(f);
     f = th_load(FIX("tiny.art.pak"), &n); put(root, "aether/ART.PAK", f, n); free(f);
