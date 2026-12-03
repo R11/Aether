@@ -121,7 +121,7 @@ module index = stage + 11).
   starts (the rig `leave/rigleave.py`, in the agent's scratch). A press is A+B+C+Start held 30 fields from 3,000
   fields after the hook armed, mid-match.
   - Guest leaves alone: SAT2's hook set its leave at run 783, its helper "pressed A+B+C+Start at run 782: leaving",
-    "our player leaves; the others play on", RESET; SAT2 reset 14 fields after the press and its front end dialled
+    "our player leaves; the others play on", RESET; SAT2 reset 14 fields after its leave flag and its front end dialled
     again. The host played seat 2 as an idle pad ("left at frame 786"); SAT1, SAT3 and SAT4 played on to runs
     2578-2582, the same bundle digest on all three helpers at 600/1200/1800/2400, 0 desyncs (the host's hash compare).
   - Host ends for all: SAT1's leave at run 795; "the host, ends the game for everyone", "every console stops at frame
