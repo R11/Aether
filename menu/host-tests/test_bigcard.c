@@ -74,6 +74,7 @@ static void st(void *ctx, const char *line) { (void)ctx; (void)line; }
 /* n root game folders "Synthetic Game Title NNNN (USA)" (31 B: this card's root averaged 34.8 B a name, measured on the
  * G:\SATIATOR BACKUP mirror, 24,258 B over 698 names), one game.iso each, and a LIBRARY.IDX listing them with
  * fingerprint fp_delta + the true one. Returns the LIBRARY.IDX size. */
+static uint32_t s_unlisted;    /* the last folders the LIBRARY.IDX does not list (games added since it was written) */
 static uint32_t make_card(uint32_t n, uint32_t fp_delta, uint32_t *len, uint32_t *true_fp)
 {
     static const uint8_t none[1];
@@ -86,7 +87,7 @@ static uint32_t make_card(uint32_t n, uint32_t fp_delta, uint32_t *len, uint32_t
     *true_fp = ref_fp(n);
     om_libw_init(&w, ent, MAXN, order, fold, 400, pool, sizeof pool);
     CHECK_INT(om_libw_folder(&w, "", 0xFFFF), 0);
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < n - s_unlisted; i++) {
         om_lib_entry e;
         memset(&e, 0, sizeof e);
         snprintf(path, sizeof path, "%s/game.iso", names[i]);
@@ -138,29 +139,31 @@ int main(void)
     CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
     CHECK_INT(c.lib.count, 2048);
 
-    /* 3. mutation: the same 700-folder card with a stale LIBRARY.IDX. The console cannot hold this root for a scan, so
-     * it must never produce a silently partial library: either a complete scan or the stale index kept, named. */
+    /* 3. mutation: the same 700-folder card with a stale LIBRARY.IDX. 2026-12-02 (libupd.h): only the root names the
+     * index does not list are scanned, so a stale index of this card is brought up to date; with more new names than
+     * the scan's listing holds (600 here) the console cannot scan them, and it must never produce a silently partial
+     * library: the stale index is kept, named. (The fake card keeps at most 5 KB a written file, so these updates are
+     * not saved: each load reads the card's own LIBRARY.IDX.) */
+    CHECK_INT(load(700, 1, &c, sizeof lib), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, 700);
+    CHECK_INT(c.scan.entries, 0);
+    s_unlisted = 3;
+    CHECK_INT(load(700, 1, &c, sizeof lib), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, 700);
+    CHECK_INT(c.scan.entries, 3);
+    s_unlisted = 600;
     CHECK_INT(load(700, 1, &c, sizeof lib), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_IDX_KEPT);
     CHECK_INT(c.scan.truncated, 0);
-    CHECK_INT(c.lib.count, 700);
+    CHECK_INT(c.lib.count, 100);
     {
         char sum[3][41];
         om_card_summary(&c, sum);
         CHECK_STR(sum[2], "STALE LIBRARY.IDX: REBUILD IT ON THE PC");
     }
-
-    /* 4. a small stale card still rescans in full (the existing fallback, spec §5.6) */
-    CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);
-    CHECK_INT(c.lib_source, OM_LIB_SCAN_STALE);
-    CHECK_INT(c.lib.count, 40);
-    CHECK_INT(c.scan.truncated, 0);
-    /* ... and reports progress after every folder it reads, so the Saturn can draw frames (main.c) */
-    om_satfs_set_progress(prog);
-    CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);
-    CHECK(s_prog_calls >= 41);                               /* 40 game folders + the root */
-    CHECK_INT(s_prog_last_img, 40);
-    om_satfs_set_progress(NULL);
+    s_unlisted = 0;
 
     /* 5. a LIBRARY.IDX larger than the menu's buffer is a named failure at once, never a scan that cannot fit either */
     ilen = make_card(40, 0, &len, &fp);
@@ -217,6 +220,20 @@ int main(void)
         om_tree_items(&tree, &n);
         CHECK_INT(n, 7);                                            /* 1, 301, ..., 1801 */
     }
+    /* 4. a small stale card: brought up to date with only the root names its index does not list scanned (the last 3
+     * folders), the scan reporting progress after every folder it reads, so the Saturn can draw frames (main.c). Last:
+     * this index fits the fake card's 5 KB write store and stays there for the later loads. */
+    s_unlisted = 3;
+    om_satfs_set_progress(prog);
+    CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, 40);
+    CHECK_INT(c.scan.truncated, 0);
+    CHECK_INT(c.scan.entries, 3);
+    CHECK(s_prog_calls >= 4);                                /* 3 game folders + the root */
+    CHECK_INT(s_prog_last_img, 3);
+    om_satfs_set_progress(NULL);
+    s_unlisted = 0;
     free(blob); free(data);
     return th_done("test_bigcard");
 }

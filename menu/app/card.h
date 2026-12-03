@@ -12,6 +12,7 @@
 #define OM_LIB_SCAN_MISSING 1
 #define OM_LIB_SCAN_STALE   2
 #define OM_LIB_IDX_KEPT     3     /* stale, but the card is too big to rescan on the console: the index is kept */
+#define OM_LIB_UPDATED      4     /* stale: brought up to date and saved (libupd.h): the new root names scanned only */
 
 typedef struct {
     uint8_t *gamesdb; uint32_t gamesdb_cap;
@@ -28,6 +29,7 @@ typedef struct {
     uint32_t card_fp;
     om_scan_report scan;
     const uint8_t *vrt; uint32_t vrt_len; int vrt_rc;   /* the virtual root tiles' table, NULL if vrt_rc */
+    int idx_wr_rc;                                      /* LIBRARY.IDX's save after a scan or update (libupd.h) */
 } om_card;
 
 typedef void (*om_status_fn)(void *ctx, const char *line);

@@ -110,14 +110,18 @@ int main(void)
         CHECK_INT(c.vrt_rc, OM_E_FULL);
     }
     put(root, "aether/VRTILES.BIN", f, n); free(f);
-    /* 2. a new root folder makes the index stale -> on-console scan */
+    /* 2. a new root folder makes the index stale -> brought up to date (libupd.h): the new name scanned (an empty
+     * folder: nothing), the fixture's 4 entries kept as they are (their root names are still there), saved */
     snprintf(p, sizeof p, "%s/New", root); mkdir(p, 0755);
     CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
-    CHECK_INT(c.lib_source, OM_LIB_SCAN_STALE);
-    CHECK_INT(c.scan.entries, 1); CHECK_INT(c.scan.matched, 1);    /* unknown.iso -> T-8113H, area U */
-    CHECK_INT(c.lib.nfolders, 4);                                   /* "", New, RPG, Racing */
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.scan.entries, 0);
+    CHECK_INT(c.lib.count, 4);
+    CHECK_INT(c.lib.nfolders, 4);                                   /* "", New, RPG, Racing (a scan keeps an empty folder) */
     om_card_summary(&c, sum);
-    CHECK_STR(sum[2], "SCAN (index stale): 1 games, 4 folders");
+    CHECK_STR(sum[2], "INDEX UPDATED: 4 games, 4 folders");
+    CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
     /* 3. missing index -> scan; corrupt GAMES.DB -> no metadata but still lists (spec §5.6) */
     snprintf(p, sizeof p, "%s/aether/LIBRARY.IDX", root); remove(p);
     put(root, "aether/GAMES.DB", (const uint8_t *)"OMSATGDBgarbage", 15);

@@ -18,9 +18,11 @@ CFLAGS_test_desc := -Wno-error
 # 2026-11-24 (the lid swap): the launcher's descriptors for one disc or a set, through the real cue2desc (warnings as test_desc)
 EXTRA_test_ldesc := ../launcher/cdparse.c ../launcher/cue2desc.c ../launcher/ldesc.c
 CFLAGS_test_ldesc := -Wno-error
-EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c fake_satiator.c
+EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c fake_satiator.c
+# 2026-12-02: a stale LIBRARY.IDX brought up to date by the console (libupd.h), scan_tree.json as a card
+EXTRA_test_libupd := $(EXTRA_test_card)
 # boot-animation gaps (2026-11-23): the real card load over a big fake card, on fake_satiator's virtual clock
-EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/persist.c fake_satiator.c
+EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c fake_satiator.c
 # 2026-12-02: the loading screen's frame pacing (framepace.h) over the same start-up, frame gaps and total time
 EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # the REAL vendored satiator.c, built with its SAT_HOST_TEST shim (see that
@@ -72,7 +74,7 @@ CFLAGS_test_popslots := -I../pop -DOM_SV_POPUP
 # Settings > About as a popup (2026-11-27): its layout, the credits wrapped and scrolled, and CREDITS.md row by row
 EXTRA_test_pabout := ../pop/pabout.c ../pop/pgeom.c
 CFLAGS_test_pabout := -I../pop
-EXTRA_test_fakefs := $(SDW) ../app/fake/fakesat.c ../app/sd.c ../app/satfs.c ../app/card.c
+EXTRA_test_fakefs := $(SDW) ../app/fake/fakesat.c ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c
 CFLAGS_test_fakefs := -I../app/fake
 # 2026-11-23 hardware report (a 699-name card root hung the library load): the real loader over a large fake card
 EXTRA_test_bigcard := $(EXTRA_test_fakefs)
@@ -131,6 +133,11 @@ run: $(addprefix $(GEN)/,$(TESTS))
 $(GEN)/cases.inc: gen_cases.py $(wildcard ../../contract/fixtures/*.json) ../../tools/omsat/lnchhdr.py
 	mkdir -p $(GEN)
 	python3 gen_cases.py $@
+
+$(GEN)/libupd_cases.inc: gen_libupd.py ../../contract/fixtures/scan_tree.json ../../contract/fixtures/discsets.json ../../contract/fixtures/tiny.games.db $(wildcard ../../tools/omsat/*.py)
+	mkdir -p $(GEN)
+	python3 gen_libupd.py $@
+$(GEN)/test_libupd: $(GEN)/libupd_cases.inc
 
 $(GEN)/%: %.c th.h $(SRCS) $(SDW) $(wildcard $(SRC)/*.h) $(GEN)/cases.inc
 	$(CC) $(CFLAGS) $(CFLAGS_$*) -o $@ $< $(SRCS) $(EXTRA_$*)

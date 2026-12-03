@@ -1,9 +1,12 @@
 /* menu/app/card.c -- see card.h. A missing or corrupt GAMES.DB or ART.PAK costs metadata or art, never listing;
  * a missing, corrupt or stale LIBRARY.IDX means an on-console scan (spec §5.6, v1 clarification 6) -- unless the card is
  * too big to scan on the console (OM_E_FULL), when a stale index is kept and named, and a LIBRARY.IDX over the menu's
- * buffer is OM_E_FULL at once (2026-11-23 hardware report). BSD-3-Clause. */
+ * buffer is OM_E_FULL at once (2026-11-23 hardware report). A stale or missing index is brought up to date and saved by
+ * LIBUPD.BIN (libupd.h; 2026-12-02 user report: the menu never wrote it, so a changed card was rescanned at every
+ * start-up). BSD-3-Clause. */
 #include <string.h>
 #include "card.h"
+#include "libupd.h"
 #include "satfs.h"
 #include "satiator.h"
 #include "sd.h"
@@ -77,22 +80,7 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         c->lib_source = OM_LIB_FROM_IDX;
         return OM_OK;
     }
-    c->lib_source = c->idx_rc ? OM_LIB_SCAN_MISSING : OM_LIB_SCAN_STALE;
-    st(ctx, c->idx_rc ? "LIBRARY.IDX missing or bad: scanning card" : "LIBRARY.IDX stale: scanning card");
-    rc = om_scan(om_satfs(), c->db_rc ? NULL : &c->db, b->work, 0, b->lib, b->lib_cap, &len, &c->scan);
-    if (rc == OM_E_FULL && !c->idx_rc) {
-        /* 2026-11-23: the card is too big for an on-console scan (a folder over the scan's listing, or the entry, path
-         * or index caps). A stale index still lists the card: kept, and named in the menu's status line. The scan may
-         * have written over b->lib, so it is read again. */
-        c->lib_source = OM_LIB_IDX_KEPT;
-        st(ctx, "Too big to rescan: stale LIBRARY.IDX");
-        if ((rc = om_sd_read_all(OM_PATH_LIBIDX, b->lib, b->lib_cap, &len)) != 0)
-            return rc;
-        return om_libidx_open(&c->lib, b->lib, len);
-    }
-    if (rc)
-        return rc;
-    return om_libidx_open(&c->lib, b->lib, len);
+    return om_libupd(c, b, st, ctx);        /* stale or missing: brought up to date and saved (libupd.h, LIBUPD.BIN) */
 }
 
 static int app(char *out, int o, const char *s)
@@ -127,6 +115,7 @@ void om_card_summary(const om_card *c, char out[3][41])
         return;
     }
     o = app(out[2], 0, c->lib_source == OM_LIB_FROM_IDX ? "LIBRARY.IDX: " :
+                       c->lib_source == OM_LIB_UPDATED ? "INDEX UPDATED: " :
                        c->lib_source == OM_LIB_SCAN_STALE ? "SCAN (index stale): " : "SCAN (no index): ");
     o = appn(out[2], o, (int)c->lib.count);
     o = app(out[2], o, " games, ");

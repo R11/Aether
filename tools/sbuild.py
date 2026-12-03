@@ -500,7 +500,7 @@ def _app_sources(fake: bool) -> list[Path]:
             and p.name not in ONLINE_MSRC]   # Aether Online's screens: ONLINE.BIN's (build_online), not the menu's
     # Task 13c round 3: *_host.c holds host-test / tool helpers (menu/src/loadbg_host.c) the menu never calls
     srcs = [*msrc, *sorted(UI.glob("*.c")), *[p for p in sorted(VIEWS.glob("*.c")) if p.name not in ONLINE_VIEWS],
-            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP],
+            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP and p.name not in LIBUPD_APP],
             *sorted(RUNTIME.glob("*.c"))]
     return srcs + (sorted(FAKE.glob("*.c")) if fake else [SAT / "satiator.c"])
 
@@ -524,7 +524,7 @@ POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.
 # and the popups' models and entry points, run once a key press (the menu's overlay.c is COLD_OS for the same reason).
 # Aether 0.2, for the Kai / Rings import's room: the popups' view too (pdraw.c, pgeom.c: once a frame, but their time
 # is the menu's rasteriser and VDP1 list; -O2 23,472 B vs -Os 19,626 B text)
-POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c"})
+POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c", "ponline.c"})
 # objects whose state must exist once: the overlay binds to the menu's copy or fails the build (never a second copy)
 POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fakesat.o", "fake_fakepad.o",
                      "ui_uitext.o", "ui_v1.o", "ui_art.o", "src_yield.o")
@@ -534,8 +534,10 @@ DIAG_CRC_UNSET = 0x44494121                   # menu/app/popup.h: om_diag_crc's 
 # DIAG.BIN (Aether 0.2, room in POPUP.BIN for the cheat variants): the menu's cold screens -- the hidden diagnostics and
 # the console setup run (psetup.c, once a boot) -- their own overlay in the same disc and OM_LW_LBG window, read when
 # one runs (popup.c om_pop_diag_ready, om_pop_setup)
-DIAG_SRCS = frozenset({"pdiag.c", "psetup.c", "ptrip.c"})   # and the console setup run (once a boot), room for the cheats
-DIAG_SHARED = frozenset({"launcher_bram.o", "pop_psmpc.o"})          # the setup run's backup-RAM probe (bram.c); Manage saves' too
+DIAG_SRCS = frozenset({"pdiag.c", "psetup.c", "ptrip.c",   # and the console setup run (once a boot), room for the cheats
+                       "pon.c", "ponline.c"})   # 2026-12-02: the Aether Online popup (popup.c loads DIAG.BIN for it)
+DIAG_SHARED = frozenset({"launcher_bram.o", "pop_psmpc.o",          # the setup run's backup-RAM probe (bram.c); Manage saves' too
+                         "pop_pdraw.o", "pop_pgeom.o"})   # the Aether Online popup's view: only its functions (--gc-sections)
 
 
 def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:
@@ -688,6 +690,70 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     return img, {off: (struct.pack(">I", ON_CRC_UNSET), struct.pack(">I", crc))}
 
 
+LU_CRC_UNSET = 0x4C555021                    # menu/app/libupd.h: om_libupd_crc's placeholder, replaced in 0.BIN
+# LIBUPD.BIN (2026-12-02, menu/app/libupd.h): a stale LIBRARY.IDX brought up to date by the console, run in OM_LW_ONLINE
+# only on such a start-up. Its entry (libupd.c) and the card scan, the merge and the disc sets (src scan.c, libfix.c,
+# pulled from an archive of the menu's own objects) live there; the menu keeps the loader (libupdld.c).
+LIBUPD_APP = frozenset({"libupd.c"})
+# the menu's state the overlay must bind to, never copy: satfs.c's scan table (its progress hook draws the loading
+# screen's frames during a scan), sd.c's buffers, yield.c's hook, libsatiator's command state
+LU_MENU_KEEP = ("_om_libupd_crc", "_om_satfs",
+                # the menu had these only for its card scan, which left with LIBUPD.BIN; POPUP.BIN calls them too
+                # (Manage saves' om_match, the cheats' om_put16/32), and its window has no room for copies
+                "_om_match", "_om_keysrc_gamesdb", "_om_put16", "_om_put32")
+LU_RESIDENT_ONLY = ("app_satfs.o", "app_sd.o", "src_yield.o", "satiator_satiator.o", "fake_fakesat.o", "app_popup.o")
+# menu objects reviewed as safe to copy into the overlay (no file state, or none the menu sets)
+LU_ARCHIVE_OK = frozenset({"src_scan.o", "src_libfix.o", "src_libidx.o", "src_msort.o", "src_match.o", "src_sysid.o",
+                           "src_gamesdb.o", "src_om_fmt.o", "src_sdwrite.o", "src_carddir.o"})
+
+
+def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
+    """LIBUPD.BIN, linked by menu/app/libupd.ld to run at OM_LW_ONLINE against menu.elf's symbols (--just-symbols),
+    -Os, with the menu/src pieces the menu's --gc-sections dropped (the scan, the merge) taken from an archive of the
+    menu's own objects. Gates: the header first, image + .bss inside OM_LW_ONLINE, only .text/.rodata/.data/.bss, the
+    file the header's length, no copy of a resident object (LU_RESIDENT_ONLY), only reviewed archive members
+    (LU_ARCHIVE_OK), its CRC not the placeholder. Returns the file and {0.BIN offset: bytes} for om_libupd_crc."""
+    lout = out / "libupd"
+    _fresh(lout)
+    objs = _compile([APP / n for n in sorted(LIBUPD_APP)], lout, flags + ["-Os"])
+    members = [o for o in sorted(out.glob("*.o")) if o.name.startswith(("src_", "app_", "satiator_", "fake_"))
+               and o.name not in ("app_main.o",)]
+    lib = lout / "libmenu.a"
+    run([PFX + "ar", "rcs", lib, *members])
+    elf, mapf, img = lout / "libupd.elf", lout / "libupd.map", lout / "LIBUPD.BIN"
+    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "libupd.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
+         f"-Wl,--just-symbols={menu_elf}", *objs, lib, "-lc", "-lgcc", "-o", elf])
+    syms = nm_symbols(elf)
+    need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_libupd FAILED: {why}"))
+    need(syms.get("_om_lu_header") == ON_BASE, "_om_lu_header is not at OM_LW_ONLINE (libupd.ld .luhdr first)")
+    need(syms.get("___lu_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 52 KB")
+    dup = []
+    for m in LU_RESIDENT_ONLY:
+        if (out / m).is_file():
+            for sym in _parse_nm(subprocess.run([PFX + "nm", "-g", "--defined-only", str(out / m)], check=True,
+                                                capture_output=True, text=True).stdout):
+                if ON_BASE <= syms.get(sym, 0) < ON_END and sym not in POP_DUP_OK:
+                    dup.append(f"{m}:{sym}")
+    need(not dup, f"a second copy of resident state in the overlay: {dup} (keep them in the menu: LU_MENU_KEEP)")
+    pulled = sorted(set(re.findall(r"libmenu\.a\(([A-Za-z0-9_]+\.o)\)", mapf.read_text(errors="replace"))))
+    extra = [m for m in pulled if m not in LU_ARCHIVE_OK]
+    need(not extra, f"menu objects copied into the overlay, not reviewed as stateless: {extra} (LU_ARCHIVE_OK)")
+    hdr = subprocess.run([PFX + "objdump", "-h", str(elf)], check=True, capture_output=True, text=True).stdout
+    secs = re.findall(r"^\s+\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M)
+    stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss")]
+    need(not stray, f"sections outside the file's .text/.rodata/.data/.bss: {stray} (libupd.ld)")
+    run([PFX + "objcopy", "-O", "binary", "-j", ".text", "-j", ".rodata", "-j", ".data", elf, img])
+    data = img.read_bytes()
+    need(len(data) == syms["___lu_img_len"], f"LIBUPD.BIN is {len(data)} B, its header says {syms['___lu_img_len']}")
+    crc = zlib.crc32(data) & 0xFFFFFFFF
+    need(crc != LU_CRC_UNSET, "LIBUPD.BIN's CRC equals the placeholder: change any byte of the overlay")
+    print(f"LIBUPD.BIN: {len(data)} B at {ON_BASE:#x}, .bss to {syms['___lu_bss_end']:#x} "
+          f"({ON_END - syms['___lu_bss_end']} B free of {ON_END - ON_BASE}), CRC {crc:08x}; from the menu's objects: "
+          f"{', '.join(pulled)}", flush=True)
+    off = nm_symbols(menu_elf)["_om_libupd_crc"] - SPK_START
+    return img, {off: (struct.pack(">I", LU_CRC_UNSET), struct.pack(">I", crc))}
+
+
 def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False) -> Path:
     """The menu: SGL app at 0x06004000 (same entry chain and gates as the spikes) -> menu/app/out/autoboot.iso.
     fake=True (plan D6): menu/app/out_fake/autoboot.iso with the OMFAKEFS card and scripted pad; emulator-only.
@@ -726,13 +792,15 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     elf = out / "menu.elf"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}", "-Wl,--sort-section=alignment",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
-         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep") +
+         *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + LU_MENU_KEEP +
+           ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep") +
            (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)
     pop_imgs, pop_patch = build_popup(out, elf, flags + APP_GC_CFLAGS)   # POPUP.BIN, DIAG.BIN
     on_img, on_patch = build_online(out, elf, flags + APP_GC_CFLAGS)     # ONLINE.BIN
+    lu_img, lu_patch = build_libupd(out, elf, flags + APP_GC_CFLAGS)     # LIBUPD.BIN
     if not fake:   # the fake-card build never calls om_launch_jump (folders.c, OMSAT_FAKECARD)
         dis = subprocess.run([PFX + "objdump", "-d", "-j", ".text", str(elf)], check=True, capture_output=True,
                              text=True).stdout
@@ -741,8 +809,8 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     check_sgl_tables(syms)
     return _make_iso(out, cd, elf, "OMSAT-FAKE" if fake else "OMSAT-SDT" if sdtest else "OMSAT-MENU",
                      ("AETHER FAKE" if fake else "AETHER") + (" SDTEST" if sdtest else ""), "Aether",
-                     extras=[BOOTANIM_BIN, SOUND_BIN, *pop_imgs, on_img] + ([] if no_biglogo else [BIGLOGO_BIN])
-                     + ([LOADBG_BIN] if fake else []), patch={**pop_patch, **on_patch})
+                     extras=[BOOTANIM_BIN, SOUND_BIN, *pop_imgs, on_img, lu_img] + ([] if no_biglogo else [BIGLOGO_BIN])
+                     + ([LOADBG_BIN] if fake else []), patch={**pop_patch, **on_patch, **lu_patch})
 
 
 _FN = re.compile(r"^[0-9a-f]+ <(_[A-Za-z0-9_.]+)>:$")
