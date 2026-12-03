@@ -68,7 +68,16 @@ $DistDir = Join-Path $Root $OutDir
 Section "Clean export of HEAD ($Sha)"
 if (Test-Path $ExportDir) { Remove-Item -Recurse -Force $ExportDir }
 New-Item -ItemType Directory -Force -Path $ExportDir | Out-Null
-git archive HEAD | tar -x -C $ExportDir
+# an archive file and Windows' own tar: run from Git Bash, PATH's tar is GNU tar, which reads "C:\..." as a remote
+# host and extracts nothing
+$Archive = Join-Path $Root "build/dist_src.tar"
+git archive -o $Archive HEAD
+if ($LASTEXITCODE -ne 0) { throw "git archive failed (exit $LASTEXITCODE)" }
+$Tar = if ($IsWindows) { Join-Path $env:SystemRoot "System32/tar.exe" } else { "tar" }
+& $Tar -x -f $Archive -C $ExportDir
+if ($LASTEXITCODE -ne 0) { throw "tar failed (exit $LASTEXITCODE)" }
+Remove-Item $Archive
+if (-not (Test-Path (Join-Path $ExportDir "tools/sbuild.py"))) { throw "the clean export of $Sha is empty" }
 Write-Host "Exported to $ExportDir"
 
 # =========================================================================================================
