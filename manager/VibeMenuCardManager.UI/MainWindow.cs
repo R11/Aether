@@ -1690,6 +1690,11 @@ public sealed partial class MainWindow : Window
         // games added, removed or moved in Explorer since Aether's list was built: the console only rescans when the
         // card root's own names change, so Update card rebuilds LIBRARY.IDX, ART.PAK and the disc sets
         if (load.Problem == null && CardEditSession.LibraryDrift(load) is string drift) return drift;
+        // games the menu put on the list itself (it rewrites LIBRARY.IDX after a card change) with no cover in ART.PAK yet
+        var (uncovered, byMenu) = CardEditSession.UncoveredListed(load, r => r.HasBox || BestPackEntry(r.Key) != null);
+        if (uncovered > 0)
+            return $"{uncovered} game{(uncovered == 1 ? "" : "s")} on Aether's list {(uncovered == 1 ? "has" : "have")} no cover yet" +
+                   (byMenu ? " (added by the menu)" : "") + $": Update card adds {(uncovered == 1 ? "its cover" : "their covers")}";
         int packOnly = load.Rows.Count(r => !r.Removed && !r.HasArt && r.PendingCover == null && !NoCoverAnywhere(r));
         return packOnly > 0 ? $"{packOnly} game{(packOnly == 1 ? "" : "s")} get their cover from the bundled cover pack" : null;
     }

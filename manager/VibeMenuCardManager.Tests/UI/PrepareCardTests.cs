@@ -226,6 +226,33 @@ public class PrepareCardTests
     }
 
     [Fact]
+    public async Task A_game_the_menu_indexed_without_a_cover_offers_to_update_the_card()
+    {
+        using var t = new TempCard();
+        string root = Path.Combine(t.Dir, "card");
+        Game(root, "Games/Alpha/Alpha.iso", "T-00001");
+        string release = InstalledCardWithList(root, Path.Combine(t.Dir, "release"));
+        File.WriteAllBytes(Path.Combine(root, "aether", "GAMES.DB"),
+            GamesDb.Write([new GameRecord { Key = "T-00001", TitleEn = "Alpha", DiscCount = 1 }, new GameRecord { Key = "T-00002", TitleEn = "Beta", DiscCount = 1 }],
+                          [], new Dictionary<string, string>(), 20261124));
+        var cover = VibeMenuCardManager.Core.Art.TgaEncoder.Encode(new VibeMenuCardManager.Core.Art.RgbaImage(4, 6, new byte[96]));
+        File.WriteAllBytes(Path.Combine(root, "Games", "Alpha", "BOX.TGA"), cover);
+        // Alpha's cover is in ART.PAK; then the console indexed Beta (copied in later, its own BOX.TGA) without art
+        var (sq, hero, _) = VibeMenuCardManager.Core.Art.CoverEncoder.Cover(new VibeMenuCardManager.Core.Art.RgbaImage(100, 100, new byte[100 * 100 * 4]));
+        File.WriteAllBytes(Path.Combine(root, "aether", "ART.PAK"),
+            VibeMenuCardManager.Core.Formats.ArtPak.Write([new("T-00001", 1, sq, null, hero, null, 1)], 20261124));
+        File.SetLastWriteTimeUtc(Path.Combine(root, "aether", "ART.PAK"), DateTime.UtcNow.AddMinutes(-5));
+        Game(root, "Games/Beta/Beta.iso", "T-00002");
+        File.WriteAllBytes(Path.Combine(root, "Games", "Beta", "BOX.TGA"), cover);
+        ListAsBuilt(root);
+
+        var (enabled, text, tip) = await ButtonAfterOpen(root, release);
+        Assert.True(enabled);
+        Assert.Equal($"Update card to {Credits.Version}", text);
+        Assert.Equal("1 game on Aether's list has no cover yet (added by the menu): Update card adds its cover", tip);
+    }
+
+    [Fact]
     public async Task A_removed_game_offers_to_update_the_card()
     {
         using var t = new TempCard();

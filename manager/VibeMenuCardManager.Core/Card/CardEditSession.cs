@@ -364,6 +364,28 @@ public static class CardEditSession
         static string Plural(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
     }
 
+    /// <summary>Games on Aether's list (LIBRARY.IDX) that have no ART.PAK cover row though a rebuild would give them one
+    /// (`coverable`: a BOX.TGA beside it, or the cover pack's): the menu now writes LIBRARY.IDX itself after a card change
+    /// (418efad), so a game it indexed is no "new game" to LibraryDrift, yet has no cover until the next rebuild. A
+    /// multi-disc set counts once. `menuIndexed`: LIBRARY.IDX is newer than ART.PAK (the menu rewrote the list since).</summary>
+    public static (int Games, bool MenuIndexed) UncoveredListed(CardLoad load, Func<GameRow, bool> coverable)
+    {
+        if (load.LibraryPaths == null || load.Problem != null) return (0, false);
+        var lib = load.LibraryPaths;
+        int n = load.Rows.Where(r => !r.Removed && r.Key != "" && lib.ContainsKey(r.Path)
+                                     && !Art.CoverLookup.HasCover(load.ArtData, r.Key, r.Disc) && coverable(r))
+                         .Select(r => r.DiscTotal > 1 ? "*" + r.Folder + "*" + r.Key : r.Path).Distinct(StringComparer.Ordinal).Count();
+        bool newer = false;
+        try
+        {
+            var idx = new FileInfo(Path.Combine(load.Root, "aether", "LIBRARY.IDX"));
+            var art = new FileInfo(Path.Combine(load.Root, "aether", "ART.PAK"));
+            newer = idx.Exists && (!art.Exists || idx.LastWriteTimeUtc > art.LastWriteTimeUtc);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return (n, newer);
+    }
+
     /// <summary>Every GAMES.DB key whose UserEdits record differs from the Load()-time snapshot (added, changed or
     /// cleared back to empty).</summary>
     static List<string> ChangedUserEditKeys(CardLoad load)
