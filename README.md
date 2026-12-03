@@ -6,6 +6,16 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ![Aether in action](docs/images/demo.gif)
 
+## Contents
+
+- [Features](#features)
+- [Getting started](#getting-started): [Putting games on the card](#putting-games-on-the-card), [Supported disc images](#supported-disc-images)
+- [Aether Online (experimental)](#aether-online-experimental): [Online games](#online-games), [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Play, watch or wait your turn](#play-watch-or-wait-your-turn), [Making online discs](#making-online-discs), [Glossary](#glossary)
+- [Controls](#controls)
+- [FAQ](#faq): [Getting started](#getting-started-1), [Card Manager](#card-manager), [On the console](#on-the-console), [Aether Online](#aether-online), [Troubleshooting](#troubleshooting)
+- [Known issues](#known-issues)
+- [Credits and licenses](#credits-and-licenses)
+
 ## Features
 
 - **New in 0.3: Aether Online (experimental).** A lobby, rooms and online games that every Saturn in a room starts together, over a NetLink modem and a DreamPi. See [Aether Online](#aether-online-experimental).
@@ -90,12 +100,22 @@ Online, you land in the **lobby**: rooms on the left, free players on the right.
 
 - **Seats and Ready.** Take an open seat with A, then press Y when you're ready. The host picks the game, can move players between seats, and presses Start.
 - **Everyone starts together.** After the host's Start, every Saturn in the room counts down 5 seconds and boots the game at the same time.
-- **Watchers and the wait line.** Watchers stay in the room for the next game. Join the wait line to play next; seats rotate when a game ends.
+- **Play, watch or wait your turn.** See [below](#play-watch-or-wait-your-turn).
 - **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone.
 - **Back to the room.** When a room's game ends, every Saturn goes back to Aether, calls again and returns to the room. B stays offline instead.
 - **Live seat swaps from your phone.** The helper serves a companion page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the exact link). The host can see the room and swap players in and out of seats, even while a game runs.
 
 <img src="docs/images/online-lobby.webp" width="400" alt="The lobby"> <img src="docs/images/online-room.webp" width="400" alt="A room">
+
+### Play, watch or wait your turn
+
+In a room you can be in one of three places:
+
+- **Play:** take an open seat with A, then press Y when you're ready.
+- **Watch:** stay in the room without a seat. You keep watching, even when a seat frees up.
+- **Wait your turn:** join the wait line, and you get the next free seat when a game ends.
+
+Switch any time: press A on yourself and pick **Watch**, **Join the wait line** or **Leave the wait line** (on an open seat, **Take this seat**). The host can move people between seats, watching and the line, even during a game from the phone page. Anyone who joins while a game is running watches until the next game.
 
 ### Online games
 
@@ -114,20 +134,33 @@ Every Saturn in the room needs the same online version of the game, watchers too
 ### What you need
 
 - A Saturn NetLink modem, and the Satiator with Aether 0.3.
-- A DreamPi (or a PC running the NetLink tunnel) with the Aether helper installed. Aether dials **7926**, the same number as R11's switchboard.
+- A DreamPi (or a PC running the NetLink tunnel) with the Aether helper, installed by the Card Manager (see [Set up the helper](#set-up-the-helper)). Aether dials **7926**, the same number as R11's switchboard.
 - Your own disc image of each online game, turned into its online disc by the Card Manager.
 
 ### Set up the helper
 
-The Card Manager's **Set up Aether Online** wizard installs the helper on your DreamPi or PC for you. Like the rest of Aether Online, it's new and experimental.
+The helper is a small program that answers your Saturn's call. It runs on your DreamPi or on a PC running the NetLink tunnel, and the Card Manager installs it for you. Like the rest of Aether Online, the setup is new and experimental.
 
-To do it by hand on a DreamPi, copy the repo's `online/` folder to it, then run:
+**On your DreamPi**
 
-```
-sudo bash online/dreampi/install.sh
-```
+1. Open Aether Card Manager and click **Set up Aether Online** in the sidebar (or **File > Set up Aether Online**).
+2. Pick **DreamPi**, and enter its address, SSH port and login (on a stock DreamPi, user `pi`). Click **Connect and preview**.
+3. The first time, check the DreamPi's fingerprint and click **Trust this computer**.
+4. Read the preview of what will change (nothing has been changed yet), then click **Install**.
+5. When it says **Aether Online is ready**, click **Test connection**: every line should be green.
 
-It adds the Aether helper as its own service and a route for 7926, keeps a dated backup of anything it changes, and never edits DreamPi's own files. Run it again any time; `--dry-run` shows what it would do, and `online/dreampi/uninstall.sh` takes it all out. The helper updates itself, but never during a call or a game. For a Linux, macOS or Windows PC, see [online/service/README.md](online/service/README.md).
+![Set up Aether Online on a DreamPi](docs/images/setup-dreampi.gif)
+
+**On this computer** (Windows, Mac or Linux)
+
+1. Click **Set up Aether Online** in the sidebar.
+2. Pick this computer's card (marked **This computer**). The wizard checks Python and the install folder; point it at your NetLink tunnel folder (the one with `netlink.py`).
+3. Click **Preview**, read what will change, then click **Install**.
+4. When it says **Aether Online is ready**, click **Test connection**.
+
+![Set up Aether Online on this computer](docs/images/setup-this-computer.gif)
+
+Afterwards, **Manage** shows the helper's status, and can test, update or uninstall it. The helper keeps dial code 7926 in place, updates itself (never during a call or a game), and the wizard shows your phone page's exact link.
 
 ### Making online discs
 
@@ -178,7 +211,7 @@ These are the words the online screens use; press R on one in the menu to see it
 
 | Button | Online |
 |---|---|
-| A | Open a room, invite a player, or choose what to do on a seat or player |
+| A | Open a room or invite a player. In a room: on an open seat, take it; on yourself, Ready, Watch, or join or leave the wait line; on another player (host), move or remove them |
 | Y | Ready / Not ready (in a seat) |
 | Start | Start the game (host) |
 | X | All players (lobby), invite (host, in a room) |
@@ -366,17 +399,17 @@ Every Saturn runs the game in step, so each press waits a few frames for the oth
 
 Press A+B+C+Start. The game goes on for the others; if you're the host, it ends the game for everyone. Your Saturn goes back to Aether and rejoins the room; press B to stay offline instead.
 
-**34. Can I watch instead of play?**
+**34. Can I watch instead of play? What is the wait line?**
 
-Yes. Anyone in the room who isn't in a seat watches, and seats rotate through the wait line when a game ends. Watchers need the online disc too, so they're ready for their turn.
+Yes. Press A on yourself and pick **Watch**: you stay in the room without a seat, even when one frees up. To play next, pick **Join the wait line** instead: when a game ends, the next free seat is yours. You can switch any time, the host can move you, and anyone who joins during a game watches until the next one. Watchers and the line need the online disc too. See [Play, watch or wait your turn](#play-watch-or-wait-your-turn).
 
 **35. How do I install the helper on my DreamPi?**
 
-Use the Card Manager's **Set up Aether Online** wizard, or copy the `online/` folder to the DreamPi and run `sudo bash online/dreampi/install.sh` (see [Set up the helper](#set-up-the-helper)). The script can be run again safely, and `uninstall.sh` removes it.
+In the Card Manager, click **Set up Aether Online**, pick **DreamPi**, enter its address and login, review the preview, click **Install**, then **Test connection**. See [Set up the helper](#set-up-the-helper). **Manage** in the same window updates or uninstalls it.
 
 **36. Can I use R11's switchboard helper instead?**
 
-Yes. Aether and switchboard both dial 7926 and share one helper per household. If R11's helper is already on your DreamPi, the installer reuses it and doesn't install a second one. Some of Aether's extras (pings, going back to the room after a game, hourly updates) then wait until R11's helper has them.
+Yes. Aether and switchboard both dial 7926 and share one helper per household. If R11's helper is already on your DreamPi, the setup reuses it and doesn't install a second one. Some of Aether's extras (pings, going back to the room after a game, hourly updates) then wait until R11's helper has them.
 
 **37. What is the phone page?**
 
