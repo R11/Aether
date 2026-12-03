@@ -40,7 +40,8 @@ enum { GL_SAVES, GL_SLOT, GL_CHEATS, GL_PAD, GL_RESET, GL_LAUNCH, GL_SAVEMGR, GL
 typedef char glabel_slots[sizeof s_glabel / sizeof s_glabel[0] == GL_N ? 1 : -1];
 static const char *const k_glabel[GL_N] = { "Saves Per Game", "Slot", "Cheats", "Pad", "Reset to defaults", "Launch",
                                             "Manage saves", "Disc" };
-static const uint8_t k_glcap[GL_N] = { 72, 24, 32, 24, 80, 40, 64, 24 };   /* each label's slot width (test_ovpages) */
+static const uint8_t k_glcap[GL_N] = { 72, 24, 32, 24, 80, 72, 64, 24 };   /* each label's slot width (test_ovpages);
+                                                                          * Launch's holds "Aether Online" too */
 /* The UI pool is VDP1 VRAM the cover cache's third slot shares (art.c om_art_cache_claim), so the slots are only as wide
  * as their text: a value can be long (a marquee) only at visible position 0 (Settings' Theme, row 0; the Filter's
  * genre), at the game panel's Pad row (a compat note of up to 46 characters) and (0.2) its Cheats and In Game Reset
@@ -225,7 +226,9 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
         int dim = 0, v = lr - o->top;
         ridx = om_ogr(o, (uint16_t)lr);
         switch (ridx) {
-        case OM_OGR_LAUNCH: lab = &s_glabel[GL_LAUNCH]; break;     /* row 0: A starts the game */
+        case OM_OGR_LAUNCH: lab = &s_glabel[GL_LAUNCH];             /* row 0: A starts the game, or (an Aether */
+                            om_ut_text(lab, OM_FACE_SMALL, pg->aonline ? "Aether Online" : "Launch", 0);   /* Online */
+                            break;                                  /* disc) goes online: re-rastered on a change */
         case OM_OGR_DISC:   lab = &s_glabel[GL_DISC]; value = pg->disc; break;   /* "Disc 1/2", "Disc 1/2 alt" */
         case OM_OGR_LOADER: lab = &s_label[OM_OVR_LOADER]; value = pg->loader; break;
         /* 2026-11-25: Saves and Cheats show On or Off; with no choice of the game's own, the global value, dimmed */

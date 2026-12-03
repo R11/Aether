@@ -7,7 +7,8 @@ ENTRY(_om_pop_header)
 SECTIONS
 {
     .text 0x00268800 : { KEEP(*(.pophdr)) *(.text .text.*) }
-    .rodata ALIGN(4) : { *(.rodata .rodata.*) }
+    .rodata ALIGN(4) : { *(.rodata .rodata.*) . = ALIGN(4); }   /* padded here: with no .data the file (objcopy) ends
+                                                              * at .rodata's last byte, short of ___pop_img_end */
     .data ALIGN(4) : { *(.data .data.*) . = ALIGN(4); ___pop_img_end = .; }
     .bss ALIGN(4) (NOLOAD) : { ___pop_bss_start = .; *(.bss .bss.*) *(COMMON) . = ALIGN(4); ___pop_bss_end = .; }
     ___pop_img_len = ___pop_img_end - 0x00268800;

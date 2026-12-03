@@ -118,12 +118,12 @@ static int load(uint8_t *scratch, int diag)
 
 int om_pop_open(const om_pop_req *r, uint8_t *scratch, char *why, uint32_t why_cap)
 {
-    int rc;
+    int rc, d = r->kind == OM_POP_ONLINE;               /* 2026-12-02: the Aether Online popup is DIAG.BIN's */
     if (why_cap) why[0] = 0;
-    if (!img_ok() && (rc = load(scratch, 0)) != 0) {
+    if (!img_ok_as(d) && (rc = load(scratch, d)) != 0) {
         if (why_cap > 1) {
-            strncpy(why, rc == OM_POP_E_BUILD ? "POPUP.BIN is another build's" : "No POPUP.BIN on the menu's disc",
-                    why_cap - 1);
+            strncpy(why, rc == OM_POP_E_BUILD ? (d ? "DIAG.BIN is another build's" : "POPUP.BIN is another build's")
+                    : d ? "No DIAG.BIN on the menu's disc" : "No POPUP.BIN on the menu's disc", why_cap - 1);
             why[why_cap - 1] = 0;
         }
         return rc;

@@ -844,10 +844,15 @@ void om_pdiag(const om_pop_diag_req *q)
     om_text_set_inset(0);                          /* NBG0 back to the full grid (fatal screens, fake HUD) */
 }
 
-/* DIAG.BIN's header (popabi.h OM_DIAG_MAGIC; pop.ld puts .pophdr first): the diagnostics alone, linked by
- * tools/sbuild.py build_popup as its own overlay, loaded by popup.c om_pop_diag_ready */
+/* DIAG.BIN's header (popabi.h OM_DIAG_MAGIC; pop.ld puts .pophdr first): the diagnostics, the console setup run and
+ * (2026-12-02) the Aether Online popup (pon.c: popup.c om_pop_open loads DIAG.BIN for OM_POP_ONLINE), linked by
+ * tools/sbuild.py build_popup as its own overlay, loaded by popup.c om_pop_diag_ready / om_pop_open */
 extern char __pop_img_len[], __pop_bss_start[], __pop_bss_end[];
 int om_psetup(const om_pop_setup_req *q);   /* psetup.c, linked into DIAG.BIN */
+int om_pon_open(const om_pop_req *r, char *why, uint32_t why_cap);   /* pon.c, linked into DIAG.BIN */
+uint32_t om_pon_key(uint16_t press, uint16_t rep);
+void om_pon_draw(uint16_t vis, uint32_t frame);
+void om_pon_close(void);
 __attribute__((section(".pophdr"), used)) const om_pop_hdr om_pop_header = {
     OM_DIAG_MAGIC, OM_POP_VERSION, (uint32_t)__pop_img_len, (uint32_t)__pop_bss_start, (uint32_t)__pop_bss_end,
-    0, 0, 0, 0, om_psetup, om_pdiag };
+    om_pon_open, om_pon_key, om_pon_draw, om_pon_close, om_psetup, om_pdiag };

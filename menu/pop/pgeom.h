@@ -24,7 +24,7 @@ typedef struct { const om_icon *ic; const char *label; } om_pd_hint;
 typedef struct { const om_pd_hint *left; uint8_t n; om_pd_hint right; } om_pd_footer;
 enum { PF_CHEAT_LIST, PF_CHEAT_LIST_SAVE, PF_CHEAT_CODES, PF_CHEAT_NAME, PF_CHEAT_CODE, PF_CHEAT_VARS, PF_SAVE_LIST, PF_SAVE_LIST_B,
        PF_SAVE_SETS, PF_SAVE_SETS_B, PF_SAVE_ACT, PF_SAVE_GAMES, PF_ABOUT, PF_IMP_PICK, PF_IMP_NONE, PF_IMP_RUN,
-       PF_IMP_DONE, PF_IMP_SCAN, PF_N };
+       PF_IMP_DONE, PF_IMP_SCAN, PF_ONLINE, PF_N };
 extern const om_pd_footer om_pd_footers[PF_N];
 /* the import's result rows (Manage saves > Import from Rings / Kai), IMPORT.TXT's counts in its order but kai/rings */
 #define OM_PD_IMP_N 8
@@ -34,7 +34,9 @@ int om_pd_footer_w(const om_pd_footer *f);
 
 /* The popups' text slots: om_pd_slots calls a(ctx, id, i, cap, h) for each, in the order pdraw.c allocates them from
  * the shared VDP1 range (About's own set with about = 1; a nonzero return stops), so test_popslots.c sums exactly what
- * the popup takes; om_pd_slot_bytes is uitext.c om_ut_alloc's layout (cap rounded up to 8, band LUTs from 128 px). */
+ * the popup takes; om_pd_slot_bytes is uitext.c om_ut_alloc's layout (cap rounded up to 8, band LUTs from 128 px).
+ * om_pd_slots_online: the Aether Online popup's set (DIAG.BIN), its tiles' art after it in the same range (ponline.h
+ * OM_PO_ART_BYTES each, 32-aligned; test_ponline.c). */
 #define OM_PD_NROW  10                     /* list rows (Cheats' OM_PD_CHEAT_ROWS) */
 #define OM_PD_NSIDE 10                     /* side panel lines */
 #define OM_PD_NFOOT 6                      /* footer hints */
@@ -44,6 +46,7 @@ enum { PS_LABEL, PS_TITLE, PS_METER, PS_TAB, PS_ROW, PS_RVAL, PS_SIDE, PS_SMQ, P
        PS_UP, PS_DN, PS_BIG, PS_ABY, PS_ALINK, PS_AHEAD, PS_AROW, PS_N };
 typedef int (*om_pd_slotfn)(void *ctx, int id, int i, int cap, int h);
 int om_pd_slots(int about, om_pd_slotfn a, void *ctx);
+int om_pd_slots_online(om_pd_slotfn a, void *ctx);
 uint32_t om_pd_slot_bytes(int cap, int h);
 
 void om_pd_bup_date(uint32_t minutes, char out[12]);      /* BUP date (minutes since 1980-01-01) -> "11/20 21:04" */

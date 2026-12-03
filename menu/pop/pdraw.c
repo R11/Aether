@@ -1110,6 +1110,189 @@ static void draw_about(om_pop_state *g, uint16_t vis)
     footer(PF_ABOUT, vis);
 }
 
+/* --- Aether Online (2026-12-02, DIAG.BIN: pon.c; ponline.h's layout) -------------------------------------------- */
+/* The connect item, then the three folder tiles, under a header with the loading footer's lockup (the logo, "AETHER"
+ * over "ONLINE") and an orbit with its comet; the selection lit as the lists' rows are (the bar colour, the accent),
+ * its frame breathing unless Animations is Off. Only this popup's functions reach DIAG.BIN (--gc-sections). */
+int om_pd_online_open(const om_pop_req *r, om_pon *o)
+{
+    uint32_t t;
+    S = *r->sty;
+    s_pool = POOL0;
+    s_mq_row = -1;
+    s_fps = r->fps;
+    if (om_pd_slots_online(slot, 0)) return OM_E_FULL;
+    s_pool = (s_pool + 31u) & ~31u;
+    if (s_pool + OM_PO_NT * OM_PO_ART_BYTES > POOL1) return OM_E_FULL;
+    for (t = 0; t < OM_PO_NT; t++) o->tex[t] = s_pool + t * OM_PO_ART_BYTES;
+    s_pool += OM_PO_NT * OM_PO_ART_BYTES;
+    o->bg = (uint16_t)(S.ov_eff | 0x8000u);
+    om_ut_icon(&s_up, &om_icon_wordmark_s);
+    om_ut_icon(&s_dn, &om_icon_wordmark_online);
+    return 0;
+}
+
+/* a 0..256 breath over 2 s from the V-blank count (a triangle); 128 with Animations Off */
+static uint32_t breath(void)
+{
+    uint32_t p = om_v2_vblanks() % 120u;
+    return s_fps ? (p < 60u ? p : 120u - p) * 256u / 60u : 128u;
+}
+
+/* an orbit: an ellipse, tilted -17 degrees as ring()'s or (tilt 0) level, pmod OM_V1_CLIP inside the user clip set
+ * before; its comet with Animations, at the same z */
+static void orbit(int cx, int cy, int rx, int ry, int tilt, uint16_t c, uint16_t head, uint16_t bg, uint16_t pmod, int z)
+{
+    int kc = tilt ? 979 : 1024, ks = tilt ? 300 : 0;
+    static const int16_t c16[24] = { 1024, 989, 887, 724, 512, 265, 0, -265, -512, -724, -887, -989,
+                                     -1024, -989, -887, -724, -512, -265, 0, 265, 512, 724, 887, 989 };
+    int i, px = 0, py = 0;
+    for (i = 0; i <= 24; i++) {
+        int k = i % 24, ex = rx * c16[k] / 1024, ey = ry * c16[(k + 18) % 24] / 1024;
+        int x = cx + (ex * kc + ey * ks) / 1024, y = cy + (ey * kc - ex * ks) / 1024;
+        if (i) om_v1_line(px, py, x, y, c | 0x8000u, pmod, z);
+        px = x; py = y;
+    }
+    if (s_fps) {                                          /* the comet: once round every 4 s, a fading tail */
+        uint32_t p = om_v2_vblanks() % 240u, j;
+        for (j = 0; j < 3; j++) {
+            uint32_t q = (p / 10u + 24u - j) % 24u, qs = (q + 18u) % 24u;
+            int ex = rx * c16[q] / 1024, ey = ry * c16[qs] / 1024;
+            int x = cx + (ex * kc + ey * ks) / 1024, y = cy + (ey * kc - ex * ks) / 1024;
+            om_v1_quad(x - (j == 0), y - (j == 0), x, y, mix(bg, head, j == 0 ? 255u : j == 1 ? 140u : 70u) | 0x8000u, 0,
+                       pmod, z);
+        }
+    }
+}
+
+static void frame4(int x0, int y0, int x1, int y1, uint16_t c, int z)
+{
+    quad(x0, y0, x1, y0, c, z);
+    quad(x0, y1, x1, y1, c, z);
+    quad(x0, y0 + 1, x0, y1 - 1, c, z);
+    quad(x1, y0 + 1, x1, y1 - 1, c, z);
+}
+
+/* centred in x0..x1 when it fits, else from x0 (a marquee when selected, a fade otherwise: mq_line) */
+static void tile_text(om_ut *t, uint32_t k[2], const char *s, int x0, int x1, int base, int sel, uint16_t fg, uint16_t bg,
+                      uint16_t vis, int z)
+{
+    int bw = x1 - x0 + 1, w = om_uf_width(&om_face_small, s);
+    if (w <= bw) text(t, OM_FACE_SMALL, s, 0, fg, bg, vis, x0 + (bw - w) / 2, base, 0);
+    else if (sel) mq_line(t, k, OM_FACE_SMALL, s, x0, x1, base, fg, bg, vis, z);
+    else text(t, OM_FACE_SMALL, s, bw, fg, bg, vis, x0, base, 0);
+}
+
+static void on_header(const om_pon *o, uint16_t vis)
+{
+    uint16_t bg = hdr_bg(), on = o->m.online, pill = mix(bg, on ? GREEN : S.txt, on ? 70 : 34), dot = on ? GREEN : S.dim;
+    int pw, x1 = OM_PO_PILL_X1, x0, y0 = OM_PO_PILL_Y0, y1 = OM_PO_PILL_Y1;
+    om_v1_sprite(OM_PO_LOGO_X, OM_PO_LOGO_Y, OM_VRAM_FOOTLOGO, OM_FOOTLOGO_W, OM_FOOTLOGO_H, 0, 0, Z_PICON);
+    om_ut_colors(&s_up, S.txt, bg, vis);
+    om_ut_colors(&s_dn, S.acc2, bg, vis);
+    om_ut_draw(&s_up, OM_PO_MARK_X, OM_PO_MARK_Y0, 0, Z_PTXT);
+    om_ut_draw(&s_dn, OM_PO_MARK_X, OM_PO_MARK_Y1, 0, Z_PTXT);
+    /* the orbit, right of the lockup, behind the pill */
+    om_v1_clip(OM_PO_MARK_X + s_up.w + 10, B(PB_HDR)->y0 + 1, B(PB_HDR)->x1 - 1, OM_PO_HDR_Y1 - 1, Z_PCLIP);
+    orbit(214, 29, 96, 10, 0, mix(bg, S.acc2, 90), S.txt, bg, OM_V1_CLIP, Z_PRING);   /* a level ring, behind the pill */
+    /* the pill: "ONLINE" with a green dot, or "OFFLINE" */
+    om_ut_text(&s_label, OM_FACE_SMALL, on ? "ONLINE" : "OFFLINE", 0);
+    pw = 6 + 5 + 4 + s_label.w + 6;
+    x0 = x1 - pw + 1;
+    quad(x0 + 1, y0, x1 - 1, y1, pill, Z_PBAR);
+    quad(x0, y0 + 1, x1, y1 - 1, pill, Z_PBAR);
+    quad(x0 + 6, (y0 + y1) / 2 - 1, x0 + 10, (y0 + y1) / 2 + 1, dot, Z_PICON);
+    quad(x0 + 7, (y0 + y1) / 2 - 2, x0 + 9, (y0 + y1) / 2 + 2, dot, Z_PICON);
+    om_ut_colors(&s_label, on ? S.txt : S.row, pill, vis);
+    om_ut_draw_base(&s_label, x0 + 15, (y0 + y1 + 1) / 2 + om_face_small.mid, 0, Z_PTXT);
+}
+
+static void on_connect(const om_pon *o, uint16_t vis)
+{
+    int sel = o->m.sel == 0, y0 = OM_PO_GO_Y0, y1 = OM_PO_GO_Y1, x0 = OM_PO_X0, x1 = OM_PO_X1;
+    int ox = x0 + 4, oy = (y0 + y1 + 1) / 2 - OM_PO_ORB / 2, oc = OM_PO_ORB / 2;
+    uint16_t bg = sel ? bar_bg() : mix(S.ov_eff, S.txt, 22), orb = mix(S.ov_eff, 0x8000u, 120);   /* dark: the white
+                                                                       * mark reads on it (review 2026-12-03) */
+    quad(x0, y0, x1, y1, bg, Z_PBAR);
+    /* z: the fill (Z_PBAR), in front of it the frame and the emblem (Z_PICON), then the mark and text (Z_PTXT): no two
+     * overlapping parts share a z (VDP1 sorts equal ones in no set order) */
+    if (sel) {
+        frame4(x0, y0, x1, y1, mix(bg, S.acc2, 150 + breath() * 105u / 256u), Z_PICON);
+        quad(x0, y0 + 1, x0 + 1, y1 - 1, S.acc2, Z_PTXT);
+    } else
+        frame4(x0, y0, x1, y1, mix(S.ov_eff, S.txt, 45), Z_PICON);
+    /* the emblem: the Aether mark (the loading footer's logo) on a rounded accent tile */
+    quad(ox + 2, oy, ox + OM_PO_ORB - 3, oy + OM_PO_ORB - 1, orb, Z_PICON);
+    quad(ox, oy + 2, ox + OM_PO_ORB - 1, oy + OM_PO_ORB - 3, orb, Z_PICON);
+    quad(ox + 1, oy + 1, ox + OM_PO_ORB - 2, oy + OM_PO_ORB - 2, orb, Z_PICON);
+    if (sel) frame4(ox, oy, ox + OM_PO_ORB - 1, oy + OM_PO_ORB - 1, mix(orb, S.acc2, 110), Z_PTXT);   /* its rim */
+    om_v1_sprite(ox + oc - OM_FOOTLOGO_W / 2, oy + oc - OM_FOOTLOGO_H / 2, OM_VRAM_FOOTLOGO, OM_FOOTLOGO_W,
+                 OM_FOOTLOGO_H, 0, 0, Z_PTXT);
+    /* its line, and an arrow at the right */
+    text(&s_title, OM_FACE_TITLE, om_po_title(&o->m), 0, S.txt, bg, vis, OM_PO_GO_TX,
+         (y0 + y1 + 1) / 2 + om_face_title.mid, 0);
+    {
+        int ax = x1 - 10, ay = (y0 + y1 + 1) / 2;
+        uint16_t ac = (sel ? S.acc2 : S.dim) | 0x8000u;
+        om_v1_line(ax - 3, ay - 4, ax, ay, ac, 0, Z_PTXT);
+        om_v1_line(ax, ay, ax - 3, ay + 4, ac, 0, Z_PTXT);
+        om_v1_line(ax - 4, ay - 4, ax - 1, ay, ac, 0, Z_PTXT);
+        om_v1_line(ax - 1, ay, ax - 4, ay + 4, ac, 0, Z_PTXT);
+    }
+}
+
+static void on_tile(const om_pon *o, uint32_t t, uint16_t vis)
+{
+    int x0 = om_po_tile_x0(t), x1 = x0 + OM_PO_TILE_W - 1, y0 = OM_PO_TILE_Y0, y1 = OM_PO_TILE_Y1;
+    int sel = o->m.sel == t + 1u, ok = om_po_ready(&o->m, t);
+    int ax = x0 + (OM_PO_TILE_W - OM_PO_ART) / 2, ay = y0 + OM_PO_ART_DY;
+    uint16_t bg = sel ? bar_bg() : ok ? mix(S.ov_eff, S.txt, 18) : mix(S.ov_eff, 0x8000u, 60);
+    char n[16];
+    quad(x0, y0, x1, y1, bg, Z_PBAR);
+    if (sel) {
+        frame4(x0, y0, x1, y1, ok ? mix(bg, S.acc2, 150 + breath() * 105u / 256u) : mix(bg, S.gold, 150), Z_PICON);
+        quad(x0 + 1, y1 - 2, x1 - 1, y1 - 1, ok ? S.acc2 : S.gold, Z_PICON);   /* the lit edge */
+    } else
+        frame4(x0, y0, x1, y1, mix(S.ov_eff, S.txt, ok ? 45 : 28), Z_PICON);
+    if (o->art[t] != OM_PON_NONE && o->rows[t])          /* the folder's art, as far as it is read */
+        om_v1_sprite(ax, ay, o->tex[t], OM_PO_ART, o->rows[t], 0, 0, Z_PICON);
+    if (o->art[t] == OM_PON_NONE || o->rows[t] < OM_PO_ART) {
+        int ty = o->art[t] == OM_PON_NONE ? ay : ay + o->rows[t];
+        uint16_t well = mix(bg, 0x8000u, 90);
+        if (o->art[t] == OM_PON_LOADING) well = mix(well, S.txt, 10 + breath() * 24u / 256u);   /* a soft pulse */
+        quad(ax, ty, ax + OM_PO_ART - 1, ay + OM_PO_ART - 1, well, Z_PICON);
+        if (o->art[t] == OM_PON_NONE) {                   /* no art: the Aether mark in its orbit (inside the well) */
+            orbit(ax + OM_PO_ART / 2, ay + OM_PO_ART / 2, 28, 9, 1, mix(well, ok ? S.acc2 : S.dim, 150), S.txt, well, 0,
+                  Z_PTXT);
+            om_v1_sprite(ax + (OM_PO_ART - OM_FOOTLOGO_W) / 2, ay + (OM_PO_ART - OM_FOOTLOGO_H) / 2, OM_VRAM_FOOTLOGO,
+                         OM_FOOTLOGO_W, OM_FOOTLOGO_H, 0, 0, Z_PTXT - 1);
+        }
+    }
+    tile_text(&s_row[t], s_mqk[MQ_ROW + t], om_po_name[t], x0 + 4, x1 - 4, OM_PO_NAME_BASE, sel,
+              ok ? (sel ? S.txt : S.row) : S.dim, bg, vis, Z_PMQ - 2 * (int)t);
+    om_po_count(&o->m, t, n);
+    tile_text(&s_rval[t], s_mqk[MQ_SMQ], n, x0 + 4, x1 - 4, OM_PO_COUNT_BASE, 0,
+              ok ? (sel ? S.acc2 : S.dim) : mix(bg, S.dim, 170), bg, vis, Z_PMQ - 8);
+}
+
+void om_pd_online_draw(const om_pon *o, uint16_t vis, uint32_t frame)
+{
+    const char *note = om_po_note(&o->m);
+    uint32_t t;
+    int ok = !o->m.sel || om_po_ready(&o->m, o->m.sel - 1u), w;
+    (void)frame;
+    om_ut_budget_us(6000);
+    panel_to(OM_PO_HDR_Y1);
+    on_header(o, vis);
+    on_connect(o, vis);
+    for (t = 0; t < OM_PO_NT; t++) on_tile(o, t, vis);
+    /* the note: what the selection does, or why a dimmed folder cannot open */
+    w = om_uf_width(&om_face_small, note);
+    mq_line(&s_msg, s_mqk[MQ_TITLE], OM_FACE_SMALL, note, w < OM_PO_X1 - OM_PO_X0 + 1 ? (OM_PO_X0 + OM_PO_X1 + 1 - w) / 2
+            : OM_PO_X0, OM_PO_X1, OM_PO_NOTE_BASE, ok ? S.row : S.gold, S.ov_eff, vis, Z_PMQ - 10);
+    footer(PF_ONLINE, vis);
+}
+
 void om_pd_draw(om_pop_state *g, uint16_t vis, uint32_t frame)
 {
     om_ut_budget_us(6000);                                        /* the list behind is still: the popup's frame */

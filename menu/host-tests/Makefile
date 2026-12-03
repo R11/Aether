@@ -77,6 +77,9 @@ CFLAGS_test_popslots := -I../pop -DOM_SV_POPUP
 # Settings > About as a popup (2026-11-27): its layout, the credits wrapped and scrolled, and CREDITS.md row by row
 EXTRA_test_pabout := ../pop/pabout.c ../pop/pgeom.c
 CFLAGS_test_pabout := -I../pop
+# 2026-12-02: the Aether Online popup (A on the library's Aether Online row): its model, layout and VDP1 share
+EXTRA_test_ponline := ../pop/ponline.c ../pop/pgeom.c
+CFLAGS_test_ponline := -I../pop
 EXTRA_test_fakefs := $(SDW) ../app/fake/fakesat.c ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c
 CFLAGS_test_fakefs := -I../app/fake
 # 2026-11-23 hardware report (a 699-name card root hung the library load): the real loader over a large fake card

@@ -43,10 +43,11 @@ int main(void)
          * titles, and the values that are not marquees (the Loader row's widest, the other rows' fixed values) */
         static const char *const gl[8] = { "Saves Per Game", "Slot", "Cheats", "Pad", "Reset to defaults", "Launch",
                                            "Manage saves", "Disc" };
-        static const int glcap[8] = { 72, 24, 32, 24, 80, 40, 64, 24 };
+        static const int glcap[8] = { 72, 24, 32, 24, 80, 72, 64, 24 };
         static const char *const lw[3] = { "Auto (CWX, database: may fail)", "Auto (JHL, database: may fail)",
                                            "Auto (JHL, CWX not available)" };
         for (i = 0; i < 8; i++) CHECK(om_uf_width(&om_face_small, gl[i]) <= glcap[i]);
+        CHECK(om_uf_width(&om_face_small, "Aether Online") <= glcap[5]);   /* 2026-12-02: an Aether Online disc's row 0 */
         /* the Disc row's widest value fits OV_VALUE (116 px) */
         CHECK(om_uf_width(&om_face_small, "< Disc 9 of 9 >") <= 116 && om_uf_width(&om_face_small, "< Disc 9 (alt) >") <= 116);
         CHECK(om_uf_width(&om_face_title, "Launch Options") <= 104);

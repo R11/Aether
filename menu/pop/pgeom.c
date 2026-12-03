@@ -53,6 +53,7 @@ const om_pd_footer om_pd_footers[PF_N] = {
     [PF_IMP_RUN]         = { 0, 0, { &om_icon_badge_b, "Stop after this file" } },
     [PF_IMP_DONE]        = { 0, 0, { &om_icon_badge_a, "Done" } },
     [PF_IMP_SCAN]        = { 0, 0, { &om_icon_badge_b, "Stop" } },
+    [PF_ONLINE]          = { k_choose, 1, { &om_icon_badge_b, "Back" } },
 };
 
 const char *const om_pd_imp_lab[OM_PD_IMP_N] = { "Copied from Kai", "Copied from Rings", "Already on the card",
@@ -108,6 +109,19 @@ uint32_t om_pd_slot_bytes(int cap, int h)
 {
     uint32_t c = ((uint32_t)cap + 7u) & ~7u;
     return 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
+}
+
+int om_pd_slots_online(om_pd_slotfn a, void *x)
+{   /* ponline.h: test_ponline.c checks the widths (a function of its own: only DIAG.BIN links it) */
+    int i, e = 0, hs = om_uf_height(&om_face_small), ht = om_uf_height(&om_face_title);
+    e |= a(x, PS_LABEL, 0, 40, hs);                                 /* the pill: "ONLINE" / "OFFLINE" */
+    e |= a(x, PS_TITLE, 0, 160, ht);                                /* the connect item's line */
+    for (i = 0; i < 3; i++) { e |= a(x, PS_ROW, i, 96, hs); e |= a(x, PS_RVAL, i, 64, hs); }   /* the tiles */
+    e |= a(x, PS_MSG, 0, 224, hs);                                  /* the note */
+    e |= a(x, PS_UP, 0, om_icon_wordmark_s.w, om_icon_wordmark_s.h);
+    e |= a(x, PS_DN, 0, om_icon_wordmark_online.w, om_icon_wordmark_online.h);
+    for (i = 0; i < 2; i++) { e |= a(x, PS_FOOT, i, 40, hs); e |= a(x, PS_BADGE, i, 16, 11); }
+    return e;
 }
 
 int om_pd_slots(int about, om_pd_slotfn a, void *x)

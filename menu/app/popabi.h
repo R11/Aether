@@ -6,10 +6,12 @@
 #ifndef OM_POPABI_H
 #define OM_POPABI_H
 #include <stdint.h>
+#include "artpak.h"
 #include "gameid.h"
 #include "gamesdb.h"
 #include "handoff.h"
 #include "libidx.h"
+#include "tree.h"
 #include "uiview.h"
 
 #define OM_POP_MAGIC    "OMSATPOP"
@@ -23,7 +25,9 @@
 #define OM_DIAG_ISO_NAME "DIAG.BIN"
 
 enum { OM_POP_CHEATS = 1, OM_POP_SAVES, OM_POP_SAVES_ALL,   /* Launch Options > Cheats / Manage saves; Settings */
-       OM_POP_ABOUT };                                          /* Settings > About (pop/pabout.h) */
+       OM_POP_ABOUT,                                            /* Settings > About (pop/pabout.h) */
+       OM_POP_ONLINE };                                         /* the library's Aether Online row (pop/ponline.h):
+                                                                 * DIAG.BIN's, not POPUP.BIN's (popup.c) */
 
 /* om_pop_hdr.key's result bits */
 #define OM_POP_CLOSED   1u                  /* B on the popup's first page: back to the panel, at once */
@@ -32,6 +36,9 @@ enum { OM_POP_CHEATS = 1, OM_POP_SAVES, OM_POP_SAVES_ALL,   /* Launch Options > 
 #define OM_POP_SFX_OK   8u
 #define OM_POP_SFX_BACK 16u
 #define OM_POP_SFX_ERR  32u
+#define OM_POP_GO_ONLINE 64u                /* Aether Online: connect, or open the Online screens (with CLOSED) */
+#define OM_POP_GO_FOLDER 128u               /* Aether Online: open online folder OM_POP_FOLDER (with CLOSED) */
+#define OM_POP_FOLDER(f) (((f) >> 8) & 3u)  /* its browse.h OM_BK_* (om_browse_open_bucket) */
 
 typedef struct {
     uint8_t kind;                           /* OM_POP_* */
@@ -51,6 +58,14 @@ typedef struct {
      * polled (the hang watchdog's beat), never an SD command; 1 = the user asked it to stop (Back, or the soft-reset
      * buttons). Called at most once a V-blank. */
     int (*pump)(void);
+    /* OM_POP_ONLINE: the tree and LIBRARY.IDX (the folders' counts), ART.PAK (the folders' art; NULL when the card has
+     * none), the online folders' tree indexes in browse.h OM_BK_* order (om_browse.bucket; 0 = not on the card), and
+     * 1 when already online (onabi.h OM_ON_F_ON) */
+    const om_tree *tree;
+    const om_libidx *lib;
+    const om_artpak *art;
+    uint16_t bucket[3];
+    uint8_t online;
 } om_pop_req;
 
 /* the console setup run (menu/pop/psetup.c, /aether/DIAG.TXT): arena = the card-scan work area, >= 33 KB, 4-aligned,
