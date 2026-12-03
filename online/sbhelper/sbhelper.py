@@ -295,6 +295,7 @@ LS_SESSION_FILE = "sbhelper_session.json"
 STATUS_FILE = "sbhelper_status.json"   # (Aether) idle / in call / in game, for the service's updater
 START_LOAD_S = 60.0         # a room's host is asked what to do about the consoles not loaded by then
 START_EXPIRE_S = 300.0      # a room's start that never reaches play is cancelled
+START_COUNT_S = 5.0         # (Aether) an Aether host's Start counts down this long before the load starts
 LS_PENDING_S = 20.0         # a START our Saturn never took: the session ends
 LS_HEALTH_S = 2.0
 LS_UNKNOWN = 0xFFFF
@@ -4264,6 +4265,7 @@ class Room:
         self.ended = 0                  # the start stamp the host ended by hand
         self.line = []                  # the wait line, longest waiting first: the next game's free seats go to it
         self.ready = []                 # (Aether) members who said Ready for the next game; a start clears it
+        self.count_end = None           # (Aether) the clock time the host's Start countdown ends (None: none runs)
 
     def seat_of(self, hid):
         return next((i for i, s in enumerate(self.seats) if s and s[0] == hid), None)
@@ -4283,6 +4285,13 @@ def _secs(t, now):
     return 0xFFFF if t is None else max(0, min(0xFFFE, int(round(t - now))))
 
 
+def count_ms(r, now):
+    """(Aether) ms until the room's Start countdown ends: 0 when none runs, else 1..65535 (1 once it is due)."""
+    if r.count_end is None:
+        return 0
+    return max(1, min(0xFFFF, int(math.ceil((r.count_end - now) * 1000))))
+
+
 def room_pack(r, now):
     """The trailer after the start (phase, seconds to the host's question and to the lapse, go, news, the delay mode,
     then the wait line): an older helper stops reading before it."""
@@ -4294,11 +4303,13 @@ def room_pack(r, now):
     b += bytes([len(r.invites)]) + b"".join(r.invites)
     b += bytes([len(r.requests)]) + b"".join(h + bytes([s]) for h, s in r.requests.items())
     st = r.start
+    cnt = count_ms(r, now)
     trailer = bytes([r.phase]) + struct.pack(">HH", _secs(r.deadline, now), _secs(r.expires, now)) + \
         bytes([int(bool(st and st.get("go")))]) + struct.pack(">BI", r.news[0] & 0xFF, r.ended) + \
         _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + \
-        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready else b"") + \
-        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready else b"")
+        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt else b"") + \
+        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt else b"") + \
+        (struct.pack(">H", cnt) if cnt else b"")
     if not st:
         return b + struct.pack(">I", 0) + trailer
     plays = [h or NO_HID for h in st["plays"]]
@@ -4377,6 +4388,9 @@ def room_unpack(body, now):
                         if off > len(body):
                             return None
                         r.ready = ready
+                        if off + 2 <= len(body):    # (Aether) then the Start countdown's ms
+                            ms = struct.unpack(">H", body[off:off + 2])[0]
+                            r.count_end = now + ms / 1000.0 if ms else None
         else:
             r.phase = PH_PLAYING if r.playing else PH_IDLE
         return r
@@ -4700,6 +4714,7 @@ class Rooms:
 
     def _cancel(self, r, why, send=True):
         r.phase, r.playing, r.deadline, r.expires = PH_IDLE, False, None, None
+        r.count_end = None
         if r.start:
             r.start["go"] = False
         if send:
@@ -4815,6 +4830,7 @@ class Rooms:
                 r.start["watchers"] = [h for h in r.start["watchers"] if h != hid]
                 self._sync_ls(r.start)
         if hid == r.host:
+            r.count_end = None          # (Aether) the host's countdown goes with it: the new host starts again
             if r.members:
                 r.host = self.next_host(r) or r.members[0]
                 why += "; %s is the host now" % self.name_of(r.host, r)
@@ -5095,6 +5111,13 @@ class Rooms:
                 if r.rid not in self.rooms:
                     continue
                 r.invites = [h for h in r.invites if self._linked(h)]
+                if r.count_end is not None and now >= r.count_end:
+                    err, _ = self._start(r)             # (Aether) the countdown ended: the load starts now
+                    if err:
+                        r.count_end = None
+                        self._changed(r, "the countdown ended but the start could not (error %d)" % err)
+                    if r.rid not in self.rooms:
+                        continue
                 before = (dict(r.mflags), r.phase)
                 self._step(r, now)
                 self._flags(r)
@@ -5130,6 +5153,7 @@ class Rooms:
                 r.members = [h for h in r.members if h != old]
                 r.seats = [s if not s or s[0] != old else None for s in r.seats]
                 r.requests.pop(old, None)
+                r.count_end = None      # (Aether) the old host's countdown: the new host starts again
                 if r.phase in (PH_LOADING, PH_WAITING):
                     self._cancel(r, "the host is gone", send=False)
                 st = r.start if r.phase == PH_PLAYING else None
@@ -5245,7 +5269,7 @@ class Rooms:
             return err, 0
         if r.phase == PH_PLAYING:
             return E_PLAYING, 0
-        if r.phase != PH_IDLE:
+        if r.phase != PH_IDLE or r.count_end is not None:
             self._cancel(r, "the host picked another game", send=False)
         r.game = game
         r.title = title if title is not None else (self.title_of(game) or self.L.title_for(game) or
@@ -5356,10 +5380,17 @@ class Rooms:
         return 0, 0
 
     def start(self):
-        """Host: every seated console with the game (and, in a lockstep game, every watcher) loads it and goes in."""
+        """Host: every seated console with the game (and, in a lockstep game, every watcher) loads it and goes in.
+        (Aether) An Aether host's Start counts down START_COUNT_S first (every member's ROOM shows the ms left); the
+        load starts when it ends (tick), the host's cancel (DEC_CANCEL) clears it. Pressed again: it stands."""
         r, err = self._host_room()
         if err:
             return err, 0
+        if r.count_end is not None:
+            return 0, getattr(r, "count_n", 0)          # pressed again: the countdown stands
+        return self._start(r, self.L.aether_client and START_COUNT_S > 0)
+
+    def _start(self, r, count=False):
         if not r.game:
             return E_NO_GAME, 0
         if r.phase in (PH_LOADING, PH_WAITING):
@@ -5377,6 +5408,11 @@ class Rooms:
                     self.has_game(h, r.game)]
         if (kind == K_RELAY and len(players) != 2) or not players or len(set(players) | set(watchers)) < 2:
             return E_NOBODY, 0      # a host alone waits for someone
+        if count:
+            r.count_end, r.count_n = self.L.clock() + START_COUNT_S, len(players)
+            self._changed(r, "the start counts down %.0f s" % START_COUNT_S)
+            return 0, len(players)
+        r.count_end = None
         me = self.L.hid
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
@@ -5399,6 +5435,11 @@ class Rooms:
         r, err = self._host_room()
         if err:
             return err, 0
+        if r.count_end is not None and what == DEC_CANCEL:   # (Aether) the countdown: it stops, nothing loads
+            r.count_end = None
+            self._say(r, "%s cancelled the start" % self.name_of(self.L.hid), me_too=False)
+            self._changed(r, "the host cancelled the countdown")
+            return 0, 0
         if r.phase not in (PH_LOADING, PH_WAITING) or not r.start:
             return 0, 0
         missing = self.missing(r)
@@ -5695,8 +5736,9 @@ class Rooms:
         # then (Aether) who is ready: the member rows' count and a 16-bit mask, row 0 the lowest bit (as R11's)
         members = rows[:min(len(rows) - len(r.invites), 16)]
         mask = sum(1 << i for i, h in enumerate(members) if h in r.ready)
+        # then (Aether) ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         return tail + bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings) + \
-            bytes([len(members)]) + struct.pack(">H", mask)
+            bytes([len(members)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
