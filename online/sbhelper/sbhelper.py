@@ -322,7 +322,6 @@ ROOM_GAMES = (("BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6, K_LOCK
                                                        # 2-console relay disc (KERIOTOSSE) takes the default
               ("WARCRAFT II 2P", 2, K_LOCKSTEP, LS_TRANSPORT, 6))  # patches/warcraft-ii (the relay disc is
                                                                      # WARCRAFT II XBAND: the default)
-LS_ALONE = "only one Saturn is left playing"   # why a room's game ended (Aether)
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
 RF_PRIVATE, RF_PLAYING, RF_MINE, RF_HOST, RF_INVITED, RF_CLOSED = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 M_NO_GAME, M_HOST, M_WANTS, M_DETACHED, M_LOST, M_OLD = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -3604,8 +3603,8 @@ class Lockstep:
         return "Waiting for %s to press START" % name
 
     def seat_left(self, src, why):
-        """Host: a console left the game; the rest play on with an idle pad in its port, if it plays one. In a room's
-        game, a player leaving only one Saturn playing ends it for everyone (Aether)."""
+        """Host: a console left the game; the rest play on with an idle pad in its port, if it plays one (the last one
+        too: its player quits with A+B+C+Start)."""
         name = self._src_name(src)
         port = self.relay.ports.index(src) if src in self.relay.ports else None
         if port is None:
@@ -3613,11 +3612,6 @@ class Lockstep:
             return
         log.info("lockstep %08X: seat %d (%s): %s at frame %d; it plays on as an idle pad", self.sid, port + 1, name, why,
                  self.relay.next)
-        alone = len(set(self.relay._played())) < 2
-        if self.stop is None and alone and (self._can_reset() or (self.rcfg is not None and
-                                                                   self.rcfg["sid"] == self.sid)):
-            self.end(LS_ALONE, reset=True)
-            return
         self.L.rooms.game_news("%s left - playing on as an idle pad" % name, "%s left: an idle pad now" % name)
 
     def seat_gone(self, seat):
@@ -4079,9 +4073,6 @@ class Lockstep:
         return True
 
     def _go_solo(self, why):
-        if self._can_reset():
-            self.end(why, tell=False, reset=True)
-            return
         log.info("lockstep %08X: %s; our Saturn plays on with its own pad alone", self.sid, why)
         self.solo = True
         self._solo()
@@ -4714,8 +4705,7 @@ class Rooms:
         if r.phase == PH_PLAYING:
             self._set_phase(r, PH_IDLE, "its game is over (%s)" % why)
             if not (self.switching and self.switching[0] == r.rid):
-                self._say(r, "Only one Saturn left - back to the room" if why == LS_ALONE else
-                          "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=why == LS_ALONE)
+                self._say(r, "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)
             self._changed(r)
             if self.cur and self.cur[0] == r.rid:
                 self._unstart("the game is over")
@@ -5131,6 +5121,8 @@ class Rooms:
                 if r.phase in (PH_LOADING, PH_WAITING):
                     self._cancel(r, "the host is gone", send=False)
                 st = r.start if r.phase == PH_PLAYING else None
+                if st and st["kind"] != K_LOCKSTEP and old not in st["plays"]:
+                    st = None           # a relay game the host only watched runs on between its two seats (R11's)
                 if st:                  # its game ends for everyone (Aether)
                     r.ended = st["stamp"]
                     self._say(r, "%s is gone - game over, %s hosts" % (self.name_of(old, r), self.name_of(me)),
@@ -5688,9 +5680,11 @@ class Rooms:
         tail += bytes([len(places)] + places)
         if not self.L.aether_client:
             return tail
-        # then (Aether) each member row's Ready (1) or not (0), in the rows' order (the invited carry none)
-        ready = [1 if h in r.ready else 0 for h in rows[:min(len(rows) - len(r.invites), 255)]]
-        return tail + bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings) + bytes([len(ready)] + ready)
+        # then (Aether) who is ready: the member rows' count and a 16-bit mask, row 0 the lowest bit (as R11's)
+        members = rows[:min(len(rows) - len(r.invites), 16)]
+        mask = sum(1 << i for i, h in enumerate(members) if h in r.ready)
+        return tail + bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings) + \
+            bytes([len(members)]) + struct.pack(">H", mask)
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
