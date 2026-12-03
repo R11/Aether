@@ -71,7 +71,10 @@ public sealed partial class MainWindow
         StageOnlineDisc,
         (g, dir) => Task.Run(() => Core.Online.OnlinePatcher.Survey(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, dir)),
         AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName,
-        async () => await RefreshOnlineList() ? OnlineList : null);
+        async () => await RefreshOnlineList() ? OnlineList : null,
+        cardOpen: () => Load is { Problem: null },
+        openCard: OpenCardFrom,
+        saveTo: SaveOnlineDiscToFolder);
 
     /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
     public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;

@@ -1534,9 +1534,15 @@ public sealed partial class MainWindow : Window
     /// until Save changes, through the same CardWriteGuard path as every other edit.</summary>
     async Task ShowRestoreWindow()
     {
-        if (Load is not { Root: not "" } load) { Status.Text = "Open a card first."; return; }
+        if (!await EnsureCardOpen("restore it from a PC backup", anyCard: true) || Load is not { Root: not "" } load) return;
         var snapshots = Core.Backup.CardBackup.ListSnapshots(CardBackupFolder(load.Root));
-        if (snapshots.Count == 0) { Status.Text = "No PC backups yet for this card."; return; }
+        if (snapshots.Count == 0)
+        {
+            Status.Text = "No PC backups yet for this card.";
+            await ShowInfo("No backups yet", $"There are no PC backups of {load.Root} yet, so there is nothing to restore from. " +
+                                             "The Card Manager backs a card up to this PC when it opens it.");
+            return;
+        }
         var w = new RestoreWindow(this, load, snapshots);
         await w.ShowDialog(this);
     }
@@ -2884,7 +2890,7 @@ public sealed partial class MainWindow : Window
     /// menu's theme (SETTINGS.INI theme=), one Ctrl+Z.</summary>
     public async Task MakeTheme()
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (!await EnsureCardOpen("add a theme to it") || Load is null) return;
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "saturn", "aether", "vibemenu" };
         string dir = Path.Combine(Load.Root, "aether", "THEMES");
         if (Directory.Exists(dir)) foreach (var d in Directory.GetDirectories(dir)) taken.Add(Path.GetFileName(d)!);
@@ -2915,7 +2921,7 @@ public sealed partial class MainWindow : Window
     /// <summary>"Export covers…": every game's cover on the card as PNG files in a folder of the PC (Core.Art.ArtTransfer).</summary>
     public async Task ExportCovers(string? dir = null)
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (!await EnsureCardOpen("export its covers") || Load is null) return;
         dir ??= await PickFolderPath("Export the covers into this folder");
         if (dir == null) return;
         var db = DbByKey();
@@ -2933,7 +2939,7 @@ public sealed partial class MainWindow : Window
     /// each game's new cover (BOX.TGA at Save changes, one Ctrl+Z for all).</summary>
     public async Task ImportCovers(string? dir = null)
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (!await EnsureCardOpen("import covers into it") || Load is null) return;
         dir ??= await PickFolderPath("Import covers from this folder");
         if (dir == null) return;
         Core.Art.ImportPlan plan;
@@ -2997,13 +3003,14 @@ public sealed partial class MainWindow : Window
     /// refreshed. The patches come with the app (a newer game's is downloaded from the feed), never an image.</summary>
     public async Task MakeOnlineDiscs(string? dir = null)
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
         if (dir == null)
         {
-            // pick a game, choose its image, Make disc: staged for Save changes
+            // pick a game, choose its image, Make disc: staged for Save changes. Always the window: with no card open
+            // it says so at the top (Open card…, then carry on) and offers Save to a folder… instead.
             await (MakeOnlinePrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewMakeOnlineWindow());
             return;
         }
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
         int listed = OnlineList.Games.Sum(g => g.Patches.Count);
         if (listed == 0) { Status.Text = "The Aether Online games list has no patches yet: there is nothing to make."; return; }
         Status.Text = $"Looking for the images the {listed} Aether Online patch(es) are for...";
@@ -3056,12 +3063,125 @@ public sealed partial class MainWindow : Window
                       (failed.Count > 0 ? " Not made: " + string.Join("; ", failed) : "");
     }
 
+    /// <summary>Make disc's "Save to a folder…": the disc made at once into `dir`/AetherOnlineGames/&lt;game&gt;/ on the PC,
+    /// to copy to a card later (the same image check and patch as Make disc; nothing staged, the card not touched). A
+    /// folder that is a card (its /aether or /vibemenu, or a removable drive's root) is refused: a card is written
+    /// through Open card, where Aether checks it first. A picked AetherOnlineGames folder means its parent.</summary>
+    public async Task<(bool Ok, string Message)> SaveOnlineDiscToFolder(Core.Online.OnlineSourceFound found, string dir)
+    {
+        string full;
+        try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return (false, $"{dir}: {e.Message}"); }
+        if (string.Equals(Path.GetFileName(full), OnlineIndex.Folder, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(full) is string parent)
+            full = Path.TrimEndingDirectorySeparator(parent);
+        if (!Directory.Exists(full)) return (false, $"{full} is not there.");
+        bool driveRoot = Path.GetPathRoot(full) is string r && string.Equals(Path.TrimEndingDirectorySeparator(r), full, StringComparison.OrdinalIgnoreCase);
+        bool removable = false;
+        if (driveRoot) try { removable = new DriveInfo(full).DriveType == DriveType.Removable; } catch (Exception e) when (e is ArgumentException or IOException) { }
+        if (removable || Directory.Exists(Path.Combine(full, CardPaths.Folder)) || Directory.Exists(Path.Combine(full, CardPaths.OldFolder)))
+            return (false, $"{full} looks like a card. To put the disc on a card, use Open card… (Aether checks the card before it writes to it); Save to a folder is for a folder on this PC.");
+        string to = Path.Combine(full, OnlineIndex.Folder, found.Game.Folder);
+        if (Directory.Exists(to)) return (false, $"{to} is already there: nothing was made (remove it first to make it again).");
+        try
+        {
+            using var http = UpdateHttp();
+            await Core.Online.OnlinePatcher.MakeAsync(http, new CardFs(full), found, default, OnlinePatchSources());
+        }
+        catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException)
+        { return (false, "Not made: " + e.Message); }
+        Status.Text = $"Saved {OnlineName(found.Game)} to {to}.";
+        return (true, $"Saved in {to}. Copy the {OnlineIndex.Folder} folder to the root of your Aether card: Aether Online's rooms list it " +
+                     "once the Card Manager next saves changes to that card or updates it.");
+    }
+
+    // ----- No card open -----
+
+    /// <summary>Tests answer the "No card open" dialog: true = Open card…, false = Cancel.</summary>
+    public Func<MainWindow, string, Task<bool>>? NoCardPrompt;
+    /// <summary>Tests answer Open card's folder picker (null: cancelled); the argument is the window it is shown over.</summary>
+    public Func<Window, Task<string?>>? CardFolderPrompt;
+    /// <summary>Tests answer a plain message (title, text) shown with an OK button.</summary>
+    public Func<MainWindow, string, string, Task>? InfoPrompt;
+
+    /// <summary>The open flow from any window: the card folder picked (over `owner`) and opened as File > Open card…
+    /// does. Null: an Aether card is open now; "" the picker was cancelled; else why the folder did not open as one.</summary>
+    public async Task<string?> OpenCardFrom(Window owner)
+    {
+        string? dir;
+        if (CardFolderPrompt != null) dir = await CardFolderPrompt(owner);
+        else
+        {
+            var picked = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "The SD card's root folder" });
+            dir = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+        }
+        if (dir == null) return Load is { Problem: null } ? null : "";
+        CardPath.Text = dir;
+        OpenCard(dir);
+        return Load is { Problem: null } ? null : Load?.Problem ?? $"{dir} could not be opened.";
+    }
+
+    /// <summary>For a File menu item that works on the open card: with none open (or a folder that is not an Aether
+    /// card), a "No card open" dialog with Open card… that runs the open flow, and the item carries on once a card is
+    /// open. False: cancelled, nothing done.</summary>
+    public async Task<bool> EnsureCardOpen(string toDo, bool anyCard = false)
+    {
+        bool Ok() => anyCard ? Load is { Root: not "" } : Load is { Problem: null };
+        string? why = Load?.Problem;
+        while (!Ok())
+        {
+            string text = (why is { Length: > 0 } ? why + "\n\n" : "No card open. ") + $"Open your Aether card to {toDo}.";
+            if (!await (NoCardPrompt ?? DefaultNoCardDialog)(this, text)) return false;
+            why = await OpenCardFrom(this);
+            if (why == "") return false;
+        }
+        return true;
+    }
+
+    static async Task<bool> DefaultNoCardDialog(MainWindow owner, string text)
+    {
+        bool open = false;
+        var w = new Window { Title = "No card open", Width = 500, SizeToContent = SizeToContent.Height, CanResize = false };
+        var go = new Button { Content = "Open card…", Classes = { "primary" }, IsDefault = true };
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        go.Click += (_, _) => { open = true; w.Close(); };
+        cancel.Click += (_, _) => w.Close();
+        w.Content = new StackPanel { Margin = new Thickness(20, 18), Spacing = 16, Children =
+        {
+            new DockPanel { Children =
+            {
+                new TextBlock { Text = "!", FontSize = 20, FontWeight = FontWeight.Bold, Width = 26, VerticalAlignment = VerticalAlignment.Top,
+                                [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn") }.Also(i => DockPanel.SetDock(i, Dock.Left)),
+                new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            } },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, go } },
+        } };
+        AppTheme.ApplyToWindow(w);
+        await w.ShowDialog(owner);
+        return open;
+    }
+
+    /// <summary>A plain message with OK, in the app's look (InfoPrompt in tests).</summary>
+    async Task ShowInfo(string title, string text)
+    {
+        if (InfoPrompt != null) { await InfoPrompt(this, title, text); return; }
+        var w = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false };
+        var ok = new Button { Content = "OK", IsDefault = true, IsCancel = true };
+        ok.Click += (_, _) => w.Close();
+        w.Content = new StackPanel { Margin = new Thickness(20, 18), Spacing = 16, Children =
+        {
+            new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok } },
+        } };
+        AppTheme.ApplyToWindow(w);
+        await w.ShowDialog(this);
+    }
+
     // ----- Menu settings and per-game options -----
 
     /// <summary>"Menu settings…": SETTINGS.INI with the menu's own keys and values (SettingsWindow), staged.</summary>
     public async Task EditMenuSettings()
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (!await EnsureCardOpen("change its menu settings") || Load is null) return;
         var start = Load.SettingsEdit ?? Load.Settings;
         var result = await (SettingsPrompt ?? DefaultSettingsDialog)(this, start);
         if (result == null) return;
@@ -3137,13 +3257,13 @@ public sealed partial class MainWindow : Window
 
     async Task ShowSaves()
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (!await EnsureCardOpen("see its saves") || Load is null) return;
         await new SavesWindow(this, Load).ShowDialog(this);
     }
 
     async Task ShowImport()
     {
-        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        if (!await EnsureCardOpen("import your Kai / Rings saves into it") || Load is null) return;
         await new ImportWindow(this, Load).ShowDialog(this);
     }
 
@@ -3751,7 +3871,7 @@ public sealed partial class MainWindow : Window
     /// cover yes/no, loader) into a folder the user picks. Read-only: nothing is staged, nothing touches the card.</summary>
     public async Task ExportReport()
     {
-        if (Load == null || Load.Problem != null) { Status.Text = "Open a card first."; return; }
+        if (!await EnsureCardOpen("export its report")) return;
         var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to save the report" });
         if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string dir) return;
         WriteReport(dir);

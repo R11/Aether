@@ -13,6 +13,10 @@
 //   "Check for new games" fetches the games list from the feed again (a game published since shows up; offline or a
 //   list that does not verify keeps the one shown).
 //   "Find it on this PC…" looks through a folder for the game's dump (OnlinePatcher.Survey).
+//   No card open: the window still opens, with a banner at the top ("Open card…" runs the main window's open flow
+//   and the window carries on: the picked game and the checked image stay). "Save to a folder…" makes the disc on
+//   the PC instead (<folder>/AetherOnlineGames/<game>/), to copy to a card later; with a card open it is the
+//   secondary choice beside Make disc.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -32,6 +36,11 @@ public sealed class MakeOnlineWindow : Window
     readonly Func<OnlineSourceFound, Task<(bool Ok, string Message)>> _make;
     readonly Func<OnlineGame, string, Task<OnlineSurvey>> _find;
     readonly Func<Task<OnlineGames?>>? _refresh;
+    readonly Func<bool> _cardOpen;
+    readonly Func<Window, Task<string?>>? _openCard;
+    readonly Func<OnlineSourceFound, string, Task<(bool Ok, string Message)>>? _saveTo;
+    /// <summary>Tests answer Save to a folder's folder picker (null: cancelled).</summary>
+    public Func<Task<string?>>? SaveFolderPrompt;
     readonly Dictionary<OnlineGame, Bitmap?> _covers = [];
     readonly Bitmap? _tile;
 
@@ -44,6 +53,15 @@ public sealed class MakeOnlineWindow : Window
     public readonly TextBlock Result = new() { TextWrapping = TextWrapping.Wrap };
     public readonly TextBlock ResultTitle = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     public readonly TextBlock ImageText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+    public const string NoCardMessage = "No card open. Open your Aether card to add discs to it";
+    /// <summary>The no-card banner at the top (hidden while a card is open).</summary>
+    public readonly Border NoCardBanner = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), BorderThickness = new Thickness(1), Margin = new Thickness(14, 0, 14, 10) };
+    public readonly TextBlock NoCardText = new() { Text = NoCardMessage, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    public readonly TextBlock NoCardHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center,
+                                                  Text = "Or choose your image, then Save to a folder… makes the disc on this PC, to copy to your card later." };
+    public readonly Button OpenCardButton = new() { Content = "Open card…", Classes = { "primary" }, VerticalAlignment = VerticalAlignment.Center };
+    public readonly Button SaveFolderButton = new() { Content = "Save to a folder…", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    readonly TextBlock _footText = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     readonly Border _resultCard = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), IsVisible = false };
     readonly TextBlock _resultIcon = new() { FontSize = 18, FontWeight = FontWeight.Bold, Width = 24, VerticalAlignment = VerticalAlignment.Top };
     readonly Image _cover = new() { Width = 120, Height = 170, Stretch = Stretch.Uniform };
@@ -65,9 +83,12 @@ public sealed class MakeOnlineWindow : Window
                             Func<OnlineSourceFound, Task<(bool Ok, string Message)>> make,
                             Func<OnlineGame, string, Task<OnlineSurvey>> find,
                             Bitmap? logo = null, Bitmap? tile = null, Func<OnlineGame, string>? name = null,
-                            Func<Task<OnlineGames?>>? refresh = null)
+                            Func<Task<OnlineGames?>>? refresh = null,
+                            Func<bool>? cardOpen = null, Func<Window, Task<string?>>? openCard = null,
+                            Func<OnlineSourceFound, string, Task<(bool Ok, string Message)>>? saveTo = null)
     {
         _art = art; _check = check; _make = make; _find = find; _tile = tile; _refresh = refresh;
+        _cardOpen = cardOpen ?? (() => true); _openCard = openCard; _saveTo = saveTo;
         _name = name ?? (g => Pretty(g.Title));
         Title = "Make Aether Online discs";
         Width = 960; Height = 680; MinWidth = 820; MinHeight = 560;
@@ -80,6 +101,14 @@ public sealed class MakeOnlineWindow : Window
         MakeButton.Click += async (_, _) => await Make();
         FindButton.Click += async (_, _) => await FindIn();
         CheckNewButton.Click += async (_, _) => await CheckForNewGames();
+        OpenCardButton.Click += async (_, _) => await OpenCard();
+        SaveFolderButton.Click += async (_, _) => await SaveFolder();
+        OpenCardButton.IsVisible = openCard != null;
+        SaveFolderButton.Padding = new Thickness(14, 9);
+        NoCardBanner.Bind(Border.BorderBrushProperty, "Warn");
+        NoCardBanner.Bind(Border.BackgroundProperty, "PillBg");
+        NoCardHint.Bind(TextBlock.ForegroundProperty, "Muted");
+        _footText.Bind(TextBlock.ForegroundProperty, "Muted");
         CheckNewButton.IsVisible = refresh != null;
         FindButton.Background = Brushes.Transparent;
         FindButton.BorderThickness = new Thickness(0);
@@ -91,6 +120,72 @@ public sealed class MakeOnlineWindow : Window
         _resultCard.Bind(Border.BorderBrushProperty, "Line");
         Content = Layout(logo);
         OnPicked();
+    }
+
+    /// <summary>Whether a card is open (the main window's, asked each time).</summary>
+    public bool CardOpen => _cardOpen();
+
+    /// <summary>The banner, the footer and the buttons for the card state; the picked game and its checked image stay.</summary>
+    public void RefreshCardState()
+    {
+        bool card = CardOpen;
+        NoCardBanner.IsVisible = !card;
+        _footText.Text = card ? "A disc you make goes into Aether Online on the card when you click Save changes."
+                              : "A disc saved to a folder goes on a card when you copy its AetherOnlineGames folder to the root of the card.";
+        bool ready = Matched != null && !Done;
+        MakeButton.IsVisible = MakeButton.IsEnabled = card && ready;
+        SaveFolderButton.IsVisible = SaveFolderButton.IsEnabled = ready && _saveTo != null;
+        SaveFolderButton.Classes.Set("primary", !card);
+    }
+
+    /// <summary>The banner's "Open card…": the main window's open flow, then this window carries on (null: a card is
+    /// open now; otherwise why not, shown in the banner).</summary>
+    public async Task OpenCard()
+    {
+        if (_openCard == null) return;
+        OpenCardButton.IsEnabled = false;
+        try
+        {
+            string? why = await _openCard(this);
+            NoCardText.Text = why is { Length: > 0 } ? why : NoCardMessage;
+        }
+        finally { OpenCardButton.IsEnabled = true; }
+        RefreshCardState();
+    }
+
+    async Task SaveFolder()
+    {
+        string? dir;
+        if (SaveFolderPrompt != null) dir = await SaveFolderPrompt();
+        else
+        {
+            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Save the disc into this folder on your PC" });
+            dir = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+        }
+        if (dir != null) await SaveToFolder(dir);
+    }
+
+    /// <summary>Makes the matched disc into `dir`/AetherOnlineGames/&lt;game&gt;/ on the PC (written at once, nothing staged).</summary>
+    public async Task SaveToFolder(string dir)
+    {
+        if (Matched is not { } f || Game is not { } g || _saveTo == null) return;
+        MakeButton.IsEnabled = ChooseButton.IsEnabled = SaveFolderButton.IsEnabled = false;
+        ShowResult("…", "Acc2", "Making your disc…", "Applying the patch to a copy of your image.");
+        try
+        {
+            var (ok, message) = await _saveTo(f, dir);
+            if (ok)
+            {
+                Done = true;
+                Matched = null;
+                ShowResult("✓", "Green", $"{_name(g)} is saved on this PC", message);
+                ImageText.Text = "";
+                FindButton.IsVisible = ChooseButton.IsVisible = false;
+                ChooseButton.Content = "Choose your disc image…";
+            }
+            else ShowResult("!", "Warn", "The disc was not made", message);
+        }
+        finally { ChooseButton.IsEnabled = true; RefreshCardState(); }
     }
 
     Control Layout(Bitmap? logo)
@@ -134,6 +229,7 @@ public sealed class MakeOnlineWindow : Window
         _steps.Children.Add(ChooseButton);
         _steps.Children.Add(_resultCard);
         _steps.Children.Add(MakeButton);
+        _steps.Children.Add(SaveFolderButton);
         _steps.Children.Add(FindButton);
         _detail.Children.Add(top);
         _detail.Children.Add(dumpCard);
@@ -150,16 +246,23 @@ public sealed class MakeOnlineWindow : Window
         Grid.SetColumn(rightPane, 1);
         body.Children.Add(leftPane); body.Children.Add(rightPane);
 
+        var bannerText = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { NoCardText, NoCardHint } };
+        var bannerIcon = new TextBlock { Text = "!", FontSize = 18, FontWeight = FontWeight.Bold, Width = 24, VerticalAlignment = VerticalAlignment.Center,
+                                         [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn") };
+        DockPanel.SetDock(bannerIcon, Dock.Left);
+        DockPanel.SetDock(OpenCardButton, Dock.Right);
+        OpenCardButton.Margin = new Thickness(12, 0, 0, 0);
+        NoCardBanner.Child = new DockPanel { Children = { bannerIcon, OpenCardButton, bannerText } };
+
         var close = new Button { Content = "Close", IsDefault = true, IsCancel = true };
         close.Click += (_, _) => Close();
         var foot = new DockPanel { Margin = new Thickness(20, 12) };
         DockPanel.SetDock(close, Dock.Right);
         foot.Children.Add(close);
-        foot.Children.Add(new TextBlock { Text = "A disc you make goes into Aether Online on the card when you click Save changes.", VerticalAlignment = VerticalAlignment.Center,
-                                          TextWrapping = TextWrapping.Wrap, FontSize = 12, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") });
+        foot.Children.Add(_footText);
         var root = new DockPanel();
-        DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
-        root.Children.Add(head); root.Children.Add(foot); root.Children.Add(body);
+        DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(NoCardBanner, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+        root.Children.Add(head); root.Children.Add(NoCardBanner); root.Children.Add(foot); root.Children.Add(body);
         return root;
     }
 
@@ -244,7 +347,7 @@ public sealed class MakeOnlineWindow : Window
         bool on = Game != null;
         _detail.IsVisible = on;
         _empty.IsVisible = !on;
-        if (Game is not { } g) return;
+        if (Game is not { } g) { RefreshCardState(); return; }
         _title.Text = _name(g);
         _cover.Source = CoverOf(g) ?? _tile;
         _cover.Stretch = CoverOf(g) != null ? Stretch.Uniform : Stretch.None;
@@ -265,6 +368,7 @@ public sealed class MakeOnlineWindow : Window
         ChooseButton.Content = "Choose your disc image…";
         ChooseButton.Classes.Set("primary", !soon);
         if (soon) ShowResult("…", "Muted", "Coming soon", "This game's online patch is not published yet. It will appear here when it is.");
+        RefreshCardState();
     }
 
     void ShowList(OnlineGames list) =>
@@ -310,6 +414,7 @@ public sealed class MakeOnlineWindow : Window
     {
         if (Game is not { } g) return;
         Done = false;
+        Matched = null;
         ShowResult("…", "Muted", "Checking your image…", "");
         ImageText.Text = "";
         ToolTip.SetTip(_resultCard, path);
@@ -325,10 +430,9 @@ public sealed class MakeOnlineWindow : Window
             }
             else ShowResult("!", "Warn", "This image won't work", message);
             ChooseButton.Classes.Set("primary", found == null);
-            MakeButton.IsEnabled = MakeButton.IsVisible = found != null;
             ChooseButton.Content = found != null ? "Choose another image…" : "Choose your disc image…";
         }
-        finally { ChooseButton.IsEnabled = true; }
+        finally { ChooseButton.IsEnabled = true; RefreshCardState(); }
     }
 
     async Task FindIn()
@@ -352,8 +456,8 @@ public sealed class MakeOnlineWindow : Window
     /// <summary>Makes the matched disc (staged: Save changes writes it).</summary>
     public async Task Make()
     {
-        if (Matched is not { } f || Game is not { } g) return;
-        MakeButton.IsEnabled = ChooseButton.IsEnabled = false;
+        if (Matched is not { } f || Game is not { } g || !CardOpen) return;
+        MakeButton.IsEnabled = ChooseButton.IsEnabled = SaveFolderButton.IsEnabled = false;
         ShowResult("…", "Acc2", "Making your disc…", "Applying the patch to a copy of your image.");
         try
         {
@@ -368,12 +472,8 @@ public sealed class MakeOnlineWindow : Window
                 MakeButton.IsVisible = FindButton.IsVisible = ChooseButton.IsVisible = false;
                 ChooseButton.Content = "Choose your disc image…";
             }
-            else
-            {
-                ShowResult("!", "Warn", "The disc was not made", message);
-                MakeButton.IsEnabled = true;
-            }
+            else ShowResult("!", "Warn", "The disc was not made", message);
         }
-        finally { ChooseButton.IsEnabled = true; }
+        finally { ChooseButton.IsEnabled = true; RefreshCardState(); }
     }
 }
