@@ -351,7 +351,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'linktest/lt.c')), "R11's Saturn C sources are not in our variant yet")
 class CCodec(unittest.TestCase):
     """linktest/lt.c (the Saturn's) against lt_pack and LtParser, both ways."""
 

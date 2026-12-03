@@ -341,7 +341,7 @@ class Start(Rooms):
         d = self.make("D")
         self.until(lambda: self.room_of(d, a) is not None, 30, "D lists the room")
         self.until(lambda: self.room_of(d, a).playing, 5, "D sees it playing")
-        self.assertEqual(d.rooms.join(self.room_of(d, a).rid), (0, 0))   # Aether: joins mid-game, watching
+        self.assertEqual(d.rooms.join(self.room_of(d, a).rid), (0, 0))   # joins mid-game, watching
         self.until(lambda: d.hid in a.rooms.room().members, 5, "D is in")
         self.assertTrue(a.rooms.room().detached(d.hid))
         self.assertNotIn(d.hid, a.rooms.room().start["plays"])
@@ -860,7 +860,6 @@ class SlowCallBack(Rooms):
         self.assertEqual(a.lobby_state(), sb.LB_GONE_LEFT)
 
 
-@unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "sbc.c")), "R11's Saturn C sources are not in our variant yet")
 class RoomsC(Rooms):
     """sbc.c's room calls (csbc_main.c) against a real Helper: every page, and the STATE gens."""
     @classmethod

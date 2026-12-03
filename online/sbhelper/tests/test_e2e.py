@@ -439,7 +439,7 @@ class Group(E2E):
 
         log = [(q["action"], q["port"] if "port" in q else "") for q in self.mm.log]
         self.assertNotIn("timeout", [x[0] for x in log[:2]])
-        self.assertEqual([q["gameID"] for q in self.mm.log], [sb.DEFAULT_ROOM] * len(self.mm.log))
+        self.assertEqual([q["gameID"] for q in self.mm.log], ["-1"] * len(self.mm.log))
         print("\nmatchmaker requests:", " ".join(x[0] for x in log))
 
 
@@ -1051,7 +1051,7 @@ class Lobby(LobbyE2E):
 
     def test_six_players_one_lobby_off_and_the_hub_leaving(self):
         g = self.group(6)
-        self.assertEqual({q["gameID"] for q in self.mm.log}, {sb.DEFAULT_ROOM})
+        self.assertEqual({q["gameID"] for q in self.mm.log}, {"-1"})
         self.assertTrue({q["action"] for q in self.mm.log} <= {"match", "wait", "status", "timeout"})
         for h, s in g:
             self.assertNotIn("FIND", h.log())
@@ -1268,11 +1268,10 @@ class Restart(E2E):
 
 
 class Room(unittest.TestCase):
-    """The lobby room is R11's -1, which no dial string can reach (user, 2026-12-02: one helper shared with switchboard;
-    Aether's earlier 69 is gone)."""
+    """The default room is one the server takes and no Saturn dial string (#0xx#, #1xx#) can reach."""
 
     def test_default_room(self):
-        self.assertEqual(sb.DEFAULT_ROOM, "-1")
+        self.assertIsNone(re.fullmatch(r"\d\d", sb.DEFAULT_ROOM))
         mm = Matchmaker()
         try:
             m = sb.HttpMatchmaker(mm.url)

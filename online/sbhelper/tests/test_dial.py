@@ -29,7 +29,6 @@ def body(path, name):
     return m.group(1)
 
 
-@unittest.skipUnless(os.path.exists(os.path.join(REPO, "main.c")), "R11's Saturn C sources are not in our variant yet")
 class Sequence(unittest.TestCase):
     def test_each_helper_dial_opens_resets_then_dials(self):
         for path, name in DIALS:
@@ -47,7 +46,6 @@ class Sequence(unittest.TestCase):
             self.assertEqual(dialing, sorted(n for p, n in DIALS if p == path), path)
 
 
-@unittest.skipUnless(os.path.exists(os.path.join(REPO, "main.c")), "R11's Saturn C sources are not in our variant yet")
 class CReset(unittest.TestCase):
     """nlc_modem_reset on the host against a scripted modem."""
 
