@@ -110,7 +110,7 @@ typedef uint16_t cmd_t[4];
 // SAT_HIRQ_WAIT_CAP is declared in satiator.h: see its comment there for provenance (unverified,
 // generous, pending S3's measured SD/HIRQ timings) and why it is visible outside this file.
 volatile s_diag_t s_diag;
-volatile s_trace_t s_trace;   // satiator.h: the last commands and the files open (local change)
+volatile s_cmdlog_t s_cmdlog;   // satiator.h: the last commands and the files open (local change)
 void (*s_wait_fn)(volatile uint16_t *hirq, uint16_t bit);   // satiator.h (local change, UPSTREAM.md)
 static int tmo(const uint16_t *cr) {   // a timed-out wait, counted for the hang watchdog (satiator.h s_diag)
     s_diag.tmo++;
@@ -136,9 +136,9 @@ static int exec_cmd(cmd_t cr, uint16_t wait) {
     // handler of ours touches the CD block (om_audio_vblank / om_v2_vblank: SCSP and VDP2 only).
     SAT_IRQ_RESTORE(sr);
 
-    s_trace.at = (uint8_t)((s_trace.at + 1u) & (S_TRACE_N - 1u));   // satiator.h s_trace
-    s_trace.cmd[s_trace.at] = cr[0];
-    s_trace.path[s_trace.at][0] = 0;
+    s_cmdlog.at = (uint8_t)((s_cmdlog.at + 1u) & (S_CMDLOG_N - 1u));   // satiator.h s_cmdlog
+    s_cmdlog.cmd[s_cmdlog.at] = cr[0];
+    s_cmdlog.path[s_cmdlog.at][0] = 0;
     s_diag.busy = cr[0];   // the wait is the card's time (satiator.h s_diag.busy); an answer clears it
     n = SAT_HIRQ_WAIT_CAP;
     while (!(CDB_REG_HIRQ & HIRQ_CMOK)) {
@@ -174,7 +174,7 @@ static inline int get_stat(void) {
 }
 
 static void __attribute__((noinline, cold, optimize("Os"))) trace_up(const char *s, int len) {
-    volatile char *t = s_trace.path[s_trace.at];   // satiator.h s_trace: what went up (a path's end, mostly)
+    volatile char *t = s_cmdlog.path[s_cmdlog.at];   // satiator.h s_cmdlog: what went up (a path's end, mostly)
     int i;
     if (len > 7) { s += len - 7; len = 7; }
     for (i = 0; i < len; i++) t[i] = s[i] >= 32 && s[i] < 127 ? s[i] : '.';
@@ -264,13 +264,13 @@ int s_open(const char *filename, int flags) {
     if (rc < 0)
         return rc;
     simplecall(c_open, 0, flags, strlen(filename));
-    if (++s_trace.open > s_trace.open_max) s_trace.open_max = s_trace.open;   // satiator.h s_trace
+    if (++s_cmdlog.open > s_cmdlog.open_max) s_cmdlog.open_max = s_cmdlog.open;   // satiator.h s_cmdlog
     return sat_result[3];   // handle
 }
 
 // Close a file descriptor
 int s_close(int fd) {
-    if (s_trace.open) s_trace.open--;   // sent: the card's handle is gone or never will be (satiator.h s_trace)
+    if (s_cmdlog.open) s_cmdlog.open--;   // sent: the card's handle is gone or never will be (satiator.h s_cmdlog)
     simplecall(c_close, fd, 0, 0);
     return 0;
 }

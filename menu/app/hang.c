@@ -67,16 +67,16 @@ static __attribute__((cold, noinline, optimize("Os"))) void trace(int on)
     uint32_t v[2];
     char lab[12];
     int i;
-    for (i = 0; i < S_TRACE_N; i++) {
-        unsigned at = (s_trace.at + 1u + (unsigned)i) & (S_TRACE_N - 1u);
+    for (i = 0; i < S_CMDLOG_N; i++) {
+        unsigned at = (s_cmdlog.at + 1u + (unsigned)i) & (S_CMDLOG_N - 1u);
         int k;
-        for (k = 0; k < 7 && s_trace.path[at][k]; k++) lab[k] = s_trace.path[at][k];
+        for (k = 0; k < 7 && s_cmdlog.path[at][k]; k++) lab[k] = s_cmdlog.path[at][k];
         lab[k] = 0;
-        v[0] = s_trace.cmd[at];
+        v[0] = s_cmdlog.cmd[at];
         row(5 + i, k ? lab : "-", v, on);               /* "INE.IDX 00009100" */
     }
-    v[0] = s_trace.open; v[1] = s_trace.open_max;
-    row(5 + S_TRACE_N, "FILES", v, on ? 2 : 0);          /* open now, at most */
+    v[0] = s_cmdlog.open; v[1] = s_cmdlog.open_max;
+    row(5 + S_CMDLOG_N, "FILES", v, on ? 2 : 0);          /* open now, at most */
 }
 
 __attribute__((cold, noinline, optimize("Os"))) void om_hang_reclear(void)
