@@ -117,7 +117,7 @@ In a room you can be in one of three places:
 - **Watch:** stay in the room without a seat. You keep watching, even when a seat frees up.
 - **Wait your turn:** join the wait line, and you get the next free seat when a game ends.
 
-Switch any time: press A on yourself and pick **Watch**, **Join the wait line** or **Leave the wait line** (on an open seat, **Take this seat**). The host can move people between seats, watching and the line, even during a game from the phone page. Anyone who joins while a game is running watches until the next game.
+Switch any time: press A on yourself and pick **Watch**, **Join the wait line** or **Leave the wait line** (on an open seat, **Take this seat**). The host can move people between seats and watching, even during a game from the phone page. Anyone who joins while a game is running watches until the next game.
 
 ### Online games
 
@@ -138,6 +138,7 @@ Every Saturn in the room needs the same online version of the game, watchers too
 - A Saturn NetLink modem, and the Satiator with Aether 0.3.
 - A DreamPi (or a PC running the NetLink tunnel) with the Aether helper, installed by the Card Manager (see [Set up the helper](#set-up-the-helper)). Aether dials **7926**, the same number as R11's switchboard.
 - Your own disc image of each online game, turned into its online disc by the Card Manager.
+- Most home routers need nothing set up. If other players can't link to you, forward UDP port 20011 to your DreamPi (or the PC running the helper).
 
 ### Set up the helper
 
@@ -162,7 +163,7 @@ The helper is a small program that answers your Saturn's call. It runs on your D
 
 ![Set up Aether Online on this computer](docs/images/setup-this-computer.gif)
 
-Afterwards, **Manage** shows the helper's status, and can test, update or uninstall it. The helper keeps dial code 7926 in place, updates itself (never during a call or a game), and the wizard shows your phone page's exact link.
+Afterwards, **Manage** shows the helper's status, and can test, update or uninstall it. The helper keeps dial code 7926 in place, **Manage > Update helper** brings it up to date, and the wizard shows your phone page's exact link.
 
 ### Making online discs
 
@@ -405,7 +406,7 @@ Press A+B+C+Start. The game goes on for the others; if you're the host, it ends 
 
 **34. Can I watch instead of play? What is the wait line?**
 
-Yes. Press A on yourself and pick **Watch**: you stay in the room without a seat, even when one frees up. To play next, pick **Join the wait line** instead: when a game ends, the next free seat is yours. You can switch any time, the host can move you, and anyone who joins during a game watches until the next one. Watchers and the line need the online disc too. See [Play, watch or wait your turn](#play-watch-or-wait-your-turn).
+Yes. Press A on yourself and pick **Watch**: you stay in the room without a seat, even when one frees up. To play next, pick **Join the wait line** instead: when a game ends, the next free seat is yours. You can switch any time, the host can move you between a seat and watching, and anyone who joins during a game watches until the next one. Watchers and the line need the online disc too. See [Play, watch or wait your turn](#play-watch-or-wait-your-turn).
 
 **35. How do I install the helper on my DreamPi?**
 
@@ -413,7 +414,7 @@ In the Card Manager, click **Set up Aether Online**, pick **DreamPi**, enter its
 
 **36. Can I use R11's switchboard helper instead?**
 
-Yes. Aether and switchboard both dial 7926 and share one helper per household. If R11's helper is already on your DreamPi, the setup reuses it and doesn't install a second one. Some of Aether's extras (pings, going back to the room after a game, hourly updates) then wait until R11's helper has them.
+Yes. Aether and switchboard both dial 7926 and share one helper per household. If R11's helper is already on your DreamPi, the setup reuses it and doesn't install a second one. Some of Aether's extras (pings, going back to the room after a game) then wait until R11's helper has them.
 
 **37. What is the phone page?**
 
