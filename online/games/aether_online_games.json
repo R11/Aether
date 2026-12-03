@@ -72,18 +72,18 @@
       ],
       "build": {
         "name": "K10a",
-        "track01_md5": "d13f152b09691de5ce887334e4c74251"
+        "track01_md5": "a9958814fae2ba822c1725049ec5102c"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/keriotosse-4p.bps",
-          "patch_crc32": "1A3A7E77",
+          "patch_crc32": "32FD0718",
           "source": {
             "crc32": "E18A109A",
             "size": 86360736
           },
           "target": {
-            "crc32": "7BF6E022",
+            "crc32": "4C84E76C",
             "size": 89510064
           },
           "file": "Keriotosse! 4P (Japan) (Track 01).bin"
@@ -118,18 +118,18 @@
       ],
       "build": {
         "name": "SBDHL",
-        "track01_md5": "e4812521999ea72f4fc97054157f3655"
+        "track01_md5": "4adff8da6a3f2b270cf01c0823f27e8b"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/die-hard-arcade-2p.bps",
-          "patch_crc32": "B8F65F2A",
+          "patch_crc32": "29FF30C8",
           "source": {
             "crc32": "838D0A5E",
             "size": 66081792
           },
           "target": {
-            "crc32": "3145A67C",
+            "crc32": "63D9E214",
             "size": 68685456
           },
           "file": "Die Hard Arcade 2P (USA) (Track 01).bin"
@@ -163,18 +163,18 @@
       ],
       "build": {
         "name": "SBWH4",
-        "track01_md5": "e4a9aaf4aa600c4604fbf8b612939713"
+        "track01_md5": "d8fdbab13cfc5bec9ea9202e2fe5402e"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/winter-heat-4p.bps",
-          "patch_crc32": "F6E62697",
+          "patch_crc32": "3337A832",
           "source": {
             "crc32": "5414BE52",
             "size": 57442896
           },
           "target": {
-            "crc32": "4BB4463B",
+            "crc32": "3E7EAF9D",
             "size": 60051264
           },
           "file": "Winter Heat 4P (USA) (Track 01).bin"
@@ -206,28 +206,49 @@
       "patches": []
     },
     {
-      "match_id": "51311219",
-      "title": "WARCRAFT II XBAND",
+      "match_id": "9173E2B8",
+      "title": "WARCRAFT II 2P",
       "title_keys": [
-        "WARCRAFT II XBAND"
+        "WARCRAFT II 2P"
       ],
       "seats": 2,
       "min_players": 2,
       "per_saturn": 1,
-      "mode": "relay",
-      "folder": "WarCraft II XBAND (USA)",
+      "mode": "lockstep",
+      "folder": "WarCraft II 2P (USA)",
       "base": [
         {
           "product": "T-5023H",
           "region": "U",
-          "version": "V1.000"
+          "version": "V1.000",
+          "redump": "WarCraft II - The Dark Saga (USA)",
+          "track01": {
+            "size": 617084832,
+            "crc32": "6C5F7FA0",
+            "md5": "634edb3622c00b75f55bbcf8d377420e",
+            "sha1": "7401eed90fa01795266ef68beb306cc31c9747af"
+          }
         }
       ],
       "build": {
-        "name": "RC2",
-        "track01_md5": "5c03a0c3748e338d2cadc5173dd3dbe6"
+        "name": "WC2 2P (RC2 on the lockstep wire)",
+        "track01_md5": "82475d7c613f6c3d325e5b3c0b403bb0"
       },
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/warcraft-ii-2p.bps",
+          "patch_crc32": "01B6B93B",
+          "source": {
+            "crc32": "6C5F7FA0",
+            "size": 617084832
+          },
+          "target": {
+            "crc32": "48255877",
+            "size": 622179264
+          },
+          "file": "WarCraft II 2P (USA) (Track 01).bin"
+        }
+      ]
     },
     {
       "match_id": "B7F17C39",
@@ -256,18 +277,18 @@
       ],
       "build": {
         "name": "val12 3P",
-        "track01_md5": "f7231cf3b5e29c05ffaadc49d734eff0"
+        "track01_md5": "f61975ec32dbe86bc98ecc0a1d14185b"
       },
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/three-dirty-dwarves-3p.bps",
-          "patch_crc32": "1554E8D1",
+          "patch_crc32": "B63D5726",
           "source": {
             "crc32": "A68779B5",
             "size": 190095696
           },
           "target": {
-            "crc32": "DA7E8A01",
+            "crc32": "CAA8AF9B",
             "size": 193412016
           },
           "file": "Three Dirty Dwarves 3P (USA) (Track 01).bin"
