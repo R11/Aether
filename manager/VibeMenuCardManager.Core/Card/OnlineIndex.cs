@@ -32,7 +32,7 @@ public static partial class OnlineIndex
         "Lobby\tWhere you land online. Rooms left, free players right.\n" +
         "Room\tUp to 12 people. The game sets how many play; the rest watch.\n" +
         "Host\tPicks the game, starts and ends it, can remove players.\n" +
-        "Seat\tA player slot in this game. Pick your own with Y.\n" +
+        "Seat\tA player slot in this game. A on an open seat takes it.\n" +
         "Ready\tSet to start.\n" +
         "Watching\tIn the room, not playing this game. Needs the game.\n" +
         "Private\tInvite only.\n" +

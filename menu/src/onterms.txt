@@ -1,7 +1,7 @@
 Lobby	Where you land online. Rooms left, free players right.
 Room	Up to 12 people. The game sets how many play; the rest watch.
 Host	Picks the game, starts and ends it, can remove players.
-Seat	A player slot in this game. Pick your own with Y.
+Seat	A player slot in this game. A on an open seat takes it.
 Ready	Set to start.
 Watching	In the room, not playing this game. Needs the game.
 Private	Invite only.

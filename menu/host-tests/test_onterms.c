@@ -28,7 +28,7 @@ int main(void)
     uint8_t i;
     int bad = 0;
     load_file();
-    CHECK_INT(s_size, 1127);                                /* the text as it was in the code, byte for byte */
+    CHECK_INT(s_size, 1133);                                /* the text that was in the code (Seat now names A) */
     CHECK_INT(om_term_count(), 20);
     CHECK_STR(om_term_at(0)->term, "Lobby");
     CHECK(om_term_at(20) == 0);
@@ -60,7 +60,7 @@ int main(void)
     CHECK_STR(om_term_line("Watching"), "In the room, not playing this game. Needs the game.");
     CHECK_STR(om_term_line("Seat"), "");
     om_terms_load(f_rd, s_size, (uint8_t)om_terms_want());
-    CHECK_STR(om_term_line("Seat"), "A player slot in this game. Pick your own with Y.");
+    CHECK_STR(om_term_line("Seat"), "A player slot in this game. A on an open seat takes it.");
     CHECK_INT(s_misaligned, 0);
     /* no file on the card: one line says so */
     CHECK_INT(om_terms_load(f_rd, 0, 0), -1);
