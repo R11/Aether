@@ -2,7 +2,7 @@
  * tdd3_logic.h -- the three-console rules as pure logic (no addresses), shared by hook.c and host_test.c.
  *
  * One player per Saturn: each console sends its own pad; the helper puts console k's pad in seat k, and every console
- * plays seat k's pad as player k (P1..P3) through Joe's tl_pad_write (tdd_logic.h), so the game's pad block is
+ * plays seat k's pad as player k (P1..P3) through val12's tl_pad_write (tdd_logic.h), so the game's pad block is
  * compacted exactly as val12 writes it. A seat with no console at the start (the helper sends LS_ABSENT at run 0) and
  * every seat past the session's count is an unplugged pad for the session. A player who holds A+B+C+Start leaves
  * (R11's leave, switchboard becbe1f): our packets say LEAD 0x80, and the helper ends the game for everyone when that
@@ -61,7 +61,7 @@ static inline ls_u16 t3_from_wire(ls_u32 w)
     return (ls_u16)g;
 }
 
-/* This console's pad in the game's format: Saturn port 1's, else port 2's (Joe's tl_capture of the parsed block). */
+/* This console's pad in the game's format: Saturn port 1's, else port 2's (val12's tl_capture of the parsed block). */
 static inline ls_u16 t3_local(const tl_u32 pres[2], const tl_u32 btn[2])
 {
     return (ls_u16)((pres[0] ? btn[0] : pres[1] ? btn[1] : 0) & TL_BUTTONS);

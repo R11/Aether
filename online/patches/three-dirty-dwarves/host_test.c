@@ -1,4 +1,4 @@
-/* host_test.c -- the hook's pure logic (ls_wire.h, tdd3_logic.h over Joe's tdd_logic.h) on the host, driven by
+/* host_test.c -- the hook's pure logic (ls_wire.h, tdd3_logic.h over val12's tdd_logic.h) on the host, driven by
  * test_hook.py: one command per line on stdin, one answer line per command on stdout. */
 #include <stdio.h>
 #include <string.h>

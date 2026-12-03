@@ -4,7 +4,7 @@ CC      = $(SATURN_SDK_ROOT)/bin/sh-elf-gcc
 OBJCOPY = $(SATURN_SDK_ROOT)/bin/sh-elf-objcopy
 OBJDUMP = $(SATURN_SDK_ROOT)/bin/sh-elf-objdump
 NM      = $(SATURN_SDK_ROOT)/bin/sh-elf-nm
-# -mhitachi: Joe's glue and the game (Hitachi SHC) keep MACH/MACL across calls (D25).
+# -mhitachi: eaudunord's glue and the game (Hitachi SHC) keep MACH/MACL across calls (D25).
 CFLAGS  = -m2 -mhitachi -Os -fomit-frame-pointer -ffreestanding -fno-common -fno-tree-loop-distribute-patterns \
           -Wall -Wextra $(EXTRA)
 

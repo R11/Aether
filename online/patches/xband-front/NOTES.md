@@ -1,10 +1,10 @@
 # XBAND builds behind the Aether front end (relay discs)
 
-Joe's XBAND builds of Die Hard Arcade (H8), Winter Heat (W17), Gungriffon II (G5) and WarCraft II (RC2) boot our
+The XBAND builds of Die Hard Arcade (H8), Winter Heat (W17), Gungriffon II (G5) and WarCraft II (RC2) boot our
 Aether front end (`online/front`, R11's switchboard restyled) where XBAND OS used to be. The game, its XBAND port and
 Sega's network library (XBLIBNET, dispatch lib+0x80) run unchanged; the call goes through the Aether helper's relay.
 The front end and the launch it does are **R11's** (switchboard `xos_launch.c`, `notes/h7-handover.md`); the XBAND
-builds are **Joe's**.
+builds of H8, W17 and G5 are **eaudunord's**.
 
 ## Build
 

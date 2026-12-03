@@ -2,7 +2,7 @@
  * chan.h -- the XBAND exchange over R11's lockstep wire, for two consoles: pure logic, built by lib.c for the Saturn
  * and by host_test.c on the host.
  *
- * Joe's glue (xbandpatcher glue/lockstep.c, RC2 ba6dc0b) calls XBExchangeGameData once per exchange with a 12-byte
+ * RC2's glue (xbandpatcher glue/lockstep.c, RC2 ba6dc0b) calls XBExchangeGameData once per exchange with a 12-byte
  * packet and takes back the pair (master's, slave's) of the exchange q calls earlier: the tags must be step - q, our
  * own packet must come back unchanged, and nothing may be lost, repeated or reordered (XBLIBNET resends; XBLIB.DOC).
  * R11's wire is a pad wire: a run the helper did not get is played as the run before, and a delay change repeats a

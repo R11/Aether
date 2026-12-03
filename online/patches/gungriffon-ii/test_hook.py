@@ -412,7 +412,7 @@ DISC, SRCDISC, SWB = (os.environ.get(k) for k in ("G5_DISC", "G5_SRC", "G5_SWB")
                      "needs G5_DISC (the built cue), G5_SRC (the G5 cue), G5_SWB (R11's checkout) and build/")
 class Layout(unittest.TestCase):
     """The built disc against G5: only /GAME2/0's sites and hook image and GAMEINFO's title changed; every site holds
-    this hook's entry; the hook sits in Joe's transport code and nothing kept points into it."""
+    this hook's entry; the hook sits in eaudunord's transport code and nothing kept points into it."""
 
     @classmethod
     def setUpClass(cls):

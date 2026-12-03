@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""mkg5.py: the Gungriffon II 2P online disc (R11's lockstep wire) from Joe's Gungriffon II XBAND build G5 (Track 01
+"""mkg5.py: the Gungriffon II 2P online disc (R11's lockstep wire) from eaudunord's Gungriffon II XBAND build G5 (Track 01
 md5 3525980b0686cd79bc37107a49f887ed).
 
   python mkg5.py G5.cue OUTDIR --switchboard R11_SWITCHBOARD_CHECKOUT [--image front.bin] [--hook build]
 
-1. /GAME2/0 (Joe's stub, retail /0 and his glue, which the stub copies to 0x002EC000): the stub's record-check call
+1. /GAME2/0 (eaudunord's stub, retail /0 and his glue, which the stub copies to 0x002EC000): the stub's record-check call
    and the glue game layer's 11 pool words into his modem transport (exchange x3, connect, open x4, pump x2, VBL
    service) are checked against G5's words and pointed at this hook's entries; the hook replaces his transport's code
    (0x002EC400-0x002EE1FF, file 0x4400-0x61FF), zeros after it; the IP block's CD wait (0x060037BC, file 0x97BC, 12
@@ -32,7 +32,7 @@ TITLE = b"GUNGRIFFON II 2P"
 MAILBOX = 0x06005FFC
 FRONT = HERE.parent.parent / "front" / "build" / "switchboard.bin"
 GLUE, GLUE_OFF, GLUE_LEN = 0x002EC000, 0x4000, 0x4000      # the stub copies file 0x4000-0x7FFF here
-HOOK_BASE, HOOK_END = 0x002EC400, 0x002EE200               # Joe's transport code; the game layer starts at 0x002EE200
+HOOK_BASE, HOOK_END = 0x002EC400, 0x002EE200               # eaudunord's transport code; the game layer starts at 0x002EE200
 STUB_LOAD = 0x06009000                                      # FLD_KNL loads /GAME2/0 here (stub pools are PC-relative)
 
 # (address, G5's word, the hook entry). Address: 0x0600xxxx = the stub (file +addr-0x06009000), 0x002Exxxx = glue.
@@ -48,7 +48,7 @@ SITES = [
     (0x002EE990, 0x002ED44C, "_g5_open"),
     (0x002EE9AC, 0x002EDD80, "_g5_pump"),       # the config loop
     (0x002EEBC0, 0x002EDD80, "_g5_pump"),       # the barrier loop (0x002EEB6C)
-    (0x002EE3D8, 0x002EDCB4, "_g5_vbl"),        # Joe's VBL chain (0x002EE380)
+    (0x002EE3D8, 0x002EDCB4, "_g5_vbl"),        # eaudunord's VBL chain (0x002EE380)
 ]
 # The IP's CD wait (retail IP code in /GAME2/0's IP block, file 0x8000 -> 0x06002000): its first 12 bytes become
 # mov.l @(4,pc),r0 / jmp @r0 / nop / nop / .long _g5_cdwait (the caller's PR is kept, so the hook returns to it).
@@ -78,7 +78,7 @@ HW_FILES = sorted({h[0] for h in HALFWORDS})
 def cdwait_bytes(sym):
     return bytes.fromhex("D001402B00090009") + struct.pack(">I", sym["_g5_cdwait"])
 # G5's own words that point into the hook's range and are not calls (measured: G5 /GAME2/0): bytes that decode as a
-# branch, and one pool word of a transport routine only Joe's dispatch table (0x002EC080) reaches, which nothing
+# branch, and one pool word of a transport routine only eaudunord's dispatch table (0x002EC080) reaches, which nothing
 # kept loads. They stay as G5 has them.
 KNOWN = [(0x002EC002, 0x002ECAB0),      # the record area's file bytes (the record is written over them at boot)
          (0x002EC3A0, 0x002ECBB4),      # dispatch entry 8 (0x002EC38C)'s pool: the table has no caller left

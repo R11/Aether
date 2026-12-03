@@ -1,6 +1,6 @@
 # Three Dirty Dwarves (USA): three Saturns online (Aether Online, R11's lockstep)
 
-Three consoles, one player each: console k's pad is P*k*. Built on **LikeAGFeld's and Joe's Three Dirty Dwarves
+Three consoles, one player each: console k's pad is P*k*. Built on **the Three Dirty Dwarves
 XBAND port val12** (xbandpatcher `146db3d`, `games/three_dirty_dwarves.yaml`, build_id 3DD1000C; disc Track 1 md5
 `d90aadb743651196713b5780a5bb7639`, the same bytes as the user's card copy `!_NET LINK EXPERIMENTAL\ThreeDirtyDwarves
 XBAND_val12`). val12 is the newest 3DD gameplay build: the only later 3DD disc (`3dd_xbl2`, branch `xblobby-return`)
@@ -29,7 +29,7 @@ val12 left alone (the sync read loop's, below): 46 sites.
 
 | val12 site(s) | here |
 |---|---|
-| frame sync 0x0602E8F4, VBL-IN 0x0602904C, SMPC parser 0x0602EC0C, FS init 0x06028E54 | hook entries: bring-up at the first frame, one `ls_step` per frame, the VBL drains the UART and keeps the line alive, the parser gate (Joe's `tl_gate`) |
+| frame sync 0x0602E8F4, VBL-IN 0x0602904C, SMPC parser 0x0602EC0C, FS init 0x06028E54 | hook entries: bring-up at the first frame, one `ls_step` per frame, the VBL drains the UART and keeps the line alive, the parser gate (val12's `tl_gate`) |
 | 11 load-by-name words, LOGO load 0x06028E7C, DUKSEGA load/post-video | one old-run STALL before each load; the ending quit; the INTRO skip (val12 `tl_video_skip`) |
 | (not val12's) 0x06037818, GFS_NwExecOne in the sync read loop 0x060377B4 (every GFS_Load/Fread: the stage and DUKSEGA loads, all with SR.I = 15) | the masked-field clock: the FIFO read and a keepalive every 15 fields however long the load (below) |
 | pause loops, CONTINUE, exit request, LOGO soft reset, pad resets, cdgate (0BOOT + STAGE14), R1 fade (0x0602E950/54) | val12's rules, unchanged |
@@ -190,5 +190,5 @@ val12 left alone (the sync read loop's, below): 46 sites.
 
 ## Credits
 
-LikeAGFeld (the user) and Joe: the Three Dirty Dwarves XBAND port (val12), its hook sites, pad logic, cdgate and R1
+The Three Dirty Dwarves XBAND port (val12): its hook sites, pad logic, cdgate and R1
 fixes, reused here. R11: the switchboard, the lockstep wire and the hook pattern.

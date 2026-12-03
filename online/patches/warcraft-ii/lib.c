@@ -1,8 +1,8 @@
 /*
  * lib.c -- WarCraft II (USA) for two Saturns on R11's lockstep system (Aether Online): an XBAND game library.
  *
- * Built on Joe's and LikeAGFeld's WarCraft II XBAND port RC2 (xbandpatcher ba6dc0b, glue/ports/warcraft2): the game,
- * the port and Joe's glue run byte for byte as RC2 has them. The glue reaches the network only through XBLIBNET's
+ * Built on the WarCraft II XBAND port RC2 (xbandpatcher ba6dc0b, glue/ports/warcraft2): the game,
+ * the port and RC2's glue run byte for byte as RC2 has them. The glue reaches the network only through XBLIBNET's
  * dispatch table at lib + 0x80 (glue/xband_api.h, R29), so this file takes the library's place at 0x002D0200 and
  * answers the same calls: every exchange the glue makes (bring-up, barriers, port syncs, keepalives, the exit protocol,
  * the game's own message stream) goes up to the console's Aether helper as one slot of R11's wire and comes back in

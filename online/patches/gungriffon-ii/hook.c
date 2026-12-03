@@ -1,10 +1,10 @@
 /*
  * hook.c -- Gungriffon II (Japan) for two Saturns on R11's lockstep system (Aether Online).
  *
- * Built on Joe's Gungriffon II XBAND build G5: its glue (/GAME2/0 file 0x4000-0x7FFF, copied to 0x002EC000) is an
+ * Built on eaudunord's Gungriffon II XBAND build G5: its glue (/GAME2/0 file 0x4000-0x7FFF, copied to 0x002EC000) is an
  * XBLIBNET look-alike whose game layer (0x002EE200-0x002EEC9F) makes three 8-byte exchanges through its own modem
  * transport: battle (0x002EE498, once a ROBSYS frame), menu (0x002EE6D8, every /2 pad read) and config (0x002EE83C, the
- * loadouts at a versus start). Joe's game layer, his trampolines into the game and every check of his stay; what
+ * loadouts at a versus start). eaudunord's game layer, his trampolines into the game and every check of his stay; what
  * changes is the transport: each exchange is one lockstep run, this console's 2-byte word up and both seats' words
  * back in the run's bundle (R11's wire, ls_wire.h), turned back into the two 8-byte packets his layer checks
  * (g5_logic.h). The hook lives in his transport's code, which nothing calls any more (mkg5.py's ledger).
@@ -15,7 +15,7 @@
  *   g5_open    open (4 pool words): no transport to open; the glue's pipeline depth stays 0 (the helper delays)
  *   g5_xbattle / g5_xmenu / g5_xconfig  the three exchanges, unmasked
  *   g5_pump    the glue's wait loops (config, barrier), unmasked
- *   g5_vbl     the VBL service (0x002EE3D8), in Joe's VBL interrupt chain once connected
+ *   g5_vbl     the VBL service (0x002EE3D8), in eaudunord's VBL interrupt chain once connected
  *   g5_cdwait  the IP's CD wait (0x060037BC, jumped to from its first instruction), masked or not
  * NOTES.md has the rules and the evidence.
  */
@@ -255,7 +255,7 @@ static const u32 *__attribute__((noinline)) step(u32 word, u32 hash)
 
 /* ----------------------------------------------------------------- entries -- */
 
-/* The stub's record check. A lockstep launch (START's seed 4C530202 in the mailbox): the record Joe's layer reads,
+/* The stub's record check. A lockstep launch (START's seed 4C530202 in the mailbox): the record eaudunord's layer reads,
  * as a network game; the seat comes from the hello. Anything else is not this disc's launch: the stub stops (as G5
  * does without XBAND OS's record). */
 u32 g5_record(u32 lib)
@@ -371,7 +371,7 @@ u32 g5_xmenu(const pkt *tx, pkt *mo, pkt *so)
 
 /* Config: [6700 | round, mode, entry hw0, entry hw1]. Round 0 streams this console's whole table (32 bytes as 64
  * nibbles) and takes the other's; each round then answers from it. The table must not change under the stream. The
- * mode word is not sent: Joe's check (0x002EE928) requires the master's and the slave's to differ in bit 0 only, so the
+ * mode word is not sent: eaudunord's check (0x002EE928) requires the master's and the slave's to differ in bit 0 only, so the
  * other's is this one's with bit 0 flipped. */
 u32 g5_xconfig(const pkt *tx, pkt *mo, pkt *so)
 {
@@ -453,7 +453,7 @@ void g5_pump(void)
     restore_irq(sr);
 }
 
-/* Every field once connected (Joe's VBL chain, 0x002EF000 -> 0x002EE380). */
+/* Every field once connected (eaudunord's VBL chain, 0x002EF000 -> 0x002EE380). */
 void g5_vbl(void)
 {
     g5.fields++;

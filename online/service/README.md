@@ -42,7 +42,7 @@ minutes and restarts DreamPi only when it put a route back and no call is up; ea
 
 ## The PC tunnel
 
-On a PC, the Saturn's NetLink reaches the internet through Joe's `netlink.py` (eaudunord/Netlink, `tunnel/`). It reads
+On a PC, the Saturn's NetLink reaches the internet through eaudunord's `netlink.py` (eaudunord/Netlink, `tunnel/`). It reads
 the dial codes from `netlink_config.ini` beside it (on Linux, `/boot/netlink_config.ini` comes first when there is
 one). `--netlink-dir` / `-NetlinkDir` is that folder: the installer adds this block to the file, and the uninstaller
 takes it out again. `netlink.py` itself is not changed, and its own config updates keep a local `[server:...]` block.

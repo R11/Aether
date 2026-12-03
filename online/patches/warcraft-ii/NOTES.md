@@ -1,6 +1,6 @@
 # WarCraft II (USA): two Saturns online (Aether Online, R11's lockstep)
 
-Two consoles, one player each, as in Joe's XBAND build. Built on **Joe's and LikeAGFeld's WarCraft II XBAND port RC2**
+Two consoles, one player each, as in the XBAND build. Built on **the WarCraft II XBAND port RC2**
 (xbandpatcher `ba6dc0b`, `games/warcraft2.yaml`, `glue/ports/warcraft2`; disc Track 1 md5
 `5c03a0c3748e338d2cadc5173dd3dbe6`, the games list's RC2, built at `W:\xbp_wc2_rc2\out`). The card's
 `WarCraft II XBAND RC1` folder is an earlier build (`55f01ab`), not RC2. The lockstep wire and the hook pattern are
@@ -22,12 +22,12 @@ size) and GAMEINFO (title `WARCRAFT II 2P`, text), then runs R11's `mkdisc.py --
 
 ## What changes, and why: the library, not the game
 
-RC2 needs no game hook for this: Joe's glue reaches the network only through XBLIBNET's dispatch table at lib + 0x80
+RC2 needs no game hook for this: RC2's glue reaches the network only through XBLIBNET's dispatch table at lib + 0x80
 (`glue/xband_api.h`, R29), and every network step it takes is one XBExchangeGameData: the bring-up barriers, the
 setup handshake, load barriers, port syncs, keepalives, the exit protocol and WarCraft II's own message stream (8-byte
 slices, `wc2_net.h`). So `lib.c` takes XBLIBNET's place (the 0x21B0 bytes the stub copies to 0x002D0200) and answers
-the same calls over R11's wire. The game, the port and the glue are byte for byte RC2's: Joe's game logic, his desync
-checks (tag, echo and check word on every exchange; `wc2_desync.h`), his halter and his quit are all unchanged.
+the same calls over R11's wire. The game, the port and the glue are byte for byte RC2's: its game logic, its desync
+checks (tag, echo and check word on every exchange; `wc2_desync.h`), its halter and its quit are all unchanged.
 
 | XBLIBNET call | here |
 |---|---|
@@ -61,7 +61,7 @@ checks (tag, echo and check word on every exchange; `wc2_desync.h`), his halter 
   header over the first 0x80, which the library never reads); the table at lib + 0x80; XBGetInfo's struct at
   lib + 0x200 and the receive count the glue's masked-load drain reads at lib + 0x226/0x227. Bss 0x002E6000-0x002E732C,
   in the stub-zeroed free tail. Rows are 16 bytes, so no index needs a multiply: `build.sh` refuses any multiply or
-  MACH/MACL use in the compiler's assembly (Joe's glue may keep MACL across a call; built `-mhitachi` too).
+  MACH/MACL use in the compiler's assembly (RC2's glue may keep MACL across a call; built `-mhitachi` too).
 - **Match id**: mkdisc's CRC over GAMEINFO, the IP, GAMEINFO's XBLIBNET.BIN and the game's first file /RALLY/0, which
   holds the library: it changes with every library build.
 - **Watchers:** none (WarCraft II has no observer): a console that sees both seats change plays offline.
@@ -72,12 +72,12 @@ R11's hooks say a player's A+B+C+Start as LEAD 0x80 on their up packets (lsnet.h
 that console's pad and ends the game: for everyone when that player is the host (one stop frame, every console reset,
 "back to the room"), else for that console alone. A 12-byte slot holds no pad, so here it is LEAD alone: once the
 glue's quit is done (XBCloseSession: A+B+C+Start, the pause menu's End Scenario or the Rematch prompt's Quit, all
-exchanged by Joe's exit protocol, so both consoles are past its END barrier), `leave()` says LEAD 0x80 on every packet,
+exchanged by RC2's exit protocol, so both consoles are past its END barrier), `leave()` says LEAD 0x80 on every packet,
 steps through the runs the helper still bundles (`run_leave`: the host's stop frame is reached at once), and waits for
 the helper's RESET; the call gone or 720 fields without one (12 s; the host's helper waits at most LS_STOP_S, 8 s, for
 the stop frame) is SYSRES as before. Never before the close: the helper idles a leaving console's slot, which would cut
-the exchanged EXIT short. In a 2-seat game a guest's leave and the host's end the same way (Joe's quit takes both
-consoles out). The game's own A+B+C+Start reset is already Joe's exchanged quit online (RC2's H-X shim on the
+the exchanged EXIT short. In a 2-seat game a guest's leave and the host's end the same way (RC2's quit takes both
+consoles out). The game's own A+B+C+Start reset is already RC2's exchanged quit online (RC2's H-X shim on the
 V-Blank-IN SYS_EXECDMP word and H-END; xbandpatcher glue/ports/warcraft2 NOTES), so no soft reset runs in a session.
 
 **R11's unmodified helper cannot run this disc** (becbe1f, read from its code): LS_WIDTHS is (1, 2), its session file
@@ -115,13 +115,13 @@ Everything below is emulator-tier (Beetle, the modem kit's modelled 16550 and CO
     slots (rewinds 0, gaps 0); the helpers went back on the down line 1 and 6 times, recovered.
   - Play: SAT1 takes Start Game (C confirms), SYNCHRONIZING WITH OPPONENT, then the map on both, play to field 21,000
     (7,700 exchanges), no halt, 0 overruns in play.
-  - Quit, both ways: SAT1's A+B+C+Start at field 18,237 (one run), SAT2's at 21,209 (another): Joe's exit protocol
+  - Quit, both ways: SAT1's A+B+C+Start at field 18,237 (one run), SAT2's at 21,209 (another): RC2's exit protocol
     took both consoles to his quit (phase 9) within 60-90 fields, the library's Close then Hangup reset both (memory
     cleared), and both front ends re-attached to their helpers, back in the room ("SAT1 ended the game - back to the
     room"). The overruns these runs show are all after the quit press, in the reset's boot.
   - Line drop: the first drop run (before the idle rule) halted the survivor: its helper played the cut seat on as an
     idle pad (the 2-console last-seat reset did not fire: "seat 2 (SAT2): left ... it plays on as an idle pad") and
-    Joe's stall watchdog halted SAT1 960 fields later (phase 15). With the idle rule (the final build, match id
+    RC2's stall watchdog halted SAT1 960 fields later (phase 15). With the idle rule (the final build, match id
     9173E2B8): SAT2's call cut and its console stopped at field 6,213 (551 exchanges into the lobby), SAT1 reset 60
     fields later, its front end re-attached ("ended (our Saturn re-attached)"), no halt, 0 overruns in play.
   - Final build (match id 9173E2B8), play and quit: lobby, Start Game, SYNCHRONIZING, the map on both, play to SAT1's
@@ -136,7 +136,7 @@ Everything below is emulator-tier (Beetle, the modem kit's modelled 16550 and CO
   F3F51529, was 9173E2B8) cold on the 7926 front end (422d699), room start, play to 7,500 fields after the library went
   active, then a console holds A+B+C+Start (the rig `leave/rigwc2leave.py`, in the agent's scratch; the modem kit's
   worker takes the helper's hang-up as DCD low).
-  - The host's press (SAT1, field 10,881): Joe's exit protocol, then both libraries' leave (fields 10,937 / 10,990, run
+  - The host's press (SAT1, field 10,881): RC2's exit protocol, then both libraries' leave (fields 10,937 / 10,990, run
     2780); SAT1's helper "the host, ends the game for everyone", every console at the stop frame within 0.7 s; both
     consoles reset 20-21 fields after their leave (the helper's RESET, not the 720-field bound), every helper "left
     its game for the room", and both front ends dialled again into the room. No halt, 0 UART overruns in play.

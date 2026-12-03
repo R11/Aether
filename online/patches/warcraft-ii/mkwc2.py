@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""mkwc2.py: the WarCraft II 2P online disc from the RC2 XBAND disc (Joe's and LikeAGFeld's port, xbandpatcher ba6dc0b;
+"""mkwc2.py: the WarCraft II 2P online disc from the RC2 XBAND disc (the XBAND port, xbandpatcher ba6dc0b;
 Track 01 md5 5c03a0c3748e338d2cadc5173dd3dbe6).
 
   python mkwc2.py RC2.cue OUTDIR --switchboard R11_SWITCHBOARD_CHECKOUT --image FRONT_END.bin
 
 1. /RALLY/0's library segment (the 0x21B0 bytes the stub copies to 0x002D0200, XBLIBNET relocated there) becomes
-   build/lib.bin, padded with zeros: the game, the port and Joe's glue are untouched.
+   build/lib.bin, padded with zeros: the game, the port and RC2's glue are untouched.
 2. The stub's zero entry for the LWRAM tail above the glue (0x002E5DB0, 0x1A250) starts 16 bytes later, so the front
    end's mailbox (0x002E5DB8/BC) survives the stub; the library's bss lies above it, still zeroed.
 3. GAMEINFO's title becomes WARCRAFT II 2P (the helper and Aether take a game's rules by title) and its text drops

@@ -1,6 +1,6 @@
 /*
  * g5_logic.h -- the Gungriffon II G5 hook's pure logic (no addresses, no I/O): the 2-byte word one console sends per run
- * for each of the glue's three exchanges, how a bundle's slots turn back into the 8-byte packets Joe's game layer
+ * for each of the glue's three exchanges, how a bundle's slots turn back into the 8-byte packets eaudunord's game layer
  * checks, the in-band seat discovery and the config stream. host_test.c builds this with ls_wire.h on the host.
  *
  * A word, high byte first on the wire (R11's 2-byte pads: R L D U St A C B | R X Y Z L 0 0 0, active high); its bits

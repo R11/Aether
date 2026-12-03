@@ -2,7 +2,7 @@
 # runs aether_service.py (the helper, restarted if it stops, updated hourly but never in a call or a game).
 # Needs Python 3.5 or newer from python.org ("Add python.exe to PATH", or pass -Python C:\path\to\python.exe).
 #   powershell -ExecutionPolicy Bypass -File install.ps1 [-NetlinkDir C:\path\to\netlink] [-DryRun]
-# -NetlinkDir: the folder holding Joe's netlink.py (the PC tunnel); its netlink_config.ini gets the [server:7926]
+# -NetlinkDir: the folder holding eaudunord's netlink.py (the PC tunnel); its netlink_config.ini gets the [server:7926]
 # block. Adds %LOCALAPPDATA%\aether-sbhelper and the task "Aether sbhelper"; uninstall.ps1 undoes all of it.
 param([string]$NetlinkDir = "", [string]$Python = "", [switch]$DryRun)
 $ErrorActionPreference = "Stop"

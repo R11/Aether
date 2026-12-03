@@ -1,8 +1,8 @@
 # Keriotosse! (Japan): four Saturns online (Aether Online, R11's lockstep)
 
-Four consoles, one player each: console k's pad is P*k*. Built on **LikeAGFeld's Keriotosse XBAND port K10a**
-(xbandpatcher, `keriotosse_k10a2.yaml`: Joe's K10 plus the atan2(0,0) fix; disc Track 01 md5
-`d0fc4bbcf3741c69739ef2a160dfa4fd`), plus the user's **K11 R1 fix** (xbandpatcher 33210b3, see "GAME5 lightning").
+Four consoles, one player each: console k's pad is P*k*. Built on **the Keriotosse XBAND port K10a**
+(xbandpatcher, `keriotosse_k10a2.yaml`: K10 plus the atan2(0,0) fix; disc Track 01 md5
+`d0fc4bbcf3741c69739ef2a160dfa4fd`), plus the **K11 R1 fix** (xbandpatcher 33210b3, see "GAME5 lightning").
 The lockstep wire and the hook pattern are **R11's** (switchboard,
 `patches/guardian-heroes`, `notes/design.md` "Lockstep sessions").
 

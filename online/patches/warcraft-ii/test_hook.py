@@ -80,7 +80,7 @@ def kv(line):
 
 
 def glue_pkt(c, k, rnd):
-    """A packet as Joe's glue builds it: tag (its exchange count), pad_a, pad_b, kind 0x40-0x6F, info, check. Most are
+    """A packet as RC2's glue builds it: tag (its exchange count), pad_a, pad_b, kind 0x40-0x6F, info, check. Most are
     the game's idle stream slices (kind NET, 8 bytes of 0x00 padding: wc2_net.h), in stretches of 40, as in a quiet
     stretch of play; the rest random."""
     if (k // 40) % 2:

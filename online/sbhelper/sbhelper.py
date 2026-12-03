@@ -330,7 +330,7 @@ ROOM_GAMES = (("BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6, K_LOCK
               ("FIGHTERS MEGAMIX", 2, K_LOCKSTEP, 2, 6), ("DIE HARD ARCADE 2P", 2, K_LOCKSTEP, 2, 6),
               ("DEATH TANK ZWEI", 7, K_LOCKSTEP, 2, 6), ("WINTER HEAT 4P", 4, K_LOCKSTEP, 2, 6),
               ("KERIOTOSSE 4P", 4, K_LOCKSTEP, 2, 6),  # Aether's 4-seat lockstep disc; plain KERIOTOSSE is the relay one
-              ("THREE DIRTY DWARVES 3P", 3, K_LOCKSTEP, 2, 6),  # Aether's 3-seat lockstep disc (LikeAGFeld and Joe's)
+              ("THREE DIRTY DWARVES 3P", 3, K_LOCKSTEP, 2, 6),  # Aether's 3-seat lockstep disc (from the val12 XBAND port)
               ("GUNGRIFFON II 2P", 2, K_LOCKSTEP, 2, 6),        # Aether's 2-seat lockstep disc
               ("WARCRAFT II 2P", 2, K_LOCKSTEP, LS_TRANSPORT, 6))   # Aether's: a transport slot, not a pad (the relay
                                                                     # disc WARCRAFT II XBAND takes the default)

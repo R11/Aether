@@ -3,7 +3,7 @@
 
   python test_hook.py            (needs Docker with the switchboard-build image for the host compiler)
 
-host_test.c is built from ls_wire.h, tdd3_logic.h and Joe's tdd_logic.h with the image's gcc and fed one script; every
+host_test.c is built from ls_wire.h, tdd3_logic.h and val12's tdd_logic.h with the image's gcc and fed one script; every
 case's lines must match. Each mutant (a one-line change to those headers) is built the same way and must fail the
 case named with it, so the cases can fail. The layout cases read build/ and the built disc when mk3dd.py has made them
 (skipped otherwise: TDD3_DISC, TDD3_SWB, TDD3_VAL12)."""
@@ -157,7 +157,7 @@ def case_leave():
 
 
 def case_apply():
-    """A bundle into the game's pad block through Joe's tl_pad_write: compaction, edges, src, the count flag (raised
+    """A bundle into the game's pad block through val12's tl_pad_write: compaction, edges, src, the count flag (raised
     when any per-player write changes the count, as val12's per-player commit: the last row swaps P2 in and P3 out)."""
     return [("treset", "ok"),
             ("apply 7 2000 0800 0f00 0", "chg 1 count 3 any 1 held 0001 0080 00f0 edge 0001 0080 00f0 src 01 11 12"),

@@ -1,7 +1,7 @@
 /*
  * hook.c -- Keriotosse! (Japan) for four Saturns on R11's lockstep system (Aether Online).
  *
- * Built on LikeAGFeld's Keriotosse XBAND port K10a (xbandpatcher, keriotosse_k10a2.yaml: Joe's K10 plus the atan2(0,0)
+ * Built on the Keriotosse XBAND port K10a (xbandpatcher, keriotosse_k10a2.yaml: K10 plus the atan2(0,0)
  * fix): the same three kernel hooks, the same orig-verified RAM patches of every module (ker_patches.h), the same
  * frame (one step per hooked slSynch), CD-DA countdown, VS-select timer and online boot to the VS select. What
  * changes is the transport: in place of the XBAND library and the xbp glue, each step sends this console's pad to its
@@ -189,7 +189,7 @@ u32 ker_vbl_core(void)
     return 0;
 }
 
-/* VECTOR-mode V-Blank-IN ISR (xbp glue_asm.S xb_vbl_isr, by LikeAGFeld): the saved registers sit under two reserved
+/* VECTOR-mode V-Blank-IN ISR (xbp glue_asm.S xb_vbl_isr): the saved registers sit under two reserved
  * words that become a [handler][SR] frame, so RTE enters the game's own handler with its [PC][SR] frame intact. */
 __asm__(".text\n"
         ".align 2\n"

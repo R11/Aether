@@ -1,6 +1,6 @@
 # Gungriffon II (Japan): two Saturns online on R11's lockstep wire (Aether Online)
 
-Two consoles, one pilot each. Built on **Joe's Gungriffon II XBAND build G5** (Track 01 md5
+Two consoles, one pilot each. Built on **eaudunord's Gungriffon II XBAND build G5** (Track 01 md5
 `3525980b0686cd79bc37107a49f887ed`, the games list's relay build), on Gungriffon II (Japan) T-4511G V1.001. The
 lockstep wire and the hook pattern are **R11's** (switchboard, `notes/design.md` "Lockstep sessions"); the templates
 are our Three Dirty Dwarves 3P and Keriotosse 4P ports. Max consoles: 2 (G5's protocol has two pilots; no watchers, no
@@ -27,7 +27,7 @@ ours need; without it the helper relays the disc and it stops at its stub.
 
 ## What G5 is (measured from the disc, scratch disassembly)
 
-- `/GAME2/0` (64 KB, loaded at 0x06009000): Joe's stub (0x0000), retail `/0` (0x1000, at 0x0600A000), his glue
+- `/GAME2/0` (64 KB, loaded at 0x06009000): eaudunord's stub (0x0000), retail `/0` (0x1000, at 0x0600A000), his glue
   (0x4000, copied to 0x002EC000), and retail's IP block (0x8000, copied over 0x06002000-0x06009FFF after the record
   check; the IP is 0x7C00 bytes, so 0x06002F00 holds retail IP code in play, not XBLIBNET).
 - The glue is an XBLIBNET look-alike (dispatch table 0x002EC080, entry 7 the exchange): 0x002EC000-0x002EE1FF his own
@@ -47,12 +47,12 @@ ours need; without it the helper relays the disc and it stops at its stub.
 
 ## What the hook does
 
-| G5 (Joe's transport) | here |
+| G5 (eaudunord's transport) | here |
 |---|---|
-| the stub's record check reads XBAND OS's record | `g5_record`: START's seed `4C53 02 02` in the mailbox (0x06005FF8/FC, read before the stub's IP copy wipes it); the record Joe's layer reads (+0x28 network game); anything else stops at the stub, as G5 offline |
+| the stub's record check reads XBAND OS's record | `g5_record`: START's seed `4C53 02 02` in the mailbox (0x06005FF8/FC, read before the stub's IP copy wipes it); the record eaudunord's layer reads (+0x28 network game); anything else stops at the stub, as G5 offline |
 | connect, master from XBAND OS | `g5_conn` (masked): the session starts and a hello finds this console's seat (seat 1, the room's host, is master) |
-| open(8, depth), Joe's pipeline depth | `g5_open`: depth 0; the helper's delay replaces it |
-| `0x002ED4F0` per exchange | `g5_xbattle` / `g5_xmenu` / `g5_xconfig`: one run each; this console's 2-byte word up, both seats' words back, rebuilt into the two 8-byte packets Joe's layer checks |
+| open(8, depth), eaudunord's pipeline depth | `g5_open`: depth 0; the helper's delay replaces it |
+| `0x002ED4F0` per exchange | `g5_xbattle` / `g5_xmenu` / `g5_xconfig`: one run each; this console's 2-byte word up, both seats' words back, rebuilt into the two 8-byte packets eaudunord's layer checks |
 | his VBL service | `g5_vbl`: drains the FIFO, an old-run STALL every 15 fields without a step |
 | the IP's CD wait 0x060037BC (every program load reads through it, the VBL masked) | `g5_cdwait` (its first 12 bytes jump there): drains the FIFO; while the VBL has not moved for 16 calls, an old-run STALL; then the same 32,769 spins |
 
@@ -74,13 +74,13 @@ ours need; without it the helper relays the disc and it stops at its stub.
   tells each its seat; equal nonces go to the next round on both at the same run (8 rounds, then a fatal).
 - **Config:** at round 0 the hook streams this console's whole table (32 bytes as 64 indexed nibbles, with a stream
   generation; 94 runs on the rig) and takes the other's; every round then answers from it (and checks the table did not
-  move). The mode word is not sent: Joe's check (0x002EE928) requires the master's and the slave's to differ in bit 0
+  move). The mode word is not sent: eaudunord's check (0x002EE928) requires the master's and the slave's to differ in bit 0
   only, so the other's is this one's with bit 0 flipped.
-- **Checks:** Joe's frame/tag/count checks run on the rebuilt packets; the battle check word goes to the helper as the
+- **Checks:** eaudunord's frame/tag/count checks run on the rebuilt packets; the battle check word goes to the helper as the
   aux hash (all 16 bits folded into 6) instead of the glue's FCF0, so a desync is the helper's to see.
 - **Session end:** the helper's RESET (a quit, a switch, the other console left), or DCD lost in a wait: SMPC SYSRES,
   back to the front end.
-- **Memory:** the hook (4.0 KB) is linked at 0x002EC400 in Joe's transport code (0x002EC400-0x002EE1FF), which nothing
+- **Memory:** the hook (4.0 KB) is linked at 0x002EC400 in eaudunord's transport code (0x002EC400-0x002EE1FF), which nothing
   calls once the 12 pool words point at the hook. Ledger (`mkg5.verify`, run on every build): every pool word or branch
   in the stub and the kept glue that points into that range is one of the 12 sites, at its entry, or one of 4 named
   G5 words that are data (`KNOWN`). The glue's variables (0x002EC000-0x002EC3FF) and game layer stay.
@@ -120,7 +120,7 @@ ours need; without it the helper relays the disc and it stops at its stub.
   console out, and the rig's gate now says so. The long run reads RED on its seat check, which looks at the consoles
   after the rig's own end.)
 - What the runs found and the hook fixes:
-  - **the combat result screen** (r4: the session ended there). r5 peeked Joe's VBL wrapper's entry count
+  - **the combat result screen** (r4: the session ended there). r5 peeked eaudunord's VBL wrapper's entry count
     (0x002EF838) every field: it froze ~200 fields when ROBSYS handed back to /2 while the VBlank-IN vector and his
     chain pointers stayed the same: a masked program load, not a rerouted vector. The same loads overran the FIFO at
     every program switch (36-216 overruns). They read through the IP's CD wait (0x060037BC; its 44 references are all
@@ -142,4 +142,4 @@ ours need; without it the helper relays the disc and it stops at its stub.
 - Real hardware: not run.
 - The poll-count clock's rate (`g5.polls`) is not calibrated (the VBL and FRC clocks come first).
 - Every leave on the rig was by a console's own raw pad; a 3D pad (analog) is not tested.
-- Inherited from G5, not audited here: the gameplay desync rows, backup RAM ("read-only controls"), Joe's halter.
+- Inherited from G5, not audited here: the gameplay desync rows, backup RAM ("read-only controls"), eaudunord's halter.

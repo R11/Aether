@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mk3dd.py: the Three Dirty Dwarves 3P online disc from the val12 XBAND disc (LikeAGFeld's and Joe's port, xbandpatcher
+"""mk3dd.py: the Three Dirty Dwarves 3P online disc from the val12 XBAND disc (the XBAND port, xbandpatcher
 146db3d, build_id 3DD1000C; Track 01 md5 d90aadb743651196713b5780a5bb7639).
 
   python mk3dd.py VAL12.cue OUTDIR --switchboard R11_SWITCHBOARD_CHECKOUT [--image switchboard.bin]

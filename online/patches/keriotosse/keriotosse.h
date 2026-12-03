@@ -1,7 +1,7 @@
 /*
  * keriotosse.h -- Keriotosse! (Japan): game addresses and entry points for the
  * four-console lockstep hook. The addresses are the K10a XBAND port's
- * (LikeAGFeld's xbandpatcher glue/ports/keriotosse/keriotosse.h, measured
+ * (xbandpatcher glue/ports/keriotosse/keriotosse.h, measured
  * there from the original disc), unchanged; the xbp glue headers are replaced
  * by the few types the hook needs.
  */

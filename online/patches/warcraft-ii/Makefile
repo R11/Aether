@@ -4,7 +4,7 @@ CC      = $(SATURN_SDK_ROOT)/bin/sh-elf-gcc
 OBJCOPY = $(SATURN_SDK_ROOT)/bin/sh-elf-objcopy
 OBJDUMP = $(SATURN_SDK_ROOT)/bin/sh-elf-objdump
 NM      = $(SATURN_SDK_ROOT)/bin/sh-elf-nm
-# -mhitachi: Joe's glue may keep MACH/MACL across a call; build.sh also refuses any multiply in the image.
+# -mhitachi: RC2's glue may keep MACH/MACL across a call; build.sh also refuses any multiply in the image.
 CFLAGS  = -m2 -mhitachi -Os -fomit-frame-pointer -ffreestanding -fno-common -fno-tree-loop-distribute-patterns \
           -Wall -Wextra -Wno-unused-parameter $(EXTRA)
 B = build

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mkker4.py: the Keriotosse 4P online disc from the user's K10a XBAND disc (Keriotosse! XBAND K10a, Track 01 md5
+"""mkker4.py: the Keriotosse 4P online disc from the K10a XBAND disc (Keriotosse! XBAND K10a, Track 01 md5
 d0fc4bbcf3741c69739ef2a160dfa4fd).
 
   python mkker4.py K10A.cue OUTDIR --switchboard R11_SWITCHBOARD_CHECKOUT [--image switchboard.bin]

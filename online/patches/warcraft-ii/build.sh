@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MSYS_NO_PATHCONV=1 docker run --rm -v "$HERE:/workspace" -w /workspace "${SB_BUILD_IMAGE:-switchboard-build}" \
     make clean all
 B="$HERE/build"
-# No multiply and no MACH/MACL anywhere: Joe's glue may keep them across a call. Read from the compiler's own assembly
+# No multiply and no MACH/MACL anywhere: RC2's glue may keep them across a call. Read from the compiler's own assembly
 # (a disassembly also decodes literal pools as instructions).
 if grep -E '^[[:space:]]+(mul|muls|mulu|dmuls|dmulu|mac)[.]|mac[hl]' "$B/lib.s"; then
     echo "build.sh: the library touches MACH/MACL" >&2

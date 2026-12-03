@@ -1,9 +1,9 @@
 /*
  * hook.c -- Three Dirty Dwarves (USA) for three Saturns on R11's lockstep system (Aether Online).
  *
- * Built on LikeAGFeld's and Joe's Three Dirty Dwarves XBAND port val12 (xbandpatcher 146db3d,
+ * Built on the Three Dirty Dwarves XBAND port val12 (xbandpatcher 146db3d,
  * glue/ports/three_dirty_dwarves): the same pool-word hooks on the same sites, the same game addresses (every one
- * measured there from the original disc), Joe's pad block logic (tdd_logic.h, verbatim), the H8 lockstep VBL counter,
+ * measured there from the original disc), val12's pad block logic (tdd_logic.h, verbatim), the H8 lockstep VBL counter,
  * the cdgate CD poll, the R1 fade fix and the val7 title/continue/soft-reset rules. What changes is the transport: in
  * place of the XBAND library and the xbp glue, each step sends this console's pad to its helper and waits for the
  * step's bundle of all three seats (R11's wire, ls_wire.h), as R11's lockstep hooks and our Keriotosse 4P hook do.
@@ -127,7 +127,7 @@ __asm__("\t.text\n\t.align 2\n"
 
 volatile u32 t_active;             /* in a lockstep session: struct-free word the R1 asm reads (val12 xb_g.active) */
 static struct ls L;                /* the wire */
-static struct tl_state tl;         /* exchanged pad state (Joe's tdd_logic.h) */
+static struct tl_state tl;         /* exchanged pad state (val12's tdd_logic.h) */
 static u32 t_seed, t_sseed;        /* START's seed and the session seed, from the mailbox */
 static u32 t_seats;                /* seats from START's seed: 0 offline */
 static u32 t_present;              /* seats with a console: their players have a pad */

@@ -1,7 +1,7 @@
 # R11's lockstep Die Hard Arcade and Winter Heat on the Aether front end
 
 Aether Online plays **R11's** lockstep ports of Die Hard Arcade (`DIE HARD ARCADE 2P`, his SBDHL) and Winter Heat
-(`WINTER HEAT 4P`, his SBWH4) in place of Joe's XBAND relay builds (H8, W17), as R11's own switchboard did (his
+(`WINTER HEAT 4P`, his SBWH4) in place of eaudunord's XBAND relay builds (H8, W17), as R11's own switchboard did (his
 `9bde8da`, merged in `56618c7`: the relay discs SBDH and SBWHEAT retired for these). The hooks, the disc layouts and
 the tools that make the discs are R11's (switchboard `patches/die-hard`, `patches/winter-heat`, `patches/common`,
 `mkonline.py`, `mkdisc.py`), unmodified; the only change is our front end (`online/front`) in place of his switchboard
