@@ -75,9 +75,45 @@ in the helper is width-generic. Without the entry the helper relays the disc and
 
 ## Evidence
 
-(rig results below)
+- `test_hook.py`: 14 logic cases against `sbhelper.py`'s own encoders at width 4 (bundles, spans, rate, reset, bad
+  packets, packets vs `ls_up`/`LsUpParser`, send rule, START seed, the words and the helper's quit strip, every kind
+  decoding the others as idle, the hash reaching all 16 check bits, the hello, the config stream) and two two-console
+  models of the helper's relay (delays 0-12, a repeated bundle, a dropped equal frame; a forced equal first round;
+  identical entropy giving up on both consoles at one run; two config streams back to back). 26 mutants, each fails
+  its case. With the built disc: the read-back (only the 12 sites, the hook and the title changed; the ledger) and
+  mkg5 refusing a G5 with one bit changed at a site. Track 01: 88 sectors differ from G5's (/GAME2/0 7, GAMEINFO 1,
+  XBAND.BIN 79, its directory 1).
+- Emulator rig (2026-12-02, scratch, not in this folder: `rigg5.py`): two Windows modem-kit Beetle consoles booting
+  the disc cold, each front end (eeaa35f, dialling 7926) on its own Aether sbhelper, a scratch copy of HEAD's with the
+  four width-4 lines above; SAT1 makes the room, SAT2 joins, SAT1 starts; pads: the relay rig's G5 script (Start and
+  A taps for 6000 fields, then random directions and buttons) on both. Rig-tier: emulated drive timing, a shared PC.
+  Run r4 (the current hook but for the release's match id):
+  - both hooks read the mailbox (seed 4C530204, the canary) at fields 1002-1006; seats 0 and 1 at run 19-21;
+  - menus at one exchange a field, the config stream (runs - menu exchanges = 56), the battle at one exchange every
+    3 fields (20 a second);
+  - the battle on screen, each console on its own pilot: SAT2's pilot left the combat area, SAT1 got MISSION
+    COMPLETE and COMBAT RESULT: WINNER; the helpers' bundle digests equal at all 9 checkpoints, 0 desyncs (host);
+  - found and fixed on the way: the hello runs masked, where the wait's resend clock (a poll count) was far too slow,
+    so a lost bundle was never asked for again (r1); the battle program reprograms the SH-2 FRT, so the FRC alone is
+    no clock either (r2): the wait now counts fields from the VBL, else the FRC, else polls; the program loads keep
+    the VBL off 20-120 fields, longer than the helper's 1.5 s quiet rule on the rig (r2, r3): the keepalive is now an
+    old-run STALL, which gives 6 s.
 
 ## Open
 
+- **The session ends at the combat result screen (rig r4, RED).** After the battle the result program runs with
+  Joe's VBL chain silent (the hook's field count frozen 2,000+ fields while the screen changes), so no keepalive
+  goes and the helper's quiet rule ends the game; SAT2 was reset into its front end, SAT1 stayed on COMBAT RESULT.
+  Not yet known whether VBlank-IN is masked there or the vector is set around Joe's SETSINT wrapper (candidate: the
+  BIOS 0x06000320 call in /4's display setup, /4 being the only program that both calls it and installs handlers).
+  The next run (`rigg5.py ... --fields 11000`, queued, not run: the PC was taken by other rigs) peeks the VBlank-IN
+  vector, the BIOS SETSINT/GETSINT/0x320 pointers and Joe's F800/F804/F828/F82C/F830/F834 every field.
+- **UART overruns at program switches** (rig r4: 52 and 36 at the versus start, 144 on SAT1 after the session
+  ended): the VBL is off 20-40 fields there and the helper's bundles fill the 16-byte FIFO. The go-backs recovered
+  every time (rx errors 0, digests equal), but 3DD's fix (drain the FIFO in the masked read loop) is not done.
+- Not run on the rig yet: a long run, quit both ways, the line drop (MODELED in the scratch kit: DCD low), the
+  desync self-test (`--mutate`: the check word on one console must raise the host's desync count).
+- The menu words' unused low bits are rebuilt as 7 (`G5_MENU_LOW`); the rig records what the game leaves there
+  (`g5.menu_low_or/and`), not yet read back. The poll-count clock's rate (`g5.polls`) is not yet calibrated.
 - Real hardware: not run.
 - Inherited from G5, not audited here: the gameplay desync rows, backup RAM ("read-only controls"), Joe's halter.
