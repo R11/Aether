@@ -59,6 +59,9 @@ class Games(unittest.TestCase):
         self.assertEqual(sb.LS_WIDTHS, (1, 2, sb.LS_TRANSPORT))     # no 4-byte pads any more
         self.assertNotIn(4, sb.LS_SYNC)
 
+    def test_three_dirty_dwarves_3p_is_three_seats_of_two_byte_pads(self):
+        self.assertEqual(sb.game_seats("THREE DIRTY DWARVES 3P"), (3, sb.K_LOCKSTEP, 2, 6))     # mk3dd.py TITLE
+
 
 class Pack(unittest.TestCase):
     def test_the_line_travels_at_the_end_of_the_room_and_an_older_body_has_none(self):

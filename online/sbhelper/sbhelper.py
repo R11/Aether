@@ -329,7 +329,8 @@ ROOM_GAMES = (("BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6, K_LOCK
                                                        # 2-console relay disc (KERIOTOSSE) takes the default
               ("WARCRAFT II 2P", 2, K_LOCKSTEP, LS_TRANSPORT, 6),     # patches/warcraft-ii (the relay disc is
                                                                      # WARCRAFT II XBAND: the default)
-              ("GUNGRIFFON II 2P", 2, K_LOCKSTEP, 2, 6))       # patches/gungriffon-ii: 2-byte pads
+              ("GUNGRIFFON II 2P", 2, K_LOCKSTEP, 2, 6),       # patches/gungriffon-ii: 2-byte pads
+              ("THREE DIRTY DWARVES 3P", 3, K_LOCKSTEP, 2, 6))     # patches/three-dirty-dwarves (mk3dd.py TITLE)
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
 RF_PRIVATE, RF_PLAYING, RF_MINE, RF_HOST, RF_INVITED, RF_CLOSED = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 M_NO_GAME, M_HOST, M_WANTS, M_DETACHED, M_LOST, M_OLD = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
