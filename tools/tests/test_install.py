@@ -44,7 +44,7 @@ def test_install_backs_up_and_never_touches_menu_bin(tmp_path):
     assert (t / "autoboot.cue").read_bytes() == b"cue"          # only autoboot.iso is ever backed up
     assert not (t / "autoboot.cue.bak-S1").exists()
     assert sorted(p.name for p in (t / "aether").iterdir()) == ["ART.PAK", "GAMES.DB", "LAUNCHER.BIN", "LIBRARY.IDX",
-                                                                     "SAVES", "TERMS.TXT", "VRTILES.BIN", "trip"]   # M6 C3
+                                                                     "SAVES", "VRTILES.BIN", "trip"]   # M6 C3
     assert not any((t / "aether" / "SAVES").iterdir())   # empty (made for a fresh card's first import)
     # 0.2: the cheat trip marker (menu/app/sd.h), its text pop/ptrip.c's; a card's own copy is kept on a re-install
     assert [p.name for p in (t / "aether" / "trip").iterdir()] == ["AETHER.TRP"]
@@ -295,6 +295,14 @@ def test_no_stray_notice_when_there_is_no_old_openmenu_folder(tmp_path, capsys):
     assert "no longer used" not in capsys.readouterr().out
 
 
+def test_cli_installs_the_committed_terms_by_default(tmp_path):
+    from omsat.install import TERMS_ASSET, main
+    t, iso, lb, data = _setup(tmp_path)
+    assert main(["--target", str(t), "--iso", str(iso), "--launcher", str(lb), "--data", str(data),
+                 "--vrtiles", str(lb)]) == 0
+    assert (t / "aether" / "TERMS.TXT").read_bytes() == TERMS_ASSET.read_bytes()
+
+
 def test_main_reports_oserror_without_a_bare_traceback(tmp_path, monkeypatch, capsys):
     """A defensive net at the CLI entry point: any OSError that escapes install() (a bug, or a
     genuinely unhandled filesystem failure) must be reported by name, never a raw traceback."""
@@ -383,14 +391,17 @@ def test_install_vrtiles_m6_c3(tmp_path):
 
 
 def test_install_terms_txt(tmp_path):
-    """TERMS.TXT (the Online Terms ONLINE.BIN reads, menu/src/onterms.h) is part of every install, by default the
-    committed menu/src/onterms.txt byte for byte (as omsat.online_idx writes it); a reinstall replaces an old copy in
-    the same plan, and a missing source is refused before anything changes."""
+    """TERMS.TXT (the Online Terms ONLINE.BIN reads, menu/src/onterms.h) is installed when given (cardput, and the CLI by
+    default: the committed menu/src/onterms.txt byte for byte, as omsat.online_idx writes it); without it the card's
+    copy is left alone (the Card Manager's Installer goldens); a reinstall replaces an old copy in the same plan, and a
+    missing source is refused before anything changes."""
     from omsat.install import TERMS_ASSET
     from omsat.online_idx import TERMS_SRC
     assert TERMS_ASSET == TERMS_SRC and TERMS_ASSET.is_file()
     t, iso, lb, data = _setup(tmp_path)
     rep = install(t, iso, lb, data, stamp="S0")
+    assert not (t / "aether" / "TERMS.TXT").exists() and "TERMS.TXT" not in rep["copied"]
+    rep = install(t, iso, lb, data, stamp="S0b", terms=TERMS_ASSET)
     assert (t / "aether" / "TERMS.TXT").read_bytes() == TERMS_ASSET.read_bytes()
     assert "TERMS.TXT" in rep["copied"]
     mine = tmp_path / "terms.txt"

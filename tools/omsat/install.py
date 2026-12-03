@@ -144,13 +144,14 @@ THEME_FILES = ("THEME.INI", "BG.BIN")      # spec §7.6: THEME.INI required, BG.
 
 
 def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, themes=None, vrtiles=VRTILES_ASSET,
-            cheats=None, terms=TERMS_ASSET) -> dict:
+            cheats=None, terms=None) -> dict:
     """cheats: the shipped CHEATS.PAK; what goes to /aether/CHEATS.PAK is it merged with the card's own
     copy (omsat.cheatpak.merged_for: the user's on/off choices and added cheats are kept), in the same plan. themes: {name: directory} -- each directory's THEME.INI (and BG.BIN, if present) goes to
     /aether/THEMES/<name>/ inside the same stage/commit/undo plan as everything else. vrtiles: the virtual
     root folders' tiles, which the menu no longer carries in HWRAM -- always installed with the menu. terms: the
-    Online Terms ONLINE.BIN reads from /aether/TERMS.TXT (menu/src/onterms.h; by default the committed
-    menu/src/onterms.txt, byte for byte as omsat.online_idx and the Card Manager write it) -- always installed too."""
+    Online Terms ONLINE.BIN reads from /aether/TERMS.TXT (menu/src/onterms.h), optional like loadbg: cardput and the CLI
+    pass it (the CLI's default is the committed menu/src/onterms.txt, byte for byte as omsat.online_idx writes it); the
+    Card Manager writes it with ONLINE.IDX (OnlineIndex.TermsPath), not in its Installer, whose goldens call this without."""
     target, iso, launcher, data = Path(target), Path(iso), Path(launcher), Path(data)
     themes = {n: Path(d) for n, d in (themes or {}).items()}
     for n, d in themes.items():
@@ -158,7 +159,7 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
             raise SystemExit(f"theme {n!r}: needs a plain name (31 chars at most) and {d / 'THEME.INI'}")
     if not target.is_dir():
         raise SystemExit(f"target {target} is not a directory")
-    for p in (iso, launcher, Path(vrtiles), Path(terms)) + ((Path(loadbg),) if loadbg is not None else ()) + ((Path(music),) if music is not None else ()):
+    for p in (iso, launcher, Path(vrtiles)) + ((Path(terms),) if terms is not None else ()) + ((Path(loadbg),) if loadbg is not None else ()) + ((Path(music),) if music is not None else ()):
         if not p.is_file():
             raise SystemExit(f"missing {p}")
     # A missing data file must fail loudly, by name, before anything changes.
@@ -202,7 +203,8 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
     sources += [(f"aether/{n}", vm / n, data / n) for n in DATA_FILES]
     sources += [("aether/LAUNCHER.BIN", vm / "LAUNCHER.BIN", launcher)]
     sources += [("aether/VRTILES.BIN", vm / "VRTILES.BIN", Path(vrtiles))]     # M6 C3
-    sources += [("aether/TERMS.TXT", vm / "TERMS.TXT", Path(terms))]           # the Online Terms (onterms.h)
+    if terms is not None:                       # the Online Terms (onterms.h)
+        sources += [("aether/TERMS.TXT", vm / "TERMS.TXT", Path(terms))]
     if loadbg is not None:                      # the loading screen's background (SPEC §5.11), optional
         sources += [("aether/LOADBG.BIN", vm / "LOADBG.BIN", Path(loadbg))]
     cheats_rep, cheats_tmp = None, None
@@ -317,7 +319,7 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
                         "(unverified); it was left as it is")
 
     return {"target": str(target), "backups": sorted(backup_names),
-            "copied": list(DATA_FILES) + ["LAUNCHER.BIN", "VRTILES.BIN", "TERMS.TXT"] + (["LOADBG.BIN"] if loadbg is not None else [])
+            "copied": list(DATA_FILES) + ["LAUNCHER.BIN", "VRTILES.BIN"] + (["TERMS.TXT"] if terms is not None else []) + (["LOADBG.BIN"] if loadbg is not None else [])
                       + (["MUSIC/BGM.MUS"] if music is not None else [])
                       + [f"THEMES/{n}/{f}" for n, d in sorted(themes.items()) for f in THEME_FILES if (d / f).is_file()]
                       + (["CHEATS.PAK"] if cheats is not None else []) + ["autoboot.iso"],
