@@ -2,7 +2,7 @@
   "version": 1,
   "games": [
     {
-      "match_id": "E5C67C32",
+      "match_id": "98DA3526",
       "title": "SATURN BOMBERMAN",
       "title_keys": [
         "BOMBERMAN"
@@ -29,20 +29,20 @@
       "patches": [
         {
           "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/saturn-bomberman.bps",
-          "patch_crc32": "4302E5D0",
+          "patch_crc32": "50666D75",
           "source": {
             "crc32": "5019CBB1",
             "size": 143399088
           },
           "target": {
-            "crc32": "CB409772",
+            "crc32": "E0361A6E",
             "size": 143399088
           },
           "file": "Saturn Bomberman (USA) (Track 01).bin"
         }
       ],
       "build": {
-        "track01_md5": "7a5c1ad2db222640b80cb591f7d692ec"
+        "track01_md5": "9de6cc097059589943d2a8491eefcc49"
       }
     },
     {
