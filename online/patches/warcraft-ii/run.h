@@ -46,6 +46,22 @@ static inline ls_u32 run_came(struct ls *L, ls_u8 *out)
     return L->v2 ? ls_packet(L, L->run, L->up, 0, out) : 0;
 }
 
+/* Our player left (lib.c leave(): the glue's quit is done, XBCloseSession): from now on every packet says LEAD
+ * LS_LEAVING (R11's leave, switchboard becbe1f), and the runs the helper still bundles are stepped through without
+ * play, so the host's stop frame is reached at once. A packet for the run now when a run was stepped or `again` (its
+ * length), else 0. */
+static inline ls_u32 run_leave(struct ls *L, ls_u32 again, ls_u8 *out)
+{
+    ls_u32 stepped = 0;
+
+    L->leave = 1;
+    while (ls_have(L)) {
+        L->run++;
+        stepped = 1;
+    }
+    return stepped || again ? ls_packet(L, L->run, L->up, 0, out) : 0;
+}
+
 /* The run ends: the other console's slot from its bundle goes to the channel. */
 static inline void run_end(struct ls *L, struct ch *C, ls_u32 peer)
 {

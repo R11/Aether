@@ -56,9 +56,9 @@ int main(void)
                 ls_rx_byte(&L[c], buf[i]);
             printf("ok %u\n", ls_have(&L[c]));
         } else if (!strcmp(cmd, "state")) {
-            printf("run %u rx_next %u v2 %u v3 %u every %u rx_bad %u reset %u seen %u masks %u seat %u\n", L[c].run,
-                   L[c].rx_next, L[c].v2, L[c].v3, L[c].every, L[c].rx_bad, L[c].reset, L[c].seen, L[c].masks,
-                   ls_seat(&L[c], 8));
+            printf("run %u rx_next %u v2 %u v3 %u every %u rx_bad %u reset %u seen %u masks %u seat %u leave %u\n",
+                   L[c].run, L[c].rx_next, L[c].v2, L[c].v3, L[c].every, L[c].rx_bad, L[c].reset, L[c].seen,
+                   L[c].masks, ls_seat(&L[c], 8), L[c].leave);
         } else if (!strcmp(cmd, "chan")) {
             const struct ch *h = &C[c];
             printf("count %u next_tx %u sent_hi %u acked %u exp %u base %u nak %u lat %u rewinds %u gaps %u dups %u "
@@ -77,6 +77,10 @@ int main(void)
         } else if (!strcmp(cmd, "stall")) {            /* stall c first */
             sscanf(line, "%*s %*u %u", &a);
             hexout(buf, run_stall(&L[c], a, buf));
+            puts(" .");
+        } else if (!strcmp(cmd, "leave")) {            /* leave c again */
+            sscanf(line, "%*s %*u %u", &a);
+            hexout(buf, run_leave(&L[c], a, buf));
             puts(" .");
         } else if (!strcmp(cmd, "came")) {
             hexout(buf, run_came(&L[c], buf));

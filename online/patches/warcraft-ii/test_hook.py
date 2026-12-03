@@ -385,6 +385,54 @@ def case_peer_gone(H):
         assert s.pairs[0][k] == "%s %s" % (h(s.pkts[master][j]), h(s.pkts[master ^ 1][j])), k
 
 
+def case_leave(H):
+    """R11's leave (switchboard becbe1f, lsnet.h LS_LEAVING) at LS_TRANSPORT, where it cannot ride the slot: once the
+    glue's quit is done (XBCloseSession, both consoles past its END barrier; lib.c leave()) every packet says LEAD 0x80,
+    and the runs the helper still bundles are stepped through, so the host's stop frame is reached at once. Never
+    before the close: the helper idles a leaving console's slot, which would cut the glue's exchanged EXIT short."""
+    s = Session(H, 40, seed=8)
+    s.play(60)
+    s.check()
+    assert not any(f.leaving for f in s.feeds), "a leave before the close"
+    for c in range(2):
+        st = kv(H("state %d" % c))
+        assert st["leave"] == 0, st
+        pkt = H("leave %d 1" % c).split()[0]                # the close: says it at once
+        st2 = kv(H("state %d" % c))
+        assert st2["leave"] == 1 and st2["run"] == st["rx_next"], (st, st2)    # every held bundle stepped through
+        (got,) = sb.LsUpParser(W).feed(bytes.fromhex(pkt))
+        assert got[0] == st2["run"] & 0xFF and got[3] & sb.LS_LEAD_LEAVE and got[3] & sb.LS_LEAD_RESET, got
+        s.feeds[c].feed(bytes.fromhex(pkt))
+        assert s.feeds[c].leaving, c                        # the helper's own feed takes it as our player leaving
+        assert H("leave %d 0" % c) == " .", "nothing new: no packet"
+        H("rx %d %s" % (c, h(sb.ls_down(st2["run"], bytes(2 * W), bytes(2 * W), W))))
+        pkt = H("leave %d 0" % c).split()[0]                # a bundle came: the next run, still leaving
+        (got,) = sb.LsUpParser(W).feed(bytes.fromhex(pkt))
+        assert got[0] == (st2["run"] + 1) & 0xFF and got[3] & sb.LS_LEAD_LEAVE, got
+        assert kv(H("state %d" % c))["run"] == st2["run"] + 1
+    assert sb.LS_LEAD_LEAVE == 0x80
+
+
+def lib_leave_paths(src):
+    """lib.c: after the close, XBHangupModem goes to leave(), which bounds its wait for the helper's RESET (the call
+    gone, or LEAVE_FIELDS) and never SYSRESes first. Returns what is missing."""
+    hang = src.split("static u32 x_hangup(void)", 1)[1].split("\n}\n", 1)[0]
+    lv = src.split("static void __attribute__((noreturn)) leave(void)", 1)[-1].split("\n}\n", 1)[0]
+    need = {"x_hangup: if (t_closed) leave();": "if (t_closed)\n        leave();" in hang,
+            "leave: run_leave": "run_leave(&L, " in lv, "leave: the call gone": "rd(MSR) & 0x80" in lv,
+            "leave: bounded": "LEAVE_FIELDS" in lv, "leave: rx (RESET)": "rx_all();" in lv}
+    return [k for k, v in need.items() if not v]
+
+
+class Leave(unittest.TestCase):
+    def test_the_close_goes_to_leave(self):
+        src = (HERE / "lib.c").read_text()
+        self.assertEqual(lib_leave_paths(src), [])
+        bad = src.replace("if (t_closed)\n        leave();", "if (t_closed)\n        sysres();", 1)
+        self.assertNotEqual(bad, src)
+        self.assertEqual(lib_leave_paths(bad), ["x_hangup: if (t_closed) leave();"])     # the check can fail
+
+
 def case_down_lost(H):
     """Down bytes lost: the hook's STALL makes the helper go back; bundles come again, some twice."""
     s = Session(H, 280, seed=4, drop_down=(30, 31, 160, 400))
@@ -393,7 +441,7 @@ def case_down_lost(H):
     assert sum(f.naks for f in s.feeds) > 0, [f.naks for f in s.feeds]     # the helper went back
 
 
-CASES = (case_bundles, case_packets, case_seat, case_channel, case_peer_gone, case_clean, case_up_lost, case_delay,
+CASES = (case_bundles, case_packets, case_seat, case_channel, case_leave, case_peer_gone, case_clean, case_up_lost, case_delay,
          case_down_lost)
 
 MUTANTS = (
@@ -411,9 +459,13 @@ MUTANTS = (
     ("chan.h", "        out[i] = p[i + 1];              /* pad_a, pad_b */", "        out[i] = p[i];"),
     ("ls12.h", "    return s->seen == 1 ? 1 : 0;", "    return s->seen == 1 ? 0 : 1;"),
     ("ls12.h", "        if (s->b == LS_W) {", "        if (s->b == LS_W - 1) {"),
-    ("ls12.h", "        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS);",
-     "        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0));"),
+    ("ls12.h", "        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS |",
+     "        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) |"),
     ("ls12.h", "    return k ? (ls_u8)(LS_VALID | (v & 0x3F)) : 0;", "    return (ls_u8)(LS_VALID | (v & 0x3F));"),
+    ("ls12.h", " | (s->leave ? LS_LEAVING : 0)", ""),                                  # the leave never said
+    ("ls12.h", "#define LS_LEAVING  0x80", "#define LS_LEAVING  0x08"),
+    ("run.h", "    L->leave = 1;", ""),
+    ("run.h", "    while (ls_have(L)) {", "    while (0) {"),                              # the stop frame waited for
     ("run.h", "    ch_peer(C, L->run, L->q[L->run % LS_QN][peer]);", "    ch_peer(C, L->run, L->q[L->run % LS_QN][peer ^ 1]);"),
     ("run.h", "    return L->masks && !L->q[(L->run - 1) % LS_QN][peer][5];", "    return 0;"),
     ("run.h", "    return L->masks && !L->q[(L->run - 1) % LS_QN][peer][5];", "    return !L->q[(L->run - 1) % LS_QN][peer][1];"),

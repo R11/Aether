@@ -31,6 +31,8 @@ typedef int            s32;
 #define SEAT_ALONE   600u              /* runs whose bundles never carry the other console: it is gone, reset */
 #define SEAT_FIELDS  (3u * 3600u)      /* fields for the whole seat handshake (3 minutes): reset */
 #define GONE_RUNS    30u               /* runs in a row with the other console's slot the helper's idle pad: it left */
+#define LEAVE_FIELDS 720u              /* after the close: the helper's RESET within 12 s (its host waits 8 s at most
+                                          for every console's stop frame, LS_STOP_S), or SYSRES */
 
 #define UART        ((volatile u8 *)0x25895001UL)      /* 16550, registers 4 bytes apart (glue/uart.h, measured) */
 #define QUIRK       (*(volatile u8 *)0x2582503DUL)     /* written after every access (W16, R11's hooks) */
@@ -355,15 +357,45 @@ static u32 x_close(void)
     return 0;
 }
 
-/* After XBCloseSession (the glue's quit, both consoles past its END barrier): back to the front end. Otherwise (the
- * glue's halter): the line goes, so the other console's helper ends the game and resets it; this one keeps its
- * halter screen for the photo. */
+/* After XBCloseSession (the glue's quit: A+B+C+Start, the pause menu's End Scenario or the Rematch prompt's Quit,
+ * exchanged, so both consoles are past its END barrier): our player leaves the game the way R11's hooks say it (LEAD
+ * LS_LEAVING, switchboard becbe1f; the leave cannot ride a 12-byte slot), and the helper ends the game, sets the room's
+ * return and resets this console (its RESET, taken in rx_all). The call gone, or no RESET within LEAVE_FIELDS: SYSRES,
+ * back to the front end as before. */
+static void __attribute__((noreturn)) leave(void)
+{
+    u8 p[LS_PKT_MAX];
+    u32 sr, dcd, t0 = t_fields, t1 = t_fields, spins = 0, again = 1;
+
+    for (;;) {
+        sr = mask_irq();
+        rx_all();
+        tx_put(p, run_leave(&L, again, p));
+        tx_pump();
+        dcd = rd(MSR) & 0x80;
+        restore_irq(sr);
+        again = 0;
+        if (!dcd || t_fields - t0 >= LEAVE_FIELDS)
+            sysres();
+        if (t_fields - t1 >= 30u) {             /* say it again every 30 fields until the RESET */
+            t1 = t_fields;
+            again = 1;
+        }
+        if (++spins >= 0x40000u) {              /* the VBL task stopped (a masked caller): count polls instead */
+            spins = 0;
+            t_fields++;
+        }
+    }
+}
+
+/* After XBCloseSession: leave() (never returns). Otherwise (the glue's halter): the line goes, so the other console's
+ * helper ends the game and resets it; this one keeps its halter screen for the photo. */
 static u32 x_hangup(void)
 {
     u32 sr;
 
     if (t_closed)
-        sysres();
+        leave();
     sr = mask_irq();
     wr(MCR, rd(MCR) & 0xFE);                    /* DTR off */
     t_active = 0;

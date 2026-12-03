@@ -10,6 +10,7 @@
  *                           A8 | frame | runs | chk  send a run every `runs` runs; from then on our packets are A4
  *                           A9 | 52 | 53 | chk       reset the console (LEAD 0x40 says we take it)
  * Up (Saturn -> helper):    A5/A6 | run | slot | info | chk,  A4 | run | slot | info | LEAD | chk
+ *                           LEAD 0x80: our player leaves (R11's lsnet.h LS_LEAVING, switchboard becbe1f)
  * chk: c = 5A; for each byte after the sync: c = rol8(c) ^ b.
  */
 #ifndef LS12_H
@@ -28,6 +29,7 @@ typedef unsigned int   ls_u32;
 #define LS_NONE     31          /* LEAD: no step since the last packet */
 #define LS_EVERY    0x20        /* LEAD: we send every run */
 #define LS_RESETS   0x40        /* LEAD: we take RESET */
+#define LS_LEAVING  0x80        /* LEAD: our player left the game: the helper idles our slot, then ends our game */
 #define LS_STALL    0x80        /* info: a repeat while waiting for this run's bundle */
 #define LS_VALID    0x40        /* info: the low 6 bits carry aux (by run % 4: hash, stalls, drops, rx errors) */
 #define LS_QN       32          /* bundles held; the helper never sends one LS_QN or more past our run */
@@ -41,6 +43,7 @@ struct ls {
     ls_u8 seats, st, rem, k, c, extra, v2, v3;
     ls_u8 every, rate, lo, waited, upk, reset, seen, b;
     ls_u16 rx_bad, masks;               /* masks: bundles with a slot in them (seat discovery) */
+    ls_u8 leave;                        /* our player left (run.h run_leave): every packet says LS_LEAVING */
     ls_u32 run, rx_next, up_run;
     ls_u8 q[LS_QN][LS_NP][LS_WS], last[LS_NP][LS_WS], cur[LS_NP][LS_WS], up[LS_WS];
 };
@@ -191,7 +194,7 @@ static inline ls_u32 ls_packet(struct ls *s, ls_u32 run, const ls_u8 *slot, ls_u
         out[2 + i] = slot[i];
     out[2 + LS_W] = info;
     if (s->v3) {
-        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS);
+        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS | (s->leave ? LS_LEAVING : 0));
         s->lo = LS_NONE;
         n++;
     }
