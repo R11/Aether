@@ -22,7 +22,11 @@ __attribute__((section(".luhdr"), used)) const om_lu_hdr om_lu_header = {
 #else
 static uint8_t s_stage[OM_LW_STAGE_MAX] __attribute__((aligned(4)));
 #define STAGE s_stage
-int om_libupd(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx) { return om_libupd_run(c, b, st, ctx); }
+int om_lu_fail_load;                       /* tests: the menu's load of LIBUPD.BIN fails with this rc (libupdld.c) */
+int om_libupd(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
+{
+    return om_lu_fail_load ? om_lu_fail_load : om_libupd_run(c, b, st, ctx);
+}
 #endif
 
 om_lu_stats om_lu_last;

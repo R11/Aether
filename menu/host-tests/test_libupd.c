@@ -24,6 +24,7 @@ typedef struct { const char *path, *product, *area, *device, *title, *cues; } lu
 #include "libupd_cases.inc"
 
 extern uint64_t fake_us;
+extern int om_lu_fail_load;
 extern int fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_mut_n, fake_mut_cut;
 void fake_reboot(void);
 static uint8_t gdb[300000], art[140000], lib[220000] __attribute__((aligned(4))), vrt[16384];
@@ -412,6 +413,29 @@ int main(void)
     CHECK_INT(om_lu_last.wrote, 0);
     CHECK(same_file("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM));
     put("aether/GAMES.DB", f, n); free(f);
+
+    /* LIBUPD.BIN cannot be loaded (missing, another build's, a read error): the stale index lists the card as it is,
+     * no scan, nothing written, named in the status line; the next start-up that can load it updates the index */
+    card(BASE_DIRS, BASE_SYS);
+    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    card(ADD_DIRS, ADD_SYS);
+    om_lu_fail_load = OM_E_CRC;
+    op0 = fake_c_opendir;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_IDX_KEPT);
+    CHECK_INT(c.lib.count, 9);
+    CHECK_INT(fake_c_opendir - op0, 1);
+    CHECK_STR(title_of("Racing/Sega Rally/rally.iso"), "My Rally");
+    CHECK(same_file("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM));
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "STALE LIBRARY.IDX, UPDATE FAILED rc -6");
+    rm("aether/LIBRARY.IDX");                                 /* no index at all and no LIBUPD.BIN: nothing to list */
+    CHECK_INT(boot(&b), OM_E_CRC);
+    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    om_lu_fail_load = 0;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK(same_file("aether/LIBRARY.IDX", ADD_CM, sizeof ADD_CM));
 
     sweep(&b);
     big_card(&b);

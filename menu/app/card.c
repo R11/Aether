@@ -80,7 +80,16 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         c->lib_source = OM_LIB_FROM_IDX;
         return OM_OK;
     }
-    return om_libupd(c, b, st, ctx);        /* stale or missing: brought up to date and saved (libupd.h, LIBUPD.BIN) */
+    /* stale or missing: brought up to date and saved (libupd.h, LIBUPD.BIN). When that fails (LIBUPD.BIN missing or
+     * another build's, a read error, an update cut off) a stale index still lists the card, as it is: kept and named,
+     * tried again at the next start-up. Only a card with no index at all is left without a list. */
+    if ((rc = om_libupd(c, b, st, ctx)) != OM_OK && !c->idx_rc &&
+        !om_sd_read_all(OM_PATH_LIBIDX, b->lib, b->lib_cap, &len) && !om_libidx_open(&c->lib, b->lib, len)) {
+        c->lib_source = OM_LIB_IDX_KEPT;
+        c->idx_wr_rc = rc;
+        return OM_OK;
+    }
+    return rc;
 }
 
 static int app(char *out, int o, const char *s)
@@ -111,7 +120,11 @@ void om_card_summary(const om_card *c, char out[3][41])
     if (c->art_rc) { o = app(out[1], o, om_strerror(c->art_rc)); o = app(out[1], o, " rc "); appn(out[1], o, c->art_rc); }
     else { o = appn(out[1], o, (int)c->art.count); app(out[1], o, " entries"); }
     if (c->lib_source == OM_LIB_IDX_KEPT) {     /* the menu's status line: what to do, in 40 columns */
-        app(out[2], 0, "STALE LIBRARY.IDX: REBUILD IT ON THE PC");
+        if (c->idx_wr_rc) {                     /* LIBUPD.BIN could not run: tried again at the next start-up */
+            o = app(out[2], 0, "STALE LIBRARY.IDX, UPDATE FAILED rc ");
+            appn(out[2], o, c->idx_wr_rc);
+        } else
+            app(out[2], 0, "STALE LIBRARY.IDX: REBUILD IT ON THE PC");
         return;
     }
     o = app(out[2], 0, c->lib_source == OM_LIB_FROM_IDX ? "LIBRARY.IDX: " :
