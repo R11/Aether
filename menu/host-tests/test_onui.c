@@ -124,6 +124,9 @@ static void events(void)
     ev(&u, OM_LE_LINK_LOST, 0);
     { int k; for (k = 0; k < OM_RECONNECT_TRIES; k++) ev(&u, OM_LE_STEP_FAIL, OM_STEP_LOBBY); }
     CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(u.sc, OM_SC_LIBRARY);   /* F9.b3: offline, main menu */
+    CHECK_INT(u.dl, OM_DL_RECONNECT_FAILED);                       /* audit B9: and it says so */
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);     /* Stay offline */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sess.st, OM_SS_OFF);
 }
 
 static void fake_link(void)
@@ -382,6 +385,15 @@ static void screens(void)
     u.card = u.hl; u.back = OM_SC_PLAYERS; u.sc = OM_SC_PLAYER; u.sel = 1;
     CHECK_INT(om_onui_card_rows(&u, r), 2); CHECK_INT(r[1], OM_PR_MINE);
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_INVITE, 0, 11); CHECK_INT(u.sc, OM_SC_ROOM);
+    u.back = OM_SC_ROOM;                                           /* a member's card, opened in the room: no "Invite
+                                                                   * to my room" (audit B5) */
+    CHECK_INT(om_onui_card_rows(&u, r), 1); CHECK_INT(r[0], OM_PR_NEW);
+    u.is_host = 0; u.back = OM_SC_PLAYERS;                         /* a guest: none either (B4) */
+    CHECK_INT(om_onui_card_rows(&u, r), 1);
+    u.sc = OM_SC_PLAYERS; hl(&u, OM_HL_PEER, 12, OM_HLP_LOBBY, "KAZ");
+    memset(&u.act, 0, sizeof u.act);
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_PLAYER);   /* the card, no invite */
+    u.is_host = 1; u.sc = OM_SC_ROOM;
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     memset(&u.act, 0, sizeof u.act);
     /* Online settings (Start in the Lobby), the name, the terms, Disconnect */

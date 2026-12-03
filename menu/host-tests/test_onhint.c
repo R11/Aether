@@ -28,7 +28,7 @@ int main(void)
     u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
     bar(&u, "A Open|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "ORIN");         /* F2.1: on a player */
-    bar(&u, "A Invite ORIN|X Players|!C Disconnect|B Library");
+    bar(&u, "A Player card|X Players|!C Disconnect|B Library");   /* A opens the card (audit B7) */
     strcpy(u.me, "GARY"); strcpy(u.hl.name, "GARY");          /* our own row: nothing for A */
     bar(&u, "X Players|!C Disconnect|B Library");
     strcpy(u.hl.name, "ORIN");
@@ -69,9 +69,12 @@ int main(void)
     u.sel = 2;
     bar(&u, "A Join|X Watch|B Back");                        /* F5.1 */
     u.sc = OM_SC_PLAYERS;
-    bar(&u, "A Open|Y Free only|B Back");
+    bar(&u, "A Open|B Back");                                /* no Y Free only: nothing handled it (audit B8) */
     u.sess.in_room = 1;
-    bar(&u, "A Invite|B Done");                              /* F3.5 */
+    bar(&u, "A Open|B Back");                                /* a guest in a room opens the card (audit B4) */
+    u.is_host = 1;
+    bar(&u, "A Invite|B Done");                              /* F3.5: the host invites */
+    u.is_host = 0;
     u.sess.in_room = 0;
     u.sc = OM_SC_PLAYER;
     bar(&u, "A OK|B Back");                                  /* F2.3 */

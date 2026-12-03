@@ -32,13 +32,9 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_LOBBY:
         if (u->hl.kind == OM_HL_PEER && !strcmp(u->hl.name, u->me))
             ;                                              /* our own row (om_glue_peer's first): nothing for A */
-        else if (u->hl.kind == OM_HL_PEER) {               /* F2.1: "A Invite ORIN" */
-            static char t[10 + OM_NAME_MAX];
-            strcpy(t, "AInvite ");
-            strcat(t, u->hl.name);
-            t[strlen(t) + 1] = 0;
-            n = bar(out, n, t);
-        } else
+        else if (u->hl.kind == OM_HL_PEER)                 /* A opens the player's card (audit B7) */
+            n = bar(out, n, "APlayer card\0");
+        else
             n = bar(out, n, "AOpen\0");
         /* "All players" cut the Lobby bar's B Library off (hardware 2026-12-02) */
         return bar(out, n, "XPlayers\0!CDisconnect\0BLibrary\0");
@@ -71,7 +67,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_ROOMS:
         return bar(out, 0, u->sel == 0 ? "ACreate\0BBack\0" : "AJoin\0XWatch\0BBack\0");   /* F3.1 */
     case OM_SC_PLAYERS:
-        return bar(out, 0, u->sess.in_room ? "AInvite\0BDone\0" : "AOpen\0YFree only\0BBack\0");   /* F3.5 */
+        return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");   /* F3.5 */
     case OM_SC_SETTINGS:                                   /* F1.b6; G.3 on a row that opens */
         return bar(out, 0, u->sel == 3 || u->sel == 4 ? "AOpen\0BBack\0" : "AChange\0BBack\0");
     case OM_SC_PLAYER: return bar(out, 0, "AOK\0BBack\0");   /* F2.3 */

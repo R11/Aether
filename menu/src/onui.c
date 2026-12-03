@@ -98,7 +98,9 @@ uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3])
     uint8_t n = 0;
     if (u->card.flags == OM_HLP_ROOM && !u->sess.in_room) out[n++] = OM_PR_ASK;
     out[n++] = OM_PR_NEW;
-    if (u->sess.in_room) out[n++] = OM_PR_MINE;
+    if (u->sess.in_room && u->is_host && u->back != OM_SC_ROOM) out[n++] = OM_PR_MINE;   /* the host's, someone not
+                                                            * in the room (audit B4, B5: a guest's was refused, a member
+                                                            * of the room invited peer 0) */
     return n;
 }
 
@@ -230,6 +232,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
     u->dl = OM_DL_NONE;
     switch (dl) {
     case OM_DL_GO_ONLINE:
+    case OM_DL_RECONNECT_FAILED:                           /* Try again (B: Stay offline, already offline) */
         connect(u);
         break;
     case OM_DL_DISCONNECT:
@@ -456,7 +459,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
     case OM_SC_PLAYERS:
         if (pk & OM_PK_B) to(u, u->sess.in_room ? OM_SC_ROOM : OM_SC_LOBBY, 0);
         else if ((pk & OM_PK_A) && u->hl.kind == OM_HL_PEER) {
-            if (u->sess.in_room) invite(u, &u->hl);                  /* F3.5: Invite */
+            if (u->sess.in_room && u->is_host) invite(u, &u->hl);    /* F3.5: Invite (the host's: audit B4) */
             else open_card(u, OM_SC_PLAYERS);
         }
         return;
@@ -541,7 +544,7 @@ void om_onui_event(om_onui *u, const om_lev *e)
         if (u->sess.st == OM_SS_CONNECTING) { om_sess_failed(&u->sess); u->check_step = e->step; }
         else if (u->sess.st == OM_SS_RECONNECTING) {
             om_sess_failed(&u->sess);
-            if (u->sess.st == OM_SS_OFF) offline(u);
+            if (u->sess.st == OM_SS_OFF) { offline(u); dialog(u, OM_DL_RECONNECT_FAILED, "", ""); }   /* audit B9 */
         }
         break;
     case OM_LE_NAME_TAKEN:
