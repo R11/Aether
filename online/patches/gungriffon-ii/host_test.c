@@ -62,7 +62,7 @@ static void sim_hello(int d, unsigned e0, unsigned e1, int rep, int drop, int co
         h[i].nonce[0] = collide ? 0x1234 : g5_nonce(0, e[i] * (draws[i]++ + 1) + 0);
     for (f = 0; f < SIM_RUNS; f++) {
         for (i = 0; i < LS_NP; i++)
-            pads[i][f] = done[i] >= 0 ? g5_menu_word(0xFFFF, 0xFFFF, 0) :
+            pads[i][f] = done[i] >= 0 ? g5_menu_word(0xFFFF, 0xFFFF, 0, 0) :
                          g5_hello_word(h[i].round, h[i].nonce[h[i].round % G5_ROUNDS]);
         sim_row(f, d, rep, drop, &dropped, row);
         for (i = 0; i < LS_NP; i++) {
@@ -108,7 +108,7 @@ static void sim_cfg(int d, int rep, int drop, int streams, int lead)
     memset(pads, 0, sizeof pads);
     for (; f < lead; f++) {
         for (i = 0; i < LS_NP; i++)
-            pads[i][f] = g5_menu_word(0xFFFF, 0xFFFF, 0);
+            pads[i][f] = g5_menu_word(0xFFFF, 0xFFFF, 0, 0);
         sim_row(f, d, rep, drop, &dropped, row);
     }
     for (n = 0; n < streams; n++) {
@@ -121,7 +121,7 @@ static void sim_cfg(int d, int rep, int drop, int streams, int lead)
         }
         for (; f < SIM_RUNS && (end[0] < 0 || end[1] < 0); f++) {
             for (i = 0; i < LS_NP; i++)
-                pads[i][f] = end[i] >= 0 ? g5_menu_word(0xFFFF, 0xFFFF, 0) : g5_cfg_up(&c[i]);
+                pads[i][f] = end[i] >= 0 ? g5_menu_word(0xFFFF, 0xFFFF, 0, 0) : g5_cfg_up(&c[i]);
             sim_row(f, d, rep, drop, &dropped, row);
             for (i = 0; i < LS_NP; i++)
                 if (end[i] < 0 && g5_cfg_row(&c[i], row, (ls_u32)i))
@@ -185,16 +185,18 @@ int main(void)
             sscanf(line, "%*s %x", &a[0]);
             printf("%u\n", g5_kind(a[0]));
         } else if (!strcmp(cmd, "bword")) {
-            sscanf(line, "%*s %x %x", &a[0], &a[1]);
-            printf("%08x\n", g5_battle_word((ls_u16)a[0], (ls_u16)a[1]));
+            a[2] = 0;
+            sscanf(line, "%*s %x %x %u", &a[0], &a[1], &a[2]);
+            printf("%08x\n", g5_battle_word((ls_u16)a[0], (ls_u16)a[1], a[2]));
         } else if (!strcmp(cmd, "bslot")) {
             ls_u16 h, p;
             sscanf(line, "%*s %x", &a[0]);
             g5_battle_slot(a[0], &h, &p);
             printf("%04x %04x\n", h, p);
         } else if (!strcmp(cmd, "mword")) {
-            sscanf(line, "%*s %x %x %u", &a[0], &a[1], &a[2]);
-            printf("%08x\n", g5_menu_word((ls_u16)a[0], (ls_u16)a[1], a[2]));
+            a[3] = 0;
+            sscanf(line, "%*s %x %x %u %u", &a[0], &a[1], &a[2], &a[3]);
+            printf("%08x\n", g5_menu_word((ls_u16)a[0], (ls_u16)a[1], a[2], a[3]));
         } else if (!strcmp(cmd, "mslot")) {
             ls_u16 w0, w1;
             ls_u32 r;

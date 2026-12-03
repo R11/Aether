@@ -273,12 +273,32 @@ def case_simcfg():
     return out
 
 
+def case_quitheld():
+    """The hook's raw-pad flag: with St, A, C and B down now, the word's first byte carries all four whatever the game's
+    own words hold (a menu's first word is an edge word: rig q2 saw the combination in 1 of ~150 exchanges), the
+    helper strips them, and the game sees none of the four; without the flag the words are as before."""
+    out = []
+    for held, pr in ((0, 0), (0x8000, 0x0400), (0x0F00, 0x0F00)):
+        w = bword(held | 0x0F00, pr & ~0x0F00)
+        out.append(("bword %x %x 1" % (held, pr), "%08x" % w))
+        out.append(("bslot %x" % strip_quit(w), "%04x %04x" % (held & ~0x0F00, pr & ~0x0F00 & 0xFFF8)))
+    out.append(("bword 400 400 0", "%08x" % bword(0x0400, 0x0400)))
+    for w0, w1 in ((0xFFFF, 0xFFFF), (0x7FFF, 0xFBFF)):
+        w = mword(w0 & ~0x0F00, w1 | 0x0F00, 0)
+        out.append(("mword %x %x 0 1" % (w0, w1), "%08x" % w))
+        out.append(("mslot %x" % strip_quit(w), "%04x %04x 0" % (w0 | 0x0F00, (w1 | 0x0F00) | 7)))
+    out.append(("mword ffff fbff 0 0", "%08x" % mword(0xFFFF, 0xFBFF, 0)))
+    return out
+
+
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
          "packets": case_packets, "due": case_due, "seats": case_seats, "words": case_words, "kinds": case_kinds,
-         "hash": case_hash, "quitpress": case_quitpress, "hello": case_hello, "simhello": case_simhello, "cfg": case_cfg, "simcfg": case_simcfg}
+         "hash": case_hash, "quitpress": case_quitpress, "quitheld": case_quitheld, "hello": case_hello, "simhello": case_simhello, "cfg": case_cfg, "simcfg": case_simcfg}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
+    ("quitheld", "g5_logic.h", "        held |= G5_QUIT;", "        held |= 0;"),
+    ("quitheld", "g5_logic.h", "        w0 &= (ls_u16)~G5_QUIT;", "        w0 &= 0xFFFFu;"),
     ("quitpress", "g5_logic.h", "if ((held & G5_QUIT) == G5_QUIT)", "if (0)"),
     ("quitpress", "g5_logic.h", "if ((~w0 & G5_QUIT) == G5_QUIT)", "if (0)"),
     ("quitpress", "g5_logic.h", "#define G5_QUIT         0x0F00u", "#define G5_QUIT         0x0E00u"),

@@ -42,8 +42,13 @@ static inline ls_u32 g5_kind(ls_u32 w)
 
 /* With all four of A+B+C+Start held, they leave the presses half too: the helper strips them from the held half, and
  * no console's game may see a part of the combination (rig q1: one console aborted its mission, the other paused). */
-static inline ls_u32 g5_battle_word(ls_u16 held, ls_u16 presses)
+/* quit: this console's pad has St, A, C and B down right now (its raw pad, read by the hook): the four go in the
+ * held half so the helper sees the combination held run after run (rig q1, q2: the game's own words did not carry
+ * it for 20 runs), and the helper takes them out again. */
+static inline ls_u32 g5_battle_word(ls_u16 held, ls_u16 presses, ls_u32 quit)
 {
+    if (quit)
+        held |= G5_QUIT;
     if ((held & G5_QUIT) == G5_QUIT)
         presses &= (ls_u16)~G5_QUIT;
     return (ls_u32)held << 16 | (presses & 0xFFF8u) | G5_K_BATTLE << 1;
@@ -70,8 +75,10 @@ static inline ls_u32 g5_hash6(ls_u32 chk)
 
 /* ---- menu: [w0, w1, 6D00 | ready, count] ---- */
 
-static inline ls_u32 g5_menu_word(ls_u16 w0, ls_u16 w1, ls_u32 ready)
+static inline ls_u32 g5_menu_word(ls_u16 w0, ls_u16 w1, ls_u32 ready, ls_u32 quit)
 {
+    if (quit)                                       /* the menu's first word is its edge word: held, as above */
+        w0 &= (ls_u16)~G5_QUIT;
     if ((~w0 & G5_QUIT) == G5_QUIT)                 /* active-low: as the battle word, out of the second word too */
         w1 |= G5_QUIT;
     return (ls_u32)(ls_u16)~w0 << 16 | ((ls_u16)~w1 & 0xFFF8u) | G5_K_MENU << 1 | (ready & 1u);

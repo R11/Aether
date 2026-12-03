@@ -50,6 +50,9 @@ typedef unsigned int   u32;
 #define G5_DEPTH        0x202EC248UL    /* the transport's pipeline depth, read by the game layer */
 #define G5_MAGIC        0x202EF840UL    /* 'GG21': the record check's mark */
 #define G5_CFG_TABLE    0x26010740UL    /* /2's local loadout table, 8 entries of two halfwords (0x002EE8C2) */
+#define G5_PAD_NOW      0x26052880UL    /* ROBSYS: this frame's pad (active-high; its soft-reset test, 0x0600FF30) */
+#define G5_P1_RAW       0x26023B60UL    /* /2: port 1 block 0x06023B58 +8, the raw pad (its soft-reset test reads
+                                           byte 2: St A C B active-low, 0x06023B22) */
 
 typedef struct { u16 w[4]; } pkt;
 
@@ -331,7 +334,7 @@ u32 g5_xbattle(const pkt *tx, pkt *mo, pkt *so)
     g5.held_or |= tx->w[0];
     g5.chk = tx->w[3];
     g5.battles++;
-    row = step(g5_battle_word(tx->w[0], tx->w[1]), g5_hash6(tx->w[3]));
+    row = step(g5_battle_word(tx->w[0], tx->w[1], (REG16(G5_PAD_NOW) & G5_QUIT) == G5_QUIT), g5_hash6(tx->w[3]));
     for (s = 0; s < LS_NP; s++) {
         pkt *p = slot_pkt(mo, so, s);
         g5_battle_slot(row[s], &p->w[0], &p->w[1]);
@@ -352,7 +355,7 @@ u32 g5_xmenu(const pkt *tx, pkt *mo, pkt *so)
     g5.menus++;
     if ((~tx->w[0] & G5_QUIT) == G5_QUIT)
         g5.menu_quits++;
-    row = step(g5_menu_word(tx->w[0], tx->w[1], tx->w[2] & 1u), 0);
+    row = step(g5_menu_word(tx->w[0], tx->w[1], tx->w[2] & 1u, !(REG8(REG32(G5_P1_RAW) + 2) & 0x0Fu)), 0);
     for (s = 0; s < LS_NP; s++) {
         pkt *p = slot_pkt(mo, so, s);
         g5_menu_slot(row[s], &p->w[0], &p->w[1], &ready);
