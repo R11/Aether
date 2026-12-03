@@ -1,0 +1,77 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// R11's switchboard games manifest, pinned and bundled (online/games/switchboard_games.json), joined with our games
+// list on match id: its seats, min players and players per Saturn (but an entry's "keep"), its other discs coming
+// soon; every Aether entry's match id is in it unless it is one of Aether's own ports (tools/omsat/sbmanifest.py the same).
+using VibeMenuCardManager.Core.Online;
+
+namespace VibeMenuCardManager.Tests.Online;
+
+public class SwitchboardManifestTests
+{
+    /// <summary>Aether's own ports, which switchboard does not make (tools/omsat/sbmanifest.py OWN_PORTS).</summary>
+    static readonly Dictionary<uint, string> OwnPorts = new()
+    {
+        [0xA7EE8FB3] = "KERIOTOSSE 4P", [0xC8B76425] = "GUNGRIFFON II 2P", [0xF3F51529] = "WARCRAFT II 2P", [0x2F940729] = "THREE DIRTY DWARVES 3P",
+    };
+
+    [Fact]
+    public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
+    {
+        Assert.Equal("29591a0", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/29591a0/games.json", SwitchboardManifest.Url);
+        var m = SwitchboardManifest.Embedded;
+        var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/games/switchboard_games.json")))!;
+        Assert.Equal(file.Discs, m.Discs);
+        Assert.Equal(20, m.Discs.Count);                                                  // 21 in the file: SBLOBBY has no match id
+        Assert.Equal(19, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
+        Assert.Contains("PIN = \"29591a0\"", File.ReadAllText(Repo.P("tools/omsat/sbmanifest.py")));   // mirrored there
+    }
+
+    [Fact]
+    public void Every_aether_entry_is_in_the_pinned_manifest_but_aethers_own_ports()
+    {
+        var missing = SwitchboardManifest.Embedded.Missing(OnlineGames.Bundled).ToDictionary(g => g.MatchId, g => g.Title);
+        Assert.Equal(OwnPorts, missing);
+    }
+
+    [Fact]
+    public void The_join_takes_the_manifests_seats_keeps_what_an_entry_keeps_and_adds_its_other_discs_as_coming_soon()
+    {
+        var bundled = OnlineGames.Bundled;
+        var joined = bundled.WithSwitchboard();
+        var bm = joined.Games.Single(g => g.Title == "SATURN BOMBERMAN");
+        Assert.Equal((10, 2, 2), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // the manifest says 1 a Saturn: kept at two pads
+        Assert.Equal(bundled.Games.Count + 19 - 3, joined.Games.Count);                 // 3 of ours are in the manifest
+        Assert.Equal(bundled.Games.Select(g => g.Title), joined.Games.Take(bundled.Games.Count).Select(g => g.Title));   // ours first, in order
+        var lb = joined.Games.Single(g => g.MatchId == 0x299ABC16);
+        Assert.True(lb.ComingSoon);
+        Assert.Empty(lb.Patches);
+        Assert.Empty(lb.TitleKeys);
+        Assert.Equal(("Last Bronx (USA)", "relay", 2, 2, 1), (lb.Name, lb.Mode, lb.Seats, lb.MinPlayers, lb.PerSaturn));
+        Assert.DoesNotContain(joined.Games, g => g.Folder is "SBLOBBY" or "SBLINK");
+        Assert.Equal(bundled.Rules, joined.Rules);                                       // ONLINE.IDX's seats are as they were
+        Assert.Equal(OnlineGameNames.OnePerDisc(joined.Games).Count, OnlineGameNames.OnePerDisc(bundled.Games).Count + 16);   // all shown
+
+        // a manifest whose seats differ wins for an entry that does not keep them; a field kept stays
+        string json = """
+            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"AC673CD7","name":"Die Hard","disc_title":"D","method":"lockstep","seats":3,"min_players":3,"players_per_saturn":2},
+                                 {"disc":"SBBOMB","match_id":"F12F3976","name":"B","disc_title":"B","method":"lockstep","seats":8,"min_players":2,"players_per_saturn":1},
+                                 {"disc":"SBBAD","match_id":"00000009","name":"Bad","disc_title":"BAD","method":"relay","seats":1,"min_players":2,"players_per_saturn":1}]}
+            """;
+        var j2 = bundled.WithSwitchboard(SwitchboardManifest.Parse(json));
+        var dh = j2.Games.Single(g => g.MatchId == 0xAC673CD7);
+        Assert.Equal((3, 3, 2), (dh.Seats, dh.MinPlayers, dh.PerSaturn));
+        var bm2 = j2.Games.Single(g => g.MatchId == 0xF12F3976);
+        Assert.Equal((8, 2, 2), (bm2.Seats, bm2.MinPlayers, bm2.PerSaturn));
+        Assert.DoesNotContain(j2.Games, g => g.MatchId == 9);                           // min players over seats: not a game
+        Assert.Equal(bundled.Games.Count, j2.Games.Count);
+    }
+
+    [Fact]
+    public void A_manifest_of_another_schema_or_that_does_not_read_is_not_taken()
+    {
+        Assert.Null(SwitchboardManifest.Parse("""{"schema":2,"discs":[]}"""));
+        Assert.Null(SwitchboardManifest.Parse("<html>404</html>"));
+        Assert.Empty(SwitchboardManifest.Parse("""{"schema":1,"discs":[{"disc":"X","match_id":"nothex!!"}]}""")!.Discs);
+    }
+}

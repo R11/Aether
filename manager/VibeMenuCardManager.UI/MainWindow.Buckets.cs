@@ -185,9 +185,10 @@ public sealed partial class MainWindow
         new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(_settings.OnlineSetupState).Text };
 
     /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
-    /// ("Saturn Bomberman", "Keriotosse!"), else the list's own title.</summary>
+    /// ("Saturn Bomberman", "Keriotosse!"), else (a coming-soon disc from switchboard's manifest) its manifest name, else
+    /// the list's own title.</summary>
     public string OnlineName(Core.Online.OnlineGame g) =>
-        Core.Online.OnlineGameNames.Resolve(g, EnsureBuiltInDb()).Title ?? MakeOnlineWindow.Pretty(g.Title);
+        Core.Online.OnlineGameNames.Resolve(g, EnsureBuiltInDb()).Title ?? (g.ComingSoon ? g.Name : null) ?? MakeOnlineWindow.Pretty(g.Title);
 
     /// <summary>A games-list game's cover as the library finds one: the cover pack by its GAMES.DB key (Sega's US
     /// "MK-81070" is the database's "81070"), then by the product code as written, then with the MK- prefix.</summary>

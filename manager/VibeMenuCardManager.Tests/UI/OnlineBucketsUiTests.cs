@@ -316,6 +316,15 @@ public class OnlineBucketsUiTests
             w.UpdateHttpForTests = http;
             var m = w.NewMakeOnlineWindow();
             Assert.True(m.CheckNewButton.IsVisible);
+            // switchboard's discs with no Aether patch yet: listed, coming soon, after the ones that can be made
+            var shown = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).ToList();
+            var lb = shown.Single(g => g.MatchId == 0x299ABC16);
+            Assert.True(lb.ComingSoon && lb.Patches.Count == 0);
+            Assert.Equal("Last Bronx (USA)", w.OnlineName(lb));
+            Assert.True(shown.IndexOf(lb) > shown.FindLastIndex(g => g.Patches.Count > 0));
+            m.SelectGame(lb.Title);
+            Assert.False(m.ChooseButton.IsVisible);
+            Assert.False(m.MakeButton.IsVisible);
             Assert.DoesNotContain(((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!), g => g.Title == "NEW GAME 2P");
             await m.CheckForNewGames();
             var t1 = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).Select(g => g.Title).ToList();

@@ -169,7 +169,7 @@ Afterwards, **Manage** shows the helper's status, and can test, update or uninst
 
 **Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided.**
 
-In the Card Manager, click **Make Aether Online discs...**, pick a game, choose your own disc image of it, and click **Make disc**. It checks the image against Redump and TOSEC, downloads only a small patch (never game data), and writes the online disc into AetherOnlineGames when you click **Save changes**. Your image is never changed. It takes a `.cue` with split or merged tracks, a CloneCD `.ccd`, or an `.iso`.
+In the Card Manager, click **Make Aether Online discs...**, pick a game, choose your own disc image of it, and click **Make disc**. It checks the image against Redump and TOSEC, applies a small patch that comes with the Card Manager (a game added later downloads its patch once; never game data), and writes the online disc into AetherOnlineGames when you click **Save changes**. Your image is never changed. It takes a `.cue` with split or merged tracks, a CloneCD `.ccd`, or an `.iso`.
 
 <img src="docs/images/cm-make-discs.webp" width="640" alt="Make Aether Online discs">
 
@@ -394,7 +394,7 @@ A NetLink modem in the Saturn, a DreamPi (or a PC with the NetLink tunnel) with 
 
 **31. Why does the Card Manager make the discs instead of offering them to download?**
 
-The games aren't ours to share. Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The Card Manager downloads only a small patch with the online changes and applies it to your own disc image, after checking that the image is the exact Redump or TOSEC dump the patch was made for. No game data is ever downloaded.
+The games aren't ours to share. Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The Card Manager comes with a small patch for each game with the online changes (a game added later downloads its patch once) and applies it to your own disc image, after checking that the image is the exact Redump or TOSEC dump the patch was made for. No game data is ever downloaded.
 
 **32. Is there lag? How does input delay work?**
 

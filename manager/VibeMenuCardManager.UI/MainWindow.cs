@@ -305,7 +305,7 @@ public sealed partial class MainWindow : Window
         // the Aether Online games list: the kept copy (else the bundled one) now, the repo's own fetched once the window is up
         if (checkUpdatesOnStart)
         {
-            OnlineList = Core.Online.OnlineGames.Load(AppDataDir.Get());
+            OnlineList = Core.Online.OnlineGames.Load(AppDataDir.Get()).WithSwitchboard();
             if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
         }
         Title = $"{Credits.Product} {Credits.Version}";
@@ -2966,7 +2966,7 @@ public sealed partial class MainWindow : Window
     // ----- Aether Online -----
 
     /// <summary>The Aether Online games list in use: ONLINE.IDX's seats and the patches "Make Aether Online discs" offers.</summary>
-    public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled;
+    public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled.WithSwitchboard();
     public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
     /// <summary>The list from the feed (OnlineGames.Feed), kept for the next start; offline, a 404 or a list that does
@@ -2975,7 +2975,7 @@ public sealed partial class MainWindow : Window
     {
         using var http = UpdateHttp();
         if (await Core.Online.OnlineGames.FetchAsync(http, OnlineDataDirForTests ?? AppDataDir.Get()) is not { } got) return false;
-        OnlineList = got;
+        OnlineList = got.WithSwitchboard();
         return true;
     }
 

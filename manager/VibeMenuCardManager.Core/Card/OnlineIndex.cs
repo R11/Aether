@@ -204,7 +204,7 @@ public static partial class OnlineIndex
         var list = games ?? Online.OnlineGames.Bundled;
         var rules = list.Rules;
         var listed = new Dictionary<uint, string>();
-        foreach (var g in list.Games) if (g.Name != null) listed.TryAdd(g.MatchId, Ascii(g.Name));
+        foreach (var g in list.Games) if (g.Name != null && !g.ComingSoon) listed.TryAdd(g.MatchId, Ascii(g.Name));
         var names = Names(full);
         var lines = new List<string>();
         foreach (var (cue, _) in cues)

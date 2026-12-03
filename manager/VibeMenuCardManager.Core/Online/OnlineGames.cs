@@ -56,10 +56,12 @@ public static class OnlineGameNames
 }
 
 /// <param name="Name">the list's display name for the disc (optional "name"): the title ONLINE.IDX shows first
-/// (Card/OnlineIndex.Lines), so a disc shows "Die Hard Arcade", not its build tag or its base disc's library title.</param>
+/// (Card/OnlineIndex.Lines), so a disc shows "Die Hard Arcade", not its build tag or its base disc's library title.
+/// Keep: the fields ("seats", "min_players", "per_saturn") this entry keeps over switchboard's manifest (WithSwitchboard).
+/// ComingSoon: a disc only switchboard's manifest lists (no Aether patch yet): shown, never made, never naming ONLINE.IDX.</param>
 public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string> TitleKeys, int Seats, int MinPlayers, int PerSaturn,
                                 string Mode, string Folder, IReadOnlyList<OnlineBase> Base, IReadOnlyList<OnlinePatch> Patches,
-                                string? Name = null);
+                                string? Name = null, IReadOnlyList<string>? Keep = null, bool ComingSoon = false);
 
 public sealed partial class OnlineGames
 {
@@ -190,7 +192,8 @@ public sealed partial class OnlineGames
                                     .Select(ReadBase).ToList();
         var patches = Arr(g, "patches").Select(ReadPatch).OfType<OnlinePatch>().ToList();
         string? name = Str(g, "name") is { } n && !string.IsNullOrWhiteSpace(n) ? n : null;
-        return new OnlineGame(id, title, keys, seats, min, per, Str(g, "mode") ?? "relay", folder, bases, patches, name);
+        var keep = Arr(g, "keep").Where(k => k.ValueKind == JsonValueKind.String).Select(k => k.GetString()!).ToList();
+        return new OnlineGame(id, title, keys, seats, min, per, Str(g, "mode") ?? "relay", folder, bases, patches, name, keep);
     }
 
     /// <summary>The list, or null when it does not read or is of a newer format than this app reads.</summary>
@@ -207,6 +210,27 @@ public sealed partial class OnlineGames
             return new OnlineGames { Games = read, Origin = origin, Dropped = all - read.Count + patches - read.Sum(g => g.Patches.Count) };
         }
         catch (JsonException) { return null; }
+    }
+
+    /// <summary>This list joined with switchboard's manifest on match id (SwitchboardManifest): an entry the manifest has
+    /// takes its seats, min players and players per Saturn (but for the fields in its "keep"); every other manifest disc
+    /// (lockstep or relay) is added after ours as coming soon, by its manifest name, with no title keys (ONLINE.IDX's
+    /// seats for it stay the built-in table's) and no patch.</summary>
+    public OnlineGames WithSwitchboard(SwitchboardManifest? manifest = null)
+    {
+        var sb = (manifest ?? SwitchboardManifest.Embedded).Playable();
+        var games = Games.Select(g =>
+        {
+            if (!sb.TryGetValue(g.MatchId, out var d)) return g;
+            bool Keep(string f) => g.Keep?.Contains(f) == true;
+            return g with { Seats = Keep("seats") ? g.Seats : d.Seats, MinPlayers = Keep("min_players") ? g.MinPlayers : d.MinPlayers,
+                            PerSaturn = Keep("per_saturn") ? g.PerSaturn : d.PerSaturn };
+        }).Where(g => g.MinPlayers <= g.Seats).ToList();
+        var ours = Games.Select(g => g.MatchId).ToHashSet();
+        foreach (var d in sb.Values.Where(d => !ours.Contains(d.MatchId)))
+            games.Add(new OnlineGame(d.MatchId, d.DiscTitle is { Length: > 0 } t ? t : d.Name, [], d.Seats, d.MinPlayers, d.PerSaturn, d.Method,
+                                     d.Disc, [], [], d.Name, null, ComingSoon: true));
+        return new OnlineGames { Games = games, Origin = Origin, Dropped = Dropped };
     }
 
     /// <summary>The kept copy in `dir` when it reads, else the bundled one.</summary>

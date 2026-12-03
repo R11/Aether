@@ -11,6 +11,9 @@
       "seats": 10,
       "min_players": 2,
       "per_saturn": 2,
+      "keep": [
+        "per_saturn"
+      ],
       "mode": "lockstep",
       "folder": "Saturn Bomberman (USA)",
       "base": [
