@@ -22,7 +22,7 @@ public sealed class FakePi : ISshConnector
     public bool JournalNeedsSudo;
     /// <summary>The helper file the install left on the Pi, when not the one uploaded (a copy that did not land).</summary>
     public byte[]? HelperOnPi;
-    public string PagePort = "7969";
+    public string PagePort = "7926";
     public bool MatchmakerUp = true;
     public int Logins;
     public int HostKeyChecks;
@@ -112,8 +112,8 @@ public sealed class FakePi : ISshConnector
         aether-install: would: mkdir -p /home/pi/aether-sbhelper
         aether-install: would: install -m 0644 /home/pi/aether-kit/aether_service.py /home/pi/aether-sbhelper/aether_service.py
         aether-install: would: install -m 0644 /home/pi/aether-kit/sbhelper.py /home/pi/aether-sbhelper/sbhelper.py
-        aether-install: companion page: http://192.168.50.96:7969/ (home network only; never a public address)
-        aether-install: would write /etc/systemd/system/aether-sbhelper.service (--port 20011 --udp-port 20011 --room -1 --web-port 7969 --web-host auto)
+        aether-install: companion page: http://192.168.50.96:7926/ (home network only; never a public address)
+        aether-install: would write /etc/systemd/system/aether-sbhelper.service (--port 20011 --udp-port 20011 --room -1 --web-port 7926 --web-host auto)
         aether-install: would write /etc/systemd/system/aether-routes.service and /etc/systemd/system/aether-routes.path (ensure-routes /home/pi/dreampi/netlink_config.ini --backup)
         aether-install: would write /etc/systemd/system/aether-routes.timer and /etc/systemd/system/aether-routes-check.service (the same check every 15 minutes; DreamPi restarted only if a route was put back and no call is up)
         aether-install: would: systemctl daemon-reload

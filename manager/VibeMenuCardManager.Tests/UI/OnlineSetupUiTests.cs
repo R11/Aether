@@ -125,9 +125,9 @@ public class OnlineSetupUiTests
             Assert.True(r.Pi.Installed);
             Assert.Equal(6, Texts(w.StepList).Count(t => t == "✓"));
             Assert.True(w.ReadyCard.IsVisible);
-            Assert.Equal("http://192.168.50.96:7969/", (w.PageLink.Content as TextBlock)?.Text);
+            Assert.Equal("http://192.168.50.96:7926/", (w.PageLink.Content as TextBlock)?.Text);
             w.PageLink.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(["http://192.168.50.96:7969/"], r.Opened);
+            Assert.Equal(["http://192.168.50.96:7926/"], r.Opened);
             Assert.Equal("ready", r.States.Last());
 
             await w.GoTest();

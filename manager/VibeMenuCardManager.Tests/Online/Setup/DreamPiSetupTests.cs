@@ -103,7 +103,7 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.False(_pi.Installed);
         Assert.Contains(plan.Steps, x => x.StartsWith("Add dial code 7926 to DreamPi's settings", StringComparison.Ordinal));
         Assert.Contains(plan.Steps, x => x.StartsWith("Check the dial codes every 15 minutes", StringComparison.Ordinal));
-        Assert.Equal("http://192.168.50.96:7969/", plan.PageUrl);
+        Assert.Equal("http://192.168.50.96:7926/", plan.PageUrl);
         // the scripts go over with LF only (bash on the Pi refuses CR), byte for byte the repository's otherwise
         var sh = _pi.Uploaded("install.sh")!;
         Assert.DoesNotContain((byte)'\r', sh);
@@ -126,7 +126,7 @@ public sealed class DreamPiSetupTests : IDisposable
         foreach (var id in new[] { "copy", "install", "helper", "file", "routes", "watch" })
             Assert.Equal(StepState.Done, steps.Last(id).State);
         Assert.Equal(StepState.Waiting, steps.All.First().State);            // all listed first, then ticked
-        Assert.Equal("http://192.168.50.96:7969/", s.PageUrl);
+        Assert.Equal("http://192.168.50.96:7926/", s.PageUrl);
         // the password is in no command, upload or wire record: only in sudo's stdin
         var secret = new Secret(_pi.Password);
         Assert.DoesNotContain(_pi.Commands, secret.In);
@@ -228,7 +228,7 @@ public sealed class DreamPiSetupTests : IDisposable
         var checks = await s.TestAsync();
         Assert.Equal(["The helper is running", "Dial code 7926 is in place", "The companion page answers", "The matchmaker is reachable"], checks.Select(c => c.Title));
         Assert.All(checks, c => Assert.True(c.Ok, c.Detail));
-        Assert.Equal(["http://192.168.50.96:7969/"], _probed);
+        Assert.Equal(["http://192.168.50.96:7926/"], _probed);
 
         _pi.Uploads.Clear();
         Assert.True(await s.UpdateAsync(new Steps()));
