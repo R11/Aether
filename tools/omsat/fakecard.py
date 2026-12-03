@@ -175,7 +175,9 @@ def online_files(folder_id: int) -> tuple[list, list, list, dict[str, bytes]]:
 # --soak ponline (2026-12-03, the Aether Online popup's folder art): the three online buckets, a game in each, their
 # FOLDER art in ART.PAK made from the Card Manager's shipped logos (what it writes for them: pon.c draws these from
 # DIAG.BIN's bakes, no card read). The pad: A on the root's Aether Online row (row 0) opens the popup, B two frames
-# later closes it, again every 25 frames -- a capture that shows the popup shows it at most 2 frames after it opened.
+# later closes it, again every 25 frames -- a capture that shows the popup shows it at most 3 frames after it opened.
+# NB: the three heroes leave 43,084 B of HWRAM in --app-fake, under sbuild's 64 KB floor (check_hw_end fails): the
+# 2026-12-03 captures were built from a scratch copy with check_hw_end(..., floor=0).
 SOAKS["ponline"] = [("", 1, 20), ("A", 1, 3), ("B", 1, 2)]
 PONLINE_BUCKETS = ("AetherOnlineGames", "XBAND & NetLink", "Online Homebrew")
 
