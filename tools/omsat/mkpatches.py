@@ -12,8 +12,8 @@ make:
    The tracks after Track 01 must be the retail image's, byte for byte: the Card Manager copies the user's own.
 2. With --dat, every retail track must be one game's in a Redump DAT (size and CRC32); the entry's `base` records the
    DAT name and Track 01's size, CRC32, MD5 and SHA-1, and the TOSEC name whose ISO is Track 01's user data, if any.
-3. The XBAND interface (XBAND OS's XBAND/XBAND.DAT, XBAND/DRAMDB.BIN and THEME files, and sectors no file or directory
-   uses) must not come from the patch: a target sector there that is not zero and whose data the retail disc does not
+3. The XBAND interface (XBAND OS's XBAND/XBAND.DAT, XBAND/DRAMDB.BIN and THEME files, and the old XBAND OS mkdisc.py
+   leaves in the unused sectors right after XBAND/XBAND.BIN's new end) must not come from the patch: a target sector there that is not zero and whose data the retail disc does not
    have refuses the patch. --scrub zeroes them first (fresh EDC/ECC; --disc-out writes that disc, to test it).
 4. The disc's match id is read as the helper reads it (online/sbhelper/sbhelper.py read_disc); a different one than
    the entry's replaces it, and says so (the helper and ONLINE.IDX use it).
@@ -415,9 +415,15 @@ def interface_sectors(t) -> dict[int, str]:
             other.update(mine)
     for k in other:
         out.pop(k, None)
-    for lba in range(len(t) // SECTOR):
-        if lba not in used:
-            out.setdefault(lba, "(no file)")
+    # the old XBAND OS left past XBAND/XBAND.BIN's new end (mkdisc.py writes the front end over its start and shortens
+    # the record): the unused sectors right after it. Other unused sectors are the disc's own (Gungriffon II's second
+    # volume descriptor at LBA 18 is read at boot: zeroing it leaves the game on a black screen)
+    if "XBAND/XBAND.BIN" in files:
+        lba, size = files["XBAND/XBAND.BIN"]
+        k = lba + -(-size // USER)
+        while k < len(t) // SECTOR and k not in used:
+            out.setdefault(k, "(no file)")
+            k += 1
     return out
 
 

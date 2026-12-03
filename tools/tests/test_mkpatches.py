@@ -130,8 +130,8 @@ def test_tracks_cut_a_single_file_image_where_redump_does(tmp_path):
 
 
 def iso(files, extra):
-    """A small ISO 9660 track: root with XBAND/ (XBAND.DAT, XBAND.BIN) and GAME.BIN, then `extra` sectors no file
-    uses. files: name -> user data (whole sectors)."""
+    """A small ISO 9660 track: root with XBAND/ (XBAND.DAT, XBAND.BIN) and GAME.BIN, XBAND.BIN last (as mkdisc.py leaves
+    it), then `extra` sectors no file uses: the old XBAND OS's tail. files: name -> user data (whole sectors)."""
     def rec(name, lba, size, d=False):
         n = 33 + len(name) + (len(name) + 1) % 2
         r = bytearray(n)
@@ -142,9 +142,8 @@ def iso(files, extra):
         r[32] = len(name)
         r[33:33 + len(name)] = name
         return bytes(r)
-    lay = {"ROOT": 19, "XBAND": 20, "XBAND.DAT": 21, "XBAND.BIN": 22, "GAME.BIN": 23}
-    root = rec(b"\x00", 19, USER, True) + rec(b"\x01", 19, USER, True) + rec(b"GAME.BIN;1", 23, USER) + rec(b"XBAND", 20, USER, True)
-    xb = rec(b"\x00", 20, USER, True) + rec(b"\x01", 19, USER, True) + rec(b"XBAND.BIN;1", 22, USER) + rec(b"XBAND.DAT;1", 21, USER)
+    root = rec(b"\x00", 19, USER, True) + rec(b"\x01", 19, USER, True) + rec(b"GAME.BIN;1", 22, USER) + rec(b"XBAND", 20, USER, True)
+    xb = rec(b"\x00", 20, USER, True) + rec(b"\x01", 19, USER, True) + rec(b"XBAND.BIN;1", 23, USER) + rec(b"XBAND.DAT;1", 21, USER)
     pvd = bytearray(USER)
     pvd[0], pvd[1:6] = 1, b"CD001"
     pvd[132:136] = struct.pack("<I", 10)
@@ -154,8 +153,7 @@ def iso(files, extra):
     term[0], term[1:6] = 255, b"CD001"
     user = [bytes(USER)] * 16 + [bytes(pvd), bytes(term), b"\x01\x00" + bytes(USER - 2),
                                  root.ljust(USER, b"\x00"), xb.ljust(USER, b"\x00"),
-                                 files["XBAND.DAT"], files["XBAND.BIN"], files["GAME.BIN"]] + extra
-    assert lay["GAME.BIN"] == 23
+                                 files["XBAND.DAT"], files["GAME.BIN"], files["XBAND.BIN"]] + extra
     return b"".join(M.mode1_sector(k, u) for k, u in enumerate(user))
 
 
@@ -164,14 +162,14 @@ def test_the_xband_interface_is_found_and_scrubbed():
     retail = iso({"XBAND.DAT": bytes(USER), "XBAND.BIN": bytes(USER), "GAME.BIN": game}, [])
     built = iso({"XBAND.DAT": ui, "XBAND.BIN": front, "GAME.BIN": game}, [xos, bytes(USER)])
     files, used = M.iso_extents(built)
-    assert files == {"GAME.BIN": (23, USER), "XBAND/XBAND.BIN": (22, USER), "XBAND/XBAND.DAT": (21, USER)}
+    assert files == {"GAME.BIN": (22, USER), "XBAND/XBAND.BIN": (23, USER), "XBAND/XBAND.DAT": (21, USER)}
     assert {16, 17, 18, 19, 20, 21, 22, 23} <= used and 24 not in used
     assert M.interface_added(retail, built) == {"XBAND/XBAND.DAT": 1, "(no file)": 1}
     clean, done = M.scrub(retail, built)
     assert done == {"XBAND/XBAND.DAT": 1, "(no file)": 1}
     assert M.interface_added(retail, clean) == {}
     assert M._user(clean, 21) == M._user(clean, 24) == bytes(USER)
-    assert M._user(clean, 22) == front and M._user(clean, 23) == game          # the front end and the game stay
+    assert M._user(clean, 23) == front and M._user(clean, 22) == game          # the front end and the game stay
     assert clean[21 * SEC:22 * SEC] == M.mode1_sector(21, bytes(USER))          # fresh EDC/ECC
     # an interface file the retail disc already has (Saturn Bomberman's own XBAND/) is not the patch's
     assert M.interface_added(built, built) == {}
@@ -185,6 +183,22 @@ def test_a_sector_another_file_names_is_not_interface():
     sec[at + 2:at + 10] = struct.pack("<I", 21) + struct.pack(">I", 21)
     t[20 * SEC:21 * SEC] = M.mode1_sector(20, bytes(sec))
     assert 21 not in M.interface_sectors(bytes(t))
+
+
+def test_only_the_old_xband_os_tail_is_unused_interface():
+    """Unused sectors count as interface only right after XBAND/XBAND.BIN's new end (the old XBAND OS mkdisc.py leaves
+    there). Any other unused sector is the disc's own: Gungriffon II's second volume descriptor at LBA 18, which no
+    file names, is read at boot, and zeroing it left the game on a black screen (rig, 2026-12-03)."""
+    t = bytearray(iso({"XBAND.DAT": b"U" * USER, "XBAND.BIN": b"F" * USER, "GAME.BIN": b"G" * USER},
+                      [b"X" * USER, b"Y" * USER]))
+    pvd = bytearray(M._user(t, 16))
+    pvd[140:144] = bytes(4)                          # no path table: sector 18 is used by nothing
+    t[16 * SEC:17 * SEC] = M.mode1_sector(16, bytes(pvd))
+    t[18 * SEC:19 * SEC] = M.mode1_sector(18, b"\x01CD001" + bytes(USER - 6))
+    files, used = M.iso_extents(bytes(t))
+    assert 18 not in used and 24 not in used and 25 not in used
+    sec = M.interface_sectors(bytes(t))
+    assert sec.get(24) == sec.get(25) == "(no file)" and 18 not in sec
 
 
 def test_the_lists_patches_are_the_files_beside_it():
