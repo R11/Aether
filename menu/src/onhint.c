@@ -24,7 +24,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     if (OM_ON_COUNTDOWN && u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "");   /* a guest waits */
     if (u->dl != OM_DL_NONE)
         return bar(out, 0, u->dl == OM_DL_NAME_OK ? "AOK\0BEdit\0" :   /* "Use GARY?" */
-                           u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT ? "AOK\0BCancel\0" : "AOK\0");
+                           u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ? "AOK\0BCancel\0" : "AOK\0");
     switch (u->sc) {
     case OM_SC_LIBRARY:
         if (u->sel == 0 && u->sess.st == OM_SS_OFF) return bar(out, 0, "AGo online\0BBack\0SSettings\0");
@@ -42,15 +42,32 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, "AOpen\0");
         /* "All players" cut the Lobby bar's B Library off (hardware 2026-12-02) */
         return bar(out, n, "XPlayers\0!CDisconnect\0BLibrary\0");
-    case OM_SC_ROOM:                                       /* A on a place: its actions (no Y Seat: a seat is a place) */
+    case OM_SC_ROOM: {                                     /* A on a place: what it does there (2026-12-03) */
+        static char t[16];
+        uint8_t seat;
+        int m = om_onui_room_at(u, u->sel, &seat), me = m >= 0 && !strcmp(u->room.m[m].name, u->me);
+        const om_member *x = m >= 0 ? &u->room.m[m] : 0;
+        int i = om_room_find(&u->room, u->me);
         if (u->mv) return bar(out, 0, "AMove here\0BCancel\0");
-        if (u->is_host) return bar(out, 0, "+SStart\0AChoose\0XInvite\0RHelp\0BLeave\0");
-        {                                                  /* in a seat: Y Ready / Not ready (onui.c press_room) */
-            int i = om_room_find(&u->room, u->me);
-            if (i >= 0 && u->room.m[i].role == OM_RM_PLAYER)
-                n = bar(out, n, u->room.m[i].st == OM_ST_READY ? "YNot ready\0" : "YReady\0");
-        }
-        return bar(out, n, "AChoose\0RHelp\0BLeave\0");
+        if (u->is_host) n = bar(out, 0, "+SStart\0");
+        else if (i >= 0 && u->room.m[i].role == OM_RM_PLAYER)   /* in a seat: Y Ready / Not ready (onui.c press_room) */
+            n = bar(out, n, u->room.m[i].st == OM_ST_READY ? "YNot ready\0" : "YReady\0");
+        if (!x && seat != 0xFFu) {                         /* "A Take seat P3" */
+            char *o;
+            strcpy(t, "ATake seat P");
+            o = t + strlen(t);
+            if (seat >= 9) *o++ = (char)('0' + (seat + 1) / 10);
+            *o++ = (char)('0' + (seat + 1) % 10);
+            *o++ = 0; *o = 0;
+            n = bar(out, n, t);
+        } else if (me && x->role == OM_RM_WATCHER)
+            n = bar(out, n, x->queue ? "AWatch instead\0" : "AJoin the line\0");
+        else if (x && !me && !u->is_host)
+            n = bar(out, n, "APlayer card\0");
+        else if (x)
+            n = bar(out, n, !me && x->role == OM_RM_PLAYER ? "AMove\xE2\x80\xA6\0" : "AChoose\0");
+        return bar(out, n, u->is_host ? "XInvite\0RHelp\0BLeave\0" : "RHelp\0BLeave\0");
+    }
     case OM_SC_ROOMS:
         return bar(out, 0, u->sel == 0 ? "ACreate\0BBack\0" : "AJoin\0XWatch\0BBack\0");   /* F3.1 */
     case OM_SC_PLAYERS:

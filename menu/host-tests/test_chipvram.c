@@ -30,10 +30,13 @@ static void chk(const om_ut *t)
 static uint32_t hash(const char *s) { uint32_t h = 2166136261u; while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h | 1u; }
 
 /* uitext stubs: a raster only when the key changes (uitext.c), a LUT only when its inputs change */
+static char s_log[2048];                                /* the frame's strings, "|"-separated (the room's words) */
+static void logs(const char *s) { if (strlen(s_log) + strlen(s) + 2 < sizeof s_log) { strcat(s_log, s); strcat(s_log, "|"); } }
 int om_ut_text(om_ut *t, int face, const char *s, int clipw)
 {
     uint32_t k = hash(s) ^ (uint32_t)face, w = om_uf_width(&om_face_small, s);
     (void)clipw;
+    logs(s);
     if (k == t->key) return 0;
     t->key = k;
     t->w = (uint16_t)(w < t->cap ? w : t->cap);
@@ -210,5 +213,44 @@ int main(void)
     CHECK(inside(1, 15, 64 + 44 + 2, 26, 64 + 44 + 18));             /* row 3 */
     s_hit_tall = s_hit_sq = 0xFFFF;
 
+    /* the room's wait line and watchers (user request 2026-12-03): NEXT UP numbered in the line's order, WATCHING,
+     * INVITED, and our own place by the seats' caption */
+    {
+        static const om_game_rules four = { 4, 2, 1 };
+        const char *a, *b, *w, *n;
+        om_room *r = &u.room;
+        memset(&u, 0, sizeof u);
+        u.sc = OM_SC_ROOM; u.dl = OM_DL_NONE; u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1;
+        strcpy(u.me, "FARKUS");
+        om_room_init(r, "RUDGER", &four, 0);
+        om_room_join(r, "ORIN", 0);
+        om_room_join(r, "FARKUS", 1);
+        om_room_join(r, "TOMMY", 1);
+        om_room_join(r, "MAYU", 1);
+        om_room_join(r, "NINA", 1);
+        om_room_wait(r, "MAYU");
+        om_room_wait(r, "FARKUS");
+        s_log[0] = 0;
+        om_ondraw(&u, &l, &sty, 256, f++);
+        CHECK(strstr(s_log, "|YOU|2nd in line|") != 0);        /* our place, a chiplet under the room's chips */
+        if (getenv("LOGDUMP")) puts(s_log);
+        a = strstr(s_log, "|NEXT UP 2|"); b = strstr(s_log, "|1   MAYU|"); n = strstr(s_log, "|2   FARKUS|");
+        w = strstr(s_log, "|TOMMY|");
+        CHECK(a && b && n && w && b < n && n < w);                    /* the line in its order, then the watchers */
+        CHECK(strstr(s_log, "|WATCHING 2|") && strstr(s_log, "|NINA|"));
+        CHECK(!strstr(s_log, "|FARKUS|"));                             /* we are in the line, not watching */
+        om_room_unwait(r, "FARKUS");                                  /* we watch: the line renumbers */
+        s_log[0] = 0;
+        om_ondraw(&u, &l, &sty, 256, f++);
+        CHECK(strstr(s_log, "|YOU|Watching|") != 0);
+        CHECK(strstr(s_log, "|1   MAYU|") != 0);
+        CHECK(strstr(s_log, "|FARKUS|") && strstr(s_log, "|WATCHING 3|"));
+        om_room_wait(r, "FARKUS");
+        om_room_unwait(r, "MAYU");                                    /* first in line */
+        s_log[0] = 0;
+        om_ondraw(&u, &l, &sty, 256, f++);
+        CHECK(strstr(s_log, "|YOU|Next up|") != 0);
+        CHECK(strstr(s_log, "|1   FARKUS|") != 0);
+    }
     return th_done("test_chipvram");
 }

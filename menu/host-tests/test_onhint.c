@@ -34,18 +34,35 @@ int main(void)
     strcpy(u.hl.name, "ORIN");
     u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
-    bar(&u, "+ST Start|A Choose|X Invite|R Help|B Leave");
+    bar(&u, "+ST Start|X Invite|R Help|B Leave");     /* no place under the cursor: no A */
     u.is_host = 0;
-    bar(&u, "A Choose|R Help|B Leave");               /* F5.3, F6.3 */
-    {   /* in a seat: Ready one press away (hardware 2026-12-02: it hid behind A on our own seat) */
+    bar(&u, "R Help|B Leave");                        /* F5.3, F6.3 */
+    {   /* in a seat: Ready one press away (hardware 2026-12-02: it hid behind A on our own seat); A says what it does
+         * on the place under the cursor (2026-12-03) */
         static const om_game_rules g4 = { 4, 2, 1 };
         strcpy(u.me, "GARY");
         om_room_init(&u.room, "RUDGER", &g4, 0);
         om_room_join(&u.room, "GARY", 0);
-        bar(&u, "Y Ready|A Choose|R Help|B Leave");
+        u.sel = 0;
+        bar(&u, "Y Ready|A Player card|R Help|B Leave");   /* RUDGER's seat */
+        u.sel = 1;
         om_room_set_ready(&u.room, "GARY", 1);
-        bar(&u, "Y Not ready|A Choose|R Help|B Leave");
+        bar(&u, "Y Not ready|A Choose|R Help|B Leave");   /* ours: Not ready, Watch */
+        u.sel = 2;
+        bar(&u, "Y Not ready|A Take seat P3|R Help|B Leave");
+        om_room_watch(&u.room, "GARY");
+        om_room_join(&u.room, "MAYU", 1);
+        u.sel = 4;
+        bar(&u, "A Join the line|R Help|B Leave");      /* watching (the places: 4 seats, then us) */
+        om_room_wait(&u.room, "GARY");
+        bar(&u, "A Watch instead|R Help|B Leave");      /* in the line */
+        u.is_host = 1; strcpy(u.me, "RUDGER"); u.sel = 0;
+        om_room_join(&u.room, "ORIN", 0);
+        u.sel = 1;
+        bar(&u, "+ST Start|A Move\xE2\x80\xA6|X Invite|R Help|B Leave");   /* the host on another player */
+        u.is_host = 0;
         memset(&u.room, 0, sizeof u.room);
+        u.sel = 0;
     }
     u.sc = OM_SC_ROOMS; u.sel = 0;
     bar(&u, "A Create|B Back");                              /* F3.1 */

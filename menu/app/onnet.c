@@ -141,15 +141,14 @@ static uint32_t s_fk_at;
 static uint8_t s_fk_join;                   /* the next of k_join to enter our room (host) */
 static uint8_t s_fk_inv;                    /* RUDGER's invite sent */
 #define FK_GAP 150u                         /* 2.5 s a step: each checklist state can be captured */
-static const om_game_rules k_bomber = { 10, 2, 1 };
 static const om_ongame k_card[] = {
     { "Bomberman", 1, { 10, 2, 1 }, { 0 } }, { "Death Tank Zwei", 1, { 7, 2, 1 }, { 0 } },
     { "Guardian Heroes", 1, { 6, 2, 1 }, { 0 } }, { "Winter Heat", 1, { 4, 2, 1 }, { 0 } },
     { "Sega Rally Plus", 2, { 2, 2, 1 }, { "USA", "Japan", 0 } } };
-static const om_odroom k_rooms[] = {
-    { "RUDGER", "Bomberman", 5, 0, 1, 24 }, { "LEO", "Sega Rally Plus", 3, 0, 2, 31 },
-    { "ORIN", "Death Tank Zwei", 3, 0, 3, 40 }, { "MAYU", "Guardian Heroes", 8, OM_ODR_PLAYING, 4, 88 },
-    { "", "Fighters Megamix", 2, OM_ODR_PRIVATE, 5, 0xFFFF } };
+static const om_odroom k_rooms[] = {   /* host, game, people, flags, handle, ping, cover, seats, taken */
+    { "RUDGER", "Bomberman", 15, 0, 1, 24, 0, 10, 10 }, { "LEO", "Sega Rally Plus", 3, 0, 2, 31, 0, 2, 2 },
+    { "ORIN", "Keriotosse", 15, 0, 3, 40, 0, 4, 4 }, { "MAYU", "Guardian Heroes", 5, 0, 4, 88, 0, 6, 4 },
+    { "", "Fighters Megamix", 2, OM_ODR_PRIVATE, 5, 0xFFFF, 0, 2, 2 } };
 static const om_odpeer k_peers[] = {   /* the boards' pings (F3.6: RUDGER 24, ORIN 31, MAYU 88, TOMMY 40) */
     { "RUDGER", OM_ODP_ROOM, 1, "RUDGER's room \xC2\xB7 Bomberman", 24 }, { "ORIN", OM_ODP_LOBBY, 2, 0, 31 },
     { "MAYU", OM_ODP_PLAYING, 3, "Guardian Heroes", 88 }, { "SAM", OM_ODP_LOBBY, 4, 0, 35 },
@@ -192,20 +191,41 @@ static void fk_connect(void)
     fk_push(OM_LE_STEP_OK, OM_STEP_LOBBY, "");
     s_fk_at = g_frames + FK_GAP;
 }
+/* the room layouts' worst cases (2026-12-03): a room's people by its host, as the helper's ROOM would list them (its
+ * cap is 16 people, ROOM_MEMBERS; om_room_join stops at 12, so these are added as the glue does) */
+static const struct { const char *host, *game; om_game_rules g; const char *seat[10], *line[6], *watch[6]; } k_fkr[] = {
+    { "RUDGER", "Bomberman", { 10, 2, 1 },
+      { "RUDGER", "KAZ", "ANNA", "PETE", "YUKI", "SAM", "LEO", "DAN", "IVY", "OTTO" },
+      { "MAYU", "", "BRUNO" }, { "TOMMY", "NINA", "KEIRA" } },
+    { "ORIN", "Keriotosse", { 4, 2, 1 }, { "ORIN", "KAZ", "ANNA", "LEO" },
+      { "MAYU", "", "SAM", "YUKI", "PETE", "DAN" }, { "TOMMY", "NINA", "KEIRA", "BRUNO", "IVY", "OTTO" } },
+    { "LEO", "Sega Rally Plus", { 2, 2, 1 }, { "LEO", "KAZ" }, { "" }, { "NINA" } },
+    { "", "Guardian Heroes", { 6, 2, 1 }, { "", "MAYU", "ORIN", "TOMMY" }, { 0 }, { "NINA" } } };
+static void fk_add(const char *n, uint8_t seat, int wait)
+{
+    om_member *m = &s_u.room.m[s_u.room.n++];
+    memset(m, 0, sizeof *m);
+    strcpy(m->name, *n ? n : s_u.me);
+    m->role = seat ? OM_RM_PLAYER : OM_RM_WATCHER;
+    m->seats = seat ? (uint16_t)(1u << (seat - 1u)) : 0;
+    m->st = seat && (seat & 1u) ? OM_ST_READY : OM_ST_NOT_READY;
+    if (wait) m->queue = ++s_u.room.qseq;
+}
 static void fk_guest(const char *host, int watch)
-{   /* the invite's room, RUDGER's (F6.3): RUDGER hosts, ORIN, MAYU and TOMMY are ready, NINA watches, we join; a room
-     * joined from the Rooms list is the same with its own host */
-    static const char *const k[] = { "ORIN", "MAYU", "TOMMY" };
-    uint8_t i;
+{   /* the room joined (a guest): its seats, its wait line (we are in it) and those watching, by its host */
+    uint8_t c = 0, i;
     char h[OM_NAME_MAX + 1];
+    (void)watch;
     strcpy(h, host);
-    om_room_init(&s_u.room, h, &k_bomber, 0);
-    for (i = 0; i < 3; i++)
-        if (strcmp(k[i], h)) { om_room_join(&s_u.room, k[i], 0); om_room_set_ready(&s_u.room, k[i], 1); }
-    om_room_join(&s_u.room, s_u.me, watch);
-    om_room_join(&s_u.room, "NINA", 1);
+    while (c < sizeof k_fkr / sizeof k_fkr[0] - 1u && strcmp(k_fkr[c].host, h)) c++;
+    om_room_init(&s_u.room, h, &k_fkr[c].g, 0);
+    s_u.room.n = 0;
+    for (i = 0; i < 10 && k_fkr[c].seat[i]; i++) fk_add(*k_fkr[c].seat[i] ? k_fkr[c].seat[i] : h, (uint8_t)(i + 1u), 0);
+    s_u.room.host = 0;
+    for (i = 0; i < 6 && k_fkr[c].line[i]; i++) fk_add(k_fkr[c].line[i], 0, 1);
+    for (i = 0; i < 6 && k_fkr[c].watch[i]; i++) fk_add(k_fkr[c].watch[i], 0, 0);
     fk_pings();
-    s_l.game = "Bomberman";
+    s_l.game = k_fkr[c].game;
 }
 static void fk_cover(void);
 static void link_tick(void)
@@ -588,6 +608,8 @@ static void lobby_of(void)
         r->game = title_of(e->game, 1);
         r->n = e->members;
         r->handle = e->handle;
+        r->seats = e->seats;
+        r->taken = e->taken;
         r->ping = 0xFFFF;                                  /* its host's (host 0: us) */
         for (k = 0; k < SB_MAX_PEERS && e->host; k++)
             if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;

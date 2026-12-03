@@ -307,11 +307,11 @@ static void rooms(void)
     i = om_room_find(&u.room, "MAYU");
     CHECK(i >= 0); CHECK_INT(om_member_seat(&u.room.m[i]), 2);
     CHECK_INT(u.room.g.seats, 2);
-    u.sel = (uint8_t)(u.room.g.seats + 0); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* our place
-                                                                   * (watching): Leave the wait line (ROOM_DO 18) */
+    u.sel = (uint8_t)(u.room.g.seats + 0); om_onui_press(&u, OM_PK_A);   /* our place (in the line): its one action
+                                                                   * at once, Watch instead (ROOM_DO 18) */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_UNWAIT);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* Join the wait line (17) */
+    om_onui_press(&u, OM_PK_A);                                    /* Join the wait line (17) */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_WAIT);
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* Leave */
@@ -329,7 +329,7 @@ static void rooms(void)
     CHECK_INT(s_do[s_dos - 2][0], SB_RO_GAME);
     CHECK_INT(s_do[s_dos - 2][2], 0x12); CHECK_INT(s_do[s_dos - 2][5], 0x78);   /* the game's id */
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);   /* ROOM_DO 16 */
-    u.sel = 1; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* P2 open: Take this seat: SEAT 1, us */
+    u.sel = 1; om_onui_press(&u, OM_PK_A);                         /* P2 open: A Take seat P2: SEAT 1, us */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], 1); CHECK_INT(s_do[s_dos - 1][5], 0);
     om_onui_press(&u, OM_PK_ST);
@@ -338,10 +338,10 @@ static void rooms(void)
     u.act.kind = OM_LA_INVITE; u.act.a = 0; u.act.b = 9;           /* the player's peer idx goes as it is */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_INVITE); CHECK_INT(s_do[s_dos - 1][1], 9);
-    u.act.kind = OM_LA_JOIN; u.act.a = 3; u.act.b = 1;             /* join room 3 to watch: JOIN, then SEAT none */
+    u.act.kind = OM_LA_JOIN; u.act.a = 3; u.act.b = 1;             /* join room 3 to watch: one JOIN with b 1 (the
+                                                                   * audit's B2: a JOIN, then SEAT none, was seated) */
     frames(1);
-    CHECK_INT(s_do[s_dos - 2][0], SB_RO_JOIN); CHECK_INT(s_do[s_dos - 2][1], 3);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], OM_LA_SEAT_NONE);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_JOIN); CHECK_INT(s_do[s_dos - 1][1], 3); CHECK_INT(s_do[s_dos - 1][5], 1);
     s_load = 1;                                                    /* the helper: mount it */
     frames(120);
     CHECK_INT(g.load.game, 0x12345678); CHECK_STR(g.load.title, "SEGA RALLY");
@@ -700,7 +700,7 @@ static void lobby_self_and_ready(void)
     CHECK_INT(om_glue_peer(&g, u.me, 0, 0, &r), 1);
     CHECK_STR(r.name, "GARY"); CHECK_INT(r.where, OM_HLP_LOBBY); CHECK_INT(r.idx, 0);   /* we come first */
     g.state.n = 2;
-    g.state.peer[0].idx = 4; strcpy(g.state.peer[0].name, "ORIN"); g.state.peer[0].where = SB_W_MENU;
+    g.state.peer[0].idx = 4; strcpy(g.state.peer[0].name, "JOE"); g.state.peer[0].where = SB_W_MENU;
     g.state.peer[1].idx = 7; strcpy(g.state.peer[1].name, "MAYU"); g.state.peer[1].where = SB_W_LOADING;
     for (i = 0; i < 30; i++) n += om_glue_peer(&g, u.me, 1, i, &r);
     CHECK_INT(n, om_glue_players(&g));                             /* the rows agree with the count */

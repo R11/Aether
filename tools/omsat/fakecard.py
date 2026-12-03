@@ -123,6 +123,38 @@ SOAKS["online"] = (
     + [("A", 3, 240), ("A", 3, 255), ("", 1, 120), ("B", 3, 240)]                      # Create: the picker, back
     + [("C", 3, 240), ("L", 3, 30), ("A", 3, 240)]                                      # Disconnect
     + [("", 1, 255)] * 40)
+# 2026-12-03 --soak onroom: the online card, the name FARKUS, then a guest's room with its wait line (the fake link,
+# onnet.c fk_guest: 4 seats, RUDGER and ORIN seated, MAYU and FARKUS next up, TOMMY and NINA watching): the Lobby on
+# Create, then on RUDGER's room (the rows' covers), the Rooms list, joined; Down, Down, Right to FARKUS's pill, A (the
+# place's actions: Watch instead), A (watching: the line renumbers), A again (Join the wait line), B; the R trigger
+# (the help bubble over the room: its cover stays), R again. Each screen holds about 4 s.
+SOAKS["onroom"] = (
+    [("", 1, 240), ("A", 3, 120), ("A", 3, 120), ("A", 3, 240), ("", 1, 255)]         # row (its popup), Connect, Go
+                                                                                        # online? Yes, dialing:
+    + [("A", 3, 255), ("", 1, 255), ("", 1, 255)]                                       # no answer; Try again: in
+    + [("U", 3, 8)] * 5 + [("R", 3, 8), ("U", 3, 8), ("R", 3, 8)] + [("U", 3, 8)] * 18  # F A R
+    + [("R", 3, 8)] + [("U", 3, 8)] * 11 + [("R", 3, 8)] + [("D", 3, 8)] * 17           # K U
+    + [("R", 3, 8)] + [("D", 3, 8)] * 19 + [("", 1, 240), ("A", 3, 120), ("A", 3, 240)]  # S, Use FARKUS?, Yes
+    + [("", 1, 255), ("D", 3, 255), ("A", 3, 255), ("A", 3, 255), ("", 1, 255)]       # Lobby, RUDGER's, Rooms, join
+    + [("D", 3, 60), ("D", 3, 60), ("R", 3, 240)]                                       # to FARKUS's pill
+    + [("A", 3, 255), ("A", 3, 255), ("A", 3, 255), ("B", 3, 240)]                     # Watch instead; Join the line?
+    + [("T", 3, 255), ("T", 3, 240)]                                                    # the help bubble (R)
+    + [("", 1, 255)] * 20)
+# 2026-12-03 --soak rooms: the room layouts' worst cases for the user to choose from (onnet.c k_fkr): the name FARKUS,
+# then A on RUDGER's room (Bomberman, 10 seats full, 3 next up, 3 watching: the Play / Watch / Cancel dialog), Play, the
+# cursor down to our place (2nd in line), held; Leave; RUDGER's invite (B); ORIN's room
+# (Keriotosse, 4 seats, 6 next up, 6 watching) the same; LEO's (Sega Rally Plus, 2 seats, 1 next up, 1 watching) the
+# same; A on MAYU's (an open seat) and Cancel. Each screen holds about 4 s.
+_LAYOUTS = [("", 1, 240), ("", 1, 240), ("", 1, 240)]   # the lists scroll; held for the captures
+_LEAVE = [("B", 3, 60), ("L", 3, 30), ("A", 3, 240)] + [("U", 3, 20)] * 6
+SOAKS["rooms"] = (
+    SOAKS["onroom"][:SOAKS["onroom"].index(("", 1, 255), 8) + 0]
+    + [("", 1, 255), ("D", 3, 60), ("A", 3, 240), ("A", 3, 255)] + [("D", 3, 40)] * 6 + _LAYOUTS
+    + _LEAVE + [("", 1, 255), ("", 1, 120), ("B", 3, 60)]
+    + [("D", 3, 30)] * 3 + [("A", 3, 240), ("A", 3, 255)] + [("D", 3, 40)] * 3 + _LAYOUTS
+    + _LEAVE + [("D", 3, 30)] * 2 + [("A", 3, 240), ("A", 3, 255)] + [("D", 3, 40)] + _LAYOUTS
+    + _LEAVE + [("D", 3, 30)] * 4 + [("A", 3, 240), ("B", 3, 120)]
+    + [("", 1, 255)] * 4)
 # --soak online: two of the Aether Online games on the card, in the library's AetherOnlineGames bucket with their
 # /aether/ONLINE.IDX lines (tools/omsat/online_idx.py's format; Saturn Bomberman's match id is the games list's) and
 # their covers in a small ART.PAK, so the Online screens' covers can be checked: real covers from the user's Rings cover
@@ -392,7 +424,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
             files[p] = make_system_id(**dict(GAME0_IP, product="T-9999G", device=f"CD-{d}/2", area="J",
                                              title="PANZER SAGA")).ljust(2048, bytes(1))
         ents.sort(key=lambda e: (e.folder_id, e.path.encode()))
-    if soak == "online":                         # the Aether Online games, their ONLINE.IDX and covers
+    if soak in ("online", "onroom", "rooms"):    # the Aether Online games, their ONLINE.IDX and covers
         orecs, oents, ofolders, ofiles = online_files(len(folders))
         recs += orecs
         ents = sorted(ents + oents, key=lambda e: (e.folder_id, e.path.encode()))
@@ -507,7 +539,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
         files.pop("aether/MUSIC/BGM.MUS", None)
         files.pop("aether/VRTILES.BIN", None)
-    if soak == "online":                         # two covers' room in the blob (the online soak visits no theme)
+    if soak in ("online", "onroom", "rooms"):    # two covers' room in the blob (the online soak visits no theme)
         del files["aether/THEMES/TEST/BG.BIN"], files["aether/THEMES/TEST/THEME.INI"]
         files.pop("aether/MUSIC/BGM.MUS", None)
     return files

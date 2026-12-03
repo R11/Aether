@@ -158,12 +158,14 @@ static int place(const om_onui *u, const char *name)
         if ((m = om_onui_room_at(u, r, &seat)) >= 0 && !strcmp(u->room.m[m].name, name)) return r;
     return -1;
 }
-/* A on place row, then the action ra from its popup */
+/* A on place row, then the action ra from its popup (a place with one action takes it at once, 2026-12-03) */
 static void choose(om_onui *u, int row, uint8_t ra)
 {
     uint8_t k;
     u->sel = (uint8_t)row;
+    u->n_acts = 0;
     om_onui_press(u, OM_PK_A);
+    if (u->n_acts == 1) { CHECK_INT(u->dl, OM_DL_NONE); CHECK_INT(u->acts[0], ra); return; }
     CHECK_INT(u->dl, OM_DL_ROOM_ACT);
     for (k = 0; k < u->n_acts && u->acts[k] != ra; k++) om_onui_press(u, OM_PK_DOWN);
     CHECK_INT(u->acts[u->dl_sel], ra);
@@ -223,10 +225,11 @@ static void actions(void)
     memset(&u.act, 0, sizeof u.act);
     choose(&u, place(&u, "GARY"), OM_RA_WAIT); act_is(&u, OM_LA_WAIT, 0, 0);     /* the wait line (ROOM_DO 17) */
     choose(&u, place(&u, "GARY"), OM_RA_UNWAIT); act_is(&u, OM_LA_UNWAIT, 0, 0); /* out of it (18) */
-    {   /* a guest on another player: only their card; on an open seat while watching: Take this seat */
+    {   /* a guest on another player: only their card, opened at once */
         u.sel = (uint8_t)place(&u, "MAYU"); om_onui_press(&u, OM_PK_A);
-        CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_INT(u.n_acts, 1); CHECK_INT(u.acts[0], OM_RA_CARD);
-        om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_NONE);
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.n_acts, 1); CHECK_INT(u.acts[0], OM_RA_CARD);
+        CHECK_INT(u.sc, OM_SC_PLAYER);
+        om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_ROOM);
     }
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
     om_onui_press(&u, OM_PK_C); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
@@ -327,11 +330,16 @@ static void screens(void)
     om_onui_press(&u, OM_PK_R);
     CHECK_INT(u.dl, OM_DL_HELP); CHECK_STR(u.dl_title, "Room");   /* R: the highlighted item's term */
     om_onui_press(&u, OM_PK_B);
-    om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.sc, OM_SC_ROOMS); CHECK_INT(u.sel, 2);            /* F5.1: the same room highlighted */
+    om_onui_press(&u, OM_PK_A);                                    /* 2026-12-03: A on a room: Play, Watch, Cancel */
+    CHECK_INT(u.dl, OM_DL_JOINQ); CHECK_INT(u.dl_sel, 0);
+    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_DOWN);
+    CHECK_INT(u.dl_sel, 2);
+    om_onui_press(&u, OM_PK_A);                                    /* Cancel: nothing asked */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    u.sc = OM_SC_ROOMS;                                            /* the Rooms list, the same room highlighted */
     hl(&u, OM_HL_ROOM, 7, OM_HLF_PRIVATE, "");
     om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Private"); om_onui_press(&u, OM_PK_R);
-    om_onui_press(&u, OM_PK_A);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);         /* Play */
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.act.kind, OM_LA_NONE);   /* F5.b1: by invite only */
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOMS);

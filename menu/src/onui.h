@@ -13,7 +13,8 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_TERMS };
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT };   /* NAME_OK: "Use GARY?" (Yes /
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ };   /* JOINQ: A on a room: Play, Watch,
+                                                                               * Cancel (dl_sel) */   /* NAME_OK: "Use GARY?" (Yes /
        * Edit), A in the name editor; COUNT: the room's start counting down */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
@@ -61,11 +62,15 @@ typedef struct om_onui {
     uint8_t xband;                         /* A on the Lobby's "Classic NetLink / XBAND games": the library's XBAND &
                                             * NetLink folder opens (onnet.c OM_ON_F_XBAND, then cleared) */
 } om_onui;
-/* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat (watching, waiting, invited) */
+/* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
+ * (NEXT UP), those watching, the invited */
 enum { OM_RA_TAKE, OM_RA_READY, OM_RA_UNREADY, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
        OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC };   /* PRIVATE / PUBLIC: the host's, on its own place */
 uint8_t om_onui_room_rows(const om_onui *u);
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
+int om_onui_room_nth(const om_room *r, uint8_t k);   /* the k-th member after the seats (-1: none) */
+int om_onui_room_place(const om_room *r, int i);     /* member i's place after the seats (k), -1 a player; in the
+                                                      * wait line its place + 1 is its number in the line */
 const char *om_onui_ra_name(uint8_t ra);
 
 /* the card's online games; ver: the versions' names (NULL: "Version n") */

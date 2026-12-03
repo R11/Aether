@@ -1,0 +1,238 @@
+/* menu/host-tests/test_roomgeom.c -- the room screen's spacing (user request 2026-12-03: "carefully check spacing"),
+ * over the REAL ondraw.c with om_v1_quad / om_ut_draw_* recorded, the panels layout (the user's pick) in its worst
+ * cases (Bomberman 10 seats full + 3 next up + 3 watching: the helper's cap of 16; Keriotosse 4 seats + 6 + 6; a
+ * 2-seat room + 1 + 1; 10 seats + 6 + 6 with long names), each with the lists still and scrolled: every body quad
+ * inside the 12..308 gutters and above the button bar with 2 px to spare; any two quads nest or keep 1 px apart
+ * (marks of 40 px or less -- dots, eyes, ping bars -- left out, and the lists' masks, which cover what scrolled);
+ * no text spills over a quad it does not sit in; in every row the name (or its marquee's clip box) ends at least 1
+ * px before the ping column (its last 24 px), which holds the digits. The Lobby's classic row: three texts inside
+ * the box, 6 px apart. ROOMGEOM_DUMP=dir writes each frame's boxes (the review's overlays). Also printed: the VDP1
+ * commands the room draws (the frame's 240 are shared with the menu). Symptom when RED: a row touches the button bar
+ * or its neighbour, a name runs into its ping, the lists run off the screen. BSD-3-Clause. */
+#include "th.h"
+#include "omlayout.h"
+#include "ondraw.h"
+#include "uitext.h"
+#include "v1.h"
+#include "vdp2theme.h"
+
+typedef struct { int x0, y0, x1, y1, z, txt; } box_t;
+static box_t s_b[600];
+static int apart(const box_t *a, const box_t *b);
+static int nests(const box_t *a, const box_t *b);
+static int s_nb;
+static void add(int x0, int y0, int x1, int y1, int z, int txt)
+{
+    if (s_nb < 600) { s_b[s_nb].x0 = x0; s_b[s_nb].y0 = y0; s_b[s_nb].x1 = x1; s_b[s_nb].y1 = y1; s_b[s_nb].z = z; s_b[s_nb++].txt = txt; }
+}
+
+/* stubs: rasters do nothing but keep the width (the real font's), draws record their boxes */
+int om_ut_text(om_ut *t, int face, const char *s, int clipw)
+{
+    uint32_t w = om_uf_width(face == OM_FACE_TITLE ? &om_face_title : &om_face_small, s);
+    if (clipw > 0 && w > (uint32_t)clipw) w = (uint32_t)clipw;
+    if (w > t->cap) w = t->cap;
+    t->w = (uint16_t)w;
+    t->full_w = t->w;
+    t->w8 = (uint16_t)((t->w + 7) & ~7);
+    return 0;
+}
+int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8) { (void)track8; return om_ut_text(t, face, s, 0); }
+void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256) { (void)t; (void)fg; (void)bg; (void)fade256; }
+void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter) { (void)t; (void)bg; (void)fill; (void)letter; }
+void om_ut_icon(om_ut *t, const om_icon *ic) { (void)t; (void)ic; }
+void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)x; (void)y; (void)pmod; (void)z; (void)t; }
+void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z)
+{ (void)pmod; add(x, base - 8, x + t->w - 1, base + 1, z, 1); }
+void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
+                    int zclip, int z)
+{ (void)t; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; add(x0, base - 8, x1, base + 1, z, 1); }
+void om_ut_budget_us(int32_t us) { (void)us; }
+void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
+{ (void)color; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, 0); }
+void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
+uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
+uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
+uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
+void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z)
+{ (void)xa; (void)ya; (void)xb; (void)yb; (void)color; (void)pmod; (void)z; }
+void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
+uint16_t om_art_want_lib, om_art_want_near[2];
+uint8_t om_art_hold;
+int om_art_shows(uint16_t idx) { (void)idx; return 0; }
+int om_art_loading(void) { return 0; }
+int om_art_hero(uint32_t *tex, int *w, int *h, int *tall) { *tex = 0; *w = *h = 0; *tall = 0; return 0; }
+int om_art_thumb(uint16_t idx, uint32_t *tex, int *tall) { (void)idx; *tex = 0; *tall = 1; return 1; }
+void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
+                  int z)
+{ (void)tex; (void)w; (void)h; (void)lut; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, 0); }
+
+static om_onui u;
+static om_odlobby l;
+static om_style sty;
+static uint32_t s_f = 100;
+
+static void member(const char *n, uint8_t seat, int wait)
+{
+    om_member *m = &u.room.m[u.room.n++];
+    memset(m, 0, sizeof *m);
+    strcpy(m->name, n);
+    m->role = seat ? OM_RM_PLAYER : OM_RM_WATCHER;
+    m->seats = seat ? (uint16_t)(1u << (seat - 1u)) : 0;
+    m->st = seat & 1u ? OM_ST_READY : OM_ST_NOT_READY;
+    m->ping = (uint16_t)(u.room.n % 4 == 0 ? 0xFFFFu : u.room.n % 4 == 1 ? 188u : 8u * u.room.n);   /* "--", 3 digits */
+    if (wait) m->queue = ++u.room.qseq;
+}
+static const char *const k_s[] = { "RUDGER", "KAZ", "ANNA", "PETE", "YUKI", "SAM", "LEO", "DAN", "IVY", "OTTO" };
+static const char *const k_long[] = { "ALEXANDRIA12", "WWWWWWWWWWWW", "MMMMMMMMMMMM", "BARTHOLOMEW", "KONSTANTINE",
+                                      "MAXIMILIANA", "WOLFGANGXX", "GWENDOLYNNE", "FREDERICKSO", "JACQUELINE" };
+static int s_long;
+static const char *const k_l[] = { "MAYU", "FARKUS", "BRUNO", "YUKIO", "PETRA", "DANA" };
+static const char *const k_w[] = { "TOMMY", "NINA", "KEIRA", "BRUNA", "IVAN", "OTTA" };
+static void room_case(int seats, int line, int watch)
+{
+    static om_game_rules g;
+    int i;
+    g.seats = (uint8_t)seats; g.min_players = 2; g.per_saturn = 1;
+    memset(&u, 0, sizeof u);
+    strcpy(u.me, "FARKUS");
+    u.sc = OM_SC_ROOM; u.dl = OM_DL_NONE; u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1;
+    om_room_init(&u.room, k_s[0], &g, 0);
+    u.room.n = 0;
+    for (i = 0; i < seats; i++) member(s_long ? k_long[i] : k_s[i], (uint8_t)(i + 1), 0);
+    for (i = 0; i < line; i++) member(k_l[i], 0, 1);
+    for (i = 0; i < watch; i++) member(k_w[i], 0, 0);
+    u.sel = (uint8_t)(seats + 1);                       /* on us: 2nd in line */
+    l.game = "Bomberman";
+}
+
+static int small(const box_t *b) { return (b->x1 - b->x0 + 1) * (b->y1 - b->y0 + 1) <= 40; }
+static int nests(const box_t *a, const box_t *b)
+{ return a->x0 >= b->x0 && a->x1 <= b->x1 && a->y0 >= b->y0 && a->y1 <= b->y1; }
+static int apart(const box_t *a, const box_t *b)
+{ return a->x1 + 1 < b->x0 || b->x1 + 1 < a->x0 || a->y1 + 1 < b->y0 || b->y1 + 1 < a->y0; }
+
+static void dump(const char *name)
+{
+    const char *d = getenv("ROOMGEOM_DUMP");
+    char p[256];
+    FILE *f;
+    int i;
+    if (!d) return;
+    snprintf(p, sizeof p, "%s/%s.csv", d, name);
+    if (!(f = fopen(p, "w"))) return;
+    for (i = 0; i < s_nb; i++) fprintf(f, "%d,%d,%d,%d,%d,%d\n", s_b[i].x0, s_b[i].y0, s_b[i].x1, s_b[i].y1, s_b[i].z, s_b[i].txt);
+    fclose(f);
+}
+
+static int is_mask(const box_t *b) { return b->x0 == 201 && b->x1 == 307; }   /* the lists' masks (ondraw.c) */
+static int masked(const box_t *a, const box_t *b)
+{   /* the part where a and b meet lies under a mask (drawn after both): hidden, not a clash */
+    box_t x;
+    int i;
+    x.x0 = a->x0 > b->x0 ? a->x0 : b->x0; x.x1 = a->x1 < b->x1 ? a->x1 : b->x1;
+    x.y0 = a->y0 > b->y0 ? a->y0 : b->y0; x.y1 = a->y1 < b->y1 ? a->y1 : b->y1;
+    for (i = 0; i < s_nb; i++)
+        if (is_mask(&s_b[i]) && x.x0 >= s_b[i].x0 && x.x1 <= s_b[i].x1 && x.y0 >= s_b[i].y0 && x.y1 <= s_b[i].y1) return 1;
+    return 0;
+}
+static void check_room(int seats, int line, int watch, int sel, uint32_t frame, const char *name)
+{
+    int i, j, bad_in = 0, bad_gap = 0, bad_txt = 0, bad_col = 0, left = 320, right = 0, bottom = 0, cmds = 0;
+    room_case(seats, line, watch);
+    u.sel = (uint8_t)sel;
+    om_ondraw(&u, &l, &sty, 256, frame - 1);           /* the text slots made */
+    s_nb = 0;
+    om_ondraw(&u, &l, &sty, 256, frame);
+    dump(name);
+    for (i = 0; i < s_nb; i++) cmds += s_b[i].y0 >= 34;
+    for (i = 0; i < s_nb; i++) {                        /* each row (9..15 px tall): the name before its ping column */
+        const box_t *r = &s_b[i];
+        int h = r->y1 - r->y0;
+        if (r->txt || h < 8 || h > 14 || r->y0 < 112 || r->x1 - r->x0 < 60) continue;
+        for (j = 0; j < s_nb; j++) {
+            const box_t *t = &s_b[j];
+            if (!t->txt || t->x0 < r->x0 || t->x1 > r->x1 || t->y0 + 2 < r->y0 || t->y1 - 2 > r->y1) continue;
+            if (t->x0 < r->x1 - 24 && t->x1 > r->x1 - 24 - 2) {
+                bad_col++;
+                printf("  %s name into the ping column: %d..%d, row %d..%d\n", name, t->x0, t->x1, r->x0, r->x1);
+            }
+        }
+    }
+    for (i = 0; i < s_nb; i++) {
+        const box_t *a = &s_b[i];
+        if (a->y0 < 97 || a->y0 >= 199) continue;       /* the body under the room's head, above the button bar */
+        if (a->x0 < 12 || a->x1 > 308 || a->y1 > 196) { bad_in++; printf("  %s out: %d,%d..%d,%d\n", name, a->x0, a->y0, a->x1, a->y1); }
+        if (a->x0 < left) left = a->x0;
+        if (a->x1 > right) right = a->x1;
+        if (a->y1 > bottom) bottom = a->y1;
+        if (a->txt) {                                   /* inside each quad it meets (2 px for the glyphs' cells) */
+            for (j = 0; j < s_nb; j++) {
+                const box_t *b = &s_b[j];
+                box_t in = *a;
+                in.y0 += 2; in.y1 -= 2;
+                if (b->txt || small(b) || is_mask(b) || b->y0 < 97 || b->y0 >= 199 || apart(&in, b) || nests(&in, b) ||
+                    masked(&in, b))
+                    continue;
+                bad_txt++;
+                printf("  %s text spills: %d,%d..%d,%d over %d,%d..%d,%d\n", name, a->x0, a->y0, a->x1, a->y1, b->x0,
+                       b->y0, b->x1, b->y1);
+            }
+            continue;
+        }
+        if (small(a) || is_mask(a)) continue;
+        for (j = i + 1; j < s_nb; j++) {
+            const box_t *b = &s_b[j];
+            if (b->txt || small(b) || is_mask(b) || b->y0 < 97 || b->y0 >= 199) continue;
+            if (!nests(a, b) && !nests(b, a) && !apart(a, b) && !masked(a, b)) {
+                bad_gap++;
+                printf("  %s touch: %d,%d..%d,%d / %d,%d..%d,%d\n", name, a->x0, a->y0, a->x1, a->y1, b->x0, b->y0, b->x1, b->y1);
+            }
+        }
+    }
+    printf("%s: gutters %d..%d, bottom %d (bar at 199), %d VDP1 commands\n", name, left, right, bottom, cmds);
+    CHECK_INT(bad_in, 0);
+    CHECK_INT(bad_gap, 0);
+    CHECK_INT(bad_txt, 0);
+    CHECK_INT(bad_col, 0);
+    CHECK(left >= 12 && right <= 308 && bottom <= 196);
+}
+
+int main(void)
+{
+    uint32_t f;
+    char n[48];
+    for (f = 1000; f < 1000 + 5u * 7u * 11u; f += 5u * 3u) {   /* the lists still and at scroll steps over a loop */
+        snprintf(n, sizeof n, "panels_bomberman_%u", (unsigned)f); check_room(10, 3, 3, 11, f, n);
+        snprintf(n, sizeof n, "panels_keriotosse_%u", (unsigned)f); check_room(4, 6, 6, 0, f, n);
+        snprintf(n, sizeof n, "panels_small_%u", (unsigned)f); check_room(2, 1, 1, 3, f, n);
+        s_long = 1;                                     /* long names, the cursor on one (its marquee's box) */
+        snprintf(n, sizeof n, "panels_long_%u", (unsigned)f); check_room(10, 6, 0, 2, f, n);
+        snprintf(n, sizeof n, "panels_full_%u", (unsigned)f); check_room(4, 6, 6, 12, f, n);
+        s_long = 0;
+    }
+    {   /* the Lobby's classic row: three texts in the 12..308 box, 6 px apart */
+        int i, t = 0;
+        box_t tb[3];
+        memset(&u, 0, sizeof u);
+        memset(&l, 0, sizeof l);
+        u.sc = OM_SC_LOBBY; u.sess.st = OM_SS_ONLINE;
+        l.nr = 5;                                       /* scrolled to the 4th room: 4 room lines on screen (their wide
+                                                         * text slots: the middle text went missing in the render) */
+        for (i = 0; i < 5; i++) { l.r[i].host = "RUDGER"; l.r[i].game = "Bomberman"; l.r[i].n = 5; }
+        u.sel = 4;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        s_nb = 0;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        dump("lobby");
+        for (i = 0; i < s_nb && t < 3; i++)
+            if (s_b[i].txt && s_b[i].y0 >= 175 && s_b[i].y1 <= 194) tb[t++] = s_b[i];
+        CHECK_INT(t, 3);
+        if (t == 3) {
+            printf("lobby classic row: %d..%d, %d..%d, %d..%d\n", tb[0].x0, tb[0].x1, tb[1].x0, tb[1].x1, tb[2].x0, tb[2].x1);
+            CHECK(tb[0].x0 >= 18 && tb[2].x1 <= 302);
+            CHECK(tb[1].x0 - tb[0].x1 >= 6 && tb[2].x0 - tb[1].x1 >= 6);
+        }
+    }
+    return th_done("test_roomgeom");
+}

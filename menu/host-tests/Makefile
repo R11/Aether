@@ -132,6 +132,10 @@ CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../l
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model
 EXTRA_test_chipvram := ../pop/pgeom.c ../views/ondraw.c
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
+# 2026-12-03 (the room's wait line, "carefully check spacing"): the real ondraw.c's room layouts and the Lobby's
+# classic row, every quad and text box recorded
+EXTRA_test_roomgeom := ../views/ondraw.c
+CFLAGS_test_roomgeom := -I../views -I../ui -Istub -Wno-enum-compare
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 
