@@ -1,6 +1,6 @@
 # manager/golden/sources.txt -- SHA-256 (LF line endings) of the console import's sources at the pin.
 # Written by run_golden.sh; checked by SaveImporterGoldenTests against the working tree.
-pinned 58855dd
+pinned 36a1953
 fad1c37003ad492edf2d4e33389ca88f9b430f197c534231e9cb8fc7475d5116 menu/launcher/pgsbak.c
 19ec96972deb66ba8acfb6af934010f6b22b000ba927520e48a9613790a1d998 menu/launcher/pgsbak.h
 6cff098a1e9258fccb03c9b3b457dc133ba8530c49c520092f8e424344c25f96 menu/launcher/pgsrun.c
@@ -16,7 +16,7 @@ d62f30e3c9539d3cea678e9135a158f019600dc74acba6f828d0701c34495996 menu/src/sdwrit
 a324a5de8a1e8ccec62c52d3ee23603a431452d6a8d9de0d7c05bdc7b18b0e91 menu/src/gameid.h
 3ee01b4b91c1a399b921c188c6d3658277ac258136b0ad9f643b9db09101141b menu/src/om_fmt.c
 ba931d5dcca2eb876a1f4d820462f8cfd866b97a9bfe67a105947b2284167925 menu/src/om_fmt.h
-fc1a00f58a35ac02d95378382a8749a68c0907d9f5f50f04783714578716ee75 menu/lib/satiator/satiator.h
+a7b973129a3da0a27b6661dd884f0d2ee8c1d16cc94ca27ec09f3866096aec4e menu/lib/satiator/satiator.h
 cf4c98c30da807e7025c7b15dffdecb71c7a409f55eac634f4326bb43fac6de7 menu/host-tests/fake_satiator.c
 18a8853a5893b95ffbfe054c4d563b792429af24fe9d6d3ce7470c37d34a72b8 menu/src/savegen.c
 9978e1619a77118030d626f97ed4d344bfbee7d5c32426512a4ef89646125b3d menu/src/savegen.h
