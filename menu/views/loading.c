@@ -114,7 +114,6 @@ static struct {
     uint8_t borrowed;                /* the sound-RAM regions have been borrowed (om_audio_sndram_borrow) */
     uint8_t early;                   /* a panel's read ahead (the HWRAM part only), not yet a launch */
     uint32_t early_got;              /* the bytes an adopted early read had brought in by the launch (diagnostics) */
-    uint32_t black_vbl;              /* V-blanks the rest of an adopted read took while black (diagnostics) */
     uint32_t lw_sum;                 /* the LW region's bytes so far, hashed as read (lw_hash) */
     uint32_t lw_lost;                /* times a check found them overwritten (diagnostics) */
     uint32_t mig, mig_sum;           /* 0.2 (loadbg.h om_lbp): LW's bytes copied to OM_LBP_LW so far, hashed as copied */
@@ -126,8 +125,6 @@ static struct {
 #define LW_CT      ((uint8_t *)(uintptr_t)OM_CT(OM_LW_LBG))
 #define LW_C       ((const uint8_t *)(uintptr_t)OM_LW_LBG)
 #define LW_BASIS   2166136261u       /* FNV-1a offset basis; the prime is 16777619 */
-#define BLACK_CAP  18u               /* an adopted read's catch-up while black: 0.3 s at most, then the
-                                      * rest arrives during the loading screen, as with no panel (a slow card) */
 typedef char lw_lbg_fits[(OM_LW_LBG_MAX == OM_LBG_LW_LEN && OM_LW_LBG + OM_LW_LBG_MAX == OM_LW_HANDOFF &&
                           OM_LW_LBG >= OM_LW_STAGE && OM_LW_LBG + OM_LW_LBG_MAX <= OM_LW_STAGE + OM_LW_STAGE_MAX) ? 1 : -1];
 
@@ -1271,8 +1268,6 @@ static void diag(const ld_ctx *x)
         strcat(line, om_itoa(n, (int)s_bg.shown));
         strcat(line, " PRE");                            /* KB the panel's early read brought in */
         strcat(line, om_itoa(n, (int)(s_pre.early_got / 1024u)));
-        strcat(line, " BK");                             /* and the V-blanks the rest took while black */
-        strcat(line, om_itoa(n, (int)s_pre.black_vbl));
         strcat(line, " W");                              /* LW bytes found overwritten (rewinds) */
         strcat(line, om_itoa(n, (int)s_pre.lw_lost));
         om_text_put(0, 2, line, 40);
@@ -1445,16 +1440,8 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
     om_tween_jump(&x.prog, 0);
     x.min_up = env->fps == 5000u ? MIN_UP_PAL : MIN_UP_NTSC;
     set_target(&x, OM_Q / 20);                           /* a sliver: the screen is up, nothing done yet */
-    if (s_pre.early_got) {   /* eye-animation ruling, option b: a panel read ahead, so the rest
-                              * (the music region's part, after the music's fade) is read now, while black: the whole
-                              * file is in RAM before the fade-up and the loop plays at full speed from its first
-                              * frame. Bounded at BLACK_CAP (0.3 s), after which it plays as the bytes
-                              * arrive (as without a panel). */
-        uint32_t v0 = om_v2_vblanks();
-        while (s_pre.phase == 1 && om_v2_vblanks() - v0 < BLACK_CAP)   /* was 120 (2 s) */
-            preload_step(15000, om_ut_frc());
-        s_pre.black_vbl = om_v2_vblanks() - v0;
-    }
+    /* 2026-12-02 (speed): a panel's read-ahead is no longer caught up while black (option b, BLACK_CAP 18 V-blanks):
+     * the rest is read behind the 4.0 s minimum, as without a panel, and the screen fades up at once */
     {   /* still black: read on until the loop's first entry is in too (frame 1, ~26 KB: ~0.1 s at the user's card
          * rate), so the background is moving from the first frame of the fade-up; bounded at 1 s, then it plays as
          * soon as the bytes arrive */
