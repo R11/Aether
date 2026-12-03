@@ -267,7 +267,7 @@ public sealed class DreamPiSetupTests : IDisposable
         _pi.MatchmakerUp = false;
         checks = await s.TestAsync();
         Assert.False(checks[3].Ok);
-        Assert.Contains("saturn.dreampipe.net", checks[3].Detail);
+        Assert.DoesNotContain("dreampipe", checks[3].Detail);
         Assert.Contains("internet connection", checks[3].Hint);
         Assert.All(checks.Where(c => c.Ok), c => Assert.Equal("", c.Hint));
         s.Dispose();

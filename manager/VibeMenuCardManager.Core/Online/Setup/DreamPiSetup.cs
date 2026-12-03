@@ -462,8 +462,8 @@ public static class SetupChecks
     }
 
     public static SetupCheck Matchmaker(bool ok, string url, string why) => ok
-        ? new("The matchmaker is reachable", true, new Uri(url).Host)
-        : new("The matchmaker is reachable", false, $"{new Uri(url).Host} did not answer ({why})",
+        ? new("The matchmaker is reachable", true, "The matchmaking server answered")
+        : new("The matchmaker is reachable", false, $"The matchmaking server did not answer ({why})",
               "Check that machine's internet connection. If it is fine, the matchmaker may be down for a moment: try again later.");
 
     /// <summary>A shell command that exits 0 when `url` answers at all (any HTTP status), from the helper's machine.</summary>
