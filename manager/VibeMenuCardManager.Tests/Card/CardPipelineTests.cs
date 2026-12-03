@@ -15,6 +15,9 @@ namespace VibeMenuCardManager.Tests.Card;
 
 public static class ReleaseFixture
 {
+    /// <summary>The stand-in autoboot.iso's build string, which tests replace with a real-looking build (any version).</summary>
+    public const string Build = "Aether 0.3 test";
+
     /// <summary>A release folder: a stand-in autoboot.iso (an AETHER System ID and build string), a LAUNCHER.BIN
     /// with a valid header, the committed VRTILES.BIN, the fixture's GAMES.DB and jp_titles.json, the compat data.</summary>
     public static string Make(string dir)
@@ -22,7 +25,7 @@ public static class ReleaseFixture
         Directory.CreateDirectory(Path.Combine(dir, "compat"));
         File.WriteAllBytes(Path.Combine(dir, "autoboot.iso"),
             [.. SystemIdReader.Make(new Dictionary<string, string> { ["title"] = "AETHER", ["product"] = "OMSAT-MENU" }), .. new byte[2048],
-             .. "Aether 0.3 test\0"u8.ToArray()]);
+             .. System.Text.Encoding.ASCII.GetBytes(Build + "\0")]);
         var body = Enumerable.Range(0, 300).Select(i => (byte)i).ToArray();
         var h = new byte[0x1000];
         "OMSATLNC"u8.CopyTo(h);

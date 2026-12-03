@@ -29,8 +29,9 @@ public class ReleaseAssemblerTests
     static void Iso(string path, string build)
     {
         var b = File.ReadAllBytes(path).ToList();
-        int at = System.Text.Encoding.Latin1.GetString([.. b]).IndexOf("Aether 0.2 test", StringComparison.Ordinal);
-        b.RemoveRange(at, "Aether 0.2 test".Length);
+        int at = System.Text.Encoding.Latin1.GetString([.. b]).IndexOf(ReleaseFixture.Build, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"the fixture image has no \"{ReleaseFixture.Build}\"");
+        b.RemoveRange(at, ReleaseFixture.Build.Length);
         b.InsertRange(at, System.Text.Encoding.ASCII.GetBytes(build));
         File.WriteAllBytes(path, [.. b]);
     }
