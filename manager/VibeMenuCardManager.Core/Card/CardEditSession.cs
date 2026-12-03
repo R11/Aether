@@ -198,6 +198,9 @@ public sealed class CardLoad
     /// <summary>Aether Online discs made from the user's images ("Make Aether Online discs"), patched already and
     /// written into AetherOnlineGames/&lt;game&gt;/ at Save changes (ONLINE.IDX then lists them).</summary>
     public List<Online.PendingOnlineDisc> PendingOnlineDiscs = [];
+    /// <summary>Online buckets whose FOLDER.PNG is an earlier one the Card Manager wrote (OnlineBuckets.OldFolderArt),
+    /// found at Load(): Save changes writes the current art over it. A FOLDER.PNG the user made is never in here.</summary>
+    public List<OnlineKind> StaleBucketArt = [];
 }
 
 public sealed record StagedTheme(string Name, byte[] ThemeIni, byte[] BgBin);
@@ -329,6 +332,7 @@ public static class CardEditSession
             SettingsText = settingsText, Settings = Formats.MenuSettings.Parse(settingsText),
             LibraryPaths = lib?.Entries.GroupBy(e => e.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().DiscTotal, g.First().Key), StringComparer.Ordinal),
             DiscSets = discSets, OriginalDiscSetsText = Formats.DiscSetOverrides.Write(discSets),
+            StaleBucketArt = OnlineBuckets.StaleFolderArt(root),
             PendingRecovery = journal,
         };
     }
@@ -444,6 +448,9 @@ public static class CardEditSession
         if (load.PendingAdds.Count > 0)
             o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
                   string.Join(", ", load.PendingAdds.Take(5).Select(a => "/" + a.To)) + (load.PendingAdds.Count > 5 ? ", ..." : ""));
+        if (load.StaleBucketArt.Count > 0)
+            o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
+                  "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
         if (load.PendingOnlineDiscs.Count > 0)
             o.Add($"write {load.PendingOnlineDiscs.Count} Aether Online disc(s) ({string.Join(", ", load.PendingOnlineDiscs.Select(d => "/" + d.To))}, " +
                   $"{load.PendingOnlineDiscs.Sum(d => d.Bytes) / 1_048_576} MB), made from your own images (they are only read), and list them in /aether/ONLINE.IDX");
@@ -456,7 +463,7 @@ public static class CardEditSession
     public static bool HasChanges(CardLoad load) =>
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
-        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0;
+        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -641,7 +648,20 @@ public static class CardEditSession
                 bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket || string.Equals(m.To, top, StringComparison.OrdinalIgnoreCase)) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket)
                                || (bucket == OnlineKind.AetherOnline && load.PendingOnlineDiscs.Count > 0);
                 string dir = fs.Host("/" + top);
-                if (!touched || !Directory.Exists(dir)) continue;
+                if (!Directory.Exists(dir)) continue;
+                if (load.StaleBucketArt.Contains(bucket))
+                {
+                    // ours, out of date (checked again now: never over a logo the user put there since)
+                    if (!OnlineBuckets.StaleFolderArt(fs.Root).Contains(bucket)) continue;
+                    fs.Verify();
+                    string png = Directory.EnumerateFiles(dir).First(f => string.Equals(Path.GetFileName(f), "FOLDER.PNG", StringComparison.OrdinalIgnoreCase));
+                    byte[] prev = File.ReadAllBytes(png);
+                    File.WriteAllBytes(png, OnlineBuckets.FolderArt(bucket));
+                    undo.Add(() => { try { File.WriteAllBytes(png, prev); } catch (IOException) { } });
+                    report.Steps.Add($"FOLDER ART: /{top} (updated)");
+                    continue;
+                }
+                if (!touched) continue;
                 if (Directory.EnumerateFiles(dir).Any(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()))) continue;
                 fs.Verify();
                 string dest = Path.Combine(dir, "FOLDER.PNG");

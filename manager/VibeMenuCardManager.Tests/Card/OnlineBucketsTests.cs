@@ -369,4 +369,53 @@ public class OnlineBucketsTests
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "XBAND & NetLink", "Homebrew"), "*", SearchOption.AllDirectories));
     }
+
+    /// <summary>A file as an earlier commit had it (the art we shipped then), from this checkout's git.</summary>
+    static byte[] Old(string commit, string path)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("git", ["-C", Repo.Root, "show", $"{commit}:{path}"])
+            { RedirectStandardOutput = true, UseShellExecute = false };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        using var m = new MemoryStream();
+        p.StandardOutput.BaseStream.CopyTo(m);
+        p.WaitForExit();
+        Assert.Equal(0, p.ExitCode);
+        return m.ToArray();
+    }
+
+    [Fact]
+    public void An_old_generated_folder_logo_is_replaced_and_a_custom_one_left_alone()
+    {
+        using var t = new TempCard();
+        string root = NewCard(t);
+        byte[] oldX = Old("771cc6d", "manager/VibeMenuCardManager.Core/Online/Art/xband_folder.png");
+        byte[] oldH = Old("18d426e", "manager/VibeMenuCardManager.Core/Online/Art/homebrew_folder.png");
+        Assert.Contains(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(oldX)), OnlineBuckets.OldFolderArt[OnlineKind.Xband]);
+        byte[] mine = [.. oldH, 1];                                          // the user's own (one byte off ours)
+        Directory.CreateDirectory(Path.Combine(root, "XBAND & NetLink"));
+        Directory.CreateDirectory(Path.Combine(root, "Online Homebrew"));
+        Directory.CreateDirectory(Path.Combine(root, "AetherOnlineGames"));
+        File.WriteAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG"), oldX);
+        File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), mine);
+        File.WriteAllBytes(Path.Combine(root, "AetherOnlineGames", "FOLDER.PNG"), OnlineBuckets.FolderArt(OnlineKind.AetherOnline));   // current
+
+        var load = CardEditSession.Load(root, 20261203);
+        Assert.Equal([OnlineKind.Xband], load.StaleBucketArt);
+        Assert.True(CardEditSession.HasChanges(load));                       // staged: Save changes writes it
+        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("/XBAND & NetLink", StringComparison.Ordinal) && d.Contains("FOLDER.PNG", StringComparison.Ordinal));
+        Assert.Equal(oldX, File.ReadAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG")));   // nothing written yet
+        var report = CardEditSession.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
+        Assert.Contains("FOLDER ART: /XBAND & NetLink (updated)", report.Steps);
+        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Xband), File.ReadAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG")));
+        Assert.Equal(mine, File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
+        Assert.Empty(CardEditSession.Load(root, 20261203).StaleBucketArt);
+
+        // the user swapped in their own logo after the card was opened: the save leaves it
+        File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), oldH);
+        var again = CardEditSession.Load(root, 20261203);
+        Assert.Equal([OnlineKind.Homebrew], again.StaleBucketArt);
+        File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), mine);
+        CardEditSession.Apply(new CardFs(root), again, 20261203, null, CancellationToken.None);
+        Assert.Equal(mine, File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
+    }
 }

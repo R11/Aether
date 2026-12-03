@@ -3760,7 +3760,7 @@ public sealed partial class MainWindow : Window
             if (Load.PendingRestoreFrom != null) unsaved++;
             if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
-                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count;
+                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count;
         }
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";

@@ -472,6 +472,34 @@ public static class OnlineBuckets
         return m.ToArray();
     }
 
+    /// <summary>The SHA-256 of every FOLDER.PNG an earlier Card Manager wrote (git history of Online/Art): a bucket's
+    /// FOLDER.PNG with one of these is ours and out of date, so a save replaces it; any other is the user's, never
+    /// touched. Add the outgoing hash here whenever the art changes.</summary>
+    public static readonly IReadOnlyDictionary<OnlineKind, string[]> OldFolderArt = new Dictionary<OnlineKind, string[]>
+    {
+        [OnlineKind.Xband] = ["9d14514e54fcda6c70d0bc5105470897cecd01c31defdf55c6b231f521b643de"],          // 771cc6d
+        [OnlineKind.AetherOnline] = ["1212e528e4b9cce7547e7ebf091a594c624bb74bfec7b3000b9dea4fefa67ed5"],   // 771cc6d
+        [OnlineKind.Homebrew] = ["cf43fa2666e0f564a9a1aa96cea65f2e09297aa9953f3c15b52f233ab9f5735b"],       // 18d426e
+    };
+
+    /// <summary>The buckets whose FOLDER.PNG on the card is an earlier one of ours (OldFolderArt), to replace.</summary>
+    public static List<OnlineKind> StaleFolderArt(string root)
+    {
+        var o = new List<OnlineKind>();
+        foreach (var (bucket, hashes) in OldFolderArt)
+        {
+            string dir = H(root, RootOf(bucket));
+            if (!Directory.Exists(dir)) continue;
+            string? png = Directory.EnumerateFiles(dir).FirstOrDefault(f => Same(Path.GetFileName(f), "FOLDER.PNG"));
+            if (png == null) continue;
+            string sha;
+            try { sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(png))); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            if (hashes.Contains(sha)) o.Add(bucket);
+        }
+        return o;
+    }
+
     public static string RootOf(OnlineKind bucket) => bucket switch { OnlineKind.Xband => XbandFolder, OnlineKind.Homebrew => HomebrewFolder, _ => AetherFolder };
 
     /// <summary>The bucket a target's games are in.</summary>
