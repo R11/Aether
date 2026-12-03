@@ -1,6 +1,6 @@
 # manager/golden/sources.txt -- SHA-256 (LF line endings) of the console import's sources at the pin.
 # Written by run_golden.sh; checked by SaveImporterGoldenTests against the working tree.
-pinned 36a1953
+pinned 1d297c3
 fad1c37003ad492edf2d4e33389ca88f9b430f197c534231e9cb8fc7475d5116 menu/launcher/pgsbak.c
 19ec96972deb66ba8acfb6af934010f6b22b000ba927520e48a9613790a1d998 menu/launcher/pgsbak.h
 6cff098a1e9258fccb03c9b3b457dc133ba8530c49c520092f8e424344c25f96 menu/launcher/pgsrun.c
@@ -14,7 +14,7 @@ b021bd0a704032020c1e428c0a3aec93e0ec0cdb532713070e8020c0e10aee50 menu/src/pgspla
 d62f30e3c9539d3cea678e9135a158f019600dc74acba6f828d0701c34495996 menu/src/sdwrite.h
 89484f5f9a97d045f7dee9ed119d2d5ed64430ff400e8e09557d38867cc0f042 menu/src/gameid.c
 a324a5de8a1e8ccec62c52d3ee23603a431452d6a8d9de0d7c05bdc7b18b0e91 menu/src/gameid.h
-3ee01b4b91c1a399b921c188c6d3658277ac258136b0ad9f643b9db09101141b menu/src/om_fmt.c
+c8e0f77b43667061f23073c198ea774426b36f2c428c050d9bb2d17ab1480e70 menu/src/om_fmt.c
 ba931d5dcca2eb876a1f4d820462f8cfd866b97a9bfe67a105947b2284167925 menu/src/om_fmt.h
 a7b973129a3da0a27b6661dd884f0d2ee8c1d16cc94ca27ec09f3866096aec4e menu/lib/satiator/satiator.h
 cf4c98c30da807e7025c7b15dffdecb71c7a409f55eac634f4326bb43fac6de7 menu/host-tests/fake_satiator.c
