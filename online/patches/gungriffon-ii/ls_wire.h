@@ -1,13 +1,13 @@
 /*
  * ls_wire.h -- R11's lockstep wire (switchboard notes/design.md "Lockstep sessions"; the receiver and sender of
- * patches/guardian-heroes/hook.c), as our 3DD and Keriotosse ports carry it, here with 4-byte pads and 2 seats: pure
+ * patches/guardian-heroes/hook.c), as our 3DD and Keriotosse ports carry it, here with 2-byte pads and 2 seats: pure
  * logic, no addresses or I/O, so host_test.c builds the same code the Saturn runs.
  *
- * Down (helper -> Saturn):  A5 | frame | seat mask | each changed pad (4 bytes, high byte first) | chk     a bundle
+ * Down (helper -> Saturn):  A5 | frame | seat mask | each changed pad (2 bytes, high byte first) | chk     a bundle
  *                           A7 | frame | n | chk     n bundles equal to the last (n 0: the helper takes A6)
  *                           A8 | frame | runs | chk  send a run every `runs` runs; from then on our packets are A4
  *                           A9 | 52 | 53 | chk       reset the console (we set LEAD 0x40, so the helper may send it)
- * Up (Saturn -> helper):    A5/A6 | run | pad (4 bytes) | info | chk,  A4 | run | pad (4 bytes) | info | LEAD | chk
+ * Up (Saturn -> helper):    A5/A6 | run | pad (2 bytes) | info | chk,  A4 | run | pad (2 bytes) | info | LEAD | chk
  * chk: c = 5A; for each byte after the sync: c = rol8(c) ^ b.
  */
 #ifndef LS_WIRE_H
@@ -26,12 +26,16 @@ typedef unsigned int   ls_u32;
 #define LS_NONE     31          /* LEAD: no step since the last packet */
 #define LS_EVERY    0x20        /* LEAD: we send every run */
 #define LS_RESETS   0x40        /* LEAD: we take RESET */
+#define LS_LEAVING  0x80        /* LEAD: this pad is A+B+C+Start: our player leaves (R11's lsnet.h, becbe1f) */
 #define LS_STALL    0x80        /* info: a repeat while waiting for this run's bundle */
 #define LS_VALID    0x40        /* info: the low 6 bits carry aux (by run % 4: hash, stalls, drops, rx errors) */
 #define LS_QN       32          /* bundles held; the helper never sends one LS_QN or more past our run */
 #define LS_UPK      5           /* an unchanged pad goes up every LS_UPK runs (helper LS_UPK) */
 #define LS_NP       2           /* seats */
-#define LS_W        4           /* bytes per pad */
+#define LS_W        2           /* bytes per pad */
+#ifndef LS_LEAVE_OF
+#define LS_LEAVE_OF(pad) 0      /* the hook's test of a pad for A+B+C+Start (g5_logic.h) */
+#endif
 
 struct ls {
     ls_u8 seats, st, rem, k, c, extra, v2, v3;
@@ -168,7 +172,7 @@ static inline ls_u32 ls_packet(struct ls *s, ls_u32 run, ls_u32 pad, ls_u8 info,
         out[2 + i] = (ls_u8)(pad >> (8 * (LS_W - 1 - i)));
     out[2 + LS_W] = info;
     if (s->v3) {
-        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS);
+        out[3 + LS_W] = (ls_u8)(s->lo | (s->every ? LS_EVERY : 0) | LS_RESETS | (LS_LEAVE_OF(pad) ? LS_LEAVING : 0));
         s->lo = LS_NONE;
         n++;
     }

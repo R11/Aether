@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The G5 hook's pure logic against the helper's own encoders (online/sbhelper/sbhelper.py) at 4-byte pads, and the
+"""The G5 hook's pure logic against the helper's own encoders (online/sbhelper/sbhelper.py) at 2-byte pads, and the
 built disc's layout.
 
   python test_hook.py            (needs Docker with the switchboard-build image for the host compiler)
@@ -24,11 +24,10 @@ sys.path.insert(0, str(HERE.parent.parent / "sbhelper"))
 import sbhelper as sb  # noqa: E402
 
 IMAGE = os.environ.get("SB_BUILD_IMAGE", "switchboard-build")
-W = 4
+W = 2
 N = 2
 SRC = ("host_test.c", "ls_wire.h", "g5_logic.h")
 QUIT = 0x0F             # the helper's LS_QUIT_BITS in a pad's first byte: START A C B
-IDLE_WORDS = (0, 0xFFFFFFFF, 0xFFFFFFFE)
 
 
 def h(b):
@@ -36,45 +35,45 @@ def h(b):
 
 
 def strip_quit(w):
-    """The helper's _unquit for a pad (sbhelper.py LsFeed._unquit): A+B+C+Start in the first byte is taken out."""
+    """Aether's helper (sbhelper.py LsFeed._unquit): A+B+C+Start in a pad's first byte is taken out."""
     return w & ~(QUIT << 8 * (W - 1)) if (w >> 8 * (W - 1)) & QUIT == QUIT else w
 
 
-def bword(held, presses):
-    return held << 16 | presses & 0xFFF8 | 2 << 1
+def bword(held):
+    return held & 0xFFF8 | 2 << 1
 
 
-def mword(w0, w1, ready):
-    return (~w0 & 0xFFFF) << 16 | (~w1 & 0xFFF8) | 1 << 1 | ready
+def mword(on, ready):
+    """on: the raw pad, active high."""
+    return on & 0xFFF8 | 1 << 1 | ready
 
 
 def hword(rnd, nonce):
-    return (0xC0 + (rnd & 7)) << 24 | (nonce & 0xFFFF) << 8 | 6
+    return (nonce & 0x780) << 5 | (nonce & 0x7F) << 4 | (rnd & 1) << 3 | 6
 
 
-def cword(gen, k, data):
-    return 0xC1 << 24 | ((gen & 3) << 6 | k) << 16 | data << 8 | 6
+def cword(gen, k, nib):
+    return (nib & 15) << 12 | (k & 63) << 5 | (gen & 3) << 3 | 7
 
 
 def case_bundles():
     rnd = random.Random(7)
-    pool = [0, bword(0x8000, 0), bword(0x0F00, 0x0F00), mword(0xFFFF, 0xFFFF, 1), hword(3, 0xBEEF), cword(1, 32, 0x9A),
-            0xFFFFFFFF, 0x12345678]
+    pool = [0, bword(0x8000), bword(0x0F00), mword(0, 1), hword(1, 0x5EF), cword(1, 32, 0xA), 0xFFFF, 0x1234]
     out, prev = [("init 2", "ok")], sb.ls_row([0] * N, W)
     for f in range(70):
         cur = sb.ls_row([rnd.choice(pool) for _ in range(N)], W)
         out.append(("setrun %d" % f, "ok"))
         out.append(("rx " + h(sb.ls_down(f, prev, cur, W)), "ok"))
-        out.append(("row %d" % f, " ".join("%08x" % int.from_bytes(cur[i * W:(i + 1) * W], "big") for i in range(N))))
+        out.append(("row %d" % f, " ".join("%04x" % int.from_bytes(cur[i * W:(i + 1) * W], "big") for i in range(N))))
         prev = cur
     out.append(("state", "rx_next 70 run 69 v2 0 v3 0 every 0 rx_bad 0 reset 0"))
     return out
 
 
 def case_span_rate():
-    prev, cur = sb.ls_row([0] * N, W), sb.ls_row([0x80000004, 0x0400FFF2], W)
+    prev, cur = sb.ls_row([0] * N, W), sb.ls_row([0x8004, 0x04F2], W)
     return [("init 2", "ok"), ("rx " + h(sb.ls_down(0, prev, cur, W)), "ok"),
-            ("rx " + h(sb.ls_span(1, 3)), "ok"), ("row 3", "80000004 0400fff2"),
+            ("rx " + h(sb.ls_span(1, 3)), "ok"), ("row 3", "8004 04f2"),
             ("state", "rx_next 4 run 0 v2 0 v3 0 every 0 rx_bad 0 reset 0"),
             ("rx " + h(sb.ls_span(4, 0)), "ok"), ("state", "rx_next 4 run 0 v2 1 v3 0 every 0 rx_bad 0 reset 0"),
             ("rx " + h(sb.ls_rate(4, 1)), "ok"), ("state", "rx_next 4 run 0 v2 1 v3 1 every 1 rx_bad 0 reset 0"),
@@ -89,27 +88,30 @@ def case_reset():
 
 
 def case_bad():
-    prev, cur = sb.ls_row([0] * N, W), sb.ls_row([0x10000000, 0x20000002], W)
+    prev, cur = sb.ls_row([0] * N, W), sb.ls_row([0x1000, 0x2002], W)
     bad = bytearray(sb.ls_down(0, prev, cur, W))
     bad[-1] ^= 0x55
-    body = bytes([1, 0x04]) + bytes(4)                      # seat 3 in a 2-seat session
+    body = bytes([1, 0x04]) + bytes(2)                      # seat 3 in a 2-seat session
     wide = bytes([sb.SYNC]) + body + bytes([sb.ls_chk(body)])
     return [("init 2", "ok"), ("rx " + h(bad), "ok"), ("state", "rx_next 0 run 0 v2 0 v3 0 every 0 rx_bad 1 reset 0"),
-            ("rx " + h(sb.ls_down(0, prev, cur, W)), "ok"), ("row 0", "10000000 20000002"),
+            ("rx " + h(sb.ls_down(0, prev, cur, W)), "ok"), ("row 0", "1000 2002"),
             ("rx " + h(wide), "ok"), ("state", "rx_next 1 run 0 v2 0 v3 0 every 0 rx_bad 2 reset 0")]
 
 
 def case_packets():
+    """Up packets as the helper parses them; LEAD bit 80 (R11's leave) exactly on pad words holding St A C B."""
     out = [("init 2", "ok")]
-    for run, pad, info in ((0, 0x84080004, 0x40), (257, 0x0800FFF8, 0x80), (5, 0, 0x7F)):
+    for run, pad, info in ((0, 0x8404, 0x40), (257, 0x0802, 0x80), (5, 0, 0x7F)):
         out.append(("pkt %d %x %x 1f" % (run, pad, info), h(sb.ls_up(run, pad, info, W))))
     out.append(("rx " + h(sb.ls_span(0, 0)), "ok"))
-    out.append(("pkt 9 12345678 41 1f", h(sb.ls_up(9, 0x12345678, 0x41, W, v2=True))))
+    out.append(("pkt 9 1234 41 1f", h(sb.ls_up(9, 0x1234, 0x41, W, v2=True))))
     out.append(("rx " + h(sb.ls_rate(0, 1)), "ok"))
     lead = 3 | sb.LS_LEAD_EVERY | sb.LS_LEAD_RESET
-    out.append(("pkt 10 fff80006 42 3", h(sb.ls_up(10, 0xFFF80006, 0x42, W, lead=lead))))
-    got = sb.LsUpParser(W).feed(bytes.fromhex(out[-1][1]))
-    assert got == [(10, 0xFFF80006, 0x42, lead)], got
+    for pad, leave in ((0xFFF2, 1), (bword(0x8F00), 1), (mword(0x0F00, 1), 1), (bword(0x0E00), 0),
+                       (hword(1, 0x7FF), 0), (cword(3, 63, 15), 0), (0xFFFF, 0), (0xFFFE, 0), (0x0F00, 0)):
+        out.append(("pkt 10 %x 42 3" % pad, h(sb.ls_up(10, pad, 0x42, W, lead=lead | (0x80 if leave else 0)))))
+    got = sb.LsUpParser(W).feed(bytes.fromhex(out[-2][1]))
+    assert got == [(10, 0xFFFE, 0x42, lead)], got
     return out
 
 
@@ -117,60 +119,77 @@ def case_due():
     return [("init 2", "ok"), ("due 0400 1 0", "1"),
             ("rx " + h(sb.ls_span(0, 0)), "ok"),
             ("rx " + h(sb.ls_down(0, sb.ls_row([0] * N, W), sb.ls_row([0] * N, W), W)), "ok"),
-            ("due 0 1 0", "0"), ("due 10000 1 0", "1"), ("due 0 0 0", "1"), ("due 0 1 1", "1")]
+            ("due 0 1 0", "0"), ("due 10 1 0", "1"), ("due 0 0 0", "1"), ("due 0 1 1", "1")]
 
 
 def case_seats():
-    """START's seed for this disc: 4C53 02 04 (two seats, 4-byte pads); anything else is no lockstep session."""
-    return [("seats %x" % sb.ls_start_seed(2, 4), "2"), ("seats %x" % sb.ls_start_seed(2, 2), "0"),
-            ("seats %x" % sb.ls_start_seed(3, 4), "0"), ("seats %x" % sb.ls_start_seed(1, 4), "0"),
-            ("seats 0", "0"), ("seats 4c530402", "0")]
+    """START's seed for this disc: 4C53 02 02 (two seats, 2-byte pads); anything else is no lockstep session."""
+    return [("seats %x" % sb.ls_start_seed(2, 2), "2"), ("seats %x" % sb.ls_start_seed(2, 1), "0"),
+            ("seats %x" % sb.ls_start_seed(3, 2), "0"), ("seats %x" % sb.ls_start_seed(1, 2), "0"),
+            ("seats 0", "0"), ("seats 4c530204", "0")]
 
 
 def case_words():
-    """The battle and menu words: b0 is R L D U St A C B (the helper's quit strip sees A+B+C+Start), the kind sits in
-    bits 2..1 of the low byte; the menu's words go up inverted (active-low on the console)."""
+    """Battle: the held word, kind 2 in bits 2..1. Menu: the raw pad turned active high, kind 1, the ready flag in bit 0.
+    The first byte is R L D U St A C B for both, so a helper sees A+B+C+Start."""
     out = []
-    for held, pr in ((0, 0), (0x8000, 0x8000), (0x0700, 0x0400), (0xF7FB, 0xFFF8), (0x0403, 0)):
-        out.append(("bword %x %x" % (held, pr), "%08x" % bword(held, pr)))
-        out.append(("bslot %x" % bword(held, pr), "%04x %04x" % (held, pr)))
-    out.append(("bword 1234 ffff", "%08x" % bword(0x1234, 0xFFF8)))                 # presses' bits 2..0 never set
-    for w0, w1, r in ((0xFFFF, 0xFFFF, 0), (0xF0FF, 0xFFFF, 1), (0x7FFF, 0xFE07, 0), (0x0700, 7, 1)):
-        out.append(("mword %x %x %d" % (w0, w1, r), "%08x" % mword(w0, w1, r)))
-        out.append(("mslot %x" % mword(w0, w1, r), "%04x %04x %d" % (w0, w1 | 7, r)))
-    q = bword(0x0F00 | 0x8000, 0)                     # held A+B+C+Start (and Right): the helper strips the four
-    out.append(("bslot %x" % strip_quit(q), "%04x 0000" % 0x8000))
-    m = mword(~0x0F00 & 0xFFFF, 0xFFFF, 0)          # the menu pressed A+B+C+Start (active-low)
-    out.append(("mslot %x" % strip_quit(m), "ffff ffff 0"))
+    for held in (0, 0x8000, 0x0400, 0xFFFB, 0x0403):
+        out.append(("bword %x" % held, "%04x" % bword(held)))
+    for raw, r in ((0xFFFF, 0), (0xF0FF, 1), (0x7FFF, 0), (0x0007, 1)):
+        out.append(("mword %x %d" % (raw, r), "%04x" % mword(~raw & 0xFFFF, r)))
     return out
 
 
-def case_quitpress():
-    """A+B+C+Start held: the hook clears the four from the presses half too (battle) and from the menu's second word,
-    so after the helper's strip no console's game sees any part of the combination (rig q1: the presses half carried
-    St/A/C/B edges; one console aborted the mission and the other paused). Fewer than all four pass as they are."""
-    out = []
-    for held, pr in ((0x0F00, 0x0F00), (0x8F00, 0x0C00), (0x0F40, 0x0F80)):
-        out.append(("bword %x %x" % (held, pr), "%08x" % bword(held, pr & ~0x0F00)))
-        out.append(("bslot %x" % strip_quit(bword(held, pr & ~0x0F00)),
-                    "%04x %04x" % (held & ~0x0F00, pr & ~0x0F00 & 0xFFF8)))
-    for held, pr in ((0x0E00, 0x0E00), (0x0700, 0x0F00), (0x0B00, 0x0800)):
-        out.append(("bword %x %x" % (held, pr), "%08x" % bword(held, pr)))
-    for w0, w1 in ((~0x0F00 & 0xFFFF, ~0x0F00 & 0xFFFF), (~0x8F00 & 0xFFFF, ~0x0400 & 0xFFFF)):
-        out.append(("mword %x %x 0" % (w0, w1), "%08x" % mword(w0, w1 | 0x0F00, 0)))
-        out.append(("mslot %x" % strip_quit(mword(w0, w1 | 0x0F00, 0)), "%04x %04x 0" % (w0 | 0x0F00, (w1 | 0x0F00) | 7)))
-    out.append(("mword %x %x 1" % (~0x0E00 & 0xFFFF, ~0x0E00 & 0xFFFF), "%08x" % mword(~0x0E00 & 0xFFFF, ~0x0E00 & 0xFFFF, 1)))
+def case_edges():
+    """Every console turns a seat's slots into the game's words the same way: battle presses = held now and not in the
+    seat's last battle row; menu presses and releases (active low, the unused low bits 7) against its last menu row;
+    another kind is nothing down; each seat's history is its own."""
+    out = [("ereset", "ok"),
+           ("bslot 0 %x" % bword(0x8400), "8400 8400"), ("bslot 0 %x" % bword(0x8400), "8400 0000"),
+           ("bslot 0 %x" % bword(0x0480), "0480 0080"), ("bslot 1 %x" % bword(0x0400), "0400 0400"),
+           ("bslot 0 %x" % mword(0, 1), "0000 0000"), ("bslot 0 %x" % bword(0x0480), "0480 0480"),
+           ("bslot 1 ffff", "0000 0000"), ("bslot 1 %x" % bword(0x0400), "0400 0400"),
+           ("ereset", "ok"),
+           ("mslot 0 %x" % mword(0x0800, 1), "f7ff ffff 1"), ("mslot 0 %x" % mword(0x0800, 1), "ffff ffff 1"),
+           ("mslot 0 %x" % mword(0x0400, 0), "fbff f7ff 0"), ("mslot 1 %x" % mword(0x8000, 0), "7fff ffff 0"),
+           ("mslot 0 %x" % bword(0x8000), "ffff fbff 0"), ("mslot 0 fffe", "ffff ffff 0"),
+           ("mslot 1 %x" % hword(0, 5), "ffff 7fff 0")]
     return out
 
 
 def case_kinds():
-    """A slot of any other kind decodes as idle: start-up zeros, the helper's sync and no-console marks, a hello, a
-    config byte, and the other pad kind (a bundle still in flight from the phase before)."""
-    others_b = list(IDLE_WORDS) + [mword(0, 0, 1), mword(0xFFFF, 0xFFFF, 0), hword(0, 0x1234), cword(1, 5, 0xFF)]
-    others_m = list(IDLE_WORDS) + [bword(0x8F00, 0x0400), bword(0, 0), hword(7, 0xFFFF), cword(3, 32, 0)]
-    out = [("bslot %x" % w, "0000 0000") for w in others_b] + [("mslot %x" % w, "ffff ffff 0") for w in others_m]
-    out += [("kind %x" % w, str(k)) for w, k in ((bword(1, 0), 2), (mword(0, 0, 0), 1), (hword(1, 1), 3),
+    """A slot of any other kind is idle: start-up zeros, the helper's sync and no-console marks, a hello, a config
+    nibble, and the other pad kind (a bundle still in flight from the phase before)."""
+    others_b = [0, 0xFFFF, 0xFFFE, mword(0x0F00, 1), hword(0, 0x123), cword(1, 5, 0xF)]
+    others_m = [0, 0xFFFF, 0xFFFE, bword(0x8F00), hword(1, 0x7FF), cword(3, 32, 0)]
+    out = [("ereset", "ok")]
+    out += [("bslot 0 %x" % w, "0000 0000") for w in others_b]
+    out += [("mslot 1 %x" % w, "ffff ffff 0") for w in others_m]
+    out += [("kind %x" % w, str(k)) for w, k in ((bword(1), 2), (mword(0, 0), 1), (hword(1, 1), 3),
                                                   (cword(0, 0, 0), 3), (0, 0))]
+    return out
+
+
+def case_leave():
+    """A+B+C+Start: with this console's raw pad holding St A C B, a pad word carries the four in its first byte, whatever
+    the game's own words held (a menu's own first word is an edge word: rig q2 saw the combination in 1 of ~150
+    exchanges); Aether's helper takes them out, R11's idles the pad on LEAD 80; either way the game sees none of the
+    four. A control word never reads as a leave (bit 11 is 0 in every one)."""
+    out = [("ereset", "ok")]
+    for held in (0, 0x8000, 0x0F00):
+        w = bword(held | 0x0F00)
+        out.append(("bword %x 1" % held, "%04x" % w))
+        out.append(("leave %x" % w, "1"))
+        out.append(("bslot 0 %x" % strip_quit(w), "%04x %04x" % (held & ~0x0F00, held & ~0x0F00 & 0xFFF8)))
+        out.append(("bslot 0 0", "0000 0000"))
+    for raw in (0xFFFF, 0x7FFF):
+        w = mword((~raw & 0xFFFF) | 0x0F00, 0)
+        out.append(("mword %x 0 1" % raw, "%04x" % w))
+        out.append(("leave %x" % w, "1"))
+    out.append(("bword 400 0", "%04x" % bword(0x0400)))
+    out += [("leave %x" % w, "0") for w in (bword(0x0E00), mword(0x0700, 0), 0xFFFF, 0xFFFE, 0x0F00)]
+    out += [("leave %x" % hword(r, n), "0") for r in (0, 1) for n in (0, 0x7FF, 0x4F0, 0x0F)]
+    out += [("leave %x" % cword(g, k, v), "0") for g in (0, 3) for k in (0, 63) for v in (0, 15)]
     return out
 
 
@@ -188,18 +207,20 @@ def case_hash():
 def case_hello():
     """One bundle during seat discovery: wait until both seats show the current round's hello; equal nonces go to the
     next round; else our nonce's seat is ours."""
-    return [("hreset", "ok"), ("hset 0 1111", "ok"),
-            ("hrow 0 0", "0 0 0"), ("hrow %x 0" % hword(0, 0x1111), "0 0 0"),
-            ("hrow %x %x" % (hword(0, 0x1111), mword(0, 0, 0)), "0 0 0"),
-            ("hrow %x %x" % (hword(1, 0x1111), hword(1, 0x2222)), "0 0 0"),        # not our round
-            ("hrow %x %x" % (hword(0, 0x5555), hword(0, 0x5555)), "1 1 0"),        # equal: next round
-            ("hrow %x %x" % (hword(0, 0x1111), hword(0, 0x2222)), "0 1 0"),        # round 0 again: stale
-            ("hset 1 2222", "ok"),
-            ("hrow %x %x" % (hword(1, 0x7777), hword(1, 0x2222)), "2 1 1"),
-            ("hreset", "ok"), ("hset 0 abcd", "ok"),
-            ("hrow %x %x" % (hword(0, 0xABCD), hword(0, 0x0001)), "2 0 0"),
-            ("hreset", "ok"), ("hset 0 abcd", "ok"),
-            ("hrow %x %x" % (hword(0, 0x0002), hword(0, 0x0001)), "3 0 0")]
+    return [("hreset", "ok"), ("hset 0 111", "ok"),
+            ("hrow 0 0", "0 0 0"), ("hrow %x 0" % hword(0, 0x111), "0 0 0"),
+            ("hrow %x %x" % (hword(0, 0x111), hword(1, 0x222)), "0 0 0"),        # the other seat's round differs
+            ("hrow %x %x" % (hword(0, 0x111), mword(0, 0)), "0 0 0"),
+            ("hrow %x %x" % (hword(1, 0x111), hword(1, 0x222)), "0 0 0"),        # not our round
+            ("hrow %x %x" % (hword(0, 0x555), hword(0, 0x555)), "1 1 0"),        # equal: next round
+            ("hrow %x %x" % (hword(0, 0x111), hword(0, 0x222)), "0 1 0"),        # round 0 again: stale
+            ("hset 1 222", "ok"),
+            ("hrow %x %x" % (hword(1, 0x777), hword(1, 0x222)), "2 1 1"),
+            ("hreset", "ok"), ("hset 0 7cd", "ok"),
+            ("hrow %x %x" % (hword(0, 0x7CD), hword(0, 0x001)), "2 0 0"),
+            ("hreset", "ok"), ("hset 0 7cd", "ok"),
+            ("hrow %x %x" % (hword(0, 0x002), hword(0, 0x001)), "3 0 0"),
+            ("hword 1 7ff", "%04x" % hword(1, 0x7FF)), ("nonce 0 0", lambda g: g and 0 < int(g, 16) < 0x800)]
 
 
 def sim_ok(collide):
@@ -242,27 +263,30 @@ def cfg_ok(streams):
 
 
 def case_cfg():
-    """The config stream: one indexed byte a run (the last repeating), the peer's bytes by index, done when both seats'
-    33 bytes have been seen; a word of an earlier stream (generation) or another kind is not taken."""
-    mine = bytes(range(0x40, 0x40 + 33))
+    """The config stream: one indexed nibble a run (the last repeating), the peer's nibbles by index, done when both
+    seats' 64 nibbles have been seen; a word of an earlier stream (generation) or another kind is not taken."""
+    mine = bytes(range(0x40, 0x40 + 32))
+    nib = [(b >> 4, b & 15)[k & 1] for k, b in ((k, mine[k >> 1]) for k in range(64))]
+    peer = bytes((0x91 + 7 * i) & 0xFF for i in range(32))
+    pnib = [(b >> 4, b & 15)[k & 1] for k, b in ((k, peer[k >> 1]) for k in range(64))]
     out = [("cstart " + mine.hex(), "1")]
-    out += [("cup", "%08x" % cword(1, k, 0x40 + k)) for k in range(33)]
-    out += [("cup", "%08x" % cword(1, 32, 0x60))]
+    out += [("cup", "%04x" % cword(1, k, nib[k])) for k in range(64)]
+    out += [("cup", "%04x" % cword(1, 63, nib[63]))]
     out.append(("cstart " + mine.hex(), "2"))
-    left = 66
-    for k in range(33):
+    left = 128
+    for k in range(64):
         left -= 2
-        out.append(("crow %x %x 0" % (cword(2, k, 0x40 + k), cword(2, k, 0x80 + k)), "%d %d" % (left == 0, left)))
+        out.append(("crow %x %x 0" % (cword(2, k, nib[k]), cword(2, k, pnib[k])), "%d %d" % (left == 0, left)))
         if k == 10:
-            out.append(("crow %x %x 0" % (cword(1, 11, 0), cword(2, 10, 0x55)), "0 %d" % left))   # old stream, repeat
-            out.append(("crow %x %x 0" % (bword(0x8000, 0), mword(0, 0, 1)), "0 %d" % left))
-    out.append(("cpeer", "".join("%02x" % (0x80 + k) for k in range(33))))
+            out.append(("crow %x %x 0" % (cword(1, 11, 0), cword(2, 10, 5)), "0 %d" % left))   # old stream, repeat
+            out.append(("crow %x %x 0" % (bword(0x8000), mword(0, 1)), "0 %d" % left))
+    out.append(("cpeer", peer.hex()))
     return out
 
 
 def case_simcfg():
-    """Two consoles stream their config through the relay model at delays 0..12 (a repeated bundle, a dropped equal
-    frame), and two streams back to back with no runs between (the second must not take the first's bytes)."""
+    """Two consoles stream their tables through the relay model at delays 0..12 (a repeated bundle, a dropped equal
+    frame), and two streams back to back with no runs between (the second must not take the first's nibbles)."""
     out = []
     for d in range(13):
         for rep, drop in ((-1, -1), (4, -1), (-1, 3), (6, 20)):
@@ -273,35 +297,13 @@ def case_simcfg():
     return out
 
 
-def case_quitheld():
-    """The hook's raw-pad flag: with St, A, C and B down now, the word's first byte carries all four whatever the game's
-    own words hold (a menu's first word is an edge word: rig q2 saw the combination in 1 of ~150 exchanges), the
-    helper strips them, and the game sees none of the four; without the flag the words are as before."""
-    out = []
-    for held, pr in ((0, 0), (0x8000, 0x0400), (0x0F00, 0x0F00)):
-        w = bword(held | 0x0F00, pr & ~0x0F00)
-        out.append(("bword %x %x 1" % (held, pr), "%08x" % w))
-        out.append(("bslot %x" % strip_quit(w), "%04x %04x" % (held & ~0x0F00, pr & ~0x0F00 & 0xFFF8)))
-    out.append(("bword 400 400 0", "%08x" % bword(0x0400, 0x0400)))
-    for w0, w1 in ((0xFFFF, 0xFFFF), (0x7FFF, 0xFBFF)):
-        w = mword(w0 & ~0x0F00, w1 | 0x0F00, 0)
-        out.append(("mword %x %x 0 1" % (w0, w1), "%08x" % w))
-        out.append(("mslot %x" % strip_quit(w), "%04x %04x 0" % (w0 | 0x0F00, (w1 | 0x0F00) | 7)))
-    out.append(("mword ffff fbff 0 0", "%08x" % mword(0xFFFF, 0xFBFF, 0)))
-    return out
-
-
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
-         "packets": case_packets, "due": case_due, "seats": case_seats, "words": case_words, "kinds": case_kinds,
-         "hash": case_hash, "quitpress": case_quitpress, "quitheld": case_quitheld, "hello": case_hello, "simhello": case_simhello, "cfg": case_cfg, "simcfg": case_simcfg}
+         "packets": case_packets, "due": case_due, "seats": case_seats, "words": case_words, "edges": case_edges,
+         "kinds": case_kinds, "leave": case_leave, "hash": case_hash, "hello": case_hello, "simhello": case_simhello,
+         "cfg": case_cfg, "simcfg": case_simcfg}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
-    ("quitheld", "g5_logic.h", "        held |= G5_QUIT;", "        held |= 0;"),
-    ("quitheld", "g5_logic.h", "        w0 &= (ls_u16)~G5_QUIT;", "        w0 &= 0xFFFFu;"),
-    ("quitpress", "g5_logic.h", "if ((held & G5_QUIT) == G5_QUIT)", "if (0)"),
-    ("quitpress", "g5_logic.h", "if ((~w0 & G5_QUIT) == G5_QUIT)", "if (0)"),
-    ("quitpress", "g5_logic.h", "#define G5_QUIT         0x0F00u", "#define G5_QUIT         0x0E00u"),
     ("bundles", "ls_wire.h", "s->cur[s->k] = s->cur[s->k] << 8 | b;", "s->cur[s->k] = s->cur[s->k] << 8 ^ b << 1;"),
     ("bundles", "ls_wire.h", "if (++s->nb == LS_W) {", "if (++s->nb == LS_W - 1) {"),
     ("span_rate", "ls_wire.h", "s->q[s->rx_next % LS_QN][i] = s->last[i];", "s->q[s->rx_next % LS_QN][i] = 0;"),
@@ -309,24 +311,34 @@ MUTANTS = [
     ("bad", "ls_wire.h", "if (b != s->c) {", "if (0) {"),
     ("bad", "ls_wire.h", "if (b & s->extra) {", "if (0) {"),
     ("packets", "ls_wire.h", "out[2 + i] = (ls_u8)(pad >> (8 * (LS_W - 1 - i)));", "out[2 + i] = (ls_u8)(pad >> (8 * i));"),
-    ("packets", "ls_wire.h", "| LS_RESETS);", ");"),
+    ("packets", "ls_wire.h", "| LS_RESETS | (LS_LEAVE_OF", "| (LS_LEAVE_OF"),
+    ("packets", "ls_wire.h", "(LS_LEAVE_OF(pad) ? LS_LEAVING : 0)", "0"),
     ("due", "ls_wire.h", "pad != s->up_pad ||", ""),
-    ("seats", "g5_logic.h", "#define G5_SEED_2P      0x4C530204u", "#define G5_SEED_2P      0x4C530202u"),
-    ("words", "g5_logic.h", "(presses & 0xFFF8u) | G5_K_BATTLE << 1", "presses | G5_K_BATTLE << 1"),
-    ("words", "g5_logic.h", "*w1 = (ls_u16)((~w & 0xFFF8u) | G5_MENU_LOW);", "*w1 = (ls_u16)(~w & 0xFFF8u);"),
-    ("words", "g5_logic.h", "*ready = w & 1u;", "*ready = 0;"),
-    ("words", "g5_logic.h", "return (ls_u32)(ls_u16)~w0 << 16", "return (ls_u32)w0 << 16"),
-    ("kinds", "g5_logic.h", "if (g5_kind(w) == G5_K_BATTLE) {", "if (g5_kind(w) != G5_K_MENU) {"),
-    ("kinds", "g5_logic.h", "if (g5_kind(w) == G5_K_MENU) {", "if (g5_kind(w) != G5_K_BATTLE) {"),
+    ("seats", "g5_logic.h", "#define G5_SEED_2P      0x4C530202u", "#define G5_SEED_2P      0x4C530204u"),
+    ("words", "g5_logic.h", "return (ls_u32)(held & 0xFFF8u) | G5_K_BATTLE << 1;", "return (ls_u32)held | G5_K_BATTLE << 1;"),
+    ("words", "g5_logic.h", "ls_u16 on = (ls_u16)~raw;", "ls_u16 on = raw;"),
+    ("words", "g5_logic.h", "G5_K_MENU << 1 | (ready & 1u);", "G5_K_MENU << 1;"),
+    ("edges", "g5_logic.h", "*presses = (ls_u16)(h & ~e->prev[s]);", "*presses = h;"),
+    ("edges", "g5_logic.h", "    e->prev[s] = h;", "    (void)0;"),
+    ("edges", "g5_logic.h", "*w1 = (ls_u16)(~(e->prev[s] & ~on) & 0xFFF8u) | G5_MENU_LOW;", "*w1 = 0xFFFFu;"),
+    ("edges", "g5_logic.h", "    e->prev[s] = on;", "    e->prev[0] = on;"),
+    ("kinds", "g5_logic.h", "ls_u16 h = g5_kind(w) == G5_K_BATTLE ? (ls_u16)(w & 0xFFF8u) : 0;", "ls_u16 h = (ls_u16)(w & 0xFFF8u);"),
+    ("kinds", "g5_logic.h", "ls_u16 on = g5_kind(w) == G5_K_MENU ? (ls_u16)(w & 0xFFF8u) : 0;", "ls_u16 on = (ls_u16)(w & 0xFFF8u);"),
+    ("leave", "g5_logic.h", "        held |= G5_QUIT;", "        held |= 0;"),
+    ("leave", "g5_logic.h", "        on |= G5_QUIT;", "        on |= 0;"),
+    ("leave", "g5_logic.h", "return (k == G5_K_MENU || k == G5_K_BATTLE) && (w & G5_QUIT) == G5_QUIT;", "return (w & G5_QUIT) == G5_QUIT;"),
+    ("leave", "g5_logic.h", "#define G5_QUIT         0x0F00u", "#define G5_QUIT         0x0E00u"),
     ("hash", "g5_logic.h", "(chk ^ chk >> 6 ^ chk >> 12) & 0x3Fu", "(chk ^ chk >> 8) & 0x3Fu"),
     ("hello", "g5_logic.h", "if (na == nb) {", "if (0) {"),
-    ("hello", "g5_logic.h", "|| ra != (h->round & 7u))", ")"),
+    ("hello", "g5_logic.h", "|| (row[1] >> 3 & 1u) != (h->round & 1u))", ")"),
     ("hello", "g5_logic.h", "    return G5_HELLO_LOST;", "    h->seat = 1;\n    return G5_HELLO_SEAT;"),
+    ("hello", "g5_logic.h", "return (nonce & 0x780u) << 5 |", "return (nonce & 0x780u) << 6 |"),
     ("simhello", "g5_logic.h", "        h->seat = 0;\n        return G5_HELLO_SEAT;", "        h->seat = 1;\n        return G5_HELLO_SEAT;"),
     ("simhello", "g5_logic.h", "h->round++;", "(void)0;"),
     ("cfg", "g5_logic.h", "if (s != me)", "if (s == me)"),
-    ("cfg", "g5_logic.h", "(row[s] >> 22 & 3u) != c->gen || ", ""),
-    ("simcfg", "g5_logic.h", "(row[s] >> 22 & 3u) != c->gen || ", ""),
+    ("cfg", "g5_logic.h", "(row[s] >> 3 & 3u) != c->gen || ", ""),
+    ("cfg", "g5_logic.h", "return (ls_u8)(c->peer[2 * i] << 4 | c->peer[2 * i + 1]);", "return (ls_u8)(c->peer[2 * i + 1] << 4 | c->peer[2 * i]);"),
+    ("simcfg", "g5_logic.h", "(row[s] >> 3 & 3u) != c->gen || ", ""),
     ("simcfg", "g5_logic.h", "return c->left == 0;", "return c->left <= 2;"),
 ]
 

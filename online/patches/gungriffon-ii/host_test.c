@@ -10,6 +10,7 @@
 static struct ls S;
 static struct g5_hello H;
 static struct g5_cfg C;
+static struct g5_edges E;
 
 static unsigned hexbyte(const char *p)
 {
@@ -62,7 +63,7 @@ static void sim_hello(int d, unsigned e0, unsigned e1, int rep, int drop, int co
         h[i].nonce[0] = collide ? 0x1234 : g5_nonce(0, e[i] * (draws[i]++ + 1) + 0);
     for (f = 0; f < SIM_RUNS; f++) {
         for (i = 0; i < LS_NP; i++)
-            pads[i][f] = done[i] >= 0 ? g5_menu_word(0xFFFF, 0xFFFF, 0, 0) :
+            pads[i][f] = done[i] >= 0 ? g5_menu_word(0xFFFF, 0, 0) :
                          g5_hello_word(h[i].round, h[i].nonce[h[i].round % G5_ROUNDS]);
         sim_row(f, d, rep, drop, &dropped, row);
         for (i = 0; i < LS_NP; i++) {
@@ -108,20 +109,20 @@ static void sim_cfg(int d, int rep, int drop, int streams, int lead)
     memset(pads, 0, sizeof pads);
     for (; f < lead; f++) {
         for (i = 0; i < LS_NP; i++)
-            pads[i][f] = g5_menu_word(0xFFFF, 0xFFFF, 0, 0);
+            pads[i][f] = g5_menu_word(0xFFFF, 0, 0);
         sim_row(f, d, rep, drop, &dropped, row);
     }
     for (n = 0; n < streams; n++) {
         int end[LS_NP] = {-1, -1};
         for (i = 0; i < LS_NP; i++) {
-            ls_u8 mine[G5_CFG_N];
-            for (k = 0; k < (int)G5_CFG_N; k++)
-                mine[k] = (ls_u8)(16 * n + 3 * i + k);
+            ls_u8 mine[32];
+            for (k = 0; k < 32; k++)
+                mine[k] = (ls_u8)(17 * n + 3 * i + 5 * k);
             g5_cfg_start(&c[i], mine);
         }
         for (; f < SIM_RUNS && (end[0] < 0 || end[1] < 0); f++) {
             for (i = 0; i < LS_NP; i++)
-                pads[i][f] = end[i] >= 0 ? g5_menu_word(0xFFFF, 0xFFFF, 0, 0) : g5_cfg_up(&c[i]);
+                pads[i][f] = end[i] >= 0 ? g5_menu_word(0xFFFF, 0, 0) : g5_cfg_up(&c[i]);
             sim_row(f, d, rep, drop, &dropped, row);
             for (i = 0; i < LS_NP; i++)
                 if (end[i] < 0 && g5_cfg_row(&c[i], row, (ls_u32)i))
@@ -129,8 +130,8 @@ static void sim_cfg(int d, int rep, int drop, int streams, int lead)
         }
         for (i = 0; i < LS_NP; i++) {
             int ok = 1;
-            for (k = 0; k < (int)G5_CFG_N; k++)
-                ok &= c[i].peer[k] == (ls_u8)(16 * n + 3 * (1 - i) + k);
+            for (k = 0; k < 32; k++)
+                ok &= g5_cfg_peer_byte(&c[i], (ls_u32)k) == (ls_u8)(17 * n + 3 * (1 - i) + 5 * k);
             printf("%s%d %d", i ? " " : "", end[i], ok);
         }
         printf(n + 1 < streams ? " | " : "\n");
@@ -164,7 +165,7 @@ int main(void)
                    S.every, S.rx_bad, S.reset);
         } else if (!strcmp(cmd, "row")) {
             sscanf(line, "%*s %u", &a[0]);
-            printf("%08x %08x\n", S.q[a[0] % LS_QN][0], S.q[a[0] % LS_QN][1]);
+            printf("%04x %04x\n", S.q[a[0] % LS_QN][0], S.q[a[0] % LS_QN][1]);
         } else if (!strcmp(cmd, "pkt")) {
             ls_u8 out[12];
             sscanf(line, "%*s %u %x %x %x", &a[0], &a[1], &a[2], &a[3]);
@@ -185,23 +186,23 @@ int main(void)
             sscanf(line, "%*s %x", &a[0]);
             printf("%u\n", g5_kind(a[0]));
         } else if (!strcmp(cmd, "bword")) {
-            a[2] = 0;
-            sscanf(line, "%*s %x %x %u", &a[0], &a[1], &a[2]);
-            printf("%08x\n", g5_battle_word((ls_u16)a[0], (ls_u16)a[1], a[2]));
+            a[1] = 0;
+            sscanf(line, "%*s %x %u", &a[0], &a[1]);
+            printf("%04x\n", g5_battle_word((ls_u16)a[0], a[1]));
         } else if (!strcmp(cmd, "bslot")) {
             ls_u16 h, p;
-            sscanf(line, "%*s %x", &a[0]);
-            g5_battle_slot(a[0], &h, &p);
+            sscanf(line, "%*s %u %x", &a[0], &a[1]);
+            g5_battle_slot(&E, a[0], a[1], &h, &p);
             printf("%04x %04x\n", h, p);
         } else if (!strcmp(cmd, "mword")) {
-            a[3] = 0;
-            sscanf(line, "%*s %x %x %u %u", &a[0], &a[1], &a[2], &a[3]);
-            printf("%08x\n", g5_menu_word((ls_u16)a[0], (ls_u16)a[1], a[2], a[3]));
+            a[2] = 0;
+            sscanf(line, "%*s %x %u %u", &a[0], &a[1], &a[2]);
+            printf("%04x\n", g5_menu_word((ls_u16)a[0], a[1], a[2]));
         } else if (!strcmp(cmd, "mslot")) {
             ls_u16 w0, w1;
             ls_u32 r;
-            sscanf(line, "%*s %x", &a[0]);
-            g5_menu_slot(a[0], &w0, &w1, &r);
+            sscanf(line, "%*s %u %x", &a[0], &a[1]);
+            g5_menu_slot(&E, a[0], a[1], &w0, &w1, &r);
             printf("%04x %04x %u\n", w0, w1, r);
         } else if (!strcmp(cmd, "hash")) {
             sscanf(line, "%*s %x", &a[0]);
@@ -211,7 +212,13 @@ int main(void)
             printf("%04x\n", g5_nonce(a[0], a[1]));
         } else if (!strcmp(cmd, "hword")) {
             sscanf(line, "%*s %u %x", &a[0], &a[1]);
-            printf("%08x\n", g5_hello_word(a[0], a[1]));
+            printf("%04x\n", g5_hello_word(a[0], a[1]));
+        } else if (!strcmp(cmd, "ereset")) {
+            memset(&E, 0, sizeof E);
+            puts("ok");
+        } else if (!strcmp(cmd, "leave")) {
+            sscanf(line, "%*s %x", &a[0]);
+            printf("%u\n", g5_leaving(a[0]));
         } else if (!strcmp(cmd, "hreset")) {
             memset(&H, 0, sizeof H);
             puts("ok");
@@ -227,14 +234,14 @@ int main(void)
             r = g5_hello_row(&H, row);
             printf("%u %u %u\n", r, H.round, H.seat);
         } else if (!strcmp(cmd, "cstart")) {
-            ls_u8 mine[G5_CFG_N];
+            ls_u8 mine[32];
             const char *p = strchr(line, ' ') + 1;
-            for (i = 0; i < G5_CFG_N; i++)
+            for (i = 0; i < 32; i++)
                 mine[i] = (ls_u8)hexbyte(p + 2 * i);
             g5_cfg_start(&C, mine);
             printf("%u\n", C.gen);
         } else if (!strcmp(cmd, "cup")) {
-            printf("%08x\n", g5_cfg_up(&C));
+            printf("%04x\n", g5_cfg_up(&C));
         } else if (!strcmp(cmd, "crow")) {
             ls_u32 row[LS_NP], r;
             sscanf(line, "%*s %x %x %u", &a[0], &a[1], &a[2]);
@@ -243,8 +250,8 @@ int main(void)
             r = g5_cfg_row(&C, row, a[2]);
             printf("%u %u\n", r, C.left);
         } else if (!strcmp(cmd, "cpeer")) {
-            for (i = 0; i < G5_CFG_N; i++)
-                printf("%02x", C.peer[i]);
+            for (i = 0; i < 32; i++)
+                printf("%02x", g5_cfg_peer_byte(&C, i));
             putchar('\n');
         } else if (!strcmp(cmd, "simhello")) {
             int v[6];
