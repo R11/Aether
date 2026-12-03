@@ -116,9 +116,9 @@ def test_the_rules_go_by_the_discs_title(tmp_path):
 def test_the_shipped_list_names_its_seven_games():
     doc = json.loads(online_idx.GAMES_JSON.read_text(encoding="utf-8"))
     assert {g["match_id"]: g["name"] for g in doc["games"]} == {
-        "F12F3976": "Saturn Bomberman", "A7EE8FB3": "Keriotosse!", "AC673CD7": "Die Hard Arcade",
-        "AF77040D": "Winter Heat", "C8B76425": "Gungriffon II", "F3F51529": "WarCraft II: The Dark Saga",
-        "2F940729": "Three Dirty Dwarves"}
+        "F12F3976": "Saturn Bomberman", "154E45FB": "Keriotosse!", "AC673CD7": "Die Hard Arcade",
+        "AF77040D": "Winter Heat", "EA46156B": "Gungriffon II", "1EFA9C56": "WarCraft II: The Dark Saga",
+        "30B82B15": "Three Dirty Dwarves"}
     assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())
 
 

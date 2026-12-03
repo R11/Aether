@@ -67,8 +67,8 @@ public class OnlineGamesTests
         // each game's display name, ONLINE.IDX's title only for a disc with no payload title (OnlineIndex.Lines)
         Assert.Equal(new Dictionary<uint, string?>
         {
-            [0xF12F3976] = "Saturn Bomberman", [0xA7EE8FB3] = "Keriotosse!", [0xAC673CD7] = "Die Hard Arcade", [0xAF77040D] = "Winter Heat",
-            [0xC8B76425] = "Gungriffon II", [0xF3F51529] = "WarCraft II: The Dark Saga", [0x2F940729] = "Three Dirty Dwarves",
+            [0xF12F3976] = "Saturn Bomberman", [0x154E45FB] = "Keriotosse!", [0xAC673CD7] = "Die Hard Arcade", [0xAF77040D] = "Winter Heat",
+            [0xEA46156B] = "Gungriffon II", [0x1EFA9C56] = "WarCraft II: The Dark Saga", [0x30B82B15] = "Three Dirty Dwarves",
         }, b.Games.ToDictionary(g => g.MatchId, g => g.Name));
     }
 
@@ -170,7 +170,7 @@ public class OnlineGamesTests
         Directory.CreateDirectory(dir);
         var b = OnlineGames.Bundled;
         Assert.True(b.Revision >= 202612030000);                                       // the repo's list carries one (mkpatches stamp)
-        Assert.Equal("29591a0", b.Switchboard);
+        Assert.Equal("03609c2", b.Switchboard);
         string With(long rev) => List(Game("00000077", "KEPT", 3, 2, 1, "F")).Replace("\"version\":1,", $"\"version\":1,\"revision\":{rev},");
         File.WriteAllText(kept, With(b.Revision - 1));                                 // kept before this app's update
         Assert.Equal("bundled", OnlineGames.Load(dir).Origin);

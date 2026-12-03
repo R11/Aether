@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "revision": 202612031557,
-  "switchboard": "29591a0",
+  "revision": 202612031954,
+  "switchboard": "03609c2",
   "games": [
     {
       "match_id": "F12F3976",
@@ -53,7 +53,7 @@
       }
     },
     {
-      "match_id": "A7EE8FB3",
+      "match_id": "154E45FB",
       "title": "KERIOTOSSE 4P",
       "name": "Keriotosse!",
       "title_keys": [
@@ -79,19 +79,19 @@
         }
       ],
       "build": {
-        "name": "K10a",
-        "track01_md5": "d0f0b50c8184f55c6fed0c7e67ba3ec0"
+        "name": "SBKER4 at switchboard 03609c2",
+        "track01_md5": "1e8509842ade3fde416c31e3e31113be"
       },
       "patches": [
         {
           "url": "patches/keriotosse-4p.bps",
-          "patch_crc32": "7739612D",
+          "patch_crc32": "B3B9E4D9",
           "source": {
             "crc32": "E18A109A",
             "size": 86360736
           },
           "target": {
-            "crc32": "C9BDC4D6",
+            "crc32": "F78EE113",
             "size": 89510064
           },
           "file": "Keriotosse! 4P (Japan) (Track 01).bin"
@@ -192,7 +192,7 @@
       ]
     },
     {
-      "match_id": "C8B76425",
+      "match_id": "EA46156B",
       "title": "GUNGRIFFON II 2P",
       "name": "Gungriffon II",
       "title_keys": [
@@ -218,19 +218,19 @@
         }
       ],
       "build": {
-        "name": "G5 on R11's lockstep wire",
-        "track01_md5": "e075a0a92783ef3db8b6402ee28dac79"
+        "name": "SBGG2 at switchboard 03609c2",
+        "track01_md5": "dfed56dd1cfd4fc0a0ddd58456c6521b"
       },
       "patches": [
         {
           "url": "patches/gungriffon-ii-2p.bps",
-          "patch_crc32": "A7777470",
+          "patch_crc32": "CDA1CA79",
           "source": {
             "crc32": "DEB1D5D9",
             "size": 84255696
           },
           "target": {
-            "crc32": "E39D6E39",
+            "crc32": "94BBD058",
             "size": 88602192
           },
           "file": "Gungriffon II 2P (Japan) (Track 01).bin"
@@ -238,7 +238,7 @@
       ]
     },
     {
-      "match_id": "F3F51529",
+      "match_id": "1EFA9C56",
       "title": "WARCRAFT II 2P",
       "name": "WarCraft II: The Dark Saga",
       "title_keys": [
@@ -264,19 +264,19 @@
         }
       ],
       "build": {
-        "name": "WC2 2P (RC2 on the lockstep wire)",
-        "track01_md5": "51201ea030a8402c8392c9684778d361"
+        "name": "SBWC2 at switchboard 03609c2",
+        "track01_md5": "0a94f01792c8ba41b222eafc8bc04595"
       },
       "patches": [
         {
           "url": "patches/warcraft-ii-2p.bps",
-          "patch_crc32": "7EA752DD",
+          "patch_crc32": "7269D7D8",
           "source": {
             "crc32": "6C5F7FA0",
             "size": 617084832
           },
           "target": {
-            "crc32": "DEDA0C8B",
+            "crc32": "459F554A",
             "size": 622179264
           },
           "file": "WarCraft II 2P (USA) (Track 01).bin"
@@ -284,7 +284,7 @@
       ]
     },
     {
-      "match_id": "2F940729",
+      "match_id": "30B82B15",
       "title": "THREE DIRTY DWARVES 3P",
       "name": "Three Dirty Dwarves",
       "title_keys": [
@@ -310,19 +310,19 @@
         }
       ],
       "build": {
-        "name": "val12 3P",
-        "track01_md5": "c7734f671867ce240c438fb87415eb8a"
+        "name": "SBTDD3 at switchboard 03609c2",
+        "track01_md5": "5393af0fb4bc03872bf3c2f3a2497291"
       },
       "patches": [
         {
           "url": "patches/three-dirty-dwarves-3p.bps",
-          "patch_crc32": "D38F13D0",
+          "patch_crc32": "D0C7E6C8",
           "source": {
             "crc32": "A68779B5",
             "size": 190095696
           },
           "target": {
-            "crc32": "5C36ECD5",
+            "crc32": "AD75124E",
             "size": 193412016
           },
           "file": "Three Dirty Dwarves 3P (USA) (Track 01).bin"

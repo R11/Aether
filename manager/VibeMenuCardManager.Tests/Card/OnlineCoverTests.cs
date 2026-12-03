@@ -56,7 +56,7 @@ public class OnlineCoverTests
     [Fact]
     public void The_bundled_list_names_gungriffon_iis_base_disc()
     {
-        var g = OnlineGames.Bundled.Games.Single(x => x.MatchId == 0xC8B76425);
+        var g = OnlineGames.Bundled.Games.Single(x => x.MatchId == 0xEA46156B);
         Assert.Equal(("T-4511G", "Gungriffon II (Japan)"), (g.Base[0].Product, g.Base[0].Redump));
     }
 }

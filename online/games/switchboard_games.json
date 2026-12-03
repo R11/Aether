@@ -291,6 +291,66 @@
       "track01_md5": "6f044061a62815497a149f4c309a0c71"
     },
     {
+      "disc": "SBGG2",
+      "match_id": "EA46156B",
+      "name": "Gungriffon II 2P (Japan)",
+      "disc_title": "GUNGRIFFON II 2P",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Gungriffon II (Japan), XBAND build G5 (eaudunord)",
+        "track01_md5": "3525980b0686cd79bc37107a49f887ed"
+      },
+      "track01_md5": "83885340c74eb77d6e51031159cd50e0"
+    },
+    {
+      "disc": "SBTDD3",
+      "match_id": "30B82B15",
+      "name": "Three Dirty Dwarves 3P (USA)",
+      "disc_title": "THREE DIRTY DWARVES 3P",
+      "method": "lockstep",
+      "seats": 3,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Three Dirty Dwarves (USA), XBAND build val12",
+        "track01_md5": "d90aadb743651196713b5780a5bb7639"
+      },
+      "track01_md5": "81f9ec40d0b6a5655da3da8f30dda53f"
+    },
+    {
+      "disc": "SBKER4",
+      "match_id": "154E45FB",
+      "name": "Keriotosse! 4P (Japan)",
+      "disc_title": "KERIOTOSSE 4P",
+      "method": "lockstep",
+      "seats": 4,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Keriotosse! (Japan), XBAND build K10a",
+        "track01_md5": "d0fc4bbcf3741c69739ef2a160dfa4fd"
+      },
+      "track01_md5": "1af1745f3a7e8f34e3a279f2597f3042"
+    },
+    {
+      "disc": "SBWC2",
+      "match_id": "1EFA9C56",
+      "name": "WarCraft II 2P (USA)",
+      "disc_title": "WARCRAFT II 2P",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "WarCraft II (USA), XBAND build RC2",
+        "track01_md5": "5c03a0c3748e338d2cadc5173dd3dbe6"
+      },
+      "track01_md5": "bc16d3d51042f1078b4c62392a75ed0d"
+    },
+    {
       "disc": "SBLOBBY",
       "match_id": null,
       "name": "Saturn Online",

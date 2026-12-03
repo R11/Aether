@@ -13,7 +13,8 @@ online/games/switchboard_games.json and bundled.
 
 check exits 1 when an Aether entry's match id is missing from the manifest (other than Aether's own ports, which
 switchboard does not make: OWN_PORTS) or a field disagrees without a "keep". A disc's match id moves when its hook
-changes (Saturn Bomberman's moves when R11's switchboard PR #6 merges): move PIN and rebuild that patch together.
+changes (Saturn Bomberman's moved with switchboard PR #6; its manifest entry follows when games.json is
+regenerated): move PIN and rebuild that patch together.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GAMES = ROOT / "online" / "games" / "aether_online_games.json"
 KEPT = ROOT / "online" / "games" / "switchboard_games.json"
-PIN = "29591a0"   # SwitchboardManifest.Commit
+PIN = "03609c2"   # SwitchboardManifest.Commit
 URL = "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % PIN
 
 
@@ -48,12 +49,7 @@ def manifest_for(games: dict) -> dict:
         return json.loads(r.read())
 
 # Aether's own lockstep ports: Aether's discs, not switchboard's, so not in its manifest (match id -> title)
-OWN_PORTS = {
-    "A7EE8FB3": "KERIOTOSSE 4P",
-    "C8B76425": "GUNGRIFFON II 2P",
-    "F3F51529": "WARCRAFT II 2P",
-    "2F940729": "THREE DIRTY DWARVES 3P",
-}
+OWN_PORTS: dict[str, str] = {}   # none since 03609c2: switchboard makes all four of Aether's ports
 
 FIELDS = (("seats", "seats"), ("min_players", "min_players"), ("per_saturn", "players_per_saturn"))
 
