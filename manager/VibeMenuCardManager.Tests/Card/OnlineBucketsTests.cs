@@ -125,6 +125,8 @@ public class OnlineBucketsTests
         Assert.Equal(OnlineKind.Xband, OnlineBuckets.BucketOf("xband & netlink/USA/Duke/Duke.cue"));
         Assert.Equal(OnlineKind.AetherOnline, OnlineBuckets.BucketOf("AetherOnlineGames/Bomb/Bomb.cue"));
         Assert.Equal(OnlineKind.None, OnlineBuckets.BucketOf("Saturn Bomberman (USA)/Saturn Bomberman (USA).cue"));
+        Assert.Equal(OnlineKind.Homebrew, OnlineBuckets.BucketOf("Online Homebrew/Coup/game.cue"));
+        Assert.Equal("Online Homebrew", OnlineBuckets.FolderOf(BucketTarget.Homebrew));
         Assert.Equal(OnlineKind.None, OnlineBuckets.BucketOf("XBAND & NetLink"));     // a loose file of that name at the root
         // the same key (a patched and a retail copy share MK-81070), two places: a card's rows sort by path
         var rows = new[] { "XBAND & NetLink/USA/Saturn Bomberman B6/SB.cue", "Saturn Bomberman (USA)/SB.cue" };
@@ -239,7 +241,8 @@ public class OnlineBucketsTests
 
         var report = CardEditSession.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None);
         Assert.Contains(report.Steps, s => s.StartsWith("MOVED:", StringComparison.Ordinal));
-        Assert.True(File.Exists(Path.Combine(root, "XBAND & NetLink", "Homebrew", "NETLINK COUP TEST", "Coup 1.0", "COUP.iso")));
+        Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "NETLINK COUP TEST", "Coup 1.0", "COUP.iso")));
+        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Homebrew), File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
         Assert.True(File.Exists(Path.Combine(root, "XBAND & NetLink", "USA", "Duke", "Duke.cue")));
         Assert.True(File.Exists(Path.Combine(root, "AetherOnlineGames", "Bomb", "Bomb.cue")));
         Assert.True(File.Exists(Path.Combine(root, "Games", "Daytona", "Daytona.iso")));          // not online: left alone
@@ -270,7 +273,7 @@ public class OnlineBucketsTests
         Assert.Equal("XBAND & NetLink/USA/Winter Heat XBAND W17", add!.To);
         Assert.Equal(OnlineKind.Xband, add.Kind);
         var add2 = OnlineBuckets.MakeAdd(root, homebrew, null, taken, out _);
-        Assert.Equal("XBAND & NetLink/Homebrew/Coup", add2!.To);
+        Assert.Equal("Online Homebrew/Coup", add2!.To);
         Assert.Null(OnlineBuckets.MakeAdd(root, Path.Combine(pc.Dir, "x.bin"), null, taken, out var no));
         Assert.NotNull(no);
 
@@ -335,5 +338,30 @@ public class OnlineBucketsTests
             Assert.Equal(160, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
             Assert.Equal(160, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
         }
+    }
+
+    [Fact]
+    public void The_old_homebrew_folder_moves_into_Online_Homebrew()
+    {
+        using var t = new TempCard();
+        string root = NewCard(t);
+        Assert.Empty(OnlineBuckets.MigrationMoves(root));
+        Iso(Path.Combine(root, "XBAND & NetLink", "Homebrew", "Coup"), "game.iso", Ip("", "U"), xband: false);
+        Iso(Path.Combine(root, "XBAND & NetLink", "Homebrew"), "loose.iso", Ip("", "U"), xband: false);
+        Assert.Equal([new BucketMove("XBAND & NetLink/Homebrew", "Online Homebrew", true)], OnlineBuckets.MigrationMoves(root));
+
+        // Online Homebrew there already (with a Coup of its own): each thing moves in beside it
+        Iso(Path.Combine(root, "Online Homebrew", "Coup"), "game.iso", Ip("", "U"), xband: false);
+        var moves = OnlineBuckets.MigrationMoves(root);
+        Assert.Equal([new BucketMove("XBAND & NetLink/Homebrew/Coup", "Online Homebrew/Coup (2)", true),
+                      new BucketMove("XBAND & NetLink/Homebrew/loose.iso", "Online Homebrew/loose", false)], moves);
+        var load = CardEditSession.Load(root, 20261203);
+        load.BucketMoves.AddRange(moves);
+        Assert.Empty(Core.Card.PreSaveChecks.Run(root, load, null, long.MaxValue));
+        CardEditSession.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
+        Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "Coup (2)", "game.iso")));
+        Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "loose", "loose.iso")));
+        Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "XBAND & NetLink", "Homebrew"), "*", SearchOption.AllDirectories));
     }
 }

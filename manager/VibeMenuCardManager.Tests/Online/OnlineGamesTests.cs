@@ -34,7 +34,16 @@ public class OnlineGamesTests
         Assert.Equal((143399088L, 0x5019CBB1u), (b0.Track01Size, b0.Track01Crc!.Value));
         Assert.DoesNotContain(b.Games, g => g.Title == "KERIOTOSSE");                    // 0385057: only the 4-console port is offered
         var k4 = b.Games.Single(g => g.Title == "KERIOTOSSE 4P");                       // the 4-console port
-        Assert.Equal((4, 2, 1, "lockstep", 0x59224F10u), (k4.Seats, k4.MinPlayers, k4.PerSaturn, k4.Mode, k4.MatchId));
+        Assert.Equal((4, 2, 1, "lockstep"), (k4.Seats, k4.MinPlayers, k4.PerSaturn, k4.Mode));
+        // every game's match id is the repo file's own (a rebuilt disc gets a new one: read, not pinned here)
+        using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Repo.P("online/games/aether_online_games.json"))))
+        {
+            var ids = doc.RootElement.GetProperty("games").EnumerateArray()
+                         .ToDictionary(g => g.GetProperty("title").GetString()!, g => Convert.ToUInt32(g.GetProperty("match_id").GetString(), 16));
+            Assert.Equal(ids.Count, b.Games.Count);
+            Assert.All(b.Games, g => Assert.Equal(ids[g.Title], g.MatchId));
+            Assert.Equal(0xE5C67C32u, ids["SATURN BOMBERMAN"]);                          // its patched disc's own (aae8907)
+        }
         // every published patch is the list's own folder's, against its game's Redump Track 01 (aae8907: Saturn Bomberman's)
         Assert.All(b.Games.SelectMany(g => g.Patches.Select(p => (g, p))), x =>
         {

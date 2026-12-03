@@ -172,7 +172,8 @@ public class OnlineBucketsUiTests
             Assert.StartsWith("Saved:", status);
             Assert.NotEmpty(Directory.GetDirectories(backups.Dir));                         // the PC backup came first
             string x = Path.Combine(card.Dir, "XBAND & NetLink");
-            Assert.True(File.Exists(Path.Combine(x, "Homebrew", "NETLINK COUP TEST", "Coup 1.0", "game.iso")));
+            Assert.True(File.Exists(Path.Combine(card.Dir, "Online Homebrew", "NETLINK COUP TEST", "Coup 1.0", "game.iso")));
+            Assert.True(File.Exists(Path.Combine(card.Dir, "Online Homebrew", "FOLDER.PNG")));
             Assert.True(File.Exists(Path.Combine(x, "USA", "Duke Nukem 3D (USA)", "Duke.cue")));
             Assert.True(File.Exists(Path.Combine(x, "Japan", "Sega Rally Plus", "Rally.cue")));
             Assert.True(File.Exists(Path.Combine(x, "Japan", "Sega Rally Plus", "Rally (Track 02).bin")));
@@ -373,5 +374,55 @@ public class OnlineBucketNamesAndWorkTests
             return Task.FromResult(0);
         });
         Assert.Empty(Directory.GetFiles(work.Dir));
+    }
+
+    [Fact]
+    public async Task The_old_homebrew_folder_is_offered_once_and_moves_only_on_yes()
+    {
+        using var card = new TempCard();
+        using var backups = new TempCard();
+        Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
+        File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261203));
+        string old = Path.Combine(card.Dir, "XBAND & NetLink", "Homebrew", "Coup");
+        Directory.CreateDirectory(old);
+        File.WriteAllBytes(Path.Combine(old, "game.iso"), [.. SystemIdReader.Make(new Dictionary<string, string> { ["area"] = "U", ["title"] = "COUP" }), .. new byte[2048 * 20]]);
+        MainWindow.LeavePathOverrideForTests = Path.Combine(backups.Dir, "leave.json");
+        CardBackup.RootOverrideForTests = backups.Dir;
+        try
+        {
+            await HeadlessApp.Run(async () =>
+            {
+                var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(true) };
+                w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card.Dir).Id!);
+                int asked = 0;
+                bool answer = false;
+                w.YesNoPrompt = (_, title, _) => { asked++; return Task.FromResult(answer); };
+                w.Show();
+                w.OpenCard(card.Dir);
+                await w.OnlineScanTaskForTests!;
+                await w.OfferHomebrewMigration();          // (OpenCard's own offer may still be queued: either way, asked once)
+                Assert.Equal(1, asked);
+                Assert.Empty(w.Load!.BucketMoves);         // no: nothing staged, and not asked again for this card
+                w.OpenCard(card.Dir);
+                await w.OnlineScanTaskForTests!;
+                await w.OfferHomebrewMigration();
+                Assert.Equal(1, asked);
+
+                File.Delete(MainWindow.LeavePathOverrideForTests!);
+                answer = true;
+                w.OpenCard(card.Dir);
+                await w.OnlineScanTaskForTests!;
+                await w.OfferHomebrewMigration();
+                Assert.Equal([new BucketMove("XBAND & NetLink/Homebrew", "Online Homebrew", true)], w.Load!.BucketMoves);
+                Assert.True(Directory.Exists(old));        // staged only
+                w.SelectViewForTests(MainWindow.LibraryView.HomebrewBucket);
+                Assert.Single(w.LibraryItemsForTests.OfType<GameRow>());
+                await w.SaveChanges();
+                return 0;
+            });
+            Assert.True(File.Exists(Path.Combine(card.Dir, "Online Homebrew", "Coup", "game.iso")));
+            Assert.True(File.Exists(Path.Combine(card.Dir, "Online Homebrew", "FOLDER.PNG")));
+        }
+        finally { MainWindow.LeavePathOverrideForTests = null; CardBackup.RootOverrideForTests = null; }
     }
 }

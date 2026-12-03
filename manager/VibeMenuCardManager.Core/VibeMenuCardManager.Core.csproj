@@ -23,6 +23,7 @@
     <!-- the online buckets' folder art (Card/OnlineBuckets.cs FolderArt): written as FOLDER.PNG into the bucket folders -->
     <EmbeddedResource Include="Online\Art\xband_folder.png" LogicalName="xband_folder.png" />
     <EmbeddedResource Include="Online\Art\aether_online_folder.png" LogicalName="aether_online_folder.png" />
+    <EmbeddedResource Include="Online\Art\homebrew_folder.png" LogicalName="homebrew_folder.png" />
     <EmbeddedResource Include="..\..\online\games\aether_online_games.json" LogicalName="aether_online_games.json" Link="aether_online_games.json" />
     <!-- M-art-pack: the Card Manager's bundled GAMES.DB (build/db/GAMES.DB, ~168 KB, built by tools/omsat), for
          "Match to game..." to search. A build artifact, never committed (see .gitignore's build/); conditional so a

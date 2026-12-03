@@ -1,8 +1,10 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The card's two online game buckets: real folders at the card root (what the menu shows, pinned under its Online row).
-//   AetherOnlineGames/<game>/                      Aether Online discs (mkdisc's FDP2/3/4 payload in XBAND/XBAND.BIN;
-//                                                  OnlineIndex lists them in ONLINE.IDX)
-//   XBAND & NetLink/{Japan,USA,Homebrew}/<game>/   every other XBAND / NetLink disc, and NetLink homebrew
+// The card's three online game buckets: real folders at the card root (the menu reaches them from its Aether Online row).
+//   AetherOnlineGames/<game>/              Aether Online discs (mkdisc's FDP2/3/4 payload in XBAND/XBAND.BIN;
+//                                          OnlineIndex lists them in ONLINE.IDX)
+//   XBAND & NetLink/{Japan,USA}/<game>/    every other retail XBAND / NetLink disc
+//   Online Homebrew/<game>/                NetLink homebrew (no retail product code); before 2026-12-03 this was
+//                                          XBAND & NetLink/Homebrew, which the Card Manager offers to move here
 // Membership is the path, never the game's key: a patched disc keeps its retail product code (11 of 11 patched/retail
 // pairs on the user's backup card share it), so a key flag would also tag the untouched retail copy.
 //
@@ -29,7 +31,8 @@ using VibeMenuCardManager.Core.Disc;
 
 namespace VibeMenuCardManager.Core.Card;
 
-public enum OnlineKind { None, Xband, AetherOnline }
+/// <summary>A disc's kind (Detect: None, Xband or AetherOnline) or a bucket (BucketOf: the three, or None).</summary>
+public enum OnlineKind { None, Xband, AetherOnline, Homebrew }
 
 /// <summary>Where a game goes: a bucket (and for XBAND &amp; NetLink its subfolder), the card root, or nowhere.</summary>
 public enum BucketTarget { Leave, Japan, Usa, Homebrew, AetherOnline, Root }
@@ -49,7 +52,10 @@ public static class OnlineBuckets
 {
     public const string XbandFolder = "XBAND & NetLink";
     public const string AetherFolder = OnlineIndex.Folder;
+    public const string HomebrewFolder = "Online Homebrew";
     public const string Japan = "Japan", Usa = "USA", Homebrew = "Homebrew";
+    /// <summary>Where homebrew went before the Online Homebrew bucket (MigrationMoves).</summary>
+    public const string OldHomebrewFolder = XbandFolder + "/" + Homebrew;
 
     static string Dir(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
     static string Name(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[(i + 1)..] : p;
@@ -181,7 +187,7 @@ public static class OnlineBuckets
     {
         BucketTarget.Japan => XbandFolder + "/" + Japan,
         BucketTarget.Usa => XbandFolder + "/" + Usa,
-        BucketTarget.Homebrew => XbandFolder + "/" + Homebrew,
+        BucketTarget.Homebrew => HomebrewFolder,
         BucketTarget.AetherOnline => AetherFolder,
         BucketTarget.Root => "",
         _ => null,
@@ -190,7 +196,7 @@ public static class OnlineBuckets
     public static string Label(BucketTarget t) => t switch
     {
         BucketTarget.Japan => "XBAND & NetLink / Japan", BucketTarget.Usa => "XBAND & NetLink / USA",
-        BucketTarget.Homebrew => "XBAND & NetLink / Homebrew", BucketTarget.AetherOnline => "Aether Online",
+        BucketTarget.Homebrew => "Online Homebrew", BucketTarget.AetherOnline => "Aether Online",
         BucketTarget.Root => "the library root", _ => "Leave it where it is",
     };
 
@@ -199,7 +205,8 @@ public static class OnlineBuckets
     {
         string top = sdPath.TrimStart('/').Split('/')[0];
         if (!sdPath.TrimStart('/').Contains('/')) return OnlineKind.None;   // a loose image at the root
-        return Same(top, XbandFolder) ? OnlineKind.Xband : Same(top, AetherFolder) ? OnlineKind.AetherOnline : OnlineKind.None;
+        return Same(top, XbandFolder) ? OnlineKind.Xband : Same(top, AetherFolder) ? OnlineKind.AetherOnline
+             : Same(top, HomebrewFolder) ? OnlineKind.Homebrew : OnlineKind.None;
     }
 
     /// <summary>The user's own NetLink folders at the card root: "!_NET...", "!_XBAND...", "!_TDD NETLINK..." (a leading
@@ -457,7 +464,7 @@ public static class OnlineBuckets
     /// levels, both in the aether theme's colours, 160 x 160.</summary>
     public static byte[] FolderArt(OnlineKind bucket)
     {
-        string name = bucket == OnlineKind.Xband ? "xband_folder.png" : "aether_online_folder.png";
+        string name = bucket switch { OnlineKind.Xband => "xband_folder.png", OnlineKind.Homebrew => "homebrew_folder.png", _ => "aether_online_folder.png" };
         using var s = typeof(OnlineBuckets).Assembly.GetManifestResourceStream(name)
                       ?? throw new InvalidOperationException($"{name} is not embedded");
         using var m = new MemoryStream();
@@ -465,5 +472,41 @@ public static class OnlineBuckets
         return m.ToArray();
     }
 
-    public static string RootOf(OnlineKind bucket) => bucket == OnlineKind.Xband ? XbandFolder : AetherFolder;
+    public static string RootOf(OnlineKind bucket) => bucket switch { OnlineKind.Xband => XbandFolder, OnlineKind.Homebrew => HomebrewFolder, _ => AetherFolder };
+
+    /// <summary>The bucket a target's games are in.</summary>
+    public static OnlineKind BucketOfTarget(BucketTarget t) => t switch
+    {
+        BucketTarget.Japan or BucketTarget.Usa => OnlineKind.Xband, BucketTarget.Homebrew => OnlineKind.Homebrew,
+        BucketTarget.AetherOnline => OnlineKind.AetherOnline, _ => OnlineKind.None,
+    };
+
+    /// <summary>Moving the old XBAND &amp; NetLink/Homebrew folder into Online Homebrew (staged, after the user says
+    /// yes): the folder renamed whole when Online Homebrew is not there yet, else each thing in it moved in beside what
+    /// is there (a name already taken gets " (2)"). Empty when there is no old folder.</summary>
+    public static List<BucketMove> MigrationMoves(string root)
+    {
+        string old = H(root, OldHomebrewFolder);
+        if (!Directory.Exists(old)) return [];
+        if (!Directory.Exists(H(root, HomebrewFolder)) && !File.Exists(H(root, HomebrewFolder)))
+            return [new BucketMove(OldHomebrewFolder, HomebrewFolder, true)];
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var o = new List<BucketMove>();
+        foreach (var d in Directory.EnumerateDirectories(old).Select(Path.GetFileName).OfType<string>().Order(StringComparer.OrdinalIgnoreCase))
+        {
+            string to = HomebrewFolder + "/" + FreeName(root, HomebrewFolder, d, taken);
+            taken.Add(to);
+            o.Add(new BucketMove(OldHomebrewFolder + "/" + d, to, true));
+        }
+        var src = new FsSource(root);
+        foreach (var f in Directory.EnumerateFiles(old).Select(Path.GetFileName).OfType<string>()
+                                   .Where(n => n.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)))
+        {
+            var mv = MoveFor(OldHomebrewFolder + "/" + f, false, HomebrewFolder);
+            string to = HomebrewFolder + "/" + FreeName(root, HomebrewFolder, mv.To[(HomebrewFolder.Length + 1)..], taken);
+            taken.Add(to);
+            o.Add(mv with { To = to });
+        }
+        return o;
+    }
 }

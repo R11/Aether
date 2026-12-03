@@ -613,10 +613,10 @@ public static class CardEditSession
                 }
             }
             // a bucket folder this save filled gets its folder art when it has none yet (made now, or made by hand)
-            foreach (var bucket in new[] { OnlineKind.Xband, OnlineKind.AetherOnline })
+            foreach (var bucket in new[] { OnlineKind.Xband, OnlineKind.AetherOnline, OnlineKind.Homebrew })
             {
                 string top = OnlineBuckets.RootOf(bucket);
-                bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket)
+                bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket || string.Equals(m.To, top, StringComparison.OrdinalIgnoreCase)) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket)
                                || (bucket == OnlineKind.AetherOnline && load.PendingOnlineDiscs.Count > 0);
                 string dir = fs.Host("/" + top);
                 if (!touched || !Directory.Exists(dir)) continue;

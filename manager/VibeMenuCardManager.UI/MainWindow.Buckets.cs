@@ -144,14 +144,19 @@ public sealed partial class MainWindow
 
     static readonly Lazy<Bitmap?> XbandLogo = new(() => LogoOf(OnlineKind.Xband));
     static readonly Lazy<Bitmap?> AetherOnlineLogo = new(() => LogoOf(OnlineKind.AetherOnline));
+    static readonly Lazy<Bitmap?> HomebrewLogo = new(() => LogoOf(OnlineKind.Homebrew));
     static Bitmap? LogoOf(OnlineKind k)
     {
         try { using var s = new MemoryStream(OnlineBuckets.FolderArt(k)); return new Bitmap(s); }
         catch (Exception e) when (e is InvalidOperationException or IOException or ArgumentException or NotSupportedException) { return null; }
     }
 
-    static bool IsBucketView(LibraryView v) => v is LibraryView.AetherBucket or LibraryView.XbandBucket or LibraryView.OutsideBucket;
-    static OnlineKind BucketOfView(LibraryView v) => v == LibraryView.XbandBucket ? OnlineKind.Xband : v == LibraryView.AetherBucket ? OnlineKind.AetherOnline : OnlineKind.None;
+    static bool IsBucketView(LibraryView v) => v is LibraryView.AetherBucket or LibraryView.XbandBucket or LibraryView.HomebrewBucket or LibraryView.OutsideBucket;
+    static OnlineKind BucketOfView(LibraryView v) => v switch
+    {
+        LibraryView.XbandBucket => OnlineKind.Xband, LibraryView.AetherBucket => OnlineKind.AetherOnline, LibraryView.HomebrewBucket => OnlineKind.Homebrew,
+        _ => OnlineKind.None,
+    };
 
     /// <summary>A row's path after the staged bucket moves.</summary>
     string PlannedPath(GameRow r) => Load == null ? r.Path : OnlineBuckets.Planned(r.Path, Load.BucketMoves);
@@ -218,6 +223,8 @@ public sealed partial class MainWindow
                     if (IsBucketView(_activeView)) RefreshGameList(); else UpdateStatusCounts();
                 }
                 finally { done.TrySetResult(); }
+                if (gen == _onlineScanGen && Directory.Exists(Path.Combine(root, OnlineBuckets.OldHomebrewFolder.Replace('/', Path.DirectorySeparatorChar))))
+                    _ = OfferHomebrewMigration();
             }), TaskScheduler.Default);
     }
 
@@ -226,8 +233,11 @@ public sealed partial class MainWindow
     {
         if (Load == null) return [];
         var leave = LeaveSet();
+        // an online disc in no bucket, or an Aether Online one outside Aether Online (an XBAND disc with no retail code is
+        // at home in XBAND & NetLink or Online Homebrew alike)
         return [.. Load.Rows.Where(r => !r.Removed && KindOf(r) != OnlineKind.None && !leave.Contains(r.Path)
-                                        && OnlineBuckets.BucketOf(PlannedPath(r)) != KindOf(r))];
+                                        && OnlineBuckets.BucketOf(PlannedPath(r)) is var b
+                                        && (b == OnlineKind.None || (KindOf(r) == OnlineKind.AetherOnline) != (b == OnlineKind.AetherOnline)))];
     }
 
     int BucketCount(OnlineKind bucket) =>
@@ -242,6 +252,7 @@ public sealed partial class MainWindow
         {
             items.Add(new NavViewItem("◎", "Aether Online", LibraryView.AetherBucket, BucketCount(OnlineKind.AetherOnline), false) { Logo = AetherOnlineLogo.Value });
             items.Add(new NavViewItem("◎", "XBAND & NetLink", LibraryView.XbandBucket, BucketCount(OnlineKind.Xband), false) { Logo = XbandLogo.Value });
+            items.Add(new NavViewItem("◎", "Online Homebrew", LibraryView.HomebrewBucket, BucketCount(OnlineKind.Homebrew), false) { Logo = HomebrewLogo.Value });
         }
         else items.Add(new NavViewItem("⌂", "Outside their bucket", LibraryView.OutsideBucket, OutsideBucket().Count, true));
     }
@@ -255,14 +266,14 @@ public sealed partial class MainWindow
         var bucket = BucketOfView(_activeView);
         var rows = Load.Rows.Where(r => !r.Removed && OnlineBuckets.BucketOf(PlannedPath(r)) == bucket).ToList();
         var adds = Load.PendingAdds.Where(a => OnlineBuckets.BucketOf(a.To) == bucket).ToList();
-        if (bucket == OnlineKind.AetherOnline)
+        if (bucket != OnlineKind.Xband)
         {
             var o = SortGames(rows, db).Cast<object>().ToList();
             o.AddRange(adds.Select(a => (object)new PendingAddRow(a)));
-            o.AddRange(Load.PendingOnlineDiscs.Select(d => (object)new PendingOnlineRow(d)));
+            if (bucket == OnlineKind.AetherOnline) o.AddRange(Load.PendingOnlineDiscs.Select(d => (object)new PendingOnlineRow(d)));
             return o;
         }
-        // XBAND & NetLink: its subfolders (Japan, USA, Homebrew, then any other), each a folder row with its games
+        // XBAND & NetLink: its subfolders (Japan, USA, then any other), each a folder row with its games
         // under it (collapsible as in All games)
         static string Sub(string planned) => planned.Split('/') is { Length: > 2 } p ? p[1] : "";
         var subs = rows.Select(r => Sub(PlannedPath(r))).Concat(adds.Select(a => Sub(a.To + "/x")))
@@ -285,7 +296,7 @@ public sealed partial class MainWindow
         return list;
     }
 
-    static readonly string[] SubOrder = [OnlineBuckets.Japan, OnlineBuckets.Usa, OnlineBuckets.Homebrew];
+    static readonly string[] SubOrder = [OnlineBuckets.Japan, OnlineBuckets.Usa];
 
     void RefreshBucketBar()
     {
@@ -299,7 +310,8 @@ public sealed partial class MainWindow
 
     string BucketTitle() => _activeView switch
     {
-        LibraryView.AetherBucket => "Aether Online", LibraryView.XbandBucket => "XBAND & NetLink", _ => "Online games outside their bucket",
+        LibraryView.AetherBucket => "Aether Online", LibraryView.XbandBucket => "XBAND & NetLink", LibraryView.HomebrewBucket => "Online Homebrew",
+        _ => "Online games outside their bucket",
     };
 
     string BucketSubtitle()
@@ -309,7 +321,8 @@ public sealed partial class MainWindow
         return _activeView switch
         {
             LibraryView.AetherBucket => s + " · /" + OnlineBuckets.AetherFolder,
-            LibraryView.XbandBucket => s + " · /" + OnlineBuckets.XbandFolder + " (Japan, USA, Homebrew)",
+            LibraryView.XbandBucket => s + " · /" + OnlineBuckets.XbandFolder + " (Japan, USA)",
+            LibraryView.HomebrewBucket => s + " · /" + OnlineBuckets.HomebrewFolder,
             _ => s + " · found by their disc (XBAND/XBAND.BIN)",
         };
     }
@@ -370,7 +383,7 @@ public sealed partial class MainWindow
         _onlineCard.IsVisible = true;
         _onlineCardTitle.Text = bucket switch
         {
-            OnlineKind.Xband => "Bucket: XBAND & NetLink", OnlineKind.AetherOnline => "Bucket: Aether Online",
+            OnlineKind.Xband => "Bucket: XBAND & NetLink", OnlineKind.AetherOnline => "Bucket: Aether Online", OnlineKind.Homebrew => "Bucket: Online Homebrew",
             _ => kind == OnlineKind.AetherOnline ? "Aether Online disc, outside its bucket" : "XBAND / NetLink disc, outside its bucket",
         };
         string found = kind switch
@@ -468,7 +481,36 @@ public sealed partial class MainWindow
         AfterBucketChange(n > 0 ? $"Staged: {n} game(s) move to {where} at Save changes (nothing is moved before then)." : $"Already in {where}.");
     }
 
-    static readonly BucketTarget[] AllTargets = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.Homebrew, BucketTarget.AetherOnline, BucketTarget.Root];
+    static readonly BucketTarget[] AllTargets = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.AetherOnline, BucketTarget.Homebrew, BucketTarget.Root];
+
+    /// <summary>Put in XBAND &amp; NetLink by hand: its region's folder (a disc with no retail code: USA, its own choice).</summary>
+    static BucketTarget XbandRegionOf(Core.Disc.SystemId? sid) =>
+        OnlineBuckets.Region(sid) == BucketTarget.Japan ? BucketTarget.Japan : BucketTarget.Usa;
+
+    static BucketTarget XbandRegion(GameRow r) => XbandRegionOf(r.Sid);
+
+    /// <summary>A card with the old XBAND &amp; NetLink/Homebrew folder: asks once (yes stages the move into Online
+    /// Homebrew; no is remembered for this card on this PC). Nothing moves before Save changes.</summary>
+    public async Task OfferHomebrewMigration()
+    {
+        if (Load is not { Problem: null } load || LeaveSet().Contains(OnlineBuckets.OldHomebrewFolder)) return;
+        if (load.BucketMoves.Any(m => m.From.StartsWith(OnlineBuckets.OldHomebrewFolder, StringComparison.OrdinalIgnoreCase))) return;
+        var moves = OnlineBuckets.MigrationMoves(load.Root);
+        if (moves.Count == 0) return;
+        bool yes = await Ask2("Move your homebrew to Online Homebrew?",
+            $"Homebrew now has its own bucket, /{OnlineBuckets.HomebrewFolder}. Move /{OnlineBuckets.OldHomebrewFolder} into it? " +
+            "Nothing moves until you click Save changes; your saves stay where they are.");
+        if (!yes)
+        {
+            LeaveSet().Add(OnlineBuckets.OldHomebrewFolder);
+            SaveLeaveSet();
+            Status.Text = $"Left /{OnlineBuckets.OldHomebrewFolder} where it is (you can move it with Move to… any time).";
+            return;
+        }
+        Stage();
+        load.BucketMoves.AddRange(moves);
+        AfterBucketChange($"Staged: /{OnlineBuckets.OldHomebrewFolder} moves into /{OnlineBuckets.HomebrewFolder} at Save changes.");
+    }
 
     public async Task MoveSelectedTo()
     {
@@ -560,6 +602,13 @@ public sealed partial class MainWindow
                 if (!toXband) { refused.Add($"{Path.GetFileName(img)}: not an Aether Online disc"); continue; }
             }
             else if (bucket == OnlineKind.AetherOnline) target = BucketTarget.AetherOnline;
+            else if (bucket == OnlineKind.Homebrew) target = BucketTarget.Homebrew;
+            else if (bucket == OnlineKind.Xband)
+            {
+                Core.Disc.SystemId? sid = null;
+                try { sid = Core.Disc.SystemIdReader.ReadImage(img); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                target = XbandRegionOf(sid);
+            }
             if (OnlineBuckets.MakeAdd(Load.Root, img, target, taken, out var why) is PendingAdd a) adds.Add(a);
             else refused.Add(why ?? img);
         }
@@ -676,9 +725,9 @@ public sealed partial class MainWindow
         MenuItem Item(string text, Func<Task> act) { var m = new MenuItem { Header = text }; m.Click += async (_, _) => await act(); return m; }
         yield return new Separator();
         yield return Item("Move to Aether Online", () => { StageMove(SelectedRows(), BucketTarget.AetherOnline); return Task.CompletedTask; });
-        yield return Item("Move to XBAND & NetLink (its region, or Homebrew)", () =>
+        yield return Item("Move to XBAND & NetLink (by its region)", () =>
         {
-            StageMove(SelectedRows(), r => OnlineBuckets.Region(r.Sid), stage: true);
+            StageMove(SelectedRows(), XbandRegion, stage: true);
             return Task.CompletedTask;
         });
         yield return Item("Move to the library root", () => { StageMove(SelectedRows(), BucketTarget.Root); return Task.CompletedTask; });
@@ -755,7 +804,8 @@ public sealed partial class MainWindow
     public Task DropRows(IReadOnlyList<GameRow> rows, OnlineKind bucket)
     {
         if (bucket == OnlineKind.AetherOnline) StageMove(rows, BucketTarget.AetherOnline);
-        else StageMove(rows, r => OnlineBuckets.Region(r.Sid), stage: true);
+        else if (bucket == OnlineKind.Homebrew) StageMove(rows, BucketTarget.Homebrew);
+        else StageMove(rows, XbandRegion, stage: true);
         return Task.CompletedTask;
     }
 }

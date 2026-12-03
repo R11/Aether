@@ -245,7 +245,7 @@ public sealed partial class MainWindow : Window
     /// views, not a folder browser -- what you want to see, not where files live. All replaces the old folder-tree
     /// browsing (now the library list's own expand-in-place, still _collapsed-driven); the others are flat,
     /// cross-folder filters, same idea as the old "\0FAV"/"\0RECENT" sentinels but named instead of stringly typed.</summary>
-    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, XbandBucket, OutsideBucket }
+    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, XbandBucket, HomebrewBucket, OutsideBucket }
     LibraryView _activeView = LibraryView.All;
     List<object> _view = [];
     /// <summary>A game's indent level in the "All games" view's recursive folder tree (its real folder depth);

@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // "Gather from my folders…" (the online buckets, Core/Card/OnlineBuckets.Gather): every online disc found outside its
-// bucket and every disc in the user's own "!_NET..." folders, each line with where it would go (Japan / USA / Homebrew
+// bucket and every disc in the user's own "!_NET..." folders, each line with where it would go (Japan / USA / Online Homebrew
 // from its own header, Aether Online for an Aether Online disc) and a choice to change it or leave it. Nothing moves here:
 // "Stage these moves" only stages them; Save changes writes them through the card write confirmation.
 using Avalonia;
@@ -13,7 +13,7 @@ namespace VibeMenuCardManager.UI;
 
 public sealed class GatherWindow : Window
 {
-    static readonly BucketTarget[] Choices = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.Homebrew, BucketTarget.AetherOnline, BucketTarget.Leave];
+    static readonly BucketTarget[] Choices = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.AetherOnline, BucketTarget.Homebrew, BucketTarget.Leave];
 
     /// <summary>The items with the destinations chosen (null: cancelled).</summary>
     public IReadOnlyList<GatherItem>? Result { get; private set; }
@@ -58,7 +58,7 @@ public sealed class GatherWindow : Window
         var intro = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
-            Text = "Each line goes where its disc's header says (a retail product code: Japan or USA by its area codes; none: Homebrew; " +
+            Text = "Each line goes where its disc's header says (a retail product code: Japan or USA by its area codes; none: Online Homebrew; " +
                    "an Aether Online disc: Aether Online). Change any line, or pick \"Leave it where it is\". Nothing moves until you click " +
                    "Save changes; files are moved on the card, never copied or deleted, and your saves stay where they are.",
         };
