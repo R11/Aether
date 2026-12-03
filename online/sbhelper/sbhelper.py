@@ -58,7 +58,8 @@ CAP_ROOMS = 0x200           # ROOMS?, ROOM?, ROOM_DO and the STATE trailer's roo
 CAP_LOBBY_DISC = 0x400      # WELCOME only: PICK of LOBBY_PICK loads the lobby disc here (a MiSTer with one)
 CAP_SAVE = 0x800            # SAVE_PUT and SAVE? (a lockstep session's shared save); a client: it sends its SAVE_PUT
 CAP_LINKTEST = 0x1000       # LT_GO: the link test disc's stream (notes/design.md, Link test)
-CAP_HOME = 0x2000           # (Aether) HELLO only: the client takes LOAD_HOME (a disc's panel goes back to Aether)
+CAP_MENU_RETURN = 0x2000    # HELLO only: a game disc's switchboard that takes LOAD of LOBBY_PICK (back to its menu)
+CAP_PINGS = 0x4000          # HELLO only: the client reads each row's ping in STATE and ROOM, and ROOM's Ready mask
 CAPS = CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE | CAP_LINKTEST
 
 SYNC = 0xA5
@@ -93,6 +94,7 @@ F_RESULTS = F_FIND_NONE | F_FIND_ERROR | F_FIND_KNOWN | F_FIND_FOUND
 # where a peer is (STATE and INFO); INFO carries W_PLAYING plus the partner's helper id
 W_CONNECTING, W_SWITCHBOARD, W_WITH_ME, W_WITH_OTHER, W_AWAY, W_LOST, W_GONE, W_SWITCHING = 0, 1, 2, 3, 4, 5, 6, 7
 W_LOADING, W_IDLE = 8, 9    # STATE to a lobby Saturn only; INFO says them with lobby flags
+W_RETURNING = 10            # ... it left a game for the room and is on its way back (INFO: X_RETURNING)
 W_PLAYING = W_WITH_ME
 
 # STATE row flags for a lobby Saturn (bytes 6 and 7): ours toward them, then theirs toward us
@@ -119,6 +121,7 @@ L_LOBBY, L_PRESENT, L_IDLE, L_LOADING, L_PLAIN, L_FULL = 0x01, 0x02, 0x04, 0x08,
 L_ROOMS = 0x40              # its Saturn's program shows rooms (an invite reaches it; else an invite is an ask)
 L_LEFT = 0x80               # it left the lobby (offline, idle, Saturn off) but kept the link: shown nowhere, never invited
 ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on the helper call since it started
+X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
 BYE_HANGUP, BYE_STOPPING = 0, 1     # stopping: the helper means to come back, so keep it as a recent peer
@@ -186,7 +189,7 @@ GAME_HERE, GAME_THEIRS, GAME_PLAYABLE, GAME_OTHER_VERSION = 0x01, 0x02, 0x04, 0x
 PICK_PUT_IN, PICK_LOADING, PICK_THIS_DISC, PICK_LOAD_IT = 0, 1, 2, 3     # OK arg to PICK
 LOBBY_PICK = 0xFFFFFFFF     # PICK's game for "back to the lobby disc"
 LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
-LOAD_HOME = 3                   # (Aether) LOAD game 0: back to the menu that launched this disc (a CAP_HOME client)
+LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 LD_FAILED = 1                   # LOADING status (0: started)
 ONLINE_FOLDER = "online"    # only this folder (any case) under each Saturn games location is read
@@ -241,6 +244,7 @@ LS_UPSYNC3 = 0xA4           # a hook that took LS_RATE: A6's packet plus LEAD be
 LS_RATE = 0xA8              # how often the hook sends: A8, frame low byte, runs (1 or LS_UPK), check; older hooks ignore it
 LS_RESET = 0xA9             # the hook resets the console (SMPC SYSRES): A9, 52, 53, check; only to a hook whose LEAD has 40
 LS_LEAD_RESET = 0x40        # LEAD: the hook takes LS_RESET
+LS_LEAD_LEAVE = 0x80        # LEAD: this packet's pad is A+B+C+Start: our player leaves the game (we idle the pad)
 LS_END_SWITCH = 2           # LS_END reason: the host switches the room's game; every console leaves at the stop frame
 LS_STOP_S = 8.0             # the host waits this long for every console to reach the stop frame, then ends anyway
 LS_RATE_S = 0.5             # ... sent this often until the hook's LEAD says it took it
@@ -610,6 +614,7 @@ class Peer:
         self.partner = NO_HID
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
+        self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.absent = ABSENT_NEVER      # seconds since its Saturn left the helper call
         self.ext_ip = None              # its public address as its STUN saw it: equal to ours is one household
         self.ask = None                 # the helper id it asked to play (or accepted)
@@ -751,6 +756,8 @@ class Links:
         self.touch_counts = True        # False for a Saturn that cannot say it was touched (idle never applies)
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
+        self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
+        self.returning_until = None
         self.hold_said = False
         self.phase = None               # "look" or "listen" while in the lobby
         self.look_kind = None           # "join", "heal" (once, if the join look found nobody) or "refresh"
@@ -785,6 +792,7 @@ class Links:
         self.on_want = lambda game: None    # the partner picked a game: the Helper loads it if it can
         self.on_game_over = lambda game, why: None      # a game our Saturn was playing ended
         self.hook_reset = lambda game: False            # a switch to game: our Saturn's hook resets it (no launcher)
+        self.leave_to_room = lambda: False              # our Saturn leaves its game: True when we load the lobby disc
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
         self.drop_line = lambda why: None               # end the local call (the Server's)
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
@@ -921,7 +929,7 @@ class Links:
         # (Aether) then our stamp, the echo of its last one and how long we held it (ms): its round trip to us. An
         # older helper stops reading at the members.
         hold = min(0xFFFF, int((now - p.echo_at) * 1000)) if p.echo else 0
-        body += struct.pack(">IIH", self._ms(now), p.echo, hold)
+        body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([X_RETURNING if self.returning else 0])
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -945,7 +953,7 @@ class Links:
     def _lflags(self, plain):
         now = self.clock()
         f = (L_LOBBY if self.in_lobby else 0) | (L_PRESENT if self.present else 0)
-        f |= L_LOADING if self.loading else 0
+        f |= L_LOADING if self.loading or self.returning else 0
         f |= L_PLAIN if plain else 0
         f |= L_FULL if self.full() else 0
         f |= L_ROOMS if self.rooms_client else 0
@@ -1000,6 +1008,8 @@ class Links:
         game = p.game
         if where == W_PLAYING and p.partner != self.hid:
             where = W_WITH_OTHER
+        if lobby and p.state == "linked" and p.xflags & X_RETURNING:
+            return W_RETURNING, 0
         if lobby and p.state == "linked" and p.lflags & L_LOADING and where in (W_CONNECTING, W_SWITCHBOARD, W_AWAY):
             return W_LOADING, p.pick or p.want or game
         if switching and p.pick and where in (W_CONNECTING, W_SWITCHBOARD, W_AWAY):
@@ -1751,12 +1761,13 @@ class Links:
                 x = (self._ms(now) - echo - hold) & 0xFFFFFFFF
                 if echo and x < 60000:
                     p.rtt = x / 1000.0 if p.rtt is None else 0.8 * p.rtt + 0.2 * x / 1000.0
+            p.xflags = body[at + 10] if at + 11 <= len(body) else 0
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
-            p.members, p.lflags, p.absent, p.ext_ip = None, 0, ABSENT_NEVER, None
+            p.members, p.lflags, p.absent, p.ext_ip, p.xflags = None, 0, ABSENT_NEVER, None, 0
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         if p.ask != self.hid:
@@ -2166,6 +2177,8 @@ class Links:
             self.want, self.want_until, self.want_launch = 0, None, False
             self._update_ready()
         self._relink(now)
+        if self.returning and now >= self.returning_until:
+            self.set_returning(False)
         self._lobby_tick(now)
         self._mesh(now)
         self.rooms.tick(now)
@@ -2227,6 +2240,15 @@ class Links:
         log.info("our Saturn is %s", "here" if present else "away")
         self._update_ready(quiet=True)
         self._info_all()
+
+    def set_returning(self, on):
+        if on:
+            self.returning_until = self.clock() + LOAD_HOLD_S
+        if on != self.returning:
+            self.returning = on
+            log.info("our Saturn %s", "left its game for the room: room, seat and lobby held %.0f s" % LOAD_HOLD_S
+                     if on else "is back from its game")
+            self._info_all()
 
     def touch(self):
         self.last_touch = self.clock()
@@ -2462,9 +2484,10 @@ class Links:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
                 why, self.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
             elif (not self.present and not self._playing() and self.absent_since is not None and
-                  now - self.absent_since >= (LOAD_HOLD_S if self.loading else GONE_LEAVE_S)):
+                  now - self.absent_since >= (LOAD_HOLD_S if self.loading or self.returning else GONE_LEAVE_S)):
                 why, self.gone_left = "our Saturn has been away %.0f minutes" % ((now - self.absent_since) // 60), True
-            elif (not self.present and self.loading and self.absent_since is not None and not self.hold_said and
+            elif (not self.present and (self.loading or self.returning) and self.absent_since is not None and
+                  not self.hold_said and
                   now - self.absent_since >= GONE_LEAVE_S):
                 self.hold_said = True
                 log.info("our Saturn has been away %.0f minutes, loading: its room and seat are held up to %.0f minutes",
@@ -3001,6 +3024,7 @@ class LsFeed:
         self.v3 = False                 # its hook took a LS_RATE: its packets carry LEAD
         self.every = False              # its hook says it sends every run
         self.can_reset = False          # its hook takes LS_RESET
+        self.leaving = False            # its player pressed A+B+C+Start: its pad is idle from that run on
         self.fast = False               # its round trip was short once: every run from then on, unless ...
         self.slow_line = False          # ... sending every run filled its line: rare for the rest of the session
         self.rate_t, self.rate_tries = None, 0
@@ -3031,7 +3055,6 @@ class LsFeed:
         out = []
         for fr8, pad, info, lead in self.parser.feed(data):
             self.packets += 1
-            pad, combo = self._unquit(pad)
             self.stalled = bool(info & LS_STALL)
             if self.parser.v2 and not self.v2:
                 self.v2, self.queue = True, self.queue_v2
@@ -3040,6 +3063,9 @@ class LsFeed:
             r = fr8 if self.run < 0 else self._unwrap(fr8)
             if lead is not None:
                 self._lead(max(r, self.run), lead)
+            if self.leaving:
+                pad = 0
+            pad, combo = self._unquit(pad)  # (Aether) a hook without the leave bit: A+B+C+Start held is the leave
             if r >= self.run:           # (Aether) not a keepalive's old run: the combination held, or let go
                 if not combo:
                     self.quit_from = None
@@ -3119,6 +3145,9 @@ class LsFeed:
             log.info("lockstep: our Saturn's hook takes LS_RATE (A4)")
         self.v3, self.every = True, bool(lead & LS_LEAD_EVERY)
         self.can_reset = bool(lead & LS_LEAD_RESET)
+        if lead & LS_LEAD_LEAVE and not self.leaving:
+            self.leaving = True
+            log.info("lockstep: our player pressed A+B+C+Start at run %d: leaving the game", run)
         if lead & LS_LEAD_NONE == LS_LEAD_NONE:
             return
         if self.held_from is None:
@@ -3305,10 +3334,10 @@ class Lockstep:
         self.next_health, self.health_mark = 0.0, None
         self.shared = None              # the session's shared save (b"": the host has none); None: no shared save
         self.stop = None                # every console leaves at this frame: dict(frame, game, t, done callback)
+        self.left = False               # our player's A+B+C+Start was acted on
         self.runs = {}                  # source -> its Saturn's latest run, from its LS_IN (host)
         self.save_buf = None            # a seat: the host's save as it arrives
         self.save_got, self.save_crc = set(), 0
-        self.quitting = False           # (Aether) our player's A+B+C+Start was acted on
 
     @property
     def save_wait(self):
@@ -3508,7 +3537,7 @@ class Lockstep:
         if self.rcfg and self.rcfg["sid"] == self.sid:
             self.rcfg = None
         if tell:
-            body = struct.pack(">IB", self.sid, 0) if stop is None else \
+            body = struct.pack(">IB", self.sid, 0) if stop is None or stop.get("own") else \
                 struct.pack(">IBI", self.sid, LS_END_SWITCH, stop["game"])
             for hid in ([self.host_hid] if not self.host else list(self.recv)):
                 p = self.L.peers.get(hid)
@@ -3519,21 +3548,40 @@ class Lockstep:
         self.L.rooms.on_session_end(sid, why)
 
     def _leave_for(self, stop):
-        """The session ends for a switch: a hook that can reset its console does so when this helper does not load
-        the next disc itself (a launcher)."""
+        """The session ends for a switch, or back to the room (game LOBBY_PICK): a hook that can reset its console does
+        so when this helper does not load the next disc (or the lobby disc) itself (a launcher)."""
         f = self.feed
         if not (self.active and f is not None):
             return
-        if not (f.can_reset and self.L.hook_reset(stop["game"])) and self.L.hook_reset(stop["game"]):
-            self.L.reset_needed = True          # nothing here can reset it: its player must
-        if f.can_reset and self.L.hook_reset(stop["game"]):
+        back = stop["game"] == LOBBY_PICK
+        if back:
+            self.L.set_returning(True)
+        if self.L.leave_to_room() if back else not self.L.hook_reset(stop["game"]):
+            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); the launcher loads the %s", self.sid,
+                     f.run, stop["frame"], "lobby disc" if back else "next disc")
+        elif f.can_reset:
             log.info("lockstep %08X: our Saturn's hook resets the console at run %d (stop frame %s)", self.sid, f.run,
                      stop["frame"])
             for _ in range(3):
                 self.deliver(ls_reset())
         else:
-            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); %s", self.sid, f.run, stop["frame"],
-                     "the launcher loads the next disc" if f.can_reset else "its hook cannot reset it")
+            self.L.reset_needed = True          # nothing here can reset it: its player must
+            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); its hook cannot reset it", self.sid,
+                     f.run, stop["frame"])
+
+    def our_player_left(self):
+        """Our player pressed A+B+C+Start (the hook's LEAD): the host (the room's host whenever it plays) ends the game
+        for everyone at one frame, back to the room; anyone else leaves alone and its port plays on as an idle pad."""
+        if self.left or not self.active or self.stop is not None:
+            return
+        self.left = True
+        if self.host and self.relay is not None:
+            log.info("lockstep %08X: our player, the host, ends the game for everyone", self.sid)
+            self.stop_all(LOBBY_PICK, None)
+            return
+        log.info("lockstep %08X: our player leaves; the others play on with an idle pad in our port", self.sid)
+        self.stop = dict(frame=None, game=LOBBY_PICK, t=self.L.clock(), own=True)
+        self.end("our player left the game")
 
     def stop_all(self, game, done):
         """Host: bundle nothing past the next frame, so every console stops at the same run; once each has reached it
@@ -3660,6 +3708,10 @@ class Lockstep:
             return
         new = f.feed(data)
         self.stats[self.src] = dict(f.aux)
+        if (f.leaving or f.quit) and not self.left:     # (Aether) quit: a hook without the leave bit, held
+            self.our_player_left()
+            if self.feed is None:
+                return
         if self.host:
             for frame, pad in new:
                 self.relay.put(self.src, frame, pad)
@@ -3675,26 +3727,6 @@ class Lockstep:
             elif new:
                 self._send_in()
         self.pump()
-        if f.quit and not self.quitting and self.sid is not None:
-            self.quitting = True
-            self._player_quit()
-
-    def _player_quit(self):
-        """(Aether) Our player held A+B+C+Start (taken out of the pads). The room's host ends the room's game for
-        everyone (every console whose hook takes RESET goes back); anyone else's console alone leaves: its hook resets
-        it, and the others play on (or the last console left ends it). A hook that cannot be reset stays in the game."""
-        if not self._can_reset():
-            log.info("lockstep %08X: our player's A+B+C+Start at run %d: taken out of the pad; its hook cannot be "
-                     "reset, so it stays in the game", self.sid, self.feed.run)
-            return
-        L = self.L
-        r = L.rooms.room()
-        if self.rcfg is not None and r is not None and r.host == L.hid and r.phase == PH_PLAYING:
-            log.info("lockstep %08X: the room's host's A+B+C+Start at run %d: the game ends for everyone", self.sid,
-                     self.feed.run)
-            L.rooms.end_game()
-        if self.sid is not None:
-            self.end("our player quit (A+B+C+Start)", reset=True)
 
     def pump(self):
         f = self.feed
@@ -4190,6 +4222,7 @@ class Lockstep:
             if self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S):
                 log.info("lockstep %08X: our Saturn silent %.1f s at run %d (reset?); the game ends for everyone",
                          self.sid, now - f.last_rx, f.run)      # (Aether) the host's console gone: the seats go back
+                self.stop = dict(frame=None, game=LOBBY_PICK, t=now, done=None, sent=0.0)     # ... to the room
                 self.end("our Saturn went quiet", over=False)
                 self.L.set_local(where=W_AWAY, partner=NO_HID)
                 self.L.drop_line("our Saturn was reset: its line is free for its next call")
@@ -6769,7 +6802,8 @@ class Helper:
         self.load = None                # (game, LOAD_ why): a LOAD answers the next POLL
         self.loading_until = self.loading_s = None
         self.loaded_t = None            # the pending start (want_t) our Saturn last said LOADING for
-        self.home_game = 0              # (Aether) the game Aether's menu launched: its disc's panel goes back home
+        self.sat_menu = False           # a Satiator menu (HELLO game 0, caps LOADS_DISCS) launched our Saturn's disc
+        self.return_sent = False        # this return to the room's LOAD of LOBBY_PICK was taken (LOADING)
         self.away_since = self.clock()
         self.list_key, self.list_gen = None, random.randrange(256)
         self.list_gens = Generations()
@@ -6782,6 +6816,7 @@ class Helper:
             links.rooms.title_of = lambda game: dict(self.mine()[0]).get(game, "")
             links.on_game_over = self._game_over
             links.hook_reset = self._hook_resets
+            links.leave_to_room = self._leave_to_room
             links.games_source = self.games_source
             links.set_local(name=self.player.load())
 
@@ -6822,8 +6857,6 @@ class Helper:
             if self.client_games is not None and game not in self.client_games:
                 log.info("%s %08X: not in the list our Saturn sent", what, game)
                 return
-            if self._go_home(what):
-                return
             self.load = (game, LOAD_PARTNER)
             log.info("%s %08X: our Saturn is told to load it", what, game)
             return
@@ -6842,16 +6875,6 @@ class Helper:
         else:
             log.info("%s %08X: %s", what, game, "not in our online folder" if not g else "the player swaps the disc")
 
-    def _go_home(self, why):
-        """(Aether) Our Saturn is on the panel of a disc Aether launched, and that disc's game is not (or no longer)
-        starting: LOAD_HOME on its next POLL sends it back to Aether, which takes the room from there (its own LOAD for
-        the room's next game). Only a panel that says it can (CAP_HOME). True when it was told."""
-        if not (self.home_game and self.game == self.home_game and self.saturn_caps & CAP_HOME):
-            return False
-        self.load = (0, LOAD_HOME)
-        log.info("%s: our Saturn goes back to Aether (LOAD_HOME on its next POLL)", why)
-        return True
-
     def _unstart(self, game):
         """The room's start for game ended before it began here: a load not sent yet stays unsent."""
         if self.launch_at is not None and not self.launch_lobby:
@@ -6861,8 +6884,6 @@ class Helper:
             self.load = None
         if self.links:
             self.links.want_launch = False
-        if game == self.game:
-            self._go_home("the room's start ended")     # (Aether) its panel waits for nothing now: back to Aether
 
     def _game_over(self, game, why):
         """The game our Saturn was in ended (its switchboard came back, or the others left): on a MiSTer, load the
@@ -6882,6 +6903,23 @@ class Helper:
         self.launch_at = self.clock() + LOBBY_RETURN_S
         self.launch_until, self.launch_waited, self.launch_lobby = self.launch_at + LAUNCH_WAIT_S, False, game
         log.info("game %08X over (%s): back to the lobby disc %s in %.0f s", game, why, path, LOBBY_RETURN_S)
+
+    def _leave_to_room(self):
+        """Our Saturn leaves its game for the room: a MiSTer with the lobby disc loads it (True); else its hook resets
+        the console, and a Satiator's switchboard is then sent back to the menu (HELLO)."""
+        self.return_sent = False
+        if not (self.client_games is None and self.lobby_disc_here()):
+            return False
+        path = self.shelf.mgl_path(self.shelf.lobby)
+        try:
+            self.launcher.write_mgl(path)
+        except OSError as e:
+            log.warning("back to the room: cannot write %s: %s", self.launcher.mgl, e)
+            return False
+        self.launch_at = self.clock() + LAUNCH_DELAY_S
+        self.launch_until, self.launch_waited, self.launch_lobby = self.launch_at + LAUNCH_WAIT_S, False, self.game or 1
+        log.info("back to the room: loading the lobby disc %s", path)
+        return True
 
     def _hook_resets(self, game):
         """A switch to game: our Saturn's game hook resets the console, unless this helper loads game itself."""
@@ -7099,8 +7137,8 @@ class Helper:
         if not self.load:
             return None
         game, why = self.load
-        if why == LOAD_HOME:
-            return struct.pack(">IB", 0, LOAD_HOME) + _pack_str(AETHER_TITLE, TITLE_MAX) + _pack_str("", 12)
+        if why == LOAD_RETURN:
+            return struct.pack(">IB", game, why) + _pack_str("", TITLE_MAX) + _pack_str("", 12)
         L = self.links
         p = L.partner_peer() if L else None
         if not ((L is not None and L.want == game) if p is not None or why == LOAD_PARTNER else self.pick == game):
@@ -7149,6 +7187,11 @@ class Helper:
         if self.load and self.load[0] == game:
             self.load = None
         L = self.links
+        if game == LOBBY_PICK:
+            self.return_sent = call["returning"] = True
+            log.info("LOADING the menu: our Saturn goes back to the menu that launched its disc (%s)",
+                     "it cannot" if status == LD_FAILED else "returning")
+            return self._ok(seq)
         if status == LD_FAILED:
             log.info("LOADING %08X: the Saturn cannot load it", game)
             if L and L.want == game:
@@ -7157,8 +7200,6 @@ class Helper:
                 self._set_pick(0)
             return self._ok(seq)
         log.info("LOADING %08X %s", game, (self.client_games or {}).get(game, ""))
-        if game and self.title == AETHER_TITLE:
-            self.home_game = game           # (Aether) its disc's panel is sent back to Aether after the game
         if L and L.want == game:
             self.loaded_t = L.want_t
         call["loading"] = True
@@ -7240,13 +7281,15 @@ class Helper:
                 return self._error(seq, E_BAD_BODY)
             call.update(hello=True, ver=ver, caps=caps)
             self.saturn_ver, self.saturn_caps = ver, caps
+            if not self.game:
+                self.sat_menu = bool(caps & CAP_LOADS_DISCS)
             if self.client_games is not None and not caps & CAP_LOADS_DISCS and self.game and \
                     self.game not in self.client_games:
                 log.info("the Saturn's game list dropped: %08X %r is not in it", self.game, self.title)
                 self.client_games, self.client_part = None, {}
             if self.links:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
-                self.links.aether_client = self.title == AETHER_TITLE
+                self.links.aether_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE   # the bit, or the title
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -7270,18 +7313,17 @@ class Helper:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
             L = self.links
-            if self.title == AETHER_TITLE:
-                self.home_game = 0              # (Aether) home again: a disc booted by hand from here stays on it
-            here = self._pending()
-            if not (here and here[0] == self.game) and self._go_home("its game is over"):
-                pass
-            elif caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
+            if caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
                 if self.loaded_t == L.want_t:
                     log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                              L.want, self.game)
                 else:
                     self.load = (L.want, LOAD_PARTNER)
                     log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.want)
+            if L and L.returning and self.game and caps & CAP_MENU_RETURN and not self.return_sent and \
+                    (self.sat_menu or caps & CAP_LOADS_DISCS):
+                self.load = (LOBBY_PICK, LOAD_RETURN)
+                log.info("back to the room: our Saturn's switchboard returns to the Satiator menu (LOAD)")
             log.info("HELLO ver %d caps %08X game %08X %r; name %r%s", ver, caps, self.game, self.title, name,
                      "; back from %08X" % was if was else "")
             nb = name.encode("ascii")
@@ -7333,6 +7375,9 @@ class Helper:
             log.info("MY_GAME %08X %r", self.game, self.title)
             return self._ok(seq)
         if ftype == T_POLL:
+            if self.links and self.links.returning and not call.get("returning") and \
+                    not (self.load and self.load[0] == LOBBY_PICK):
+                self.links.set_returning(False)
             start = self.links.start_body() if self.links else None
             if self.links and self.links.ls and self.links.ls.pending and not self.links.ls.save_wait:
                 start = self.links.ls.pending
@@ -7355,7 +7400,6 @@ class Helper:
             return encode(T_TITLE, seq, body[:4] + _pack_str(title, TITLE_MAX))
         if ftype == T_BYE:
             log.info("BYE reason %d", body[0] if body else 0)
-            self.home_game = 0                  # (Aether) it goes offline: nothing is sent home later
             call["close"] = "BYE: the Saturn hangs up"
             call["linger"] = True
             return self._ok(seq)
@@ -7528,7 +7572,8 @@ WEB_ERRORS = {E_NOT_HOST: "Only the host can do that.", E_NO_ROOM: "That room is
               E_BUSY: "You are in a game.", E_STARTING: "The game is starting: cancel the start first.",
               E_NOT_IN_GAME: "They are not in this game: they can play from the next one.",
               E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it)."}
-WHERE_TEXT = {W_WITH_ME: "Playing with you", W_AWAY: "Off", W_IDLE: "Idle", W_LOST: "Lost", W_GONE: "Gone"}
+WHERE_TEXT = {W_WITH_ME: "Playing with you", W_AWAY: "Off", W_IDLE: "Idle", W_LOST: "Lost", W_GONE: "Gone",
+              W_RETURNING: "Returning"}
 MEMBER_FLAGS = ((M_HOST, "HOST"), (M_NO_GAME, "NO GAME"), (M_LOST, "LOST"), (M_OLD, "NO ROOMS ON ITS MENU"),
                 (M_LOADING, "LOADING"), (M_LOADED, "READY"))
 PHASE_TEXT = ("In the room", "Starting", "Starting", "Playing")
@@ -7615,6 +7660,8 @@ class Companion:
 
     def _mine(self):
         L, H = self.L, self.H
+        if L.returning:
+            return "Returning to the room"
         if H.lobby_loading or (H.launch_at is not None and H.launch_lobby):
             return "Loading the lobby"
         if L.loading or H.launch_at is not None:
@@ -7648,7 +7695,7 @@ class Companion:
         ls = self.L.ls
         c = ls.rcfg if ls is not None and ls.rcfg and ls.rcfg["sid"] == ls.sid else None
         port = ls.port_of(h) if c else None
-        if port is not None and ls.seat_gone(port):
+        if port is not None and ls.seat_gone(port) and not status.startswith("Returning"):
             status = "Left - idle pad"
         if status == "In lobby":
             status = "In the room"     # on the menu, here
@@ -8122,7 +8169,7 @@ const chip = (t, k) => `<span class="chip ${k || ""}">${esc(t)}</span>`;
 
 function statusChip(s) {
   if (!s) return "";
-  const k = /^(playing|watching)/i.test(s) ? "ok" : /^(loading|picked)/i.test(s) ? "acc" : /^(idle|off|joining)/i.test(s) ? "" : /^(lost|gone)/i.test(s) ? "bad" : /^(left|game over)/i.test(s) ? "warn" : "ok";
+  const k = /^(playing|watching)/i.test(s) ? "ok" : /^(loading|picked|returning)/i.test(s) ? "acc" : /^(idle|off|joining)/i.test(s) ? "" : /^(lost|gone)/i.test(s) ? "bad" : /^(left|game over)/i.test(s) ? "warn" : "ok";
   return chip(s, k);
 }
 function toast(msg) {

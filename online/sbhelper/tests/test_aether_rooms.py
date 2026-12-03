@@ -531,7 +531,9 @@ class Quit(Aether):
     the pads (the game's own soft reset would otherwise reach every console through the bundles; Aether's hardware
     test, 2026-12-02: a Bomberman guest's quit sent both consoles to the title) and, held LS_QUIT_RUNS, acts on it:
     the room host's ends the game for everyone, anyone else's console alone leaves (its hook resets it) and the rest
-    play on. A room's game that ends while a console plays it resets that console (it would wait for bundles forever)."""
+    play on. A room's game that ends while a console plays it resets that console (it would wait for bundles forever).
+    Held, it is R11's leave (the hook's LEAD bit 80, test_leave): a hook that sends that bit idles its pad at once,
+    so its pads never hold the combination."""
 
     def resetting(self, *ls):
         """Each Saturn's hook says (LEAD) it takes LS_RESET; what each helper sends its Saturn from here on."""
@@ -578,7 +580,7 @@ class Quit(Aether):
         self.assertEqual([sent[n].count(sb.ls_reset()) for n in "AB"], [0, 3])
         self.assertIsNotNone(a.ls.sid)                          # one Saturn left plays on with an idle pad
         self.press(a)                                           # ... until its player quits too: the host's quit
-        self.advance(1.0)
+        self.advance(sb.LS_STOP_S + 1.0)                        # (every console stops at one frame: R11's leave)
         self.assertEqual(sent["A"].count(sb.ls_reset()), 3)
         r = a.rooms.room()
         self.assertEqual((a.ls.sid, r.phase, sorted(r.members)), (None, sb.PH_IDLE, sorted([a.hid, b.hid])))
@@ -589,14 +591,14 @@ class Quit(Aether):
         sent = self.resetting(a, b, c)
         seen = self.watch_relay(a)
         self.press(a)
-        self.advance(1.0)
+        self.advance(sb.LS_STOP_S + 1.0)                        # every console stops at one frame (R11's leave)
         self.assertEqual([sent[n].count(sb.ls_reset()) for n in "ABC"], [3, 3, 3])
         for l in (a, b, c):
             self.assertIsNone(l.ls.sid, l.name)
             self.assertEqual(l.rooms.room().phase, sb.PH_IDLE, l.name)
         r = a.rooms.room()
         self.assertEqual(sorted(r.members), sorted([a.hid, b.hid, c.hid]))
-        self.assertEqual(r.ended, r.start["stamp"])             # the room's host ended it: its start is over for all
+        self.assertTrue(a.returning and b.returning and c.returning)     # back to the room, held LOAD_HOLD_S
         self.assertFalse([x for x in seen if x[2] & QUIT == QUIT], "the quit reached the host's relay")
 
     def test_the_hosts_end_for_everyone_resets_every_console_still_in_the_game(self):
@@ -621,7 +623,7 @@ class Quit(Aether):
         self.advance(1.0)
         self.assertEqual([sent[n].count(sb.ls_reset()) for n in "BC"], [3, 3])
 
-    def test_a_hook_that_cannot_reset_only_loses_the_combination(self):
+    def test_a_hook_that_cannot_reset_leaves_and_its_player_resets(self):
         a, b, c = self.bm_room("A", "B", "C")
         self.playing(a, b, c)
         sent = []
@@ -631,8 +633,10 @@ class Quit(Aether):
             b.ls.from_saturn(sb.ls_up(r, QUIT))                 # an A5 hook: no LEAD, no RESET
             self.advance(0.05, dt=0.05)
         self.advance(1.0)
-        self.assertIsNotNone(b.ls.sid)                          # still in the game: nothing could take it out
+        self.assertIsNone(b.ls.sid)                             # it left the game (R11's leave) ...
+        self.assertTrue(b.reset_needed)                         # ... and its player presses Reset
         self.assertNotIn(sb.ls_reset(), sent)
+        self.assertIsNotNone(a.ls.sid)
         self.assertFalse([x for x in seen if x[2] & QUIT == QUIT])
 
     def test_the_marks_stay_and_a_combination_once_is_no_quit(self):
@@ -656,9 +660,10 @@ class Quit(Aether):
         self.assertTrue(f.quit)
 
 
-class HostQuiet(Quit):
+class HostQuiet(Aether):
     """The lockstep host's Saturn going quiet (reset, switched off) ends the room's game for everyone: the seats would
-    otherwise wait for bundles that never come."""
+    otherwise wait for bundles that never come. They go back to the room, as on the host's own leave."""
+    resetting = Quit.resetting
 
     def test_the_hosts_saturn_going_quiet_ends_the_game_for_everyone(self):
         a, b, c = self.bm_room("A", "B", "C")
@@ -674,6 +679,7 @@ class HostQuiet(Quit):
         self.assertEqual([sent[n].count(sb.ls_reset()) for n in "BC"], [3, 3])
         for l in (a, b, c):
             self.assertIsNone(l.ls.sid, l.name)
+        self.assertTrue(b.returning and c.returning)
         r = a.rooms.room()
         self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid, c.hid])))
 
@@ -928,203 +934,6 @@ class Countdown(Ready):
         self.assertIsNone(sb.room_unpack(sb.room_pack(r, 7.5), 100.0).count_end)
         r.count_end = 7.0                                       # due, not fired yet: 1 ms, still running
         self.assertEqual(sb.count_ms(r, 7.5), 1)
-
-
-class Home(test_rooms.Rooms):
-    """(Aether) A room's game launched from Aether goes back to Aether when it ends: the disc's panel is told LOAD why 3
-    (go home), only a panel that says it can (CAP_HOME), and the player is still in the room when Aether calls in."""
-
-    def setUp(self):
-        super().setUp()
-        self._count, sb.START_COUNT_S = sb.START_COUNT_S, 0.0  # these start at once (Countdown covers the countdown)
-
-    def tearDown(self):
-        sb.START_COUNT_S = self._count
-        super().tearDown()
-
-    def aether(self, l):
-        pf = os.path.join(self.dir, l.name + ".txt")
-        with open(pf, "w") as f:
-            f.write(l.name + "\n")
-        h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
-        self.hello(h, 0, sb.AETHER_TITLE)
-        return h
-
-    def hello(self, h, game, title, caps=0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS):
-        h.call = h.new_call()
-        body = bytes([5]) + struct.pack(">II", caps, game) + bytes([len(title)]) + title.encode()
-        self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_HELLO, 1, body))[0][0], sb.T_WELCOME)
-
-    def poll(self, h):
-        t, _, body = sb.Decoder().feed(h.handle(h.call, sb.T_POLL, 2, b"\0\0"))[0]
-        return t, body
-
-    def launched(self):
-        """A (Aether on a Satiator) and B in A's Die Hard room; A's start: LOAD, LOADING, the disc boots."""
-        a, b = self.group("A", "B")
-        ha = self.aether(a)
-        a.rooms.create()
-        a.rooms.set_game(DH)
-        self.advance(2.5)
-        b.rooms.join(self.room_of(b, a).rid)
-        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(a.rooms.start()[0], 0)
-        self.advance(1.0)
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (DH, sb.LOAD_PARTNER)))
-        t, _, _ = sb.Decoder().feed(ha.handle(ha.call, sb.T_LOADING, 3, struct.pack(">IB", DH, 0)))[0]
-        self.assertEqual(t, sb.T_OK)
-        ha.call_ended(ha.call)
-        return a, b, ha
-
-    def disc(self, h, caps=0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS | sb.CAP_HOME):
-        self.hello(h, DH, "DIE HARD ARCADE", caps)
-
-    def test_the_start_itself_is_not_sent_home(self):
-        a, b, ha = self.launched()
-        self.disc(ha)
-        t, body = self.poll(ha)
-        self.assertFalse(t == sb.T_LOAD and body[4] == sb.LOAD_HOME)
-
-    def test_after_the_game_the_disc_is_sent_home_and_aether_finds_the_room_idle_with_everyone(self):
-        a, b, ha = self.launched()
-        self.disc(ha)
-        self.advance(1.0)
-        self.assertEqual(a.rooms.end_game(), (0, 0))            # the game is over (the host's end)
-        self.advance(1.0)
-        ha.call_ended(ha.call)                                  # the console reset: its disc's panel calls back in
-        self.disc(ha)
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (0, sb.LOAD_HOME)))
-        self.assertEqual(self.poll(ha)[0], sb.T_LOAD)           # on every POLL until LOADING
-        t, _, _ = sb.Decoder().feed(ha.handle(ha.call, sb.T_LOADING, 4, struct.pack(">IB", 0, 0)))[0]
-        self.assertEqual(t, sb.T_OK)
-        self.assertNotEqual(self.poll(ha)[0], sb.T_LOAD)
-        self.assertTrue(a.loading)                              # the seat is held while it boots Aether
-        ha.call_ended(ha.call)
-        self.hello(ha, 0, sb.AETHER_TITLE)                      # Aether re-attaches (or calls again)
-        self.assertNotEqual(self.poll(ha)[0], sb.T_LOAD)
-        r = a.rooms.room()
-        self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid])))
-        t, _, body = sb.Decoder().feed(ha.handle(ha.call, sb.T_ROOM_Q, 5, b"\0"))[0]
-        self.assertEqual((t, body[2] & sb.RF_MINE), (sb.T_ROOM, sb.RF_MINE))
-        self.disc(ha)                                           # Aether's HELLO ended it: a disc booted by hand stays
-        self.assertNotEqual(self.poll(ha)[0], sb.T_LOAD)
-
-    def test_going_home_never_depends_on_the_call_or_how_long_the_boot_takes(self):
-        """The line is dropped 3 s after LOADING (a DreamPi's: the reset is coming) and Aether calls in minutes later on
-        a new call: still in the room, seat kept, the room idle. The bound is LOAD_HOLD_S."""
-        a, b, ha = self.launched()
-        self.disc(ha)
-        a.rooms.end_game()
-        self.advance(1.0)
-        ha.call_ended(ha.call)
-        self.disc(ha)
-        self.assertEqual(struct.unpack(">IB", self.poll(ha)[1][:5]), (0, sb.LOAD_HOME))
-        sb.Decoder().feed(ha.handle(ha.call, sb.T_LOADING, 4, struct.pack(">IB", 0, 0)))
-        ha.call_ended(ha.call)                                  # the helper ends the line: no call to keep
-        ha.set_presence(False)
-        seat = a.rooms.room().seat_of(a.hid)
-        end = self.clock.t + sb.LOAD_HOLD_S - 20                # a slow Satiator boot, then Aether's own dial
-        while self.clock.t < end:
-            self.step(0.5)
-            ha.tick()
-        self.assertEqual(a.lobby_state(), sb.LB_IN)
-        self.hello(ha, 0, sb.AETHER_TITLE)
-        ha.set_presence(True)
-        self.advance(1.0)
-        r = a.rooms.room()
-        self.assertEqual((r.phase, sorted(r.members), r.seat_of(a.hid)), (sb.PH_IDLE, sorted([a.hid, b.hid]), seat))
-        self.assertTrue(b.rooms.room() is not None and b.rooms.room().rid == r.rid)
-
-    def test_after_a_played_relay_game_the_disc_is_sent_home(self):
-        a, b, ha = self.launched()
-        self.disc(ha)
-        b.set_local(game=DH, where=sb.W_SWITCHBOARD)            # B's disc came up too
-        self.advance(2.0)
-        self.assertTrue(a.patch and b.patch)
-        self.assertTrue(a.go(a.patch.idx, DH) and b.go(b.patch.idx, DH))
-        self.advance(2.0)
-        self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
-        self.disc(ha)                                           # the game quits to its switchboard: HELLO again
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (0, sb.LOAD_HOME)))
-        self.assertIsNone(a.patch)                              # our side of the relay ended at the re-attach
-        b.set_local(where=sb.W_SWITCHBOARD)                     # B's game lost its peer and quit to its panel too
-        self.advance(sb.ROOM_OVER_S + 2)
-        r = a.rooms.room()
-        self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid])))
-
-    def test_after_a_played_lockstep_game_the_disc_is_sent_home(self):
-        a, b = self.group("A", "B")
-        for l in (a, b):
-            l.ls = sb.Lockstep(l)
-            l.ls.deliver = lambda data: True
-        ha = self.aether(a)
-        a.rooms.create()
-        a.rooms.set_game(BM)
-        self.advance(2.5)
-        b.rooms.join(self.room_of(b, a).rid)
-        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(a.rooms.start()[0], 0)
-        self.advance(1.0)
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (BM, sb.LOAD_PARTNER)))
-        sb.Decoder().feed(ha.handle(ha.call, sb.T_LOADING, 3, struct.pack(">IB", BM, 0)))
-        ha.call_ended(ha.call)
-        self.hello(ha, BM, "SATURN BOMBERMAN", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS | sb.CAP_HOME)
-        b.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
-        self.advance(2.0)
-        self.assertEqual(self.poll(ha)[0], sb.T_START)          # the start itself: not home
-        self.assertTrue(a.ls.go(BM) and b.ls.go(BM))
-        for run in range(10):
-            for l in (a, b):
-                l.ls.from_saturn(sb.ls_up(run, 0))
-            self.advance(0.05, dt=0.05)
-        self.advance(1.0)
-        self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
-        self.assertEqual(a.rooms.end_game(), (0, 0))            # the host ends it for everyone (its hook resets)
-        ha.call_ended(ha.call)                                  # SYSRES: the line goes
-        self.hello(ha, BM, "SATURN BOMBERMAN", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS | sb.CAP_HOME)
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (0, sb.LOAD_HOME)))
-        self.advance(1.0)
-        r = a.rooms.room()
-        self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid])))
-
-    def test_a_start_cancelled_while_the_disc_waits_sends_it_home_at_once(self):
-        a, b, ha = self.launched()
-        self.disc(ha)                                           # on the disc's panel, B never loads
-        self.assertNotEqual(self.poll(ha)[0], sb.T_LOAD)
-        self.assertEqual(a.rooms.end_game(), (0, 0))            # the host cancels the start: no HELLO comes
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (0, sb.LOAD_HOME)))
-
-    def test_a_panel_that_cannot_go_home_is_never_told_to(self):
-        a, b, ha = self.launched()
-        self.disc(ha)
-        a.rooms.end_game()
-        self.advance(1.0)
-        ha.call_ended(ha.call)
-        self.disc(ha, caps=0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS)
-        self.assertNotEqual(self.poll(ha)[0], sb.T_LOAD)
-
-    def test_the_rooms_next_game_on_another_disc_goes_through_aether(self):
-        a, b, ha = self.launched()
-        self.disc(ha)
-        a.rooms.end_game()
-        self.advance(1.0)
-        a.rooms.set_game(BM)
-        self.advance(1.0)
-        a.rooms.start()
-        self.advance(1.0)
-        t, body = self.poll(ha)                                 # not the disc's own /online scan: Aether loads it
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (0, sb.LOAD_HOME)))
-        sb.Decoder().feed(ha.handle(ha.call, sb.T_LOADING, 4, struct.pack(">IB", 0, 0)))
-        ha.call_ended(ha.call)
-        self.hello(ha, 0, sb.AETHER_TITLE)                      # Aether is back: the room's game is its LOAD
-        t, body = self.poll(ha)
-        self.assertEqual((t, struct.unpack(">IB", body[:5])), (sb.T_LOAD, (BM, sb.LOAD_PARTNER)))
 
 
 if __name__ == "__main__":
