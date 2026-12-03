@@ -105,14 +105,36 @@
         {
           "product": "MK-81057",
           "region": "U",
-          "version": "V1.001"
+          "version": "V1.001",
+          "redump": "Die Hard Arcade (USA)",
+          "track01": {
+            "size": 66081792,
+            "crc32": "838D0A5E",
+            "md5": "cf92e7e4283e4b00a74855d5ec98a35f",
+            "sha1": "6185b0748ea613b834894c40e60f9dce3a078b81"
+          },
+          "tosec": "Die Hard Arcade v1.001 (1996)(Sega)(US)[!]"
         }
       ],
       "build": {
         "name": "H8",
-        "track01_md5": "78937fce2bddd77fb168bd5b39682fc1"
+        "track01_md5": "d1355f8548ccb8bc01802f2c923281c7"
       },
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/die-hard-xband-h8.bps",
+          "patch_crc32": "5DA9DB47",
+          "source": {
+            "crc32": "838D0A5E",
+            "size": 66081792
+          },
+          "target": {
+            "crc32": "E1086DB2",
+            "size": 69729744
+          },
+          "file": "Die Hard Arcade XBAND (USA) (Track 01).bin"
+        }
+      ]
     },
     {
       "match_id": "5A0B5BCF",
