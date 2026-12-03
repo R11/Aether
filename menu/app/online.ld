@@ -6,7 +6,8 @@ ENTRY(_om_on_header)
 SECTIONS
 {
     .text 0x0022F000 : { KEEP(*(.onhdr)) *(.text .text.*) }
-    .rodata ALIGN(4) : { *(.rodata .rodata.*) }
+    .rodata ALIGN(4) : { *(.rodata .rodata.*) . = ALIGN(4); }   /* padded here: with no .data the file (objcopy) ends
+                                                              * at .rodata's last byte, short of ___on_img_end */
     .data ALIGN(4) : { *(.data .data.*) . = ALIGN(4); ___on_img_end = .; }
     .bss ALIGN(4) (NOLOAD) : { ___on_bss_start = .; *(.bss .bss.*) *(COMMON) . = ALIGN(4); ___on_bss_end = .; }
     ___on_img_len = ___on_img_end - 0x0022F000;
