@@ -184,7 +184,7 @@ static void __attribute__((noinline)) wr(int r, u8 v)
 }
 
 #ifdef TDD3_DEBUG
-/* Rig-only: why the console left the session (1 P1's quit, 2 the ending, 3 CONTINUE No, 4 carrier, 5 helper RESET),
+/* Rig-only: why the console left the session (1 unused since R11's leave, 2 the ending, 3 CONTINUE No, 4 carrier, 5 helper RESET),
  * held for a moment before the reset so the rig can read it. */
 volatile u32 t_dbg_why;
 #define WHY(n) (t_dbg_why = (n), dbg_hold())
@@ -223,8 +223,9 @@ static void __attribute__((noinline, noreturn)) fatal(u32 code, u32 detail)
         ;
 }
 
-/* The game ends for everyone at this run (P1's A+B+C+Start, the ending, the CONTINUE screen's No: all from bundles,
- * so every console is here at the same run), or the call is gone: each console resets into its switchboard. */
+/* The game ends for everyone at this run (the ending, the CONTINUE screen's No: both from bundles, so every console is
+ * here at the same run), or the call is gone: each console resets into its switchboard. A player's A+B+C+Start is no
+ * end here: it is our LEAD's leave, and the helper ends the game and resets the consoles (R11's leave, becbe1f). */
 static void __attribute__((noreturn)) t_end(void)
 {
     sysres();
@@ -382,6 +383,8 @@ u32 tdd_parse_c(void)
     p = t3_local(pres, btn);
     t_local = p;
     t_acc |= p;
+    if (t_active)
+        t3_field(&L, p);                        /* this console's own pad: A+B+C+Start held is our player's leave */
     if (t_gate)
         put_x(chg);
     return n;
@@ -513,7 +516,7 @@ static void dbg_step(void)
  * three players' pads go into the game's block, the lockstep counter ticks. */
 static void __attribute__((noinline)) ls_step(void)
 {
-    u32 sr, quit, chg;
+    u32 sr, chg;
     u16 pad, *row;
 
     sr = mask_irq();
@@ -535,14 +538,11 @@ static void __attribute__((noinline)) ls_step(void)
     chg = t3_apply(&tl, row, t_present);
     put_x(chg ? 1u : REG8(TDD_PAD_CHANGED));
     players_auto();
-    quit = t3_quit(row, t_present);
 #ifdef TDD3_DEBUG
     dbg_step();
 #endif
     L.run++;
     restore_irq(sr);
-    if (quit)
-        WHY(1), t_end();
     if (t_cnt_owned)
         REG32(TDD_VBLCNT) += TDD_VBL_PER_FRAME;
     t_step_field = t_fields;

@@ -103,14 +103,15 @@ int main(void)
             for (i = 0; i < 4; i++)
                 row[i] = (ls_u16)a[2 + i];
             printf("%x\n", t3_present(a[0], a[1], row, a[6]));
-        } else if (!strcmp(cmd, "buttons") || !strcmp(cmd, "quit")) {
+        } else if (!strcmp(cmd, "buttons")) {
             ls_u16 row[4];
             read_row(line, 0, a, row);
-            if (!strcmp(cmd, "quit"))
-                printf("%u\n", t3_quit(row, a[0]));
-            else
-                for (i = 0; i < 3; i++)
-                    printf("%04x%c", t3_buttons(row, a[0], i), i < 2 ? ' ' : '\n');
+            for (i = 0; i < 3; i++)
+                printf("%04x%c", t3_buttons(row, a[0], i), i < 2 ? ' ' : '\n');
+        } else if (!strcmp(cmd, "field")) {     /* field <this parse's pad, game format>: leave after it */
+            sscanf(line, "%*s %x", &a[0]);
+            t3_field(&S, a[0]);
+            printf("%u\n", S.leave);
         } else if (!strcmp(cmd, "clk")) {      /* clk <ticks> <frc>[m] ...: polls (m: masked); total fields counted */
             struct t3_clk C;
             const char *p = strchr(line, ' ');

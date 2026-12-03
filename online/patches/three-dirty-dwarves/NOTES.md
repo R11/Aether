@@ -43,7 +43,7 @@ val12 left alone (the sync read loop's, below): 46 sites.
 | XBLIBNET exchange per frame, DIAL port 1 = P1, WAIT ports 1/2 = P2/P3 | `ls_step()` per frame: this console's pad (port 1, else port 2) up, the run's bundle in (R11's wire, 2-byte pads); seat k is P*k*; a seat absent at run 0 or past the session is an unplugged pad |
 | DIAL's RNG, counter, BUP record adopted at bring-up | RNG = the helper's session seed, VBL counter = 0, pads reset, on every console |
 | load / name / CD-outcome barriers, video long ops | none: a slower load only makes the others wait at the next step; the CD poll still completes inside the step (cdgate) |
-| quit to XBAND (ending, CONTINUE No) | the same exits, and P1's A+B+C+Start in a bundle: every console does SMPC SYSRES at that run |
+| quit to XBAND (ending, CONTINUE No) | the same exits (every console does SMPC SYSRES at that run); a player's A+B+C+Start is R11's leave (below) |
 
 - **Pads on the wire:** the game's word (b0 Down .. b7 Start .. b12 L, val12 NOTES "Input") is mapped one to one to the
   design's two bytes (R L D U St A C B | R X Y Z L), so A+B+C+Start is 0x0F00 as for every 2-byte hook.
@@ -71,19 +71,33 @@ val12 left alone (the sync read loop's, below): 46 sites.
 - **A step's pad:** the presses since the last step, but after more than 8 fields without a step (a load, the loading
   and STAGE CLEARED screens, a video) only the pad now: presses spread over seconds added up to A+B+C+Start and ended
   a rig session (below).
-- **Session end:** P1's A+B+C+Start (the room creator takes seat 1; the hook has no other notion of "host"), the
-  ending, CONTINUE No / timeout, the helper's RESET (LEAD 0x40 says we take it), or carrier lost while waiting: SYSRES.
+- **Leaving (R11's leave, switchboard becbe1f):** Start, A, C and B held together in one parse of this console's own
+  pad (`t3_field` in the SMPC parser; presses in different parses are no leave, though a step's pad may carry them all)
+  set `L.leave`, and from then on every A4 packet says LEAD 0x80 (`ls_wire.h` LS_LEAVING, as R11's lsnet.h). R11's
+  helper idles that pad from that packet on, so the press never reaches a bundle; the host's leave ends the game for
+  everyone (every console stops at one frame and takes the helper's RESET), anyone else's takes only that console out
+  (RESET) and the others play on with an idle pad in its seat. The hook no longer ends anything on a bundle's pads
+  (P1's A+B+C+Start once reset every console itself). The game's own soft reset stays off online (val12's rules: the
+  title's SYS_EXECDMP does nothing, `tl_softreset_action`; the in-game exit request is inert, `tl_exitreq_action`).
+  THREE DIRTY DWARVES 3P is not in R11's ROOM_GAMES (becbe1f), so his helper launches it from a room as a relay game;
+  a session file (pad 2) runs it in lockstep, as the rig below does.
+- **Session end:** the helper's RESET (LEAD 0x40 says we take it: a leave, a switch, a restart), the ending, CONTINUE
+  No / timeout, or carrier lost while waiting: SYSRES. R11's helper sees the ending and CONTINUE No as the line going,
+  not as a leave.
 - **D24/D25:** every game routine is called through a volatile pointer; every entry the game calls goes through val12's
   MACH/MACL/PR thunk, or is val12's own register-only asm (R1); built with `-mhitachi`.
 
 ## Evidence
 
 - `test_hook.py`: 14 logic cases (the 12 below, the masked-field clock, a step's pad) against `sbhelper.py`'s own
-  encoders; 22 mutants, each fails its case (the clock and pad cases were RED against stubs first, measured). With
+  encoders; 25 mutants, each fails its case (the clock and pad cases were RED against stubs first, measured). With
   `TDD3_DISC`/`TDD3_VAL12`/`TDD3_SWB` set it checks the built disc's 46 sites, stub tables, hook image and title, that
   mk3dd refuses a val12 file with one bit changed, and that build/hook.sym has none of the rig-only build's symbols
   (and build/dbg's has them). The 12: wire bundles, spans, rate, reset, bad packets, packets vs `ls_up`, send rule,
-  seed 1-3 seats, the pad-word mapping over all 8,192 words, local pad, pad map, quit, a bundle through `tl_pad_write`.
+  seed 1-3 seats, the pad-word mapping over all 8,192 words, local pad, pad map, leave (Start A C B in one parse says
+  LEAD 0x80, sticky, the pad unchanged; spread over parses, or three of the four, does not; no LEAD byte before the
+  rate), a bundle through `tl_pad_write`. `Leave`: ls_step has no end on a bundle's pads (its check fails on the old
+  quit put back), and the parser judges each parse.
 - Offline smoke (one kit Beetle console, LOADER boot with Start held): the SEGA logo, then the title at frame 2400 (no
   INTRO before it), then STAGE1 play; BUP works offline (F54 = 1). Offline, a STAGE1 clear (the exit request written)
   shows STAGE CLEARED, waits for Start (pressed 280 or 900 frames in: both go on) and loads STAGE2 (PIT BULLY).
@@ -137,6 +151,27 @@ val12 left alone (the sync read loop's, below): 46 sites.
   4799, delay median 10, 0 overruns.
 - Earlier (703d8b2, paths unchanged since): P1's A+B+C+Start reset all three at one run (2260); with two consoles
   stopped the host reset the last one (run 1757).
+- R11's leave, with R11's UNMODIFIED helper (switchboard becbe1f `helper/`, `git archive`, sbhelper.py md5
+  0ea7aca3041906667845a2e7bf3625f2), 2026-12-03: three modem-kit Beetle consoles boot the scrubbed disc
+  (mkpatches --scrub: Track 01 md5 c7734f671867ce240c438fb87415eb8a, match 2F940729) cold on the 7926 front end
+  (422d699); a session file (seats SAT1-SAT3, pad 2: R11's ROOM_GAMES has no THREE DIRTY DWARVES 3P, so a room would
+  start it as relay). A press is A+B+C+Start held 30 fields from 3,000 fields after the hook armed, in stage play (screenshots).
+  The rig is `leave/rigleave.py` in the agent's scratch. 0 UART overruns on every console in every run below.
+  - Guest leaves alone: SAT2's hook set its leave at run 1763; its helper "pressed A+B+C+Start at run 1762: leaving",
+    "our player leaves; the others play on", RESET; SAT2 reset 15 fields after its leave flag and dialled again. The host
+    played seat 2 as an idle pad; SAT1 and SAT3 played on to runs 5294/5301, the same bundle digest on both helpers at
+    all 8 checkpoints (to bundle 4799), 0 desyncs.
+  - Host ends for all: SAT1's leave at run 1758; "every console stops at frame 1771", "every console is at frame 1771
+    after 0.45 s"; all three reset at run 1771 and dialled again; every helper "left its game for the room: room, seat
+    and lobby held 240 s".
+  - Line drop: SAT3's DCD low and its call closed at run 1730 (MODELED): its hook reset 20 fields later and dialled
+    again; SAT1 and SAT2 played on to runs 5257/5253, digests equal at all 8 checkpoints, 0 desyncs. (A first drop run
+    lost SAT2 before the drop: its emulator, on the shared PC, ran 26 fields in over 6 s of wall time while it waited
+    for a bundle, so its helper's "silent 6.0 s" rule took it out; not this hook's doing.)
+  - Before (A/B, the previous disc B7F17C39 on the same helper): SAT2's held A+B+C+Start told its helper nothing, went
+    into the bundles and did nothing in the game (the game's soft reset is off; digests equal to bundle 3599); SAT1's
+    reset all three consoles by themselves at run 3789 with no stop frame: the helpers saw their Saturns go quiet, and
+    none said "back to the room".
 
 ## Open
 

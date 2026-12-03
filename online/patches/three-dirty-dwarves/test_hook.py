@@ -132,11 +132,28 @@ def case_padmap():
             ("buttons 7 0 %s 0 0" % A, "0000 0000 0000")]
 
 
-def case_quit():
-    """P1's A+B+C+Start ends the game for everyone; nobody else's, and nothing less."""
-    return [("quit 7 0f00 0 0 0", "1"), ("quit 7 8f08 0 0 0", "1"), ("quit 7 0 0f00 0 0", "0"),
-            ("quit 7 0 0 0f00 0", "0"), ("quit 7 0e00 0 0 0", "0"), ("quit 7 0700 0 0 0", "0"),
-            ("quit 6 0f00 0 0 0", "0"), ("quit 7 ffff 0 0 0", "0")]
+def case_leave():
+    """R11's leave (switchboard becbe1f, lsnet.h LS_LEAVING): Start, A, C and B (game bits 7, 5, 6, 4: 0x00F0) held
+    together in one parse of this console's own pad say LEAD 0x80 on every v3 packet from then on (the helper idles our
+    pad and ends our part of the game, or the whole game when we are its host). The same buttons pressed in different
+    parses are no leave, though a step's pad may carry them all (t3_up_pad). The pad itself goes up as it is."""
+    base = 3 | sb.LS_LEAD_EVERY | sb.LS_LEAD_RESET
+    out = [("init 3", "ok"), ("rx " + h(sb.ls_rate(0, 1)), "ok"),
+           ("field 0080", "0"), ("field 0020", "0"), ("field 0050", "0"),      # Start, A, then C+B: no leave
+           ("field 00e0", "0"), ("field 0070", "0"), ("field 00b0", "0"), ("field 1f0f", "0"),
+           ("pkt 10 0f00 42 3", h(sb.ls_up(10, 0x0F00, 0x42, W, lead=base))),
+           ("field 01f3", "1"),                                                # with Z and two directions held too
+           ("pkt 11 0f00 42 3", h(sb.ls_up(11, 0x0F00, 0x42, W, lead=base | sb.LS_LEAD_LEAVE))),
+           ("field 0", "1"),
+           ("pkt 12 0 42 3", h(sb.ls_up(12, 0, 0x42, W, lead=base | sb.LS_LEAD_LEAVE))),
+           ("init 3", "ok"), ("field 00f0", "1"),                              # before the rate: A5 carries no LEAD
+           ("pkt 13 0f00 41 1f", h(sb.ls_up(13, 0x0F00, 0x41, W))),
+           ("rx " + h(sb.ls_rate(0, sb.LS_UPK)), "ok"),
+           ("pkt 14 0 41 1f", h(sb.ls_up(14, 0, 0x41, W, lead=31 | sb.LS_LEAD_RESET | sb.LS_LEAD_LEAVE)))]
+    got = sb.LsUpParser(W).feed(bytes.fromhex(out[11][1]))
+    assert got == [(11, 0x0F00, 0x42, base | sb.LS_LEAD_LEAVE)], got
+    assert sb.LS_LEAD_LEAVE == 0x80
+    return out
 
 
 def case_apply():
@@ -172,13 +189,16 @@ def case_uppad():
 
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
          "packets": case_packets, "due": case_due, "seats": case_seats, "wire": case_wire, "local": case_local,
-         "padmap": case_padmap, "quit": case_quit, "apply": case_apply, "clock": case_clock,
+         "padmap": case_padmap, "leave": case_leave, "apply": case_apply, "clock": case_clock,
          "uppad": case_uppad}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
-    ("quit", "tdd3_logic.h", "t3_wire_buttons(row, present, 0) & T3_QUIT", "t3_wire_buttons(row, present, 1) & T3_QUIT"),
-    ("quit", "tdd3_logic.h", "== T3_QUIT;", "!= 0;"),
+    ("leave", "tdd3_logic.h", "if ((t3_to_wire(local) & T3_LEAVE) == T3_LEAVE)", "if (t3_to_wire(local) & T3_LEAVE)"),
+    ("leave", "tdd3_logic.h", "if ((t3_to_wire(local) & T3_LEAVE) == T3_LEAVE)", "if ((local & T3_LEAVE) == T3_LEAVE)"),
+    ("leave", "tdd3_logic.h", "#define T3_LEAVE   0x0F00u", "#define T3_LEAVE   0x0700u"),
+    ("leave", "ls_wire.h", " | (s->leave ? LS_LEAVING : 0)", ""),
+    ("leave", "ls_wire.h", "#define LS_LEAVING  0x80", "#define LS_LEAVING  0x08"),
     ("padmap", "tdd3_logic.h", "return t3_from_wire(t3_wire_buttons(row, present, i));",
      "return t3_from_wire(t3_wire_buttons(row, present, (i + 1) % T3_SEATS));"),
     ("padmap", "tdd3_logic.h", "if (row[i] == LS_ABSENT)", "if (0)"),
@@ -192,7 +212,7 @@ MUTANTS = [
     ("bad", "ls_wire.h", "if (b != s->c) {", "if (0) {"),
     ("bad", "ls_wire.h", "if (b & s->extra) {", "if (0) {"),
     ("bundles", "ls_wire.h", "s->cur[s->k++] |= b;", "s->cur[s->k++] |= (ls_u16)(b << 8);"),
-    ("packets", "ls_wire.h", "| LS_RESETS);", ");"),
+    ("packets", "ls_wire.h", " | LS_RESETS | (s->leave", " | (s->leave"),
     ("due", "ls_wire.h", "pad != s->up_pad ||", ""),
     ("clock", "tdd3_logic.h", "if (!masked || !ticks) {", "if (!ticks) {"),
     ("clock", "tdd3_logic.h", "(frc - c->last) & 0xFFFFu", "(frc - c->last)"),
@@ -201,6 +221,30 @@ MUTANTS = [
     ("uppad", "tdd3_logic.h", "fields_since_step <= T3_ACC_FIELDS", "fields_since_step < 100000u"),
     ("uppad", "tdd3_logic.h", "#define T3_ACC_FIELDS 8u", "#define T3_ACC_FIELDS 0u"),
 ]
+
+
+def step_quits(src):
+    """What in hook.c's ls_step could end the game on a bundle's pads (P1's A+B+C+Start once did: every console reset
+    itself at that run, before any helper knew). Under R11's leave the hook only says LEAD 0x80, and the helper ends
+    the game and resets the consoles (switchboard becbe1f, sbhelper.py _leave_for)."""
+    body = src.split("static void __attribute__((noinline)) ls_step(void)", 1)[1].split("\n}\n", 1)[0]
+    return [w for w in ("t_end", "sysres", "quit") if w in body]
+
+
+class Leave(unittest.TestCase):
+    def test_a_bundle_never_ends_the_step(self):
+        src = (HERE / "hook.c").read_text()
+        self.assertEqual(step_quits(src), [])
+        bad = src.replace("    L.run++;\n    restore_irq(sr);\n    if (t_cnt_owned)",
+                          "    L.run++;\n    restore_irq(sr);\n    if (t3_quit(row, t_present))\n        WHY(1), t_end();\n"
+                          "    if (t_cnt_owned)", 1)
+        self.assertNotEqual(bad, src)
+        self.assertEqual(step_quits(bad), ["t_end", "quit"])            # the check can fail
+
+    def test_each_parse_is_judged(self):
+        src = (HERE / "hook.c").read_text()
+        parse = src.split("u32 tdd_parse_c(void)", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("t3_field(&L, p);", parse)
 
 
 def run_variants(script, mutants=MUTANTS):
@@ -285,8 +329,8 @@ class Logic(unittest.TestCase):
     def test_padmap(self):
         self.check("padmap")
 
-    def test_quit(self):
-        self.check("quit")
+    def test_leave(self):
+        self.check("leave")
 
     def test_apply(self):
         self.check("apply")

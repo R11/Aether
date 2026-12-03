@@ -4,8 +4,9 @@
  * One player per Saturn: each console sends its own pad; the helper puts console k's pad in seat k, and every console
  * plays seat k's pad as player k (P1..P3) through Joe's tl_pad_write (tdd_logic.h), so the game's pad block is
  * compacted exactly as val12 writes it. A seat with no console at the start (the helper sends LS_ABSENT at run 0) and
- * every seat past the session's count is an unplugged pad for the session. P1's A+B+C+Start in a bundle ends the
- * game on every console at the same run.
+ * every seat past the session's count is an unplugged pad for the session. A player who holds A+B+C+Start leaves
+ * (R11's leave, switchboard becbe1f): our packets say LEAD 0x80, and the helper ends the game for everyone when that
+ * player is its host, else takes only this console out; either way it resets the console.
  *
  * On the wire a pad is two bytes in the design's layout (R L D U St A C B | R X Y Z L 0 0 0, active high); the game's
  * own word (val12 NOTES.md "Input": b0 Down b1 Up b2 Left b3 Right b4 B b5 A b6 C b7 Start b8 Z b9 Y b10 X b11 R
@@ -21,7 +22,7 @@
 #define T3_MAGIC   0x4C53u      /* START's seed: 4C53 <seats> <pad bytes> (helper ls_start_seed) */
 #define T3_WIDTH   2u
 #define T3_SEATS   3u           /* the game has three pads */
-#define T3_QUIT    0x0F00u      /* wire St A C B */
+#define T3_LEAVE   0x0F00u      /* wire St A C B */
 
 /* wire bit of game bit i */
 static const ls_u16 t3_wire_bit[13] = {
@@ -105,10 +106,12 @@ static inline ls_u32 t3_buttons(const ls_u16 *row, ls_u32 present, ls_u32 i)
     return t3_from_wire(t3_wire_buttons(row, present, i));
 }
 
-/* P1 (the room's first seat) holds A+B+C+Start: the game ends for everyone at this run. */
-static inline ls_u32 t3_quit(const ls_u16 *row, ls_u32 present)
+/* One parse of this console's own pad (game format): Start, A, C and B held together in it mean our player leaves
+ * (s->leave, sticky; ls_packet's LEAD says it). Presses in different parses never add up to a leave. */
+static inline void t3_field(struct ls *s, ls_u32 local)
 {
-    return (t3_wire_buttons(row, present, 0) & T3_QUIT) == T3_QUIT;
+    if ((t3_to_wire(local) & T3_LEAVE) == T3_LEAVE)
+        s->leave = 1;
 }
 
 /* The hook's field clock while the VBL interrupt cannot run (the game loads files with SR.I = 15). The caller polls
