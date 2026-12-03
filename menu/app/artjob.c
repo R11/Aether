@@ -53,8 +53,10 @@ static int s_pak = -1;                                              /* ART.PAK, 
 static void fail(om_artjob *j, int rc, const char *msg) { if (!j->err) { j->err = rc; j->errmsg = msg; } }
 
 void om_artjob_release(void)
-{
+{   /* om_art_invalidate: every other tenant of OM_LW_STAGE (themes, the saver, Settings' save) comes through here
+     * first, so POPUP.BIN's verified mark in OM_LW_LBG goes too (popup.c) */
     if (s_pak >= 0) { s_close(s_pak); s_pak = -1; }
+    om_lw_lbg_seal = 0;
 }
 
 static void close_fd(om_artjob *j)
@@ -186,6 +188,7 @@ static int pump(om_artjob *j, aj_budget *b)
         aj_t r0 = aj_t0();
         int r;
         if (n > S_MAXBUF) n = S_MAXBUF;
+        om_lw_lbg_seal = 0;                                         /* the stage reaches into OM_LW_LBG (popup.c) */
         if (j->pos == 0 && (r = s_seek(j->fd, (int)j->seg[j->si].off, C_SEEK_SET)) < 0) return om_sd_err(r);
         r = s_read(j->fd, j->stage + j->seg[j->si].dst + j->pos, (int)n);
         if (r < 0) return om_sd_err(r);

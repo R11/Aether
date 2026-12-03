@@ -328,6 +328,7 @@ static void preload_step(int32_t budget_us, uint16_t t0)
             uint32_t v = s_pre.got - s_pre.hw;
             uint8_t *d = LW_CT + (v - OM_LBG_LW_V0);
             if (n > OM_LBG_SR2_V0 - v) n = OM_LBG_SR2_V0 - v;   /* never across the regions */
+            om_lw_lbg_seal = 0;                                   /* over POPUP.BIN's place (popup.c) */
             if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, d, n)) != 0) { pre_fail(rc); return; }
             s_pre.lw_sum = lw_hash(s_pre.lw_sum, d, n);
         } else {                                                  /* via the staging buffer into sound RAM */

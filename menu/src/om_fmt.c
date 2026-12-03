@@ -7,6 +7,7 @@ uint32_t om_be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)
 void om_put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 void om_put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
 
+uint8_t om_lw_lbg_seal;
 static uint32_t s_tab[256];
 static int s_tab_ok;
 

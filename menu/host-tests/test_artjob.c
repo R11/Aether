@@ -215,6 +215,15 @@ int main(void)
         om_aj_host_us = 0;
         s_scale = 1;
     }
+    /* 12. the art job writes OM_LW_STAGE, POPUP.BIN's place: its reads and om_artjob_release clear popup.c's mark */
+    om_lw_lbg_seal = 1;
+    om_artjob_start(&j, &a, NULL, "RPG", (uint8_t *)stage32, sizeof stage32);
+    om_artjob_step(&j, &out, 1);
+    CHECK_INT(om_lw_lbg_seal, 0);
+    om_artjob_cancel(&j);
+    om_lw_lbg_seal = 2;
+    om_artjob_release();
+    CHECK_INT(om_lw_lbg_seal, 0);
     free(m); free(pak);
     return th_done("test_artjob");
 }

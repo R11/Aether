@@ -27,18 +27,23 @@ volatile uint32_t om_diag_crc __attribute__((used)) = OM_DIAG_CRC_UNSET;   /* DI
 static uint8_t s_is_open;
 static int (*s_abort)(void);               /* om_pop_setup only */
 
-/* the overlay in OM_LW_LBG is this build's POPUP.BIN (diag 0) or DIAG.BIN (diag 1) */
+/* the overlay in OM_LW_LBG is this build's POPUP.BIN (diag 0) or DIAG.BIN (diag 1). Its full CRC (~80 KB of LWRAM)
+ * runs only when something may have written there since the last check passed (om_fmt.h om_lw_lbg_seal) */
 static int img_ok_as(int diag)
 {
     const om_pop_hdr *h = HDR;
     uint32_t want = diag ? om_diag_crc : om_pop_crc;
+    if (om_lw_lbg_seal == (uint8_t)(diag + 1)) return 1;
+    om_lw_lbg_seal = 0;
     if (want == (diag ? OM_DIAG_CRC_UNSET : OM_POP_CRC_UNSET) || memcmp(h->magic, diag ? OM_DIAG_MAGIC : OM_POP_MAGIC, 8)
         || h->version != OM_POP_VERSION)
         return 0;
     if (h->img_len < sizeof *h || h->img_len > OM_LW_LBG_MAX || h->bss_start < OM_LW_LBG + h->img_len ||
         h->bss_end < h->bss_start || h->bss_end > OM_LW_LBG + OM_LW_LBG_MAX)
         return 0;
-    return om_crc32(0, (const void *)OM_CT(OM_LW_LBG), h->img_len) == want;
+    if (om_crc32(0, (const void *)OM_CT(OM_LW_LBG), h->img_len) != want) return 0;
+    om_lw_lbg_seal = (uint8_t)(diag + 1);
+    return 1;
 }
 static int img_ok(void) { return img_ok_as(0); }
 
@@ -104,7 +109,9 @@ int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
 
 static int load(uint8_t *scratch, int diag)
 {
-    int rc = om_disc_load(scratch, diag ? OM_DIAG_ISO_NAME : OM_POP_ISO_NAME, OM_LW_LBG, OM_LW_LBG_MAX);
+    int rc;
+    om_lw_lbg_seal = 0;
+    rc = om_disc_load(scratch, diag ? OM_DIAG_ISO_NAME : OM_POP_ISO_NAME, OM_LW_LBG, OM_LW_LBG_MAX);
     if (rc) return rc;
     return img_ok_as(diag) ? 0 : OM_POP_E_BUILD;
 }

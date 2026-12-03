@@ -174,6 +174,27 @@ int main(void)
         CHECK(om_pop_setup(&q, 0) < 0);                            /* no DIAG.BIN: refused, at once */
     }
     CHECK_INT(s_setup_runs, 1);
+
+    /* 2026-12-02 (speed): a copy that passed its full CRC is used again with no second CRC until a writer of OM_LW_LBG
+     * clears om_lw_lbg_seal (the art job's reads, om_artjob_release, LOADBG.BIN's LW reads, a load: om_fmt.h) */
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK_INT(om_lw_lbg_seal, 1);
+    lw()[100] ^= 0x5A;                                             /* a write that did not clear the mark: */
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(lw()[100] != s_pop[100]);                                /* used as it is (the residual risk, by design) */
+    om_lw_lbg_seal = 0;                                            /* what every writer does */
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(!memcmp(lw(), s_pop, sizeof s_pop));                     /* the full check failed: read again, whole */
+    CHECK_INT(om_lw_lbg_seal, 1);
+    om_lw_lbg_seal = 2;                                            /* DIAG.BIN's mark never passes POPUP.BIN */
+    lw()[100] ^= 0x5A;
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(!memcmp(lw(), s_pop, sizeof s_pop));
+    om_pop_crc = s_pop_crc ^ 1u;                                   /* a failed check leaves no mark */
+    om_lw_lbg_seal = 0;
+    CHECK(om_pop_ready(scratch) != 0);
+    CHECK_INT(om_lw_lbg_seal, 0);
+    om_pop_crc = s_pop_crc;
     snprintf(path, sizeof path, "%s/autoboot.iso", root);
     unlink(path);
     rmdir(root);
