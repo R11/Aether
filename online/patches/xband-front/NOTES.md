@@ -63,9 +63,9 @@ call back"; 5 overruns), and the game put up its own error screen (DIE HARD H8, 
   end; the disc is made on the user's machine from the user's own XBAND build, and nothing of Sega's is in this folder.
 - Quit / game over: each build's way back to XBAND OS (SYS_Exit's IP check and run) now boots the disc's IP, LOADER,
   and so the front end; not measured on the rig.
-- The relay's call-back: the game's redial after a carrier loss reaches the helper (the redial string is its number);
-  the rig cannot drop carrier, so this is not measured.
+- The relay's call-back: the master's redial string dials the helper (ATS91=15S92=15DT7926 in the rig's modem log);
+  the rig cannot drop carrier, so a game's redial after a carrier loss is not measured.
 - UART overruns (W17, RC2): the 16-byte FIFO overflowed in 3 of 10 runs, at negotiation or loading (where known), and the games
-  carried on in step (how they recovered is not measured); a relay delivers bytes that were in flight when a console starts a load,
-  which a direct modem call has fewer of. Whether a real line does the same is not measured.
+  carried on in step (how they recovered is not measured). Inferred, not measured: a relay delivers bytes that were in flight when a
+  console starts a load, more than a direct modem call has; the rig's down-pace is also tighter than the helper's.
 - The rig's pace is not real time; the helper paces by wall time on a real line.
