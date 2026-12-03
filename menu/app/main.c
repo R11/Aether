@@ -183,13 +183,18 @@ static void sd_gap(void)
  * switchboard powers it (saturn-io's retail NEOFF / NEON, before its own pad INTBACK starts) and the homebrew NetLink
  * games once at start-up; left on: Go online then opens it with no SMPC command (ONLINE.BIN, onnet.c). Hardware test 1,
  * 2026-12-02: issued later, beside SGL's per-frame INTBACK, NEON timed out on SF four ways. No ASR0 write (the homebrew
- * games make none; the modem is CS2). A call a game left up drops here (NEOFF). */
+ * games make none; the modem is CS2). A modem whose 16550 already answers is left as it is, so a call a game left up
+ * survives the boot (saturn-io's own rule: saturn_io_open powers the modem only if no UART answers); the signature is
+ * read-only (src/nlpower.h). Unverified on hardware: that an unpowered NetLink reads as open bus there. */
+#include "nlpower.h"
 #define NL_SF     (*(volatile uint8_t *)0x20100063u)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
+#define NL_UART(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))   /* saturn-io's window 0x25895001, stride 4 */
 static void netlink_on(void)
 {   /* NEOFF then NEON in the homebrew games' form (saturn_uart16550.h saturn_smpc_command: SF idle, SF = 1, COMREG, SF
      * idle; bounded here), each followed by saturn-io's retail delay (104,999 passes of a 4-cycle loop) */
     uint32_t i, k, n;
+    if (om_nl_answers(NL_UART(5), NL_UART(2), NL_UART(3), NL_UART(4), NL_UART(1))) return;   /* LSR IIR LCR MCR IER */
     for (k = 0; k < 4; k++) {
         for (i = 0; i < 2000000u && (NL_SF & 1u); i++)
             ;
