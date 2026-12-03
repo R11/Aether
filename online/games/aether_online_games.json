@@ -84,14 +84,35 @@
         {
           "product": "T-30306G",
           "region": "J",
-          "version": "V1.003"
+          "version": "V1.003",
+          "redump": "Keriotosse! (Japan)",
+          "track01": {
+            "size": 86360736,
+            "crc32": "E18A109A",
+            "md5": "dbad4a2f0025e096b9b1033c0fe44d8e",
+            "sha1": "84c8b491e5e8f40431a8abe82357c2532bff13fb"
+          }
         }
       ],
       "build": {
         "name": "K10a",
-        "track01_md5": "d0fc4bbcf3741c69739ef2a160dfa4fd"
+        "track01_md5": "cd4bcb05dd992719cd7673b558a8e46c"
       },
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/keriotosse-4p.bps",
+          "patch_crc32": "401F442A",
+          "source": {
+            "crc32": "E18A109A",
+            "size": 86360736
+          },
+          "target": {
+            "crc32": "7DA523E1",
+            "size": 89510064
+          },
+          "file": "Keriotosse! 4P (Japan) (Track 01).bin"
+        }
+      ]
     },
     {
       "match_id": "0FA115A7",
