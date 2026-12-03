@@ -600,6 +600,8 @@ STUBS = {
     "id": '[ "$1" = -u ] && { echo "${STUB_UID:-0}"; exit 0; }\nexec /usr/bin/id "$@"\n',
     "sleep": 'exit 0\n',
     "uname": 'echo "${STUB_UNAME:-Linux}"\n',
+    "pgrep": 'exit ${STUB_PPPD:-1}\n',
+    "ss": 'echo "${STUB_SS:-}"\n',
 }
 
 
@@ -690,10 +692,21 @@ class Installers(unittest.TestCase):
         self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 "
                       "--web-port 7969 --web-host auto", unit)
         self.assertIn("User=pi", unit)
-        self.assertIn("ensure-routes %s --backup\n" % posix(ini), self.unit("aether-routes.service"))
+        status = posix(os.path.join(dest, "routes_status.json"))
+        self.assertIn("ensure-routes %s --backup --status %s\n" % (posix(ini), status), self.unit("aether-routes.service"))
         self.assertIn("Before=dreampi.service", self.unit("aether-routes.service"))
         self.assertIn("PathChanged=%s" % posix(ini), self.unit("aether-routes.path"))
         self.assertIn("enable --now aether-routes.path", self.calls())
+        # the 15-minute watchdog: the same check, in its own unit (not ordered before DreamPi), which may restart it
+        timer = self.unit("aether-routes.timer")
+        for line in ("OnBootSec=15min\n", "OnUnitActiveSec=15min\n", "Unit=aether-routes-check.service\n",
+                     "WantedBy=timers.target\n"):
+            self.assertIn(line, timer)
+        check = self.unit("aether-routes-check.service")
+        self.assertIn("ensure-routes %s --backup --status %s --restart-if-idle\n" % (posix(ini), status), check)
+        self.assertNotIn("dreampi", check.split("[Service]")[0].replace("in %s" % posix(ini), ""))
+        self.assertNotIn("--restart-if-idle", self.unit("aether-routes.service"))
+        self.assertIn("enable --now aether-routes.timer", self.calls())
         self.assertIn("restart dreampi.service", self.calls())
         with open(ini, "rb") as f:
             self.assertEqual(sections(f.read())["server:7926"]["port"], "20011")
@@ -709,6 +722,62 @@ class Installers(unittest.TestCase):
             self.assertEqual(f.read(), INI)
         self.assertFalse(os.path.exists(dest))
         self.assertEqual(os.listdir(self.units), [])
+
+    def test_dreampi_dry_run_lists_the_watchdog(self):
+        self.dreampi()
+        out = self.dry_run_changes_nothing()
+        self.assertIn("aether-routes.timer and ", out)
+        self.assertIn("would: systemctl enable --now aether-routes.timer", out)
+
+    def test_dreampi_watchdog_puts_routes_back(self):
+        """netlink.py rewrote the file without our block: the timer's check puts it back and records when."""
+        ini = self.dreampi()
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 0, out)
+        dest = os.path.join(self.home, "aether-sbhelper")
+        status = os.path.join(dest, "routes_status.json")
+        check = [ln for ln in self.unit("aether-routes-check.service").splitlines() if ln.startswith("ExecStart=")][0]
+        cmd = check[len("ExecStart="):]
+        self.assertFalse(os.path.exists(status))
+        rc, out = self.run_cmd(cmd)                                   # nothing to do: a check, no restore
+        self.assertEqual(rc, 0, out)
+        with open(status) as f:
+            st = json.load(f)
+        self.assertTrue(st["ok"])
+        self.assertNotIn("last_restore", st)
+        with open(ini, "wb") as f:                                   # netlink.py's rewrite drops our block
+            f.write(INI)
+        rc, out = self.run_cmd(cmd)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("done: add [server:7926] -> 127.0.0.1:20011", out)
+        self.assertRegex(out, r"dreampi: (restarted|not running)")   # stubs on a POSIX host, none on Windows
+        with open(ini, "rb") as f:
+            self.assertEqual(sections(f.read())["server:7926"]["port"], "20011")
+        with open(status) as f:
+            st = json.load(f)
+        self.assertEqual(st["restored"], ["add [server:7926] -> 127.0.0.1:20011"])
+        self.assertGreaterEqual(st["last_restore"], st["last_check"] - 1)
+        if os.name != "nt":
+            self.assertIn("systemctl restart dreampi.service", self.calls())
+        restored_at = st["last_restore"]
+        rc, out = self.run_cmd(cmd)                                   # in place again: checked, not restored
+        with open(status) as f:
+            st = json.load(f)
+        self.assertEqual(st["last_restore"], restored_at)
+        self.assertNotIn("dreampi:", out)
+        rc, out = self.run_sh(os.path.join(DREAMPI, "uninstall.sh"))
+        self.assertEqual(rc, 0, out)
+        for u in ("aether-routes.timer", "aether-routes-check.service"):
+            self.assertIn("disable --now %s" % u, self.calls())
+        self.assertLess(self.calls().index("disable --now aether-routes.timer"),
+                        self.calls().index("disable --now aether-routes.path"))
+        self.assertEqual(os.listdir(self.units), [])
+
+    def run_cmd(self, cmd):
+        e = dict(os.environ, STUBLOG=posix(self.log))
+        p = subprocess.run([BASH, "-c", 'export PATH="%s:$PATH"; %s' % (posix(self.bin), cmd)], env=e,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        return p.returncode, p.stdout.decode(errors="replace")
 
     def test_dreampi_migrates_our_old_install(self):
         """The user's DreamPi: our [server:199469] -> 20069 and our aether-sbhelper.service on 20069 room 69."""
@@ -811,6 +880,273 @@ class Installers(unittest.TestCase):
         self.assertIn("launchctl bootout gui/501", self.calls())
         after = self.tree()
         self.assertEqual(after, before)
+
+
+class Watchdog(unittest.TestCase):
+    """--restart-if-idle: DreamPi is restarted only when it runs, no call is up, and a route was put back."""
+
+    def fake(self, pppd=False, active=True, pid="812", ss=""):
+        self.ran = []
+
+        def run(cmd):
+            self.ran.append(" ".join(cmd))
+            if cmd[0] == "pgrep":
+                return (0 if pppd else 1), ""
+            if cmd[:2] == ["systemctl", "is-active"]:
+                return (0 if active else 3), ""
+            if cmd[:2] == ["systemctl", "show"]:
+                return 0, pid + "\n"
+            if cmd[0] == "ss":
+                return 0, ss
+            return 0, ""
+        return run
+
+    def test_idle_restarts(self):
+        self.assertEqual(svc.restart_dreampi_if_idle(self.fake()), "restarted")
+        self.assertIn("systemctl restart dreampi.service", self.ran)
+
+    def test_call_up_waits(self):
+        for kw in ({"pppd": True}, {"ss": 'ESTAB 0 0 1.2.3.4:1 5.6.7.8:2 users:(("python3",pid=812,fd=7))'},
+                   {"ss": 'UNCONN 0 0 0.0.0.0:65433 0.0.0.0:* users:(("python3",pid=812,fd=9))'}):
+            self.assertEqual(svc.restart_dreampi_if_idle(self.fake(**kw)), "call up", kw)
+            self.assertNotIn("systemctl restart dreampi.service", self.ran)
+
+    def test_another_process_is_not_dreampi(self):
+        run = self.fake(ss='ESTAB 0 0 a:1 b:2 users:(("sshd",pid=8120,fd=3))')
+        self.assertEqual(svc.restart_dreampi_if_idle(run), "restarted")
+
+    def test_not_running_is_left(self):
+        self.assertEqual(svc.restart_dreampi_if_idle(self.fake(active=False)), "not running")
+        self.assertNotIn("systemctl restart dreampi.service", self.ran)
+
+    def test_missing_tools(self):
+        """No systemctl at all (not a DreamPi): nothing is restarted."""
+        self.assertEqual(svc.run_cmd(["aether-no-such-command-x"]), (127, ""))
+
+    def test_cli_restarts_only_after_a_restore(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        ini, st = os.path.join(d, "netlink_config.ini"), os.path.join(d, "routes_status.json")
+        with open(ini, "wb") as f:
+            f.write(INI)
+        calls = []
+        real = svc.restart_dreampi_if_idle
+        svc.restart_dreampi_if_idle = lambda run=None: calls.append(1) or "restarted"
+        self.addCleanup(setattr, svc, "restart_dreampi_if_idle", real)
+        for _ in range(2):
+            self.assertEqual(svc.main(["ensure-routes", ini, "--status", st, "--restart-if-idle"]), 0)
+        self.assertEqual(calls, [1])                    # the first put the route in; the second found it there
+        with open(st) as f:
+            s = json.load(f)
+        self.assertEqual((s["restart"], s["ok"], s["helper"]), ("restarted", True, "ours"))
+        self.assertEqual(svc.main(["ensure-routes", ini, "--status", st, "--dry-run"]), 0)
+        with open(ini, "wb") as f:
+            f.write(INI + R11_7926.replace(b"127.0.0.1", b"far.example.net"))
+        self.assertEqual(svc.main(["ensure-routes", ini, "--status", st, "--restart-if-idle"]), 3)
+        with open(st) as f:
+            self.assertFalse(json.load(f)["ok"])
+        self.assertEqual(calls, [1])
+
+
+GOOD_HELPER = b"""import json, os, sys, time
+a = sys.argv
+d = os.path.dirname(os.path.abspath(a[a.index("--state-file") + 1]))
+with open(os.path.join(d, "sbhelper_status.json"), "w") as f:
+    json.dump({"state": "idle", "version": 9, "pid": os.getpid(), "t": time.time()}, f)
+time.sleep(60)
+"""
+DEAD_HELPER = b"import sys\nsys.exit(4)\n"
+SILENT_HELPER = b"import time\ntime.sleep(60)\n"
+
+
+class Gh:
+    """GitHub as R11Updater reads it: the branch's commit, the file's blob SHA at it, the raw file."""
+    COMMIT = "c0ffee" + "0" * 34
+
+    def __init__(self, data, path=svc.R11_HELPER_PATH, blob=None):
+        self.web = {
+            svc.GITHUB_API + svc.R11_REPO + "/commits/" + svc.R11_BRANCH: json.dumps({"sha": self.COMMIT}).encode(),
+            "%s%s/contents/%s?ref=%s" % (svc.GITHUB_API, svc.R11_REPO, path, self.COMMIT):
+                json.dumps({"sha": blob or svc.git_blob_sha(data)}).encode(),
+            "%s%s/%s/%s" % (svc.GITHUB_RAW, svc.R11_REPO, self.COMMIT, path): data,
+        }
+        self.fetched = []
+
+    def __call__(self, url):
+        self.fetched.append(url)
+        if url not in self.web:
+            raise OSError("404")
+        return self.web[url]
+
+
+class R11Source(unittest.TestCase):
+    """The r11 update source, ready but off: verified (blob SHA, py_compile, self-test) before it is used."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.helper = os.path.join(self.dir, "sbhelper.py")
+        with open(self.helper, "wb") as f:
+            f.write(OLD)
+        self.tests = []
+
+    def up(self, gh, selftest_result=None):
+        def selftest(data):
+            self.tests.append(data)
+            return selftest_result
+        return svc.R11Updater(self.dir, fetch=gh, selftest=selftest)
+
+    def helper_bytes(self):
+        with open(self.helper, "rb") as f:
+            return f.read()
+
+    def test_git_blob_sha_is_gits(self):
+        self.assertEqual(svc.git_blob_sha(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
+        self.assertEqual(svc.git_blob_sha(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
+
+    def test_off_by_default(self):
+        self.assertEqual(svc.configured_source(self.dir), "aether")
+        self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.Updater)
+        self.assertNotIsInstance(svc.updater_for("aether", self.dir), svc.R11Updater)
+        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"someone-else", "aether")):
+            with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
+                f.write(word)
+            self.assertEqual(svc.configured_source(self.dir), want)
+        self.assertEqual(svc.configured_source(self.dir, "r11"), "r11")
+        self.assertIsInstance(svc.updater_for("r11", self.dir), svc.R11Updater)
+
+    def test_verified_then_swapped(self):
+        good = b"VERSION = 9\nprint('ok')\n"
+        self.assertEqual(self.up(Gh(good)).check(lambda: False), "swapped")
+        self.assertEqual(self.helper_bytes(), good)
+        with open(self.helper + ".prev", "rb") as f:
+            self.assertEqual(f.read(), OLD)
+        self.assertEqual(self.tests, [good])
+        self.assertEqual(self.up(Gh(good)).check(lambda: False), "current")
+
+    def test_blob_mismatch_not_used(self):
+        good = b"VERSION = 9\n"
+        gh = Gh(good)
+        raw = [u for u in gh.web if u.startswith(svc.GITHUB_RAW)][0]
+        gh.web[raw] = b"VERSION = 8\n"                     # one byte flipped on the way
+        self.assertEqual(self.up(gh).check(lambda: False), "blob mismatch")
+        self.assertEqual(self.helper_bytes(), OLD)
+        self.assertFalse(os.path.exists(self.helper + ".prev"))
+        self.assertEqual(self.tests, [])
+
+    def test_compile_failure_not_used(self):
+        bad = b"def broken(:\n"
+        self.assertEqual(self.up(Gh(bad)).check(lambda: False), "compile failed")
+        self.assertEqual(self.helper_bytes(), OLD)
+        self.assertEqual(self.tests, [])
+
+    def test_self_test_failure_not_used(self):
+        self.assertEqual(self.up(Gh(b"x = 1\n"), "it stopped").check(lambda: False), "self-test failed")
+        self.assertEqual(self.helper_bytes(), OLD)
+        self.assertFalse(os.path.exists(self.helper + ".prev"))
+
+    def test_busy_waits(self):
+        gh = Gh(b"x = 2\n")
+        self.assertEqual(self.up(gh).check(lambda: True), "busy")
+        self.assertFalse(any(u.startswith(svc.GITHUB_RAW) for u in gh.fetched))
+        self.assertEqual(self.helper_bytes(), OLD)
+
+    def test_not_there_yet(self):
+        gh = Gh(b"x = 3\n", path="elsewhere/sbhelper.py")          # the file is not where we expect it
+        self.assertEqual(self.up(gh).check(lambda: False), "no manifest")
+        gh = Gh(b"x = 3\n")
+        gh.web[svc.GITHUB_API + svc.R11_REPO + "/commits/main"] = b"{}"
+        self.assertEqual(self.up(gh).check(lambda: False), "no manifest")
+        self.assertEqual(self.helper_bytes(), OLD)
+
+    def test_rolled_back_when_it_does_not_start_and_not_tried_again(self):
+        good = b"x = 4\n"
+        up = self.up(Gh(good))
+        children, now = [], [1000.0]
+
+        def popen(cmd, cwd):
+            children.append(Child(cmd, cwd))
+            return children[-1]
+        r = svc.Runner(self.dir, ["--port", "20011", "--room", "-1"], up, popen=popen, clock=lambda: now[0],
+                       source="r11")
+        r.tick()
+        with open(os.path.join(self.dir, svc.STATUS_FILE), "w") as f:
+            json.dump({"state": "idle", "version": 7, "pid": 1, "t": now[0]}, f)
+        now[0] += svc.CHECK_S + 1
+        with self.assertLogs("aether", "INFO") as logs:
+            r.tick()                                    # swapped and restarted
+            self.assertEqual(len(children), 2)
+            children[1].code = 1                        # the new one dies at once
+            now[0] += 1
+            r.tick()
+        self.assertEqual(self.helper_bytes(), OLD)
+        self.assertTrue(any("rolled back" in m and "it stopped (exit 1)" in m for m in logs.output), logs.output)
+        with open(os.path.join(self.dir, svc.SERVICE_STATUS)) as f:
+            st = json.load(f)
+        self.assertEqual((st["source"], st["result"], st["room"]), ("r11", "swapped", "-1"))
+        self.assertEqual(st["last_rollback"]["why"], "it stopped (exit 1)")
+        self.assertEqual(self.up(Gh(good)).check(lambda: False), "refused before")
+        self.assertEqual(self.helper_bytes(), OLD)
+
+    def test_rolled_back_when_silent(self):
+        up = self.up(Gh(b"x = 5\n"))
+        children, now = [], [1000.0]
+        r = svc.Runner(self.dir, [], up, popen=lambda c, cwd: children.append(Child(c, cwd)) or children[-1],
+                       clock=lambda: now[0], source="r11")
+        r.tick()
+        with open(os.path.join(self.dir, svc.STATUS_FILE), "w") as f:
+            json.dump({"state": "idle", "t": now[0]}, f)
+        now[0] += svc.CHECK_S + 1
+        r.tick()
+        now[0] += svc.HEALTH_S + 1
+        with self.assertLogs("aether", "WARNING") as logs:
+            r.tick()
+        self.assertEqual(self.helper_bytes(), OLD)
+        self.assertIn("it said nothing for %d s" % svc.HEALTH_S, "\n".join(logs.output))
+
+
+class SelfTest(unittest.TestCase):
+    """The self-test runs the candidate alone in a temporary folder on spare loopback ports."""
+
+    def test_good_helper_passes(self):
+        self.assertIsNone(svc.self_test(GOOD_HELPER, timeout=20))
+
+    def test_dead_helper_fails(self):
+        self.assertEqual(svc.self_test(DEAD_HELPER, timeout=20), "the self-test helper stopped (exit 4)")
+
+    def test_silent_helper_fails(self):
+        self.assertEqual(svc.self_test(SILENT_HELPER, timeout=1), "the self-test helper said nothing for 1 s")
+
+    def test_our_helper_passes(self):
+        """The real sbhelper.py, as a release would be checked, says idle alone on loopback."""
+        with open(os.path.join(SB_DIR, "sbhelper.py"), "rb") as f:
+            self.assertIsNone(svc.self_test(f.read(), timeout=30))
+
+
+class ServiceStatus(unittest.TestCase):
+    def test_status_command(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        with open(os.path.join(d, "sbhelper.py"), "wb") as f:
+            f.write(b"VERSION = 7\n")
+        with open(os.path.join(d, svc.ROUTES_STATUS), "w") as f:
+            json.dump({"ok": True, "last_check": 5.0}, f)
+        r = svc.Runner(d, svc.HELPER_ARGS, svc.Updater(d, fetch=lambda u: (_ for _ in ()).throw(OSError("off"))),
+                       popen=lambda c, cwd: Child(c, cwd), clock=lambda: 9.0)
+        r.tick()
+        with open(os.path.join(d, svc.STATUS_FILE), "w") as f:
+            json.dump({"state": "idle", "version": 7}, f)
+        r.next_check = 0
+        r.tick()
+        st = svc.service_status(d)
+        self.assertEqual(st["helper_version"], 7)
+        self.assertEqual(st["helper"]["state"], "idle")
+        self.assertEqual(st["routes"]["last_check"], 5.0)
+        self.assertEqual((st["service"]["result"], st["service"]["room"], st["service"]["source"]),
+                         ("no manifest", "-1", "aether"))
+        self.assertEqual(st["source"], "aether")
+        out = subprocess.check_output([sys.executable, os.path.join(HERE, "aether_service.py"), "status", "--dir", d])
+        self.assertEqual(json.loads(out.decode())["helper_version"], 7)
 
 
 PS = (shutil.which("pwsh") or shutil.which("powershell")) if os.name == "nt" else None

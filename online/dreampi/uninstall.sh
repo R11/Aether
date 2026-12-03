@@ -1,7 +1,7 @@
 #!/bin/bash
 # online/dreampi/uninstall.sh -- removes what install.sh added (sudo bash uninstall.sh [--dry-run]): our services
-# (aether-sbhelper, aether-routes), ~/aether-sbhelper/ and our [server:7926] / [server:199469] blocks (a dated backup
-# of netlink_config.ini is kept). A 7926 route or helper that is not ours (R11's switchboard) is left as it is.
+# (aether-sbhelper, aether-routes and its 15-minute timer), ~/aether-sbhelper/ and our [server:7926] /
+# [server:199469] blocks (a dated backup of netlink_config.ini is kept). A 7926 route or helper that is not ours (R11's switchboard) is left as it is.
 # DreamPi is restarted only when its routes changed and no call is up.
 set -euo pipefail
 
@@ -30,7 +30,7 @@ say() { echo "aether-uninstall: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
 # the guard first, or it would put the routes back
-for u in aether-routes.path aether-routes.service aether-sbhelper.service; do
+for u in aether-routes.timer aether-routes-check.service aether-routes.path aether-routes.service aether-sbhelper.service; do
     if [ -f "$UNITDIR/$u" ]; then
         do_ systemctl disable --now "$u" || true
         do_ rm -f "$UNITDIR/$u"

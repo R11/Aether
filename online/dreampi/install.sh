@@ -12,7 +12,10 @@
 #     for discs made then) repointed to the same helper. Other sections are left as they are; a dated backup is
 #     kept before each change;
 #   - aether-routes.service + aether-routes.path (root): put our blocks back at boot (before DreamPi) and whenever
-#     the file changes, since netlink.py rebuilds it from upstream's copy when upstream's version is newer.
+#     the file changes, since netlink.py rebuilds it from upstream's copy when upstream's version is newer;
+#   - aether-routes.timer (root): the same check every 15 minutes (aether-routes-check.service), which also restarts
+#     DreamPi when it put a route back and no call is up. Each check writes ~/aether-sbhelper/routes_status.json
+#     (the last check, the last time a route was put back), which the Card Manager's Aether Online setup shows.
 # Our helper also serves the companion page (room seats, live swaps) on http://<this Pi>:7969/, on its home-network
 # address only. DreamPi is restarted only when its routes changed and no call is up. uninstall.sh undoes all of it.
 set -euo pipefail
@@ -31,6 +34,8 @@ UNITDIR=${AETHER_UNITDIR:-/etc/systemd/system}
 UNIT=$UNITDIR/aether-sbhelper.service
 RUNIT=$UNITDIR/aether-routes.service
 PUNIT=$UNITDIR/aether-routes.path
+CUNIT=$UNITDIR/aether-routes-check.service
+TUNIT=$UNITDIR/aether-routes.timer
 PY=${AETHER_PYTHON:-/usr/bin/python3}
 CONFIG=${AETHER_CONFIG:-}
 if [ -z "$CONFIG" ]; then
@@ -115,7 +120,7 @@ After=local-fs.target
 [Service]
 Type=oneshot
 TimeoutStartSec=30
-ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG
+ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG --status $DEST/routes_status.json
 
 [Install]
 WantedBy=multi-user.target
@@ -130,8 +135,34 @@ Unit=aether-routes.service
 [Install]
 WantedBy=multi-user.target
 "
-if [ "$DRY" = 1 ]; then say "would write $RUNIT and $PUNIT (ensure-routes $CONFIG --backup$OLDFLAG)"
-else printf '%s' "$RUNIT_TEXT" > "$RUNIT"; printf '%s' "$PUNIT_TEXT" > "$PUNIT"; fi
+# the watchdog: the same check every 15 minutes; not ordered against DreamPi (the boot unit is Before=dreampi, and a
+# restart of DreamPi from inside it would wait on itself), so this one may restart DreamPi when it put a route back
+CUNIT_TEXT="[Unit]
+Description=Aether Online: check the dial-code routes in $CONFIG
+
+[Service]
+Type=oneshot
+TimeoutStartSec=60
+ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG --status $DEST/routes_status.json --restart-if-idle
+"
+TUNIT_TEXT="[Unit]
+Description=Aether Online: check the dial-code routes every 15 minutes
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=15min
+Unit=aether-routes-check.service
+
+[Install]
+WantedBy=timers.target
+"
+if [ "$DRY" = 1 ]; then
+    say "would write $RUNIT and $PUNIT (ensure-routes $CONFIG --backup$OLDFLAG)"
+    say "would write $TUNIT and $CUNIT (the same check every 15 minutes; DreamPi restarted only if a route was put back and no call is up)"
+else
+    printf '%s' "$RUNIT_TEXT" > "$RUNIT"; printf '%s' "$PUNIT_TEXT" > "$PUNIT"
+    printf '%s' "$CUNIT_TEXT" > "$CUNIT"; printf '%s' "$TUNIT_TEXT" > "$TUNIT"
+fi
 
 # 4. the routes now
 CHANGED=0
@@ -155,6 +186,7 @@ dreampi_busy() {
 do_ systemctl daemon-reload
 do_ systemctl enable aether-routes.service
 do_ systemctl enable --now aether-routes.path
+do_ systemctl enable --now aether-routes.timer
 if [ "$SHARED" = 0 ]; then
     do_ systemctl enable aether-sbhelper.service
     do_ systemctl restart aether-sbhelper.service

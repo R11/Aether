@@ -5,15 +5,27 @@
   python3 aether_service.py manifest                     rewrite ../sbhelper/RELEASE.json from ../sbhelper/sbhelper.py
   python3 aether_service.py add-dial-code CONFIG         add the [server:7926] block to a netlink_config.ini
   python3 aether_service.py remove-dial-code CONFIG [--backup]   our blocks out again (the file as it was before)
-  python3 aether_service.py ensure-routes CONFIG [--old] [--backup] [--dry-run]
+  python3 aether_service.py ensure-routes CONFIG [--old] [--backup] [--dry-run] [--status FILE] [--restart-if-idle]
                                                          our routes in place (a DreamPi's routes service runs it at
-                                                         boot and whenever netlink.py rewrites the file); prints
-                                                         helper=ours|shared|refuse, port=N, then what it does
+                                                         boot and whenever netlink.py rewrites the file, its timer
+                                                         every 15 minutes); prints helper=ours|shared|refuse, port=N,
+                                                         then what it does. --status: the last check and the last
+                                                         route put back, as JSON; --restart-if-idle: DreamPi is
+                                                         restarted when a route was put back and no call is up
+  python3 aether_service.py status [--dir DIR]           what the Card Manager's setup shows, as JSON
 
 run starts the helper, starts it again if it stops, and once an hour reads RELEASE.json on GitHub. A new sbhelper.py
 is downloaded, checked against the manifest's SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
 helper is restarted only while its status file (sbhelper_status.json) says idle, never in a call or a game. A new
-helper that stops, or says nothing for HEALTH_S seconds, is rolled back, and that release is not tried again.
+helper that stops, or says nothing for HEALTH_S seconds, is rolled back (and why is logged), and that release is not
+tried again. Each check is written to aether_service_status.json.
+
+Where updates come from (run --source, else the one word in update_source beside this file, else "aether"):
+  aether  this repository's RELEASE.json (above). The default.
+  r11     R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), for once Aether pins his helper;
+          not used until then. A new file is used only when its git blob SHA matches the one GitHub's API gives for
+          that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
+          spare loopback ports, it must say idle within SELFTEST_S seconds.
 Python 3.5+, stdlib only.
 """
 import argparse
@@ -22,10 +34,13 @@ import json
 import logging
 import logging.handlers
 import os
+import py_compile
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -35,6 +50,17 @@ HELPER_URL = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/sb
 HELPER = "sbhelper.py"
 STATUS_FILE = "sbhelper_status.json"     # written by sbhelper.py beside its state file
 REFUSED = "sbhelper.refused"             # the SHA-256 of a release that was rolled back
+SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Card Manager's setup reads it)
+ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
+SOURCE_FILE = "update_source"            # one word beside this file: aether (default) or r11
+SOURCES = ("aether", "r11")
+# R11's switchboard helper: the source for once Aether pins his helper (off until then; confirm the path at the pin)
+R11_REPO = "R11/switchboard"
+R11_BRANCH = "main"
+R11_HELPER_PATH = "helper/sbhelper.py"
+GITHUB_API = "https://api.github.com/repos/"
+GITHUB_RAW = "https://raw.githubusercontent.com/"
+SELFTEST_S = 20
 CHECK_S = 3600
 HEALTH_S = 30
 BACKOFF_S = 5
@@ -118,22 +144,177 @@ class Updater:
         if sha256(data) != m["sha256"]:
             log.warning("update: %s does not match the manifest's SHA-256: not used", m["url"])
             return "sha mismatch"
+        return self.swap(data, m["version"])
+
+    def swap(self, data, version):
         old = read_file(self.path)
         if old is not None:
             write_file(self.path + ".prev", old)
         write_file(self.path, data)
-        log.info("update: sbhelper.py version %s in place (the previous one is sbhelper.py.prev)", m["version"])
+        log.info("update: sbhelper.py version %s in place (the previous one is sbhelper.py.prev)", version)
         return "swapped"
 
-    def rollback(self):
+    def rollback(self, why="it did not come up"):
         prev = read_file(self.path + ".prev")
         if prev is None:
+            log.warning("update: the new helper failed (%s) and there is no sbhelper.py.prev to go back to", why)
             return False
         bad = read_file(self.path) or b""
         write_file(os.path.join(self.dir, REFUSED), sha256(bad).encode() + b"\n")
         write_file(self.path, prev)
-        log.warning("update: the new helper did not come up: sbhelper.py rolled back")
+        log.warning("update: the new helper failed (%s): sbhelper.py rolled back", why)
         return True
+
+    def refused(self, data):
+        r = read_file(os.path.join(self.dir, REFUSED))
+        return bool(r) and r.decode("ascii", "replace").strip() == sha256(data)
+
+
+def git_blob_sha(data):
+    """git's object id of a file (GitHub's contents API calls it sha): sha1 of b"blob <length>\\0" + its bytes."""
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+
+
+def compiles(data):
+    """None when the bytes compile as Python, else why not."""
+    d = tempfile.mkdtemp(prefix="aether-compile-")
+    try:
+        p = os.path.join(d, HELPER)
+        write_file(p, data)
+        py_compile.compile(p, cfile=os.path.join(d, "x.pyc"), doraise=True)
+        return None
+    except py_compile.PyCompileError as e:
+        lines = str(e.msg).strip().splitlines()
+        return lines[-1] if lines else "it does not compile"
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def self_test(data, timeout=SELFTEST_S, popen=None, clock=time.time, sleep=time.sleep):
+    """None when the helper, started alone in a temporary folder on spare loopback ports (no lobby, no companion page,
+    no games), says idle in its status file within `timeout` seconds; else why not. The running helper is not touched
+    (never a connection to its port: the dial code's handler is transparent, so that would look like a call)."""
+    d = tempfile.mkdtemp(prefix="aether-selftest-")
+    child = None
+    try:
+        p = os.path.join(d, HELPER)
+        write_file(p, data)
+        cmd = [sys.executable, "-u", p, "--host", "127.0.0.1", "--port", "0", "--udp-host", "127.0.0.1",
+               "--udp-port", "0", "--web-port", "0", "--lobby", "off", "--lobby-return", "off",
+               "--lan-addr", "127.0.0.1", "--stun", "127.0.0.1:9", "--matchmaker", "http://127.0.0.1:9/",
+               "--player-file", os.path.join(d, "netlink_player.txt"), "--state-file", os.path.join(d, "state.json"),
+               "--games", d, "--mister-cmd", os.path.join(d, "no-mister"), "--mgl-dir", d]
+        child = (popen or (lambda c, cwd: spawn(c, cwd, log=False)))(cmd, d)
+        until = clock() + timeout
+        st_path = os.path.join(d, STATUS_FILE)
+        while True:
+            st = read_json(st_path)
+            if st and st.get("state") == "idle":
+                return None
+            code = child.poll()
+            if code is not None:
+                return "the self-test helper stopped (exit %s)" % code
+            if clock() >= until:
+                return "the self-test helper said nothing for %d s" % timeout
+            sleep(0.2)
+    finally:
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+        shutil.rmtree(d, ignore_errors=True)
+
+
+class R11Updater(Updater):
+    """R11's helper from his repository's main branch, verified before it is used: the file's git blob SHA must match
+    the commit's (GitHub's API), it must compile, and it must pass self_test. Off until Aether pins his helper."""
+
+    def __init__(self, folder, fetch=fetch, repo=R11_REPO, path=R11_HELPER_PATH, branch=R11_BRANCH,
+                 selftest=self_test):
+        Updater.__init__(self, folder, GITHUB_API + repo + "/commits/" + branch, fetch)
+        self.repo, self.file, self.branch, self.selftest = repo, path, branch, selftest
+
+    def _json(self, url):
+        return json.loads(self.fetch(url).decode("utf-8"))
+
+    def check(self, busy):
+        try:
+            commit = str(self._json(self.url).get("sha", ""))
+            if not re.fullmatch(r"[0-9a-f]{40}", commit):
+                raise ValueError("no commit sha")
+            meta = self._json("%s%s/contents/%s?ref=%s" % (GITHUB_API, self.repo, self.file, commit))
+            blob = str(meta.get("sha", ""))
+            if not re.fullmatch(r"[0-9a-f]{40}", blob):
+                raise ValueError("no blob sha for %s" % self.file)
+        except (OSError, ValueError, AttributeError) as e:
+            log.info("update: R11's %s on %s not found (%s)", self.file, self.branch, e)
+            return "no manifest"
+        if blob == git_blob_sha(read_file(self.path) or b""):
+            return "current"
+        if busy():
+            log.info("update: R11's %s at %s waits: the helper is in a call or a game", self.file, commit[:7])
+            return "busy"
+        raw = "%s%s/%s/%s" % (GITHUB_RAW, self.repo, commit, self.file)
+        try:
+            data = self.fetch(raw)
+        except OSError as e:
+            log.info("update: download of %s failed (%s)", raw, e)
+            return "download failed"
+        if git_blob_sha(data) != blob:
+            log.warning("update: %s does not match commit %s's blob %s: not used", raw, commit[:7], blob[:7])
+            return "blob mismatch"
+        if self.refused(data):
+            return "refused before"
+        why = compiles(data)
+        if why:
+            log.warning("update: R11's %s at %s does not compile (%s): not used", self.file, commit[:7], why)
+            return "compile failed"
+        why = self.selftest(data)
+        if why:
+            log.warning("update: R11's %s at %s failed its self-test (%s): not used", self.file, commit[:7], why)
+            return "self-test failed"
+        return self.swap(data, "R11 %s" % commit[:7])
+
+
+def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):
+    return R11Updater(folder, fetch=fetch) if source == "r11" else Updater(folder, manifest_url, fetch)
+
+
+def configured_source(folder, arg=None):
+    """--source, else update_source beside this file, else aether. Anything unknown is aether."""
+    s = arg
+    if not s:
+        raw = read_file(os.path.join(folder, SOURCE_FILE))
+        s = raw.decode("ascii", "replace").strip().lower() if raw else ""
+    return s if s in SOURCES else "aether"
+
+
+def room_of(args):
+    for i, a in enumerate(args):
+        if a == "--room" and i + 1 < len(args):
+            return args[i + 1]
+        if a.startswith("--room="):
+            return a.split("=", 1)[1]
+    return "-1"
+
+
+def read_json(path):
+    raw = read_file(path)
+    try:
+        v = json.loads(raw.decode("utf-8")) if raw else None
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def write_json(path, obj):
+    try:
+        write_file(path, (json.dumps(obj, indent=1, sort_keys=True) + "\n").encode())
+    except OSError as e:
+        log.warning("cannot write %s: %s", path, e)
 
 
 def helper_status_path(folder, args):
@@ -149,8 +330,8 @@ def helper_status_path(folder, args):
 
 
 class Runner:
-    def __init__(self, folder, args, updater, popen=None, clock=time.time, interval=CHECK_S):
-        self.dir, self.args, self.updater = folder, list(args), updater
+    def __init__(self, folder, args, updater, popen=None, clock=time.time, interval=CHECK_S, source="aether"):
+        self.dir, self.args, self.updater, self.source = folder, list(args), updater, source
         self.popen = popen or spawn
         self.clock, self.interval = clock, interval
         self.status_path = helper_status_path(folder, self.args)
@@ -159,6 +340,17 @@ class Runner:
         self.next_check = clock() + 60          # first check a minute after start
         self.pending = False                    # a new helper is in place; restart when idle
         self.health_until = None                # after an update's restart: until it says it is up
+
+    def write_status(self, result=None, rollback=None):
+        """aether_service_status.json: where updates come from, the last check and what it found, the last rollback."""
+        path = os.path.join(self.dir, SERVICE_STATUS)
+        st = read_json(path) or {}
+        st.update({"source": self.source, "args": self.args, "room": room_of(self.args)})
+        if result is not None:
+            st.update({"last_check": self.clock(), "result": result})
+        if rollback is not None:
+            st["last_rollback"] = {"t": self.clock(), "why": rollback}
+        write_json(path, st)
 
     def status(self):
         raw = read_file(self.status_path)
@@ -209,9 +401,12 @@ class Runner:
         if self.health_until is not None:
             st = self.status()
             if not self.alive() or (now >= self.health_until and not (st and st.get("t", 0) >= self.started)):
+                why = ("it stopped (exit %s)" % self.child.poll() if not self.alive() else
+                       "it said nothing for %d s" % HEALTH_S)
                 self.health_until = None
                 self.stop()
-                if self.updater.rollback():
+                self.write_status(rollback=why)
+                if self.updater.rollback(why):
                     self.start()
                     return
             elif st and st.get("t", 0) >= self.started:
@@ -230,8 +425,11 @@ class Runner:
             return
         if now >= self.next_check:
             self.next_check = now + self.interval
-            if not self.pending and self.updater.check(self.busy) == "swapped":
-                self.pending = True
+            if not self.pending:
+                res = self.updater.check(self.busy)
+                self.write_status(result=res)
+                if res == "swapped":
+                    self.pending = True
         if self.pending and not self.busy():
             self.pending = False
             log.info("update: restarting the helper")
@@ -310,16 +508,19 @@ def setup_logging(folder):
         root.addHandler(sh)
 
 
-def run(folder, args, manifest_url):
+def run(folder, args, manifest_url, source=None):
     setup_logging(folder)
-    r = Runner(folder, args or HELPER_ARGS, Updater(folder, manifest_url))
+    source = configured_source(folder, source)
+    r = Runner(folder, args or HELPER_ARGS, updater_for(source, folder, manifest_url), source=source)
+    r.write_status()
     stop = []
 
     def on_signal(*_):
         stop.append(1)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, on_signal)
-    log.info("aether service in %s; updates from %s every %d s", folder, manifest_url, CHECK_S)
+    log.info("aether service in %s; updates from %s every %d s", folder,
+             manifest_url if source == "aether" else "R11's %s (%s)" % (R11_HELPER_PATH, R11_REPO), CHECK_S)
     try:
         while not stop:
             r.tick()
@@ -498,6 +699,61 @@ def ensure_routes(path, keep_old=None, backup=False, dry=False):
     return plan
 
 
+def run_cmd(cmd):
+    """(exit code, stdout); 127 when the command is not there."""
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+        return p.returncode, p.stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ""
+
+
+def dreampi_busy(run=run_cmd):
+    """install.sh's dreampi_busy: pppd up, or DreamPi's process holding a TCP connection or a UDP socket."""
+    if run(["pgrep", "-x", "pppd"])[0] == 0:
+        return True
+    pid = run(["systemctl", "show", "-p", "MainPID", "--value", "dreampi"])[1].strip()
+    if not pid or pid == "0":
+        return False
+    for cmd in (["ss", "-Htnp", "state", "established"], ["ss", "-Hunp"]):
+        if ("pid=%s," % pid) in run(cmd)[1]:
+            return True
+    return False
+
+
+def restart_dreampi_if_idle(run=run_cmd):
+    """DreamPi reads its routes when it starts: restarted after a route was put back, only when it runs and is idle."""
+    if run(["systemctl", "is-active", "--quiet", "dreampi"])[0] != 0:
+        return "not running"
+    if dreampi_busy(run):
+        return "call up"
+    return "restarted" if run(["systemctl", "restart", "dreampi.service"])[0] == 0 else "restart failed"
+
+
+def write_routes_status(path, plan, restart=None, clock=time.time):
+    """routes_status.json: the last check, and the last time a route was put back (what, and DreamPi's restart)."""
+    st = read_json(path) or {}
+    now = clock()
+    st.update({"last_check": now, "helper": plan["helper"], "ok": plan["helper"] != "refuse"})
+    if plan["changes"]:
+        st.update({"last_restore": now, "restored": plan["changes"]})
+        if restart is not None:
+            st["restart"] = restart
+    write_json(path, st)
+    return st
+
+
+def service_status(folder):
+    """What the Card Manager's setup shows: the helper's version and state, the last update check, the routes."""
+    data = read_file(os.path.join(folder, HELPER)) or b""
+    v = re.search(br"(?m)^VERSION = (\d+)", data)
+    return {"helper_version": int(v.group(1)) if v else None,
+            "helper": read_json(os.path.join(folder, STATUS_FILE)),
+            "service": read_json(os.path.join(folder, SERVICE_STATUS)),
+            "routes": read_json(os.path.join(folder, ROUTES_STATUS)),
+            "source": configured_source(folder)}
+
+
 def add_dial_code(path):
     """[server:7926] once (and a 199469 of ours repointed to the same helper). False when nothing changed."""
     return ensure_routes(path)["data"] is not None
@@ -539,6 +795,10 @@ def main(argv=None):
     r = sub.add_parser("run")
     r.add_argument("--dir", default=here)
     r.add_argument("--manifest", default=MANIFEST_URL)
+    r.add_argument("--source", choices=SOURCES, help="where updates come from (default: the word in %s beside this "
+                   "file, else aether)" % SOURCE_FILE)
+    st = sub.add_parser("status")
+    st.add_argument("--dir", default=here)
     sub.add_parser("manifest")
     sub.add_parser("add-dial-code").add_argument("config")
     rm = sub.add_parser("remove-dial-code")
@@ -549,9 +809,15 @@ def main(argv=None):
     e.add_argument("--old", action="store_true", help="keep [server:%s] too (repointed to the helper)" % OLD_CODE)
     e.add_argument("--backup", action="store_true", help="a dated copy of the file before a change")
     e.add_argument("--dry-run", action="store_true")
+    e.add_argument("--status", help="write the last check and the last route put back to this JSON file")
+    e.add_argument("--restart-if-idle", action="store_true",
+                   help="restart DreamPi when a route was put back and no call is up (the 15-minute timer)")
     a = ap.parse_args(argv)
     if a.cmd == "run":
-        return run(os.path.abspath(a.dir), helper_args, a.manifest)
+        return run(os.path.abspath(a.dir), helper_args, a.manifest, a.source)
+    if a.cmd == "status":
+        print(json.dumps(service_status(os.path.abspath(a.dir)), sort_keys=True))
+        return 0
     if a.cmd == "manifest":
         print(json.dumps(write_manifest(os.path.join(os.path.dirname(here), "sbhelper"))))
         return 0
@@ -566,6 +832,12 @@ def main(argv=None):
             print("note: %s" % n)
         if plan.get("backup"):
             print("backup: %s" % plan["backup"])
+        restart = None
+        if a.restart_if_idle and plan["changes"] and not a.dry_run:
+            restart = restart_dreampi_if_idle()
+            print("dreampi: %s" % restart)
+        if a.status and not a.dry_run:
+            write_routes_status(a.status, plan, restart)
         if not plan["changes"] and plan["helper"] != "refuse":
             print("unchanged: %s has our routes" % a.config)
         return 3 if plan["helper"] == "refuse" else 0
