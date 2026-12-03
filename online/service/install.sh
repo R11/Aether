@@ -44,7 +44,7 @@ case "$OS" in
     *) echo "$OS: use install.ps1 on Windows" >&2; exit 1 ;;
 esac
 DEST=$HOME_U/aether-sbhelper
-ARGS="--host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 0"
+ARGS="--host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 7969 --web-host auto"
 
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }

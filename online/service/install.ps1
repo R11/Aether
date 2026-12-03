@@ -27,7 +27,7 @@ $Exe = & $Python -c "import sys; print(sys.executable) if sys.version_info >= (3
 if ($LASTEXITCODE -ne 0 -or -not $Exe) { throw "$Python is not Python 3.5 or newer (the Store's python alias does not count: install python.org's)" }
 $Pyw = Join-Path (Split-Path $Exe) "pythonw.exe"
 if (-not (Test-Path $Pyw)) { $Pyw = $Exe }
-$Arg = "-u `"$Dest\aether_service.py`" run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 0"
+$Arg = "-u `"$Dest\aether_service.py`" run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 7969 --web-host auto"
 $Config = if ($NetlinkDir) { Join-Path $NetlinkDir "netlink_config.ini" } else { "" }
 
 if ($DryRun) {

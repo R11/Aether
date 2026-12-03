@@ -1,4 +1,5 @@
 """online/sbhelper/test_aether.py -- Aether's changes to our sbhelper variant."""
+import json
 import os
 import shutil
 import socket
@@ -127,6 +128,75 @@ class LoadHold(unittest.TestCase):
             p.terminate()
             out = p.communicate(timeout=10)[0].decode(errors="replace")
         self.assertIn("(Aether) the call is held 7 s through the boot", out)
+
+
+os.environ.setdefault("SBHELPER_UNDER_TEST", os.path.abspath(sbhelper.__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests"))
+import test_web  # noqa: E402
+NODE = shutil.which("node")
+
+
+def render_room(state):
+    """The companion page's own renderRoom() run by node on a state the helper served: the room's HTML."""
+    page = sbhelper.COMPANION_HTML
+    js = page[page.index("<script>") + 8:page.rindex("</script>")]
+    stub = ("const document = {getElementById: () => ({}), addEventListener() {}};" + chr(10) +
+            "const window = {scrollTo() {}}; const fetch = () => new Promise(() => {});" + chr(10))
+    run = chr(10) + "S = %s; process.stdout.write(renderRoom(S.room));" % json.dumps(state) + chr(10)
+    d = tempfile.mkdtemp()
+    try:
+        f = os.path.join(d, "page.js")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(stub + js + run)
+        return subprocess.check_output([NODE, f], timeout=30).decode("utf-8")
+    finally:
+        shutil.rmtree(d)
+
+
+@unittest.skipUnless(NODE, "node is needed to run the page's script")
+class CompanionLive(test_web.Page):
+    """The host's live swaps from a phone while the lockstep game plays: Move on a watcher and a player, Watch, a
+    guest's Ask for a seat mid-game, and the host's Give; the page's own script renders each from the served state."""
+
+    playing = test_web.LiveSwaps.playing
+    runs = test_web.LiveSwaps.runs
+
+    def test_host_and_guest_pages_mid_game(self):
+        (a, b, c, d), (wa, wb, wc, wd) = self.playing(("A", "B", "C", "D"))
+        self.runs(10)
+        st = self.get(wa)
+        r = st["room"]
+        self.assertTrue(r["live"])
+        self.assertFalse(r["can_ask"])                       # the host moves; it does not ask
+        h = render_room(st)
+        self.assertIn("Move a player to change ports now.", h)
+        self.assertEqual(h.count(">Move</button>"), 4)       # every seated player can be moved
+        self.assertEqual(self.do(wa, op="seat", player=b.hid.hex(), seat=None)[0], 200)     # B to watching
+        self.runs(10)
+        h = render_room(self.get(wa))
+        self.assertIn("Watching (1)", h)
+        self.assertEqual(h.count(">Move</button>"), 4)       # three seated, and B among the watchers
+        sb_ = self.get(wb)
+        self.assertTrue(sb_["room"]["can_ask"])
+        hb = render_room(sb_)
+        self.assertIn("Ask for P2", hb)                      # B asks mid-game for the seat it left
+        self.assertEqual(self.do(wb, op="request", seat=2)[0], 200)
+        self.advance(1.0)
+        ha = render_room(self.get(wa))
+        self.assertIn("Give P2", ha)
+        self.assertIn("ASKS FOR P2", ha)
+        hb = render_room(self.get(wb))
+        self.assertIn("Withdraw ask", hb)
+        self.assertEqual(self.do(wa, op="grant", player=b.hid.hex(), yes=True)[0], 200)
+        self.runs(10)
+        self.assertEqual(self.seat_names(wa)[:4], ["A", "B", "C", "D"])
+        self.assertEqual(a.ls.relay.ports[1], 1)
+
+    def test_aether_look(self):
+        page = sbhelper.COMPANION_HTML
+        self.assertIn("<title>Aether Online</title>", page)
+        self.assertIn('name="viewport" content="width=device-width, initial-scale=1"', page)
+        self.assertNotIn("SATURN ONLINE", page)
 
 
 if __name__ == "__main__":

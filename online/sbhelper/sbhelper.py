@@ -7530,6 +7530,7 @@ class Companion:
                "used": game_seats(r.title)[0] if r.game else ROOM_SEATS_MAX,
                "not_loaded": [R.name_of(h, r) for h in (R.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else [])],
                "live": bool(live and host), "in_game": sorted(h.hex() for h in live[3]) if live else [],
+               "can_ask": not host and (r.phase == PH_IDLE or bool(live)),   # (Aether) a guest asks mid-game too
                "switching": bool(host and R.switching and R.switching[0] == r.rid)}
         if host:
             for g, fl, t in self.H.room_rows():
@@ -7905,15 +7906,16 @@ class Web:
 COMPANION_HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Saturn Online</title>
+<title>Aether Online</title>
+<meta name="theme-color" content="#0a1438">
 <style>
-:root{--bg:#10131c;--card:#1b2030;--line:#2c3348;--fg:#e8ecf5;--dim:#8b93a8;--acc:#3d7eff;--ok:#2fb36b;--warn:#e0a526;--bad:#e0524c}
+:root{--bg:#0a1438;--card:rgba(8,12,26,.72);--line:#24345e;--fg:#e8eef8;--dim:#93a6c8;--acc:#409cff;--hi:#78c8ff;--ok:#2fb36b;--warn:#e0a526;--bad:#e0524c}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:760px;margin:0 auto;padding:12px 12px 40px}
+body{margin:0;min-height:100vh;background:linear-gradient(180deg,#1c3c8c 0,#0a1438 420px) fixed,var(--bg);color:var(--fg);font:17px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:760px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 40px max(12px,env(safe-area-inset-left))}
 header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:4px 0 12px}
 header>div:first-child{flex:1 1 0;min-width:0}.me{flex:none;max-width:45%}
-h1{font-size:22px;margin:0;letter-spacing:.04em}
+h1{font-size:22px;margin:0;letter-spacing:.12em;line-height:1.05}h1 small{display:block;font-size:12px;letter-spacing:.32em;color:var(--hi)}
 h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 10px}
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
 .me{text-align:right}.me b{font-size:19px}
@@ -7955,7 +7957,7 @@ footer{color:var(--dim);font-size:13px;margin-top:16px}
 .off{opacity:.55}
 </style></head>
 <body><main>
-<header><div><h1>SATURN ONLINE</h1><div class="where" id="where"></div></div><div class="me" id="me"></div></header>
+<header><div><h1>AETHER<small>ONLINE</small></h1><div class="where" id="where"></div></div><div class="me" id="me"></div></header>
 <div id="toast" class="toast" hidden></div>
 <div id="app"><section><div class="empty">Connecting to your helper...</div></section></div>
 <footer>This page comes from your own Saturn's helper and acts as you. Anyone on your home network can open it; it is not reachable from the internet.</footer>
@@ -8029,6 +8031,10 @@ function seatRow(r, s, host) {
   h += `</div><div class="btns">`;
   if (target) h += `<button class="pri"${attrs}>Here</button>`;
   else if (r.live && host && filled && !sel) h += `<button data-sel="${esc(s.id)}">Move</button>`;
+  else if (r.can_ask && r.phase !== "idle" && !mine) {
+    if (r.my_request === s.seat) h += btn("Withdraw ask", {op: "request", seat: null}, "no");
+    else if (s.port !== "off" && !out) h += btn("Ask for P" + s.seat, {op: "request", seat: s.seat});
+  }
   else if (r.phase === "idle" && !(sel && host)) {
     if (host && filled) h += `<button data-sel="${esc(s.id)}">Move</button>`;
     else if (host) h += "";
@@ -8092,7 +8098,7 @@ function renderRoom(r) {
   const expand = showOpen || (host && sel);
   let open = 0;
   for (const s of r.seats) {
-    if (s.id || expand) h += seatRow(r, s, host);
+    if (s.id || expand || (r.can_ask && r.phase !== "idle" && s.port === "now")) h += seatRow(r, s, host);
     else if (s.seat <= r.used) open++;
   }
   if (!expand && open) h += `<div class="bar"><button data-ui="open">+ ${open} open seat${open === 1 ? "" : "s"}</button></div>`;

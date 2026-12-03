@@ -13,7 +13,8 @@
 #     kept before each change;
 #   - aether-routes.service + aether-routes.path (root): put our blocks back at boot (before DreamPi) and whenever
 #     the file changes, since netlink.py rebuilds it from upstream's copy when upstream's version is newer.
-# DreamPi is restarted only when its routes changed and no call is up. uninstall.sh undoes all of it.
+# Our helper also serves the companion page (room seats, live swaps) on http://<this Pi>:7969/, on its home-network
+# address only. DreamPi is restarted only when its routes changed and no call is up. uninstall.sh undoes all of it.
 set -euo pipefail
 
 DRY=0
@@ -75,6 +76,7 @@ do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
 
 # 2. our helper's service, or none beside the shared one
 if [ "$SHARED" = 1 ]; then
+    say "companion page: the shared helper's own (ours is not run)"
     if [ -f "$UNIT" ]; then
         do_ systemctl disable --now aether-sbhelper.service
         do_ rm -f "$UNIT"
@@ -89,14 +91,18 @@ Wants=network-online.target
 [Service]
 User=$U
 WorkingDirectory=$DEST
-ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room -1 --web-port 0
+ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room -1 --web-port 7969 --web-host auto
 Restart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 "
-    if [ "$DRY" = 1 ]; then say "would write $UNIT (--port $PORT --udp-port $PORT --room -1)"
+    # the companion page (the host's seats, live swaps, requests): sbhelper serves it only on a home-network address
+    LAN=$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import sbhelper; print(sbhelper.lan_address() or "")'         "$(dirname "$SB")" 2>/dev/null || true)
+    if [ -n "$LAN" ]; then say "companion page: http://$LAN:7969/ (home network only; never a public address)"
+    else say "companion page: off until this Pi has a home-network address (port 7969; never a public address)"; fi
+    if [ "$DRY" = 1 ]; then say "would write $UNIT (--port $PORT --udp-port $PORT --room -1 --web-port 7969 --web-host auto)"
     else printf '%s' "$UNIT_TEXT" > "$UNIT"; fi
 fi
 

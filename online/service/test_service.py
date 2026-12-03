@@ -555,6 +555,24 @@ class DialCode(unittest.TestCase):
         self.assertEqual(os.stat(self.ini).st_ino, before.st_ino)
 
 
+class CompanionPage(unittest.TestCase):
+    """The service runs the helper with the companion page on 7969, served on a home-network address only."""
+
+    def test_service_args(self):
+        a = sb.build_parser().parse_args(svc.HELPER_ARGS)
+        self.assertEqual((a.web_port, a.web_host, a.room, a.port), (7969, "auto", "-1", 20011))
+
+    def test_never_a_public_or_any_address(self):
+        for ip in ("0.0.0.0", "8.8.8.8", "100.64.1.2", "203.0.113.5", "::"):
+            self.assertFalse(sb.web_host_ok(ip), ip)
+        for ip in ("192.168.50.96", "10.0.0.5", "172.16.3.4"):
+            self.assertTrue(sb.web_host_ok(ip), ip)
+        self.assertFalse(sb.web_client_ok("8.8.8.8"))
+        self.assertFalse(sb.web_hostname_ok("evil.example.com"))
+        ip = sb.lan_address()
+        self.assertTrue(ip is None or sb.web_host_ok(ip), ip)
+
+
 def bash():
     for b in ([r"C:\Program Files\Git\bin\bash.exe"] if os.name == "nt" else []) + ["bash"]:
         try:
@@ -660,14 +678,17 @@ class Installers(unittest.TestCase):
         ini = self.dreampi()
         out = self.dry_run_changes_nothing()
         self.assertIn("would: add [server:7926] -> 127.0.0.1:20011", out)
+        self.assertRegex(out, r"companion page: (http://(10|127|172|192)\.[0-9.]+:7969/ \(home network only|off until)")
+        self.assertIn("--web-port 7969 --web-host auto", out)
         rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
         self.assertEqual(rc, 0, out)
+        self.assertIn("companion page: ", out)
         dest = os.path.join(self.home, "aether-sbhelper")
         for n in ("sbhelper.py", "aether_service.py"):
             self.assertTrue(os.path.isfile(os.path.join(dest, n)), n)
         unit = self.unit("aether-sbhelper.service")
-        self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 0",
-                      unit)
+        self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 "
+                      "--web-port 7969 --web-host auto", unit)
         self.assertIn("User=pi", unit)
         self.assertIn("ensure-routes %s --backup\n" % posix(ini), self.unit("aether-routes.service"))
         self.assertIn("Before=dreampi.service", self.unit("aether-routes.service"))
