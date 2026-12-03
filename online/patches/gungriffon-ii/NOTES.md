@@ -92,7 +92,12 @@ in the helper is width-generic. Without the entry the helper relays the disc and
   - menus at one exchange a field, the config stream (runs - menu exchanges = 56), the battle at one exchange every
     3 fields (20 a second);
   - the battle on screen, each console on its own pilot: SAT2's pilot left the combat area, SAT1 got MISSION
-    COMPLETE and COMBAT RESULT: WINNER; the helpers' bundle digests equal at all 9 checkpoints, 0 desyncs (host);
+    COMPLETE and COMBAT RESULT: WINNER; the helpers' bundle digests equal at all 9 checkpoints, 0 desyncs (host; the
+    detector itself is not yet proven to fire on G5: the `--mutate` self-test has not run);
+  - the encoding's assumptions measured: the menu words' unused low bits read 7 in every one of 5,302 and 5,307 menu
+    exchanges (`G5_MENU_LOW`), presses bits 2..0 and held bit 2 never set over 510 and 496 battle exchanges;
+  - the game's own reset (ROBSYS 0x060140E8: SYS_CHGSYSCK, then SMPC 0x18) is armed by the console's Reset button
+    (SMPC SR bit 0x10 three times, 0x0600E848-0x0600E868), not by the pad: A+B+C+Start is left to the helper;
   - found and fixed on the way: the hello runs masked, where the wait's resend clock (a poll count) was far too slow,
     so a lost bundle was never asked for again (r1); the battle program reprograms the SH-2 FRT, so the FRC alone is
     no clock either (r2): the wait now counts fields from the VBL, else the FRC, else polls; the program loads keep
@@ -113,7 +118,9 @@ in the helper is width-generic. Without the entry the helper relays the disc and
   every time (rx errors 0, digests equal), but 3DD's fix (drain the FIFO in the masked read loop) is not done.
 - Not run on the rig yet: a long run, quit both ways, the line drop (MODELED in the scratch kit: DCD low), the
   desync self-test (`--mutate`: the check word on one console must raise the host's desync count).
-- The menu words' unused low bits are rebuilt as 7 (`G5_MENU_LOW`); the rig records what the game leaves there
-  (`g5.menu_low_or/and`), not yet read back. The poll-count clock's rate (`g5.polls`) is not yet calibrated.
+- The poll-count clock's rate (`g5.polls`) is not yet calibrated (the VBL and FRC clocks come first).
+- The next run also peeks F838 (counted at every entry of Joe's VBL service, before its F800 test) and F814 (after
+  the service): F838 frozen = Joe's ISR is not entered at all; F838 moving with F814 frozen = his gate. The two need
+  different fixes; none is made until that run says which.
 - Real hardware: not run.
 - Inherited from G5, not audited here: the gameplay desync rows, backup RAM ("read-only controls"), Joe's halter.
