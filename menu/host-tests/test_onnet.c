@@ -46,7 +46,7 @@ static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
-static uint8_t s_note, s_refuse;
+static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
 static const char *s_news = "";                                    /* ROOM's news line */                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
 static int s_hello_n, s_name_n;
@@ -173,6 +173,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     case SB_T_ROOM_DO:
         if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
         if (s_refuse) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
+        r[0] = 0; r[1] = s_ok_arg;
         reply(SB_T_OK, seq, r, 2);
         break;
     case SB_T_LOADING:
@@ -989,8 +990,53 @@ static void change_game(void)
     frames(60);
 }
 
+/* invites said, and the player card's rows doing what they say (audit B6; live test 2026-12-03: an invite from the
+ * room "did nothing" -- the helper turns an invite to a player whose menu shows no rooms into a 1:1 ask, arg 1, and
+ * lists no invite) */
+static void invites_said(void)
+{
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    u.sc = OM_SC_PLAYERS; u.is_host = 1;
+    u.hl.kind = OM_HL_PEER; u.hl.id = 9; strcpy(u.hl.name, "R11-EMU");
+    om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_INVITE); CHECK_INT(s_do[s_dos - 1][1], 9);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Invited R11-EMU");
+    om_onui_press(&u, OM_PK_A);
+    s_ok_arg = 1; u.sc = OM_SC_PLAYERS;                            /* their menu has no rooms: an ask */
+    om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_STR(u.dl_title, "Asked R11-EMU to play: no rooms on their menu");
+    om_onui_press(&u, OM_PK_A);
+    s_ok_arg = 0; s_refuse = SB_E_NO_PEER; u.sc = OM_SC_PLAYERS;
+    om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_STR(u.dl_title, "That player isn't linked");
+    om_onui_press(&u, OM_PK_A);
+    s_refuse = 0;
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+    om_onui_press(&u, OM_PK_A);
+    /* Ask to join (B6): their room by its host, joined */
+    u.dl = OM_DL_NONE;
+    u.card.kind = OM_HL_PEER; u.card.id = 3; strcpy(u.card.name, "RUDGER"); u.card.flags = OM_HLP_ROOM;
+    u.sc = OM_SC_PLAYER; u.sel = 0; u.back = OM_SC_LOBBY; u.sess.in_room = 0;
+    s_rooms_gen++; frames(60);
+    s_invited = 1; s_rooms_gen++; frames(60);                      /* the fake's ROOMS: RUDGER's room, handle 5 */
+    u.dl = OM_DL_NONE; u.sc = OM_SC_PLAYER; u.sel = 0;            /* (its invite announced: set aside) */
+    om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_JOIN); CHECK_INT(s_do[s_dos - 1][1], 5);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    s_invited = 0;
+}
+
 int main(void)
 {
+    invites_said();
     change_game();
     left_and_refused();
     load_ends_count();

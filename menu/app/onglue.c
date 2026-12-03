@@ -418,11 +418,27 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
             sbc_room_do(SB_RO_GAME, 0, g->ids && a.b < g->n_ids ? g->ids[a.b] : a.b);
             if (u->dmode != OM_DM_ADAPTIVE) sbc_room_do(SB_RO_DELAY, u->dmode, 0);   /* the room's input delay */
+            if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
         }
+        u->inv_after = 0;
+        if (a.kind != OM_LA_INVITE) break;
+        /* fall through */
+    case OM_LA_INVITE: {                                   /* b: the player's peer idx; what the helper did, said */
+        int rc = sbc_room_do(SB_RO_INVITE, (uint8_t)a.b, 0);
+        if (rc >= 0) emit(u, OM_LE_INVITED, (uint8_t)(rc == 1), 0);
         break;
+    }
+    case OM_LA_ASKJOIN: {                                  /* B6: the player's room, by its host (else its member) */
+        int i;
+        for (i = 0; i < g->rooms.n; i++)
+            if (g->rooms.room[i].host == (uint8_t)a.b || (g->rooms.room[i].n_idx && g->rooms.room[i].idx[0] == (uint8_t)a.b))
+                break;
+        if (i < g->rooms.n) sbc_room_do(SB_RO_JOIN, g->rooms.room[i].handle, 0);
+        else emit(u, OM_LE_LEFT, SB_E_NO_ROOM, 0);
+        break;
+    }
     case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
     case OM_LA_LEAVE: sbc_room_do(SB_RO_LEAVE, 0, 0); break;
-    case OM_LA_INVITE: sbc_room_do(SB_RO_INVITE, (uint8_t)a.b, 0); break;   /* b: the player's peer idx */
     case OM_LA_JOIN: sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u); break;   /* a: the room's handle; b 1: as a watcher
                                                             * (RO_JOIN's b: never a seat first, audit 2026-12-03) */
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */

@@ -366,12 +366,16 @@ static void screens(void)
     CHECK_INT(om_onui_card_rows(&u, r), 1); CHECK_INT(r[0], OM_PR_NEW);
     om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Ping"); om_onui_press(&u, OM_PK_B);
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_PICK_GAME);  /* Invite to a new room: the game (F2.4) */
-    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(u.inv_after, 10);                                    /* then ORIN invited (B6) */
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.inv_after, 0);         /* no room: no invite */
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
     hl(&u, OM_HL_PEER, 4, OM_HLP_ROOM, "LEO");                    /* F2.b2: they're in a room: Ask to join first */
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(om_onui_card_rows(&u, r), 2); CHECK_INT(r[0], OM_PR_ASK); CHECK_INT(r[1], OM_PR_NEW);
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_ROOMS);
-    om_onui_press(&u, OM_PK_B);
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_ASKJOIN, 0, 4);   /* Ask to join: their room (audit B6) */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_STR(om_room_host(&u.room), "LEO");
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    memset(&u.act, 0, sizeof u.act);
     /* in our own room: Invite to my room (F2.b1), and the invite list's A (F3.5) */
     u.sel = 0; hl(&u, OM_HL_CREATE, 0, 0, "");
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);
@@ -394,6 +398,17 @@ static void screens(void)
     memset(&u.act, 0, sizeof u.act);
     om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_PLAYER);   /* the card, no invite */
     u.is_host = 1; u.sc = OM_SC_ROOM;
+    {   /* B6: Invite to a new room: the room made, then the invite (inv_after, sent by the glue with CREATE) */
+        u.sc = OM_SC_PLAYER; u.sess.in_room = 0; u.back = OM_SC_LOBBY;
+        u.card.kind = OM_HL_PEER; u.card.id = 12; strcpy(u.card.name, "KAZ"); u.card.flags = OM_HLP_LOBBY;
+        u.sel = 0; om_onui_press(&u, OM_PK_A);
+        CHECK_INT(u.sc, OM_SC_PICK_GAME); CHECK_INT(u.inv_after, 13);
+        u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);
+        act_is(&u, OM_LA_CREATE, 0, 0); CHECK_INT(u.inv_after, 13);
+        CHECK_INT(u.room.m[om_room_find(&u.room, "KAZ")].role, OM_RM_INVITED);
+        u.inv_after = 0; memset(&u.act, 0, sizeof u.act);
+        u.sc = OM_SC_ROOM;
+    }
     {   /* Change game (2026-12-03): on the host's own place; its list from the link (OM_LE_GAMES), A the pick */
         om_lev ge;
         int k, found = -1;

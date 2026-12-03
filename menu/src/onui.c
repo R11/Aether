@@ -67,6 +67,17 @@ static void enter_room(om_onui *u, int host)
     u->sel = 0;
 }
 
+static const om_game_rules k_dflt2 = { 2, 2, 1 };
+static void cat3(char *o, const char *a, const char *b, const char *c)
+{   /* into a 48-byte note: a, b, c, cut at its end */
+    char *e = o + 47;
+    const char *p[3] = { a, b, c };
+    int i;
+    for (i = 0; i < 3; i++)
+        while (*p[i] && o < e) *o++ = *p[i]++;
+    *o = 0;
+}
+
 static void accept_invite(om_onui *u)
 {
     static const om_game_rules dflt = { 2, 2, 1 };   /* replaced by the room's own state (OM_LE_ROOM) */
@@ -114,6 +125,7 @@ static void open_card(om_onui *u, uint8_t back)
 static void invite(om_onui *u, const om_onhl *p)
 {
     om_room_invite(&u->room, u->me, p->name);
+    strcpy(u->sent, p->name);
     request(u, OM_LA_INVITE, 0, p->id);
 }
 
@@ -459,7 +471,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_ROOMS:
         if (pk & OM_PK_B) to(u, OM_SC_LOBBY, u->sel);
-        else if ((pk & OM_PK_A) && u->sel == 0) to(u, OM_SC_PICK_GAME, 0);
+        else if ((pk & OM_PK_A) && u->sel == 0) { u->inv_after = 0; to(u, OM_SC_PICK_GAME, 0); }
         else if ((pk & OM_PK_A) && u->hl.kind == OM_HL_ROOM) dialog(u, OM_DL_JOINQ, "", "");   /* Play, Watch, Cancel */
         else if ((pk & OM_PK_X) && u->hl.kind == OM_HL_ROOM) join(u, 1);                       /* a quick Watch */
         return;
@@ -474,8 +486,17 @@ void om_onui_press(om_onui *u, uint16_t pk)
         uint8_t r[3], n = om_onui_card_rows(u, r);
         if (pk & OM_PK_B) to(u, u->back, 0);
         else if (!(pk & OM_PK_A) || u->sel >= n) return;
-        else if (r[u->sel] == OM_PR_NEW) to(u, OM_SC_PICK_GAME, 0);  /* F2.4: the game, then the room */
-        else if (r[u->sel] == OM_PR_ASK) to(u, OM_SC_ROOMS, 0);      /* their room is in the list */
+        else if (r[u->sel] == OM_PR_NEW) {                         /* F2.4: the game, then the room, then the invite
+                                                                     * (audit B6: it was never sent) */
+            u->inv_after = (uint8_t)(u->card.id + 1u);
+            strcpy(u->sent, u->card.name);
+            to(u, OM_SC_PICK_GAME, 0);
+        } else if (r[u->sel] == OM_PR_ASK) {                       /* their room: joined (B6: it opened the list) */
+            om_room_init(&u->room, u->card.name, s_ncard ? &s_card[0].g : &k_dflt2, 0);
+            om_room_join(&u->room, u->me, 0);
+            enter_room(u, 0);
+            request(u, OM_LA_ASKJOIN, 0, u->card.id);
+        }
         else { invite(u, &u->card); to(u, OM_SC_ROOM, 0); }
         return;
     }
@@ -496,7 +517,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         if (pk & OM_PK_B) to(u, OM_SC_SETTINGS, 4);
         return;
     case OM_SC_PICK_GAME:
-        if (pk & OM_PK_B) to(u, OM_SC_ROOMS, 0);
+        if (pk & OM_PK_B) { u->inv_after = 0; to(u, OM_SC_ROOMS, 0); }   /* no room: no invite (B6) */
         else if ((pk & OM_PK_A) && u->sel < s_ncard) {
             u->game = u->sel;
             u->sc = OM_SC_ROOM_SETTINGS;                   /* one online version a game (ONLINE.IDX) */
@@ -511,6 +532,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
             om_room_init(&u->room, u->me, &s_card[u->game].g, u->priv);
             u->room.dmode = u->dmode;
             enter_room(u, 1);
+            if (u->inv_after) om_room_invite(&u->room, u->me, u->sent);
             request(u, OM_LA_CREATE, u->priv, u->game);
         }
         return;
@@ -565,6 +587,11 @@ void om_onui_event(om_onui *u, const om_lev *e)
     case OM_LE_LINK_LOST:
         om_sess_link_lost(&u->sess);
         break;
+    case OM_LE_INVITED:                                    /* the helper took the invite: said (step 1: their menu has
+                                                            * no rooms, so it was a 1:1 ask -- the room lists no invite) */
+        cat3(u->note, e->step ? "Asked " : "Invited ", u->sent, e->step ? " to play: no rooms on their menu" : "");
+        dialog(u, OM_DL_CANT_JOIN, u->note, "");
+        break;
     case OM_LE_GAMES:                                      /* Change game: the games everyone in the room has */
         if (u->sc != OM_SC_ROOM || u->dl != OM_DL_NONE) break;
         if (!e->step) { dialog(u, OM_DL_CANT_JOIN, "No other game everyone here has", ""); break; }
@@ -579,13 +606,13 @@ void om_onui_event(om_onui *u, const om_lev *e)
         if (u->sc == OM_SC_ROOM || u->sc == OM_SC_PLAYERS || u->sc == OM_SC_PLAYER) to(u, OM_SC_LOBBY, 0);
         /* fall through */
     case OM_LE_REFUSED: {                                  /* audit B3: the helper's reason, never silence */
-        static const char *const k[] = { "That room is full", 0, 0, 0, 0, 0, 0, "Only the host can do that",
+        static const char *const k[] = { "That player isn't linked", 0, "That room is full", 0, 0, 0, 0, 0, 0, "Only the host can do that",
                                          "That room is gone", "That room is by invite only",
                                          "That room is playing a game", "Pick a game first",
                                          "Not enough players have the game", "That seat is taken",
                                          "The game is starting" };
         uint8_t c = e->step;
-        dialog(u, OM_DL_CANT_JOIN, c >= 8 && c <= 22 && k[c - 8] ? k[c - 8] :
+        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 22 && k[c - 6] ? k[c - 6] :
                                    e->kind == OM_LE_LEFT ? "You're no longer in the room" : "Not possible right now", "");
         break;
     }

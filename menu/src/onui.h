@@ -53,6 +53,10 @@ typedef struct om_onui {
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
     uint8_t dmode;                         /* a new room's input delay (OM_DM_*), its settings' A on the row cycles it */
     uint8_t priv;                          /* a new room is private (by invite only): its settings' row 0, A toggles */
+    uint8_t inv_after;                     /* the player card's "Invite to a new room": their peer idx + 1, invited once the
+                                            * room is made (onglue.c OM_LA_CREATE); 0 none */
+    char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
+    char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
