@@ -52,13 +52,13 @@ public class GamesDbMutationTests
     [Fact]
     public void A_file_over_the_console_limit_is_refused_by_reader_and_writer()
     {
-        // a GAMES.DB padded past 188,412 B (SPEC 5.9): the reader refuses it before parsing
+        // a GAMES.DB padded past 155,644 B (SPEC 5.9): the reader refuses it before parsing
         var big = new byte[GamesDb.ConsoleMax + 1];
         Tiny().CopyTo(big, 0);
         Assert.StartsWith("size:", Assert.Throws<FormatException>(() => GamesDb.Read(big)).Message);
         // 3,900 records with long titles make a file over the limit: the writer refuses to produce it
         var recs = Enumerable.Range(0, 3900).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6} " + new string('X', 30) });
-        Assert.Contains("over the menu's 188412 B", Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message);
+        Assert.Contains("over the menu's 155644 B", Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message);
     }
 
     [Fact]
@@ -75,16 +75,16 @@ public class GamesDbMutationTests
     {
         // Aether Online: menu/src/omlayout.h OM_LW_GAMESDB_MAX 0x30000 -> 0x2F000 (ONLINE.BIN's 52 KB at 0x22F000), then
         // 0x2E000 (2026-12-03: ONLINE.BIN's 56 KB at 0x22E000); the menu refuses size + 4 > cap (menu/app/sd.c), so the
-        // largest card file is 0x2E000 - 4
-        Assert.Equal(0x2E000 - 4, GamesDb.ConsoleMax);
-        // v2: 44 B records + 13 B titles, 190,447 B
-        var recs = Enumerable.Range(0, 3340).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
+        // largest card file is 0x2E000 - 4; then 0x26000 - 4 (GAMES.DB v2: ONLINE.BIN's 88 KB at 0x226000)
+        Assert.Equal(0x26000 - 4, GamesDb.ConsoleMax);
+        // v2: 44 B records + 13 B titles, 2,800 records
+        var recs = Enumerable.Range(0, 2800).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
         var msg = Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message;
         var size = int.Parse(System.Text.RegularExpressions.Regex.Match(msg, @"would be (\d+) B").Groups[1].Value);
-        Assert.InRange(size, 0x2E000 - 3, 0x2F000 - 4);    // over the new limit, under the old one
+        Assert.InRange(size, 0x26000 - 3, 0x2E000 - 4);    // over the new limit, under the old one
         var at = new byte[GamesDb.ConsoleMax + 1];
         Tiny().CopyTo(at, 0);
-        Assert.StartsWith("size: 188413 B", Assert.Throws<FormatException>(() => GamesDb.Read(at)).Message);
+        Assert.StartsWith("size: 155645 B", Assert.Throws<FormatException>(() => GamesDb.Read(at)).Message);
     }
 
     [Fact]

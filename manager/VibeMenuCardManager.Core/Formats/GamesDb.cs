@@ -29,9 +29,9 @@ public static class GamesDb
 {
     /// <summary>SPEC §5.3.1: the record size and header version Write produces.</summary>
     public const int Rec = 44, Version = 2;
-    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 188,412 B (OM_LW_GAMESDB_MAX 0x2E000 - 4; ONLINE.BIN,
-    /// the Aether Online overlay, sits above it at 0x22E000 since 2026-12-03).</summary>
-    public const int ConsoleMax = 0x2E000 - 4;
+    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 155,644 B (OM_LW_GAMESDB_MAX 0x26000 - 4; ONLINE.BIN,
+    /// the Aether Online overlay, sits above it at 0x226000 since GAMES.DB v2, 2026-12-03).</summary>
+    public const int ConsoleMax = 0x26000 - 4;
 
     public static int RegionFlagsFrom(string area) =>
         area.ToUpperInvariant().Distinct().Sum(c => "JTUEB".IndexOf(c) is int i and >= 0 ? 1 << i : 0);

@@ -5,12 +5,13 @@
 #define OM_HW_IMAGE_START      0x06004000u            /* 1st Read address, HWF-20 */
 #define OM_HW_END_MAX          0x060F0000u            /* SGL work area start (menu/runtime/workarea.c), HWF-12 */
 #define OM_LW_GAMESDB          0x00200000u            /* HWF-12 */
-#define OM_LW_GAMESDB_MAX      0x0002E000u            /* 0x40000 - ONLINE.BIN (56 KB) and VRTILES (16 KB) above it;
-                                                         2026-12-03: 4 KB to ONLINE.BIN, the cap 188,412 B against the
-                                                         Card Manager's 185,115 B DB (GamesDb.ConsoleMax refuses more) */
-#define OM_LW_ONLINE           0x0022E000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
-#define OM_LW_ONLINE_MAX       0x0000E000u            /* image + .bss; ends at OM_LW_VRTILES (2026-12-03: + 4 KB from
-                                                         GAMES.DB; VRTILES.BIN, 16,260 B, keeps its 16 KB) */
+#define OM_LW_GAMESDB_MAX      0x00026000u            /* 0x40000 - ONLINE.BIN (88 KB) and VRTILES (16 KB) above it;
+                                                         2026-12-03, GAMES.DB v2 (44 B records): the cap 155,644 B
+                                                         against the 142,740 B DB, 12,904 B to grow (v1 had 3,392);
+                                                         the 32 KB v2 freed goes to ONLINE.BIN (GamesDb.ConsoleMax) */
+#define OM_LW_ONLINE           0x00226000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
+#define OM_LW_ONLINE_MAX       0x00016000u            /* image + .bss; ends at OM_LW_VRTILES (2026-12-03: 56 KB -> 88 KB
+                                                         from GAMES.DB v2; VRTILES.BIN, 16,260 B, keeps its 16 KB) */
 #define OM_LW_VRTILES          0x0023C000u            /* HWF-12; docs/ledger.md: VRTILES.BIN, with GAMES.DB */
 #define OM_LW_VRTILES_MAX      0x00004000u            /* ends at OM_LW_ARTTAB; reloaded with it after a launch */
 #define OM_LW_ARTTAB           0x00240000u            /* HWF-12 */
