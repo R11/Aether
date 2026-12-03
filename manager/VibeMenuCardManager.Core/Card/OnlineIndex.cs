@@ -192,10 +192,7 @@ public static partial class OnlineIndex
     public static List<string> Lines(string card, Online.OnlineGames? games = null)
     {
         string full = Path.GetFullPath(card);
-        string? online = Directory.Exists(full)
-            ? Directory.EnumerateDirectories(full).FirstOrDefault(d => Path.GetFileName(d).Equals(Folder, StringComparison.OrdinalIgnoreCase))
-            : null;
-        if (online == null) return [];
+        if (OnlineDir(full) is not string online) return [];
         var cues = Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories)
                             .Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
                             .Select(p => (Path: p, Parts: Path.GetRelativePath(online, p).Split(Path.DirectorySeparatorChar)))
@@ -220,6 +217,37 @@ public static partial class OnlineIndex
             lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{shown}\n"));
         }
         return lines;
+    }
+
+    /// <summary>The card's AetherOnlineGames folder (any case), or null.</summary>
+    static string? OnlineDir(string full) => Directory.Exists(full)
+        ? Directory.EnumerateDirectories(full).FirstOrDefault(d => Path.GetFileName(d).Equals(Folder, StringComparison.OrdinalIgnoreCase))
+        : null;
+
+    /// <summary>The folders ("AetherOnlineGames/&lt;game&gt;/") of the card's online discs that its ONLINE.IDX does not
+    /// list: discs copied onto the card by hand (or a file the last save could not write). Read only; the next Save
+    /// changes writes ONLINE.IDX. The same discs as Lines() lists, so a saved card has none.</summary>
+    public static List<string> Unlisted(string card)
+    {
+        string full = Path.GetFullPath(card);
+        if (OnlineDir(full) is not string online) return [];
+        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            string idx = Path.Combine(full, CardPaths.Folder, Name);
+            if (File.Exists(idx))
+                foreach (var line in Encoding.ASCII.GetString(File.ReadAllBytes(idx)).Split('\n'))
+                    if (line.Split('\t')[0].Split(' ', 5) is { Length: 5 } f) listed.Add(f[4]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var o = new List<string>();
+        foreach (var cue in Directory.EnumerateFiles(online, "*.cue", SearchOption.AllDirectories))
+        {
+            string folder = Path.GetRelativePath(full, Path.GetDirectoryName(cue)!).Replace(Path.DirectorySeparatorChar, '/') + "/";
+            if (listed.Contains(folder) || o.Contains(folder, StringComparer.OrdinalIgnoreCase) || ReadDisc(cue) == null) continue;
+            o.Add(folder);
+        }
+        return o;
     }
 
     /// <summary>Printable ASCII, anything else '?' (online_idx.py _ascii).</summary>

@@ -135,7 +135,7 @@ public static class AppTheme
         Gold = S(0xff855700),
         Warn = S(0xff984600),
         WarnBadgeText = S(0xffffffff),
-        Green = S(0xff14803f),
+        Green = S(0xff12763a),
         Placeholder = S(0xffdfe6f1),
         HatchLine = S(0xffb3c1d6),
         ButtonBg = S(0xfff2f5fa),

@@ -500,6 +500,21 @@ public static class OnlineBuckets
         return o;
     }
 
+    /// <summary>The bucket's folder holds a disc (a .cue or .iso anywhere in it) but no folder art of its own: one
+    /// filled by hand. Save changes adds the logo (never over any art the user put there).</summary>
+    public static bool FolderArtMissing(string root, OnlineKind bucket)
+    {
+        string dir = H(root, RootOf(bucket));
+        try
+        {
+            if (!Directory.Exists(dir)) return false;
+            if (Directory.EnumerateFiles(dir).Any(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()))) return false;
+            return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                            .Any(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public static string RootOf(OnlineKind bucket) => bucket switch { OnlineKind.Xband => XbandFolder, OnlineKind.Homebrew => HomebrewFolder, _ => AetherFolder };
 
     /// <summary>The bucket a target's games are in.</summary>

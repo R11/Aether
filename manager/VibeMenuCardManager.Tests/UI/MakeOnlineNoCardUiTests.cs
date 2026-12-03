@@ -226,4 +226,63 @@ public class MakeOnlineNoCardUiTests
         }
         finally { CardBackup.RootOverrideForTests = null; }
     }
+
+    [Fact]
+    public async Task An_online_disc_copied_in_by_hand_is_marked_for_the_next_save_which_lists_it_and_adds_the_logo()
+    {
+        using var card = new TempCard();
+        using var backups = new TempCard();
+        MakeCard(card.Dir);
+        string online = Path.Combine(card.Dir, "AetherOnlineGames");
+        VibeMenuCardManager.Tests.Card.OnlineDiscFixture.Make(Path.Combine(online, "Hand Copied"), "Hand", 0x55AA0042, "SATURN BOMBERMAN");
+        var before = Directory.GetFiles(card.Dir, "*", SearchOption.AllDirectories).Order().ToList();
+        CardBackup.RootOverrideForTests = backups.Dir;
+        try
+        {
+            var (status, unsaved, changes, after, reopened, reStatus) = await HeadlessApp.Run(async () =>
+            {
+                var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(true) };
+                w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card.Dir).Id!);
+                w.Show();
+                w.OpenCard(card.Dir);
+                string status = w.Status.Text ?? "";
+                string unsaved = w.UnsavedText.Text ?? "";
+                var changes = CardEditSession.Describe(w.Load!);
+                var after = Directory.GetFiles(card.Dir, "*", SearchOption.AllDirectories).Order().ToList();   // nothing written on open
+                await w.SaveChanges();
+                w.OpenCard(card.Dir);
+                return (status, unsaved, changes, after, CardEditSession.HasChanges(w.Load!), w.Status.Text ?? "");
+            });
+            Assert.Equal("1 online disc copied in by hand will be added to the menu when you save.", status);
+            Assert.StartsWith("1 unsaved change", unsaved);
+            Assert.Contains(changes, c => c.Contains("AetherOnlineGames/Hand Copied/"));
+            Assert.Equal(before, after);
+            string idx = File.ReadAllText(Path.Combine(card.Dir, "aether", "ONLINE.IDX"));
+            Assert.Contains("55AA0042 ", idx);
+            Assert.Contains("AetherOnlineGames/Hand Copied/", idx);
+            Assert.True(File.Exists(Path.Combine(online, "FOLDER.PNG")));
+            Assert.False(reopened);                                                      // saved: nothing left to add
+            Assert.StartsWith("Opened ", reStatus);
+        }
+        finally { CardBackup.RootOverrideForTests = null; }
+    }
+
+    [Fact]
+    public void A_listed_disc_with_its_logo_is_not_marked_and_a_missing_logo_alone_is()
+    {
+        using var card = new TempCard();
+        MakeCard(card.Dir);
+        string online = Path.Combine(card.Dir, "AetherOnlineGames");
+        VibeMenuCardManager.Tests.Card.OnlineDiscFixture.Make(Path.Combine(online, "Listed"), "L", 0x55AA0043, "SATURN BOMBERMAN");
+        OnlineIndex.Write(card.Dir);
+        var load = CardEditSession.Load(card.Dir, 20261203);
+        Assert.Empty(load.UnlistedOnlineDiscs);
+        Assert.True(load.OnlineArtMissing);
+        Assert.Equal("The AetherOnlineGames folder's logo will be added when you save.", MainWindow.HandCopiedOnlineLine(load));
+        File.WriteAllBytes(Path.Combine(online, "folder.jpg"), [1, 2, 3]);                 // the user's own art, any case
+        load = CardEditSession.Load(card.Dir, 20261203);
+        Assert.False(load.OnlineArtMissing);
+        Assert.False(CardEditSession.HasChanges(load));
+        Assert.Null(MainWindow.HandCopiedOnlineLine(load));
+    }
 }

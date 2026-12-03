@@ -1469,7 +1469,7 @@ public sealed partial class MainWindow : Window
         History.Clear();
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
-        else Status.Text = $"Opened {root}.";
+        else Status.Text = HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
         RefreshGameList();
         RefreshViewsList();
         ShowDetails(null);
@@ -1478,6 +1478,15 @@ public sealed partial class MainWindow : Window
         StartOnlineScan();
         SweepOnlineWork();
         if (AutoBackupOnOpen && Load.Problem == null) TriggerPcBackup(root);
+    }
+
+    /// <summary>The line shown on opening a card with online discs copied in by hand (ONLINE.IDX does not list them, or
+    /// their folder has no logo yet): what the next Save changes adds. Null when there are none.</summary>
+    public static string? HandCopiedOnlineLine(CardLoad load)
+    {
+        int n = load.UnlistedOnlineDiscs.Count;
+        if (n > 0) return $"{n} online disc{(n == 1 ? "" : "s")} copied in by hand will be added to the menu when you save.";
+        return load.OnlineArtMissing ? $"The {OnlineBuckets.AetherFolder} folder's logo will be added when you save." : null;
     }
 
     /// <summary>Backs up everything a rebuild can't recreate (Core.Backup.CardBackup) to the per-user app-data
@@ -3927,7 +3936,8 @@ public sealed partial class MainWindow : Window
             if (Load.PendingRestoreFrom != null) unsaved++;
             if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
-                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count;
+                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count
+                       + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0);
         }
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";

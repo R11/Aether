@@ -201,6 +201,11 @@ public sealed class CardLoad
     /// <summary>Online buckets whose FOLDER.PNG is an earlier one the Card Manager wrote (OnlineBuckets.OldFolderArt),
     /// found at Load(): Save changes writes the current art over it. A FOLDER.PNG the user made is never in here.</summary>
     public List<OnlineKind> StaleBucketArt = [];
+    /// <summary>Online discs in AetherOnlineGames that ONLINE.IDX does not list (copied in by hand), found at Load():
+    /// Save changes lists them (it writes ONLINE.IDX every time). Nothing is written at Load().</summary>
+    public List<string> UnlistedOnlineDiscs = [];
+    /// <summary>AetherOnlineGames holds discs but has no folder logo (filled by hand): Save changes adds FOLDER.PNG.</summary>
+    public bool OnlineArtMissing;
 }
 
 public sealed record StagedTheme(string Name, byte[] ThemeIni, byte[] BgBin);
@@ -333,6 +338,8 @@ public static class CardEditSession
             LibraryPaths = lib?.Entries.GroupBy(e => e.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().DiscTotal, g.First().Key), StringComparer.Ordinal),
             DiscSets = discSets, OriginalDiscSetsText = Formats.DiscSetOverrides.Write(discSets),
             StaleBucketArt = OnlineBuckets.StaleFolderArt(root),
+            UnlistedOnlineDiscs = OnlineIndex.Unlisted(root),
+            OnlineArtMissing = OnlineBuckets.FolderArtMissing(root, OnlineKind.AetherOnline),
             PendingRecovery = journal,
         };
     }
@@ -451,6 +458,10 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
+        if (load.UnlistedOnlineDiscs.Count > 0)
+            o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
+        if (load.OnlineArtMissing)
+            o.Add($"add the folder logo (FOLDER.PNG) to /{OnlineBuckets.AetherFolder}");
         if (load.PendingOnlineDiscs.Count > 0)
             o.Add($"write {load.PendingOnlineDiscs.Count} Aether Online disc(s) ({string.Join(", ", load.PendingOnlineDiscs.Select(d => "/" + d.To))}, " +
                   $"{load.PendingOnlineDiscs.Sum(d => d.Bytes) / 1_048_576} MB), made from your own images (they are only read), and list them in /aether/ONLINE.IDX");
@@ -463,7 +474,8 @@ public static class CardEditSession
     public static bool HasChanges(CardLoad load) =>
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
-        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0;
+        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
+        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -646,7 +658,7 @@ public static class CardEditSession
             {
                 string top = OnlineBuckets.RootOf(bucket);
                 bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket || string.Equals(m.To, top, StringComparison.OrdinalIgnoreCase)) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket)
-                               || (bucket == OnlineKind.AetherOnline && load.PendingOnlineDiscs.Count > 0);
+                               || (bucket == OnlineKind.AetherOnline && (load.PendingOnlineDiscs.Count > 0 || load.OnlineArtMissing));
                 string dir = fs.Host("/" + top);
                 if (!Directory.Exists(dir)) continue;
                 if (load.StaleBucketArt.Contains(bucket))
