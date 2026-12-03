@@ -317,7 +317,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     sb_load_t load;
     uint8_t next = 0;
     uint32_t f0 = frame;
-    int r = sbc_poll_menu(&g->state, &start, &load, g->page, false, &next);
+    int r = sbc_poll_menu(&g->state, &start, &load, g->page, g->touched != 0, &next);
     g->due = !r && sbc_error == SB_E_PENDING;
     if (r) g->rtt = (uint8_t)(g_frames - f0 > 255u ? 255u : g_frames - f0);   /* nlc.h's frame clock */
     if (!r) {
@@ -327,11 +327,23 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
         return;
     }
     g->misses = 0;
+    g->touched = 0;                                        /* the helper has it */
     g->page = next;
     g->next_poll = frame + (next ? 1u : OM_GLUE_POLL);    /* the rest of the players' pages next frame */
     if (r == 3) {                                          /* LOAD: the room's game, to be mounted (plan Task 7) */
         g->load = load;
-        count_from(g, u, frame);
+#if OM_ON_COUNTDOWN
+        if (g->ms_known || g->cd) {                        /* the helper's count is over: the load began. Live test
+                                                            * 2026-12-03 (stuck at "starting in 1"): the helper answers
+                                                            * every POLL with this LOAD until we say LOADING, so no ROOM
+                                                            * came to end the count, and onnet.c load_check waits for
+                                                            * count 0 -- neither side moved */
+            g->cd = 0;
+            g->cd_end = 0;
+            om_onui_count(u, 0);
+        } else
+#endif
+            count_from(g, u, frame);
         emit(u, OM_LE_START, 0, load.title);
         return;
     }

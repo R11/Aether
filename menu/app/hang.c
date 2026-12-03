@@ -10,6 +10,7 @@
 #include "hang.h"
 #include "stall.h"
 #include "text.h"
+#include "pad.h"
 #ifdef OM_HANG_ON
 
 volatile uint32_t om_hang_beat;
@@ -40,6 +41,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void row(int y, const cha
 
 uint32_t om_exc[4];                  /* an exception: vector, PC, SR, PR (the stubs below write it) */
 
+static void trace(int on);
 /* NBG0 row 2: the stall (sp: the hook's stack, see above), or blank (sp 0); row 3 an exception's registers */
 static __attribute__((cold, noinline, optimize("Os"))) void show(const uint32_t *sp)
 {
@@ -54,6 +56,27 @@ static __attribute__((cold, noinline, optimize("Os"))) void show(const uint32_t 
     v[0] = s_diag.tmo; v[1] = (uint32_t)s_diag.max_cmd << 16 | s_diag.tmo_cmd; v[2] = s_diag.max_polls; v[3] = s_diag.ok;
     row(4, "SAT", v, 4);
     om_hang_clr = !sp;
+    if (sp) trace(1);
+}
+
+/* rows 5..21 (live test 2026-12-03): the last 16 Satiator commands, oldest first -- CR1 and what went up with a buffer
+ * upload (a path) -- then the files open now and at most; on: drawn, else blanked. With the watchdog's show, and while
+ * L + Z are held (om_hang_check), so a screen that is only stuck (a launch that never starts) shows them too */
+static __attribute__((cold, noinline, optimize("Os"))) void trace(int on)
+{
+    uint32_t v[2];
+    char lab[12];
+    int i;
+    for (i = 0; i < S_TRACE_N; i++) {
+        unsigned at = (s_trace.at + 1u + (unsigned)i) & (S_TRACE_N - 1u);
+        int k;
+        for (k = 0; k < 11 && s_trace.path[at][k]; k++) lab[k] = s_trace.path[at][k];
+        lab[k] = 0;
+        v[0] = s_trace.cmd[at];
+        row(5 + i, k ? lab : "-", v, on);               /* "/aether/ONL 00009100" */
+    }
+    v[0] = s_trace.open; v[1] = s_trace.open_max;
+    row(5 + S_TRACE_N, "FILES", v, on ? 2 : 0);          /* open now, at most */
 }
 
 __attribute__((cold, noinline, optimize("Os"))) void om_hang_reclear(void)
@@ -72,8 +95,15 @@ static __attribute__((cold, noinline, optimize("Os"))) void busy_row(int on)
 
 __attribute__((optimize("Os"))) void om_hang_check(const uint32_t *sp)
 {
+    static uint8_t held, shown;
     int ev;
     om_audio_vblank();
+#ifndef OMSAT_FAKECARD                                          /* (the fake build's pad is a script) */
+    held = (om_pad_held() & (PER_DGT_TL | PER_DGT_TZ)) == (PER_DGT_TL | PER_DGT_TZ) ? (uint8_t)(held < 255 ? held + 1 : 255) : 0;
+    if ((held >= 60) != shown) { shown = held >= 60; trace(shown); }   /* L + Z held 1 s: the trace, until let go */
+#else
+    (void)held; (void)shown;
+#endif
     ev = om_stall_step(&s_st, om_hang_beat, s_diag.busy != 0);
     if (ev == OM_STALL_HINT || ev == OM_STALL_UNHINT) busy_row(ev == OM_STALL_HINT);
     else if (ev != OM_STALL_NONE) show(ev == OM_STALL_SHOW ? sp : 0);

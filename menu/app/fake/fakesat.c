@@ -95,6 +95,7 @@ static void path_time(void)
 }
 
 volatile s_diag_t s_diag;   /* satiator.h: the real exec_cmd's counters (audio.c reads ok); never moved here */
+volatile s_trace_t s_trace; /* satiator.h: hang.c shows it (the fake issues no commands: empty) */
 
 int s_open(const char *filename, int flags)
 {

@@ -75,6 +75,8 @@ typedef struct {
     uint8_t cd;                             /* a start counted (until the room's start is over) */
     uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
+    uint8_t touched;                        /* a button since the last POLL went (onnet.c n_press): POLL's touched, the
+                                             * helper's idle timer (live test 2026-12-03: always 0, "Idle" in the lobby) */
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
     uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */
     uint32_t next_poll;

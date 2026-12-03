@@ -74,6 +74,8 @@ static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
 static int idx_rd(uint32_t off, void *dst, uint32_t len)
 {
     if (s_fd < 0) {
+        om_art_invalidate();                /* ART.PAK closed first: the music and this one, never three files open
+                                             * (live test 2026-12-03, the card stalled on a path upload while online) */
         if ((s_fd = om_sd_open(IDX_PATH)) < 0) return -1;
         s_at = 0;
     }
@@ -631,6 +633,7 @@ static void terms_tick(void)
     int w = om_terms_want();
     if (w < 0 || !om_glue_quiet(&s_g)) return;
     idx_close();
+    om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     if (om_sd_size("/aether/TERMS.TXT", &size) != 0 || (s_fd = om_sd_open("/aether/TERMS.TXT")) < 0) size = 0;
     s_at = 0;
     om_terms_load(t_rd, size, (uint8_t)w);
@@ -685,6 +688,7 @@ static uint32_t exit_hook(uint32_t f)
 /* Online settings' choices: "at_start=1\npop_all=0\n" (folders.c reads byte 9 at boot) */
 static void prefs_save(void)
 {
+    om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     char t[24] = "at_start=0\npop_all=0\n";
     t[9] = (char)('0' + s_u.at_start);
     t[19] = (char)('0' + s_u.pop_all);
@@ -692,6 +696,7 @@ static void prefs_save(void)
 }
 static void prefs_load(void)
 {
+    om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     char t[32];
     uint32_t n;
     if (om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n) || n < 20) return;
@@ -733,6 +738,9 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     uint8_t st0 = s_u.sess.st, i;
     uint32_t sfx = 0;
     (void)rep;
+#ifndef OMSAT_FAKECARD
+    if (press && !(press & OM_ON_KEY_AUTO)) s_g.touched = 1;   /* a person pressed something: not idle (POLL) */
+#endif
     if (press & OM_ON_KEY_PICK) return exit_hook(flags()) | picked();   /* A on a game in the library's picker */
     if ((press & OM_ON_KEY_AUTO) && (s_u.at_start || (press & OM_ON_KEY_BACK) == OM_ON_KEY_BACK) &&
         s_u.sess.st == OM_SS_OFF) {                        /* at boot: Go online at start, or back from a room's game */

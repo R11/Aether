@@ -43,7 +43,9 @@ int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; r
 static sb_decoder_t s_hd;
 static int s_silent, s_taken;
 static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
-static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load;
+static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
+                                                                   * as sbhelper.py's T_POLL while self.load is set */
+static uint8_t s_touched = 0xFFu;                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
 static int s_hello_n, s_name_n;
 static uint32_t s_poll_at[512];
@@ -106,12 +108,13 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         else reply(SB_T_OK, seq, r, 2);
         break;
     case SB_T_POLL:
+        s_touched = n >= 2 ? b[1] : 0xFFu;
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load) {                                      /* a LOAD instead of the STATE */
             r[0] = 0x12; r[1] = 0x34; r[2] = 0x56; r[3] = 0x78; r[4] = 2; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
             k += lenstr(r + k, "RUDGER");
-            s_load = 0;
+            if (!s_load_sticky) s_load = 0;
             reply(SB_T_LOAD, seq, r, k);
             break;
         }
@@ -819,8 +822,62 @@ static void helper_countdown(void)
     s_ms = -1; s_ready_tail = 0; s_phase = SB_PH_IDLE;
 }
 
+/* live test 2026-12-03 (stuck at "starting in 1", the helper listing us not loaded): the helper's count ran out ("1",
+ * due), then its LOAD -- which it sends on every POLL, ahead of any STATE, until we say LOADING. The LOAD must end the
+ * count by itself (no ROOM can come to end it), so the launch's check (count 0) runs. And the other order: the ROOM
+ * saying the load began, then the LOAD */
+static void load_ends_count(void)
+{
+    int i;
+    reset("GARY");
+    go_online();
+    s_ready_tail = 1; s_ms = 0;
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    s_ms = 1; s_room_gen++;                                        /* the host's Start, due now */
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.count, 1);
+    s_load = 1; s_load_sticky = 1;                                 /* LOAD on every POLL, no ROOM gen after it */
+    for (i = 0; i < 300 && u.count; i++) frames(1);
+    CHECK_INT(u.count, 0); CHECK_INT(u.dl, OM_DL_NONE);            /* RED before: "1" for ever */
+    CHECK_INT(g.load.game, 0x12345678u);
+    s_load = s_load_sticky = 0;
+    /* the other order: the ROOM (phase LOADING, no ms) first, then the LOAD */
+    s_ms = 1; s_phase = SB_PH_IDLE; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.count, 1);
+    s_ms = 0; s_phase = SB_PH_LOADING; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.count, 0);
+    s_load = 1;
+    frames(60);
+    CHECK_INT(u.count, 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(g.load.game, 0x12345678u);
+    s_ms = -1; s_ready_tail = 0; s_phase = SB_PH_IDLE; s_load = 0;
+}
+
+/* live test 2026-12-03: our Saturn showed "Idle" in the helper's lobby -- every POLL said touched 0, so its 120 s idle
+ * timer ran out. A press (onnet.c n_press sets g.touched) rides the next POLL, once */
+static void touched_poll(void)
+{
+    uint32_t p0;
+    reset("GARY");
+    go_online();
+    frames(120);
+    CHECK_INT(s_touched, 0);                                       /* no press: not touched */
+    g.touched = 1;
+    p0 = (uint32_t)s_polls;
+    while ((uint32_t)s_polls == p0) frames(1);
+    CHECK_INT(s_touched, 1);                                       /* the next POLL carries it */
+    p0 = (uint32_t)s_polls;
+    while ((uint32_t)s_polls == p0) frames(1);
+    CHECK_INT(s_touched, 0);                                       /* and only that one */
+    CHECK_INT(g.touched, 0);
+}
+
 int main(void)
 {
+    load_ends_count();
+    touched_poll();
     helper_countdown();
     countdown();
     stay_offline();
