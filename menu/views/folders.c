@@ -2776,6 +2776,20 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
     else { load_run(c, t, bufs, g); idle_rearm(); }
 }
 
+/* A room's game launches (OM_ON_F_GO): ONLINE.INI's ret=1 (byte 25), its other choices kept, so the boot after the
+ * game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). Written before the launch's LOADING
+ * (no SD command between a helper request and its reply). A launch that fails leaves it: the next boot is online. */
+static OM_COLD void online_ret(void)
+{
+    char b[32] = "at_start=0\npop_all=0\nret=1\n", o[32];
+    uint32_t n;
+    if (!om_sd_read_all("/aether/ONLINE.INI", o, sizeof o, &n) && n >= 20) {
+        b[9] = o[9];
+        b[19] = o[19];
+    }
+    om_sd_replace("/aether/ONLINE.INI", b, 27);
+}
+
 /* A on the library's Aether Online row (plan Task 4): ONLINE.BIN read from the menu's disc on first use (its window
  * is its own: it stays loaded), then the row's press (Go online? / the Lobby / an invite) */
 static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key)
@@ -2834,10 +2848,19 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if (g_om_ret.ov_kind == OM_OV_GAME) s_ret_wait = 1;         /* the panel once its cover is in (below) */
         else ret_reopen(c, bufs);
     }
-    {   /* Online settings' "Go online at start": ONLINE.INI's "at_start=1" (onnet.c writes it) */
+    {   /* Online settings' "Go online at start": ONLINE.INI's "at_start=1" (onnet.c writes it); back from a room's
+         * game: "ret=1" (online_ret below), read once and cleared before the connect, as a hand-off record is */
         char b[32];
         uint32_t n;
-        if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10 && b[9] == '1') online_row(bufs, OM_ON_KEY_AUTO);
+        if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10) {
+            uint16_t key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
+            if (n >= 26 && b[25] == '1') {
+                b[25] = '0';
+                om_sd_replace("/aether/ONLINE.INI", b, n);
+                key = OM_ON_KEY_BACK;
+            }
+            if (key) online_row(bufs, key);
+        }
     }
     om_boot_step_begin(OM_BT_RASTER);                              /* step 6: this loop's first frame, shown */
     om_v2_hwstat_reset();                                          /* the diag screen's NBG2/VDP1 counters: the menu's */
@@ -2863,6 +2886,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if ((om_online_flags() & OM_ON_F_ON) && (om_online_tick(s_frame) & OM_ON_F_GO)) {   /* the link's poll, every
                                                                     * frame; the room's game started: launch it */
             s_go_row = om_online_keep.idx;
+            online_ret();                                          /* after the game: back to the room */
             launch_selected(c, t, area, bufs);
         }
         {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game */
