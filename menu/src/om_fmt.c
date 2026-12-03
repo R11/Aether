@@ -11,7 +11,9 @@ uint8_t om_lw_lbg_seal;
 static uint32_t s_tab[256];
 static int s_tab_ok;
 
-uint32_t om_crc32(uint32_t crc, const void *data, uint32_t len)
+/* -O2 in this -Os file (sbuild COLD_OS): the byte loop on the boot, art, popup and Online paths -- one taken branch a
+ * byte instead of two, the same size (2026-12-02 speed: the whole file at -O2 cost 512 B for no other gain) */
+__attribute__((optimize("O2"))) uint32_t om_crc32(uint32_t crc, const void *data, uint32_t len)
 {
     const uint8_t *p = (const uint8_t *)data;
     if (!s_tab_ok) {
