@@ -694,7 +694,7 @@ static void lobby_self_and_ready(void)
     CHECK_INT(om_glue_peer(&g, u.me, 0, 0, &r), 1);
     CHECK_STR(r.name, "GARY"); CHECK_INT(r.where, OM_HLP_LOBBY); CHECK_INT(r.idx, 0);   /* we come first */
     g.state.n = 2;
-    g.state.peer[0].idx = 4; strcpy(g.state.peer[0].name, "JOE"); g.state.peer[0].where = SB_W_MENU;
+    g.state.peer[0].idx = 4; strcpy(g.state.peer[0].name, "ORIN"); g.state.peer[0].where = SB_W_MENU;
     g.state.peer[1].idx = 7; strcpy(g.state.peer[1].name, "MAYU"); g.state.peer[1].where = SB_W_LOADING;
     for (i = 0; i < 30; i++) n += om_glue_peer(&g, u.me, 1, i, &r);
     CHECK_INT(n, om_glue_players(&g));                             /* the rows agree with the count */

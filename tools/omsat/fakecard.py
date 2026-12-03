@@ -108,7 +108,7 @@ SOAKS = {
 # GARY typed (Up / Down a letter, Right the next one), A "Use GARY?", A Yes: the Lobby (its rooms' rows). Down to
 # RUDGER's room, A: the Rooms list on it, A: joined, RUDGER's room (a guest's room screen: the game's cover and name);
 # B Leave? (on Stay), Left, A: the Lobby; RUDGER's invite some 4 s later (the invite dialog), A Accept: his room again;
-# B, Left, A; X All players, Down, A: JOE's card, B, B; A on Create: the Rooms list, A: New room's game picker (the
+# B, Left, A; X All players, Down, A: ORIN's card, B, B; A on Create: the Rooms list, A: New room's game picker (the
 # library's AetherOnlineGames folder), B back; C Disconnect? (on Cancel), Left, A: the library, offline. Then the pad
 # rests. Each screen holds about 4 s (a row's 240 frames) so a capture lands on it.
 SOAKS["online"] = (
@@ -119,7 +119,7 @@ SOAKS["online"] = (
     + [("", 1, 240), ("D", 3, 240), ("A", 3, 240), ("A", 3, 255), ("", 1, 255)]       # Lobby, RUDGER's, Rooms, join
     + [("B", 3, 120), ("L", 3, 30), ("A", 3, 255), ("", 1, 255)]                       # Leave: the Lobby, the invite
     + [("A", 3, 255), ("", 1, 255), ("B", 3, 120), ("L", 3, 30), ("A", 3, 240)]       # his room; Leave
-    + [("X", 3, 240), ("D", 3, 60), ("A", 3, 240), ("B", 3, 60), ("B", 3, 120)]       # All players, JOE's card
+    + [("X", 3, 240), ("D", 3, 60), ("A", 3, 240), ("B", 3, 60), ("B", 3, 120)]       # All players, ORIN's card
     + [("A", 3, 240), ("A", 3, 255), ("", 1, 120), ("B", 3, 240)]                      # Create: the picker, back
     + [("C", 3, 240), ("L", 3, 30), ("A", 3, 240)]                                      # Disconnect
     + [("", 1, 255)] * 40)

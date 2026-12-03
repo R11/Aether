@@ -190,18 +190,18 @@ static void actions(void)
     om_onui_press(&u, OM_PK_ST); act_is(&u, OM_LA_START, 0, 0);   /* host Start */
     {   /* the host on a guest: Move to a seat (then A on an open seat), Move to watching, Remove from room */
         int j;
-        om_room_join(&u.room, "JOE", 0);
-        j = om_room_find(&u.room, "JOE");
+        om_room_join(&u.room, "ORIN", 0);
+        j = om_room_find(&u.room, "ORIN");
         memset(&u.act, 0, sizeof u.act);
-        choose(&u, place(&u, "JOE"), OM_RA_MOVE);
+        choose(&u, place(&u, "ORIN"), OM_RA_MOVE);
         CHECK_INT(u.mv, j + 1); CHECK_INT(u.act.kind, OM_LA_NONE);
         u.sel = 5; om_onui_press(&u, OM_PK_A);                     /* P6, open */
         act_is(&u, OM_LA_MOVE, 5, (uint32_t)j); CHECK_INT(u.mv, 0);
         CHECK_INT(om_member_seat(&u.room.m[j]), 6);
-        choose(&u, place(&u, "JOE"), OM_RA_MOVE); om_onui_press(&u, OM_PK_B);   /* B: the move canceled */
+        choose(&u, place(&u, "ORIN"), OM_RA_MOVE); om_onui_press(&u, OM_PK_B);   /* B: the move canceled */
         CHECK_INT(u.mv, 0); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
-        choose(&u, place(&u, "JOE"), OM_RA_BENCH); act_is(&u, OM_LA_MOVE, OM_LA_SEAT_NONE, (uint32_t)j);
-        choose(&u, place(&u, "JOE"), OM_RA_KICK); act_is(&u, OM_LA_KICK, 0, (uint32_t)j);
+        choose(&u, place(&u, "ORIN"), OM_RA_BENCH); act_is(&u, OM_LA_MOVE, OM_LA_SEAT_NONE, (uint32_t)j);
+        choose(&u, place(&u, "ORIN"), OM_RA_KICK); act_is(&u, OM_LA_KICK, 0, (uint32_t)j);
     }
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_LEAVE, 0, 0);
     CHECK_INT(u.sc, OM_SC_LOBBY);
@@ -349,9 +349,9 @@ static void screens(void)
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     memset(&u.act, 0, sizeof u.act);
     /* a player's card from the Lobby: not in a room, they're in the lobby (F2.3) */
-    u.sel = 5; hl(&u, OM_HL_PEER, 9, OM_HLP_LOBBY, "JOE");
+    u.sel = 5; hl(&u, OM_HL_PEER, 9, OM_HLP_LOBBY, "ORIN");
     om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.sc, OM_SC_PLAYER); CHECK_STR(u.card.name, "JOE");
+    CHECK_INT(u.sc, OM_SC_PLAYER); CHECK_STR(u.card.name, "ORIN");
     CHECK_INT(om_onui_card_rows(&u, r), 1); CHECK_INT(r[0], OM_PR_NEW);
     om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Ping"); om_onui_press(&u, OM_PK_B);
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_PICK_GAME);  /* Invite to a new room: the game (F2.4) */
@@ -415,7 +415,7 @@ static void own_row(void)
     u.sc = OM_SC_PLAYERS;
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_PLAYERS); CHECK_INT(u.act.kind, OM_LA_NONE);
-    hl(&u, OM_HL_PEER, 4, OM_HLP_LOBBY, "JOE");                  /* another player still opens */
+    hl(&u, OM_HL_PEER, 4, OM_HLP_LOBBY, "ORIN");                  /* another player still opens */
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_PLAYER);
 }

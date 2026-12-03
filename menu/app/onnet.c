@@ -140,15 +140,15 @@ static const om_ongame k_card[] = {
     { "Sega Rally Plus", 2, { 2, 2, 1 }, { "USA", "Japan", 0 } } };
 static const om_odroom k_rooms[] = {
     { "RUDGER", "Bomberman", 5, 0, 1, 24 }, { "LEO", "Sega Rally Plus", 3, 0, 2, 31 },
-    { "JOE", "Death Tank Zwei", 3, 0, 3, 40 }, { "MAYU", "Guardian Heroes", 8, OM_ODR_PLAYING, 4, 88 },
+    { "ORIN", "Death Tank Zwei", 3, 0, 3, 40 }, { "MAYU", "Guardian Heroes", 8, OM_ODR_PLAYING, 4, 88 },
     { "", "Fighters Megamix", 2, OM_ODR_PRIVATE, 5, 0xFFFF } };
-static const om_odpeer k_peers[] = {   /* the boards' pings (F3.6: RUDGER 24, JOE 31, MAYU 88, TOMMY 40) */
-    { "RUDGER", OM_ODP_ROOM, 1, "RUDGER's room \xC2\xB7 Bomberman", 24 }, { "JOE", OM_ODP_LOBBY, 2, 0, 31 },
+static const om_odpeer k_peers[] = {   /* the boards' pings (F3.6: RUDGER 24, ORIN 31, MAYU 88, TOMMY 40) */
+    { "RUDGER", OM_ODP_ROOM, 1, "RUDGER's room \xC2\xB7 Bomberman", 24 }, { "ORIN", OM_ODP_LOBBY, 2, 0, 31 },
     { "MAYU", OM_ODP_PLAYING, 3, "Guardian Heroes", 88 }, { "SAM", OM_ODP_LOBBY, 4, 0, 35 },
     { "LEO", OM_ODP_ROOM, 5, "LEO's room \xC2\xB7 Sega Rally Plus", 31 }, { "KAZ", OM_ODP_LOBBY, 6, 0, 62 },
     { "ANNA", OM_ODP_LOBBY, 7, 0, 28 }, { "PETE", OM_ODP_LOBBY, 8, 0, 45 }, { "YUKI", OM_ODP_LOBBY, 9, 0, 140 } };
 static const struct { const char *n; uint16_t ms; } k_ping[] = {
-    { "RUDGER", 24 }, { "JOE", 31 }, { "MAYU", 88 }, { "TOMMY", 40 }, { "DAN", 52 }, { "NINA", 70 } };
+    { "RUDGER", 24 }, { "ORIN", 31 }, { "MAYU", 88 }, { "TOMMY", 40 }, { "DAN", 52 }, { "NINA", 70 } };
 static void fk_pings(void)
 {   /* the room's members as the helper would ping them (ours unknown) */
     uint8_t i, k;
@@ -157,7 +157,7 @@ static void fk_pings(void)
             if (!strcmp(s_u.room.m[i].name, k_ping[k].n)) s_u.room.m[i].ping = k_ping[k].ms;
 }
 /* our room's guests as the boards have them (F3.6, F3.5): four take seats and are ready, one watches, one is invited */
-static const char *const k_join[] = { "RUDGER", "JOE", "MAYU", "TOMMY", "DAN", "KAZ" };
+static const char *const k_join[] = { "RUDGER", "ORIN", "MAYU", "TOMMY", "DAN", "KAZ" };
 
 static void fk_push(uint8_t kind, uint8_t step, const char *who)
 {
@@ -185,9 +185,9 @@ static void fk_connect(void)
     s_fk_at = g_frames + FK_GAP;
 }
 static void fk_guest(const char *host, int watch)
-{   /* the invite's room, RUDGER's (F6.3): RUDGER hosts, JOE, MAYU and TOMMY are ready, NINA watches, we join; a room
+{   /* the invite's room, RUDGER's (F6.3): RUDGER hosts, ORIN, MAYU and TOMMY are ready, NINA watches, we join; a room
      * joined from the Rooms list is the same with its own host */
-    static const char *const k[] = { "JOE", "MAYU", "TOMMY" };
+    static const char *const k[] = { "ORIN", "MAYU", "TOMMY" };
     uint8_t i;
     char h[OM_NAME_MAX + 1];
     strcpy(h, host);
@@ -839,7 +839,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
 static void n_draw(const om_style *st, uint16_t vis, uint32_t frame)
 {
     terms_tick();                                          /* the lines last frame's draw asked for */
-    if (s_u.dl == OM_DL_NONE) om_ondraw_hl(&s_u, &s_l);   /* the hint bar's (A Invite JOE) */
+    if (s_u.dl == OM_DL_NONE) om_ondraw_hl(&s_u, &s_l);   /* the hint bar's (A Invite ORIN) */
     om_ondraw(&s_u, &s_l, st, vis, frame);
 }
 

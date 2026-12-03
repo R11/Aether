@@ -27,11 +27,11 @@ int main(void)
     bar(&u, "A Play|B Back");
     u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
     bar(&u, "A Open|X Players|!C Disconnect|B Library");
-    u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "JOE");         /* F2.1: on a player */
-    bar(&u, "A Invite JOE|X Players|!C Disconnect|B Library");
+    u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "ORIN");         /* F2.1: on a player */
+    bar(&u, "A Invite ORIN|X Players|!C Disconnect|B Library");
     strcpy(u.me, "GARY"); strcpy(u.hl.name, "GARY");          /* our own row: nothing for A */
     bar(&u, "X Players|!C Disconnect|B Library");
-    strcpy(u.hl.name, "JOE");
+    strcpy(u.hl.name, "ORIN");
     u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
     bar(&u, "+ST Start|A Choose|X Invite|R Help|B Leave");

@@ -32,7 +32,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_LOBBY:
         if (u->hl.kind == OM_HL_PEER && !strcmp(u->hl.name, u->me))
             ;                                              /* our own row (om_glue_peer's first): nothing for A */
-        else if (u->hl.kind == OM_HL_PEER) {               /* F2.1: "A Invite JOE" */
+        else if (u->hl.kind == OM_HL_PEER) {               /* F2.1: "A Invite ORIN" */
             static char t[10 + OM_NAME_MAX];
             strcpy(t, "AInvite ");
             strcat(t, u->hl.name);

@@ -182,7 +182,7 @@ int main(void)
     l.nr = 4;
     l.r[0].host = "RUDGER"; l.r[0].game = "Saturn Bomberman"; l.r[0].n = 5; l.r[0].lib = 5;   /* entry 4: cached, tall */
     l.r[1].host = "LEO"; l.r[1].game = "Sega Rally"; l.r[1].n = 3;                          /* not on the card */
-    l.r[2].host = "JOE"; l.r[2].game = "Guardian Heroes"; l.r[2].n = 2; l.r[2].lib = 7;     /* entry 6: square */
+    l.r[2].host = "ORIN"; l.r[2].game = "Guardian Heroes"; l.r[2].n = 2; l.r[2].lib = 7;     /* entry 6: square */
     l.r[3].host = "MAYU"; l.r[3].game = "Winter Heat"; l.r[3].n = 2; l.r[3].lib = 9;        /* entry 8: a miss */
     s_hit_tall = 4; s_hit_sq = 6;
     u.sc = OM_SC_LOBBY; u.sel = 1; u.dl = OM_DL_NONE;
