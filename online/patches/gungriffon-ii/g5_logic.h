@@ -26,6 +26,7 @@
 #define G5_CFGB         0xC1u
 #define G5_ROUNDS       8u              /* hello rounds before the console gives up */
 #define G5_CFG_N        33u             /* config bytes: the 8 table entries (4 bytes each), then the mode byte */
+#define G5_QUIT         0x0F00u         /* St A C B in a pad word: the helper's A+B+C+Start (its quit, never a pad) */
 
 static inline ls_u32 g5_seats(ls_u32 seed)
 {
@@ -39,8 +40,12 @@ static inline ls_u32 g5_kind(ls_u32 w)
 
 /* ---- battle: [held, presses, frame, check] ---- */
 
+/* With all four of A+B+C+Start held, they leave the presses half too: the helper strips them from the held half, and
+ * no console's game may see a part of the combination (rig q1: one console aborted its mission, the other paused). */
 static inline ls_u32 g5_battle_word(ls_u16 held, ls_u16 presses)
 {
+    if ((held & G5_QUIT) == G5_QUIT)
+        presses &= (ls_u16)~G5_QUIT;
     return (ls_u32)held << 16 | (presses & 0xFFF8u) | G5_K_BATTLE << 1;
 }
 
@@ -67,6 +72,8 @@ static inline ls_u32 g5_hash6(ls_u32 chk)
 
 static inline ls_u32 g5_menu_word(ls_u16 w0, ls_u16 w1, ls_u32 ready)
 {
+    if ((~w0 & G5_QUIT) == G5_QUIT)                 /* active-low: as the battle word, out of the second word too */
+        w1 |= G5_QUIT;
     return (ls_u32)(ls_u16)~w0 << 16 | ((ls_u16)~w1 & 0xFFF8u) | G5_K_MENU << 1 | (ready & 1u);
 }
 

@@ -131,17 +131,35 @@ def case_words():
     """The battle and menu words: b0 is R L D U St A C B (the helper's quit strip sees A+B+C+Start), the kind sits in
     bits 2..1 of the low byte; the menu's words go up inverted (active-low on the console)."""
     out = []
-    for held, pr in ((0, 0), (0x8000, 0x8000), (0x0F00, 0x0400), (0xFFFB, 0xFFF8), (0x0403, 0)):
+    for held, pr in ((0, 0), (0x8000, 0x8000), (0x0700, 0x0400), (0xF7FB, 0xFFF8), (0x0403, 0)):
         out.append(("bword %x %x" % (held, pr), "%08x" % bword(held, pr)))
         out.append(("bslot %x" % bword(held, pr), "%04x %04x" % (held, pr)))
     out.append(("bword 1234 ffff", "%08x" % bword(0x1234, 0xFFF8)))                 # presses' bits 2..0 never set
-    for w0, w1, r in ((0xFFFF, 0xFFFF, 0), (0xF0FF, 0xFFFF, 1), (0x7FFF, 0xFE07, 0), (0, 7, 1)):
+    for w0, w1, r in ((0xFFFF, 0xFFFF, 0), (0xF0FF, 0xFFFF, 1), (0x7FFF, 0xFE07, 0), (0x0700, 7, 1)):
         out.append(("mword %x %x %d" % (w0, w1, r), "%08x" % mword(w0, w1, r)))
         out.append(("mslot %x" % mword(w0, w1, r), "%04x %04x %d" % (w0, w1 | 7, r)))
     q = bword(0x0F00 | 0x8000, 0)                     # held A+B+C+Start (and Right): the helper strips the four
     out.append(("bslot %x" % strip_quit(q), "%04x 0000" % 0x8000))
     m = mword(~0x0F00 & 0xFFFF, 0xFFFF, 0)          # the menu pressed A+B+C+Start (active-low)
     out.append(("mslot %x" % strip_quit(m), "ffff ffff 0"))
+    return out
+
+
+def case_quitpress():
+    """A+B+C+Start held: the hook clears the four from the presses half too (battle) and from the menu's second word,
+    so after the helper's strip no console's game sees any part of the combination (rig q1: the presses half carried
+    St/A/C/B edges; one console aborted the mission and the other paused). Fewer than all four pass as they are."""
+    out = []
+    for held, pr in ((0x0F00, 0x0F00), (0x8F00, 0x0C00), (0x0F40, 0x0F80)):
+        out.append(("bword %x %x" % (held, pr), "%08x" % bword(held, pr & ~0x0F00)))
+        out.append(("bslot %x" % strip_quit(bword(held, pr & ~0x0F00)),
+                    "%04x %04x" % (held & ~0x0F00, pr & ~0x0F00 & 0xFFF8)))
+    for held, pr in ((0x0E00, 0x0E00), (0x0700, 0x0F00), (0x0B00, 0x0800)):
+        out.append(("bword %x %x" % (held, pr), "%08x" % bword(held, pr)))
+    for w0, w1 in ((~0x0F00 & 0xFFFF, ~0x0F00 & 0xFFFF), (~0x8F00 & 0xFFFF, ~0x0400 & 0xFFFF)):
+        out.append(("mword %x %x 0" % (w0, w1), "%08x" % mword(w0, w1 | 0x0F00, 0)))
+        out.append(("mslot %x" % strip_quit(mword(w0, w1 | 0x0F00, 0)), "%04x %04x 0" % (w0 | 0x0F00, (w1 | 0x0F00) | 7)))
+    out.append(("mword %x %x 1" % (~0x0E00 & 0xFFFF, ~0x0E00 & 0xFFFF), "%08x" % mword(~0x0E00 & 0xFFFF, ~0x0E00 & 0xFFFF, 1)))
     return out
 
 
@@ -257,10 +275,13 @@ def case_simcfg():
 
 CASES = {"bundles": case_bundles, "span_rate": case_span_rate, "reset": case_reset, "bad": case_bad,
          "packets": case_packets, "due": case_due, "seats": case_seats, "words": case_words, "kinds": case_kinds,
-         "hash": case_hash, "hello": case_hello, "simhello": case_simhello, "cfg": case_cfg, "simcfg": case_simcfg}
+         "hash": case_hash, "quitpress": case_quitpress, "hello": case_hello, "simhello": case_simhello, "cfg": case_cfg, "simcfg": case_simcfg}
 
 # (case it must fail, file, old text, new text)
 MUTANTS = [
+    ("quitpress", "g5_logic.h", "if ((held & G5_QUIT) == G5_QUIT)", "if (0)"),
+    ("quitpress", "g5_logic.h", "if ((~w0 & G5_QUIT) == G5_QUIT)", "if (0)"),
+    ("quitpress", "g5_logic.h", "#define G5_QUIT         0x0F00u", "#define G5_QUIT         0x0E00u"),
     ("bundles", "ls_wire.h", "s->cur[s->k] = s->cur[s->k] << 8 | b;", "s->cur[s->k] = s->cur[s->k] << 8 ^ b << 1;"),
     ("bundles", "ls_wire.h", "if (++s->nb == LS_W) {", "if (++s->nb == LS_W - 1) {"),
     ("span_rate", "ls_wire.h", "s->q[s->rx_next % LS_QN][i] = s->last[i];", "s->q[s->rx_next % LS_QN][i] = 0;"),
