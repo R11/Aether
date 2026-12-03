@@ -218,11 +218,37 @@ public class OnlineIndexTests
             """, "test")!;
         Assert.Equal(["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game\n",              // no title of its own: the list's name
                       "59224F10 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n",              // no title, not listed: the library's (rules: none)
-                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n",     // its own, not the list's "Die Hard Arcade"
+                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n",   // its own; players see the list's
                       "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"],     // its own title, not Duke Nukem 3D
                      OnlineIndex.Lines(card, games));
         Assert.Contains("A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", OnlineIndex.Lines(card));   // not in the bundled list
         Assert.Contains("00000008 2 2 1 AetherOnlineGames/BARE/\t\n", OnlineIndex.Lines(card));                     // nothing to show
+    }
+
+    /// <summary>The third column, what players see: the list's name without its region, left out when there is none or it
+    /// equals the title (online_idx.py's test the same).</summary>
+    [Fact]
+    public void The_display_column_is_the_list_name_without_its_region()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "BARE"), "BARE", 0x8, "");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xA007FED9, "DIE HARD ARCADE 2P");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTANK"), "SBTANK", 0x543DEA01, "DEATH TANK ZWEI");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBX"), "SBX", 0x7, "SAME");
+        var games = Core.Online.OnlineGames.Parse("""
+            {"version":1,"games":[
+             {"match_id":"543DEA01","title":"DEATH TANK","name":"Death Tank Zwei (Japan)","seats":7,"min_players":2,"per_saturn":1,"folder":"SBTANK"},
+             {"match_id":"00000008","title":"BARE","name":"Bare Game (USA) (Rev 1)","seats":2,"min_players":2,"per_saturn":1,"folder":"BARE"},
+             {"match_id":"00000007","title":"SAME","name":"SAME","seats":2,"min_players":2,"per_saturn":1,"folder":"SBX"}]}
+            """, "test")!;
+        Assert.Equal(["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game (USA) (Rev 1)\tBare Game\n",   // no title: the list's
+                      "A007FED9 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n",                   // not listed: none
+                      "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tDeath Tank Zwei\n",
+                      "00000007 2 2 1 AetherOnlineGames/SBX/\tSAME\n"],                                  // equals the title: none
+                     OnlineIndex.Lines(card, games));
+        Assert.Equal(["Touge King The Spirits", "WarCraft II: The Dark Saga", "", "A (B) C"],
+                     new[] { "Touge King The Spirits (Japan)", "WarCraft II: The Dark Saga", "(USA)", "A (B) C (USA)" }.Select(OnlineIndex.Display));
     }
 
     /// <summary>R11's card (switchboard issue 8): 543DEA01 showed "Duke Nukem 3D", ACDC7656 "Sega Rally Championship
@@ -378,7 +404,7 @@ public class OnlineIndexTests
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
         Assert.Equal(13, py.Count(x => x == (byte)'\n'));
         Assert.Contains("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", Encoding.ASCII.GetString(py));   // its own title
-        Assert.Contains("AC673CD7 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", Encoding.ASCII.GetString(py));   // the helper's key
+        Assert.Contains("AC673CD7 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n", Encoding.ASCII.GetString(py));   // the helper's key, then the shown name
         Assert.Contains("00000012 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n", Encoding.ASCII.GetString(py));
         Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
         Assert.Contains("093B70B6 3 2 1 AetherOnlineGames/SBTDD/\tTHREE DIRTY DWARVES 3P\n", Encoding.ASCII.GetString(py));

@@ -5,13 +5,15 @@ Each disc is one R11 switchboard disc made by mkonline.py, kept in a folder name
 AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
 read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/sbhelper/sbhelper.py read_disc), so the
 ids are the helper's. One line per disc:
-    <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>\\n
+    <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>]\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
 Seats, minimum and players per Saturn come from RULES, by title (the longest key the title contains, as the helper's
 ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
 (read_disc's, games.json's disc_title): the menu sends it to the helper as MY_GAMES and the helper matches by this title
 (lockstep or relay); else the games list's name for the disc's match id (online/games/aether_online_games.json "name"),
-else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). Every disc gets its line, whole: the menu
+else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional third column is what players see (the
+menu's l.display, onglue.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
+when there is none or it equals the title. Every disc gets its line, whole: the menu
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 
     python -m omsat.online_idx <card root> [--dry-run] [--games aether_online_games.json]
@@ -77,6 +79,14 @@ def _list_names(path: Path) -> dict[int, str]:
     return out
 
 
+_REGION = re.compile(r"( *\([^()]*\))+ *$")   # trailing "(Japan)", "(USA) (Rev 1)"
+
+
+def _display(name: str) -> str:
+    """A list name without its region: the third column (OnlineIndex.Display the same)."""
+    return _REGION.sub("", name).strip(" ")
+
+
 def _names(card: Path) -> dict[str, str]:
     """The name the library shows for each card path (lower-cased): its LIBRARY.IDX title override, else its key's
     GAMES.DB title (through the aliases), from the card's aether/ files; the last choice for a line's title, for a disc
@@ -121,7 +131,9 @@ def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
         own = title.replace("\ufffd", "?")      # a byte past ASCII: '?' (OnlineIndex.ReadDisc), as ASCII writes
         # the helper matches by this title (MY_GAMES): the payload's first, the list's display name only without one
         shown = own or listed.get(match_id) or names.get(cue.relative_to(card).as_posix().lower(), "")
-        lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{shown}\n")
+        shown_as = _display(listed.get(match_id, ""))   # what players see; the column only when it differs
+        tail = f"\t{shown_as}" if shown_as and shown_as != shown else ""
+        lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{shown}{tail}\n")
     return lines
 
 

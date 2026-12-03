@@ -1,6 +1,6 @@
 """ONLINE.IDX titles (omsat.online_idx): the disc's own (payload) title, which the helper matches by (MY_GAMES), else the
-games list's name for the disc's match id, else the library's name. The Card Manager's OnlineIndex.cs writes the same
-bytes (OnlineIndexTests)."""
+games list's name for the disc's match id, else the library's name; then, when it differs, a third column players see:
+the list's name without its region. The Card Manager's OnlineIndex.cs writes the same bytes (OnlineIndexTests)."""
 import json
 import struct
 from pathlib import Path
@@ -78,7 +78,7 @@ def test_the_discs_own_title_then_the_list_name_then_the_library(tmp_path):
     card = card_with(tmp_path)
     got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade", "00000008": "Bare Game"}))
     assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game\n",                     # no title: the list's name
-                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n",   # its own
+                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n",
                    "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",               # neither: the library
                    "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"]             # not Duke Nukem 3D
 
@@ -87,9 +87,10 @@ def test_die_hard_keeps_the_title_the_helper_matches(tmp_path):
     """R11's live test (switchboard issue 8): the list's "Die Hard Arcade" sent as MY_GAMES put Die Hard on the relay
     path; the helper's lockstep entry is keyed "DIE HARD ARCADE 2P", the disc's payload title."""
     card = card_with(tmp_path)
-    got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade"}))
-    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got
-    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in online_idx.entries(card)
+    want = "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n"
+    assert want in online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade"}))
+    assert want in online_idx.entries(card)                    # the bundled list's name the same
+    assert want.split("\t")[1] == "DIE HARD ARCADE 2P"         # column 2, what MY_GAMES sends
 
 
 def test_without_a_list_name_the_discs_own_title(tmp_path):
@@ -109,7 +110,7 @@ def test_a_list_name_is_written_as_printable_ascii(tmp_path):
 def test_the_rules_go_by_the_discs_title(tmp_path):
     card = card_with(tmp_path)
     got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Something Else"}))
-    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n" in got    # DEATH TANK's 7 seats, its own title
+    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tSomething Else\n" in got    # DEATH TANK's 7 seats
 
 
 def test_the_shipped_list_names_its_seven_games():
@@ -146,3 +147,16 @@ def test_a_disc_keyed_to_another_game_keeps_its_own_title(tmp_path):
         "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n",
         "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE H2H XBAND H11\n",
         "00000009 2 2 1 AetherOnlineGames/SBZ/\tTouge King The Spirits\n"]
+
+
+def test_the_display_column_is_the_list_name_without_its_region(tmp_path):
+    card = card_with(tmp_path)
+    got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Death Tank Zwei (Japan)", "00000008": "Bare Game (USA) (Rev 1)",
+                                                         "00000007": "Library Name"}))
+    assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game (USA) (Rev 1)\tBare Game\n",   # no title: the list's
+                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n",   # not listed: none
+                   "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",                   # equals the title: none
+                   "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tDeath Tank Zwei\n"]
+    assert [online_idx._display(n) for n in ("Touge King The Spirits (Japan)", "WarCraft II: The Dark Saga", "(USA)",
+                                             "A (B) C (USA)")] == ["Touge King The Spirits", "WarCraft II: The Dark Saga",
+                                                                   "", "A (B) C"]

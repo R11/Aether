@@ -3,7 +3,7 @@
 // mkonline.py, each in a folder named after its game), for the menu's Create a room list and the helper's LOAD (menu/app/onnet.c games_load). A
 // port of tools/omsat/online_idx.py; each disc's match id and title are read as online/sbhelper/sbhelper.py read_disc
 // reads them (Track 01's ISO9660, XBAND/XBAND.BIN, the mkdisc.py payload at its end). One ASCII line per disc:
-//     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>\n
+//     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>[\t<display name>]\n
 // with <folder> relative to the card root, '/' separated, ending '/'. Seats, minimum and players per Saturn come from
 // the Aether Online games list (Online/OnlineGames.cs: its title keys, then Rules for the keys it does not have; the
 // longest key the title contains, so KERIOTOSSE 4P is not taken for KERIOTOSSE), else 2 / 2 / 1. Every disc gets its
@@ -11,7 +11,9 @@
 // Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
 // missing file and an empty one the same: no games). A line's title is the disc's own payload title (read_disc's,
 // games.json's disc_title), since the menu sends it as MY_GAMES and the helper matches by this title (lockstep or relay);
-// else the games list's name for the disc's match id (OnlineGame.Name), else the library's name for it (Names).
+// else the games list's name for the disc's match id (OnlineGame.Name), else the library's name for it (Names). The
+// optional third column is what players see (the menu's l.display, onglue.c om_idx_scan): the list's name with its
+// region removed (Display), left out when there is none or it equals the title.
 //
 // Art: an online disc needs no mapping. mkdisc.py rewrites only XBAND.BIN's extent and its directory record, and the
 // patch steps (mkbomb.py: the IP's first-read address and jump literal; mkgh/mkfm/mkdh/mkwh.py: the disc's own IP with
@@ -77,6 +79,12 @@ public static partial class OnlineIndex
 
     [GeneratedRegex("FILE\\s+\"([^\"]+)\"[^\\n]*\\n\\s*TRACK\\s+0?1\\s+MODE1/2352", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Track1Re();
+
+    [GeneratedRegex("( *\\([^()]*\\))+ *$", RegexOptions.CultureInvariant)]
+    private static partial Regex RegionRe();
+
+    /// <summary>A list name without its region ("(Japan)", "(USA) (Rev 1)"): the third column (online_idx.py _display).</summary>
+    public static string Display(string name) => RegionRe().Replace(name, "").Trim(' ');
 
     /// <summary>Track 01's file beside the cue when it is MODE1/2352, else null (sbhelper _cue_track1).</summary>
     static string? Track1(string cue)
@@ -215,7 +223,9 @@ public static partial class OnlineIndex
             // the helper matches by this title (MY_GAMES): the payload's first, the list's display name only without one
             string shown = got.Title != "" ? got.Title : listed.TryGetValue(got.MatchId, out var n) ? n
                          : names.GetValueOrDefault(Path.GetRelativePath(full, cue).Replace(Path.DirectorySeparatorChar, '/'), "");
-            lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{shown}\n"));
+            string shownAs = Display(listed.GetValueOrDefault(got.MatchId, ""));   // what players see; only when it differs
+            string tail = shownAs != "" && shownAs != shown ? "\t" + shownAs : "";
+            lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{got.MatchId:X8} {seats} {min} {per} {folder}\t{shown}{tail}\n"));
         }
         return lines;
     }
