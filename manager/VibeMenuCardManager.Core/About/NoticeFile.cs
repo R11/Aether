@@ -13,6 +13,7 @@ public static class NoticeFile
     public static readonly string[] Required =
     [
         "Avalonia", "SkiaSharp", "HarfBuzzSharp", "System.IO.Hashing", ".NET runtime",
+        "SSH.NET", "BouncyCastle.Cryptography", "Microsoft.Extensions.Logging.Abstractions",
         "Noto Sans JP", "SIL Open Font License",
         "Satiator Rings Cover Project", "retrohead", "libretro-thumbnails", "libretro-database", "CC-BY-SA-4.0",
         "Pseudo Saturn Kai", "GPL-2.0", "Israel Jacquez",
@@ -30,6 +31,9 @@ public static class NoticeFile
         SkiaSharp -- https://github.com/mono/SkiaSharp -- MIT License (itself wrapping Skia, BSD-3-Clause)
         HarfBuzzSharp -- https://github.com/mono/SkiaSharp -- MIT License (itself wrapping HarfBuzz, MIT)
         System.IO.Hashing (.NET) -- https://github.com/dotnet/runtime -- MIT License
+        SSH.NET -- https://github.com/sshnet/SSH.NET -- MIT License (Set up Aether Online: SSH to a DreamPi)
+        BouncyCastle.Cryptography -- https://www.bouncycastle.org/ -- MIT License (used by SSH.NET)
+        Microsoft.Extensions.Logging.Abstractions (.NET) -- https://github.com/dotnet/runtime -- MIT License (used by SSH.NET)
         The .NET runtime (self-contained in this package) -- https://github.com/dotnet/runtime -- MIT License
 
         -- The menu and LAUNCHER.BIN (release/autoboot.iso, release/LAUNCHER.BIN) ---------------------------------

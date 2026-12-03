@@ -15,6 +15,10 @@ public sealed class UiSettings
     public string? Theme { get; set; }
     /// <summary>Convert disc images: where the user's own chdman (MAME) is, when it is not on the PATH.</summary>
     public string? ChdmanPath { get; set; }
+    /// <summary>Set up Aether Online: the DreamPi last connected to (never its password).</summary>
+    public string? OnlineSetupHost { get; set; }
+    public int? OnlineSetupPort { get; set; }
+    public string? OnlineSetupUser { get; set; }
 
     /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file.</summary>
     public static string? PathOverrideForTests;

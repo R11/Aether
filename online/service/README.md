@@ -20,6 +20,9 @@ git blob SHA matches GitHub's for that commit, it compiles, and it says idle whe
 
 All of them take `--dry-run` (`-DryRun` on Windows) to show what they would do.
 
+The Card Manager runs these same installers for you: File > Set up Aether Online… (a DreamPi over SSH, or this
+computer), with the dry run shown first.
+
 Needs Python 3.5 or newer. On Windows, install it from python.org (tick "Add python.exe to PATH", or pass
 `-Python C:\path\to\python.exe`); the Store's `python` shortcut is not enough. If Windows asks, allow Python on
 private networks. On a Mac, `python3` comes with the Command Line Tools or Homebrew.

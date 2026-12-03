@@ -375,6 +375,7 @@ public sealed partial class MainWindow : Window
                                                             MI("Menu settings…", async () => await EditMenuSettings()),
                                                             MI("Convert disc images…", async () => await new ConvertWindow(_settings).ShowDialog(this)),
                                                             MI("Make Aether Online discs from my images…", async () => await MakeOnlineDiscs()),
+                                                            MI("Set up Aether Online…", async () => await ShowOnlineSetup()),
                                                             MI("Make a theme from a picture…", async () => await MakeTheme()),
                                                             MI("Export covers…", async () => await ExportCovers()),
                                                             MI("Import covers…", async () => await ImportCovers()),

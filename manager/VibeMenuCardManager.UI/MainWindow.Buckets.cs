@@ -72,6 +72,50 @@ public sealed partial class MainWindow
         (g, dir) => Task.Run(() => Core.Online.OnlinePatcher.Survey(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, dir)),
         AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName);
 
+    /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
+    public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;
+
+    /// <summary>The Set up Aether Online window: SSH.NET to a DreamPi (its host keys remembered in the app's data folder),
+    /// or online/service's installer on this computer; the companion page checked with a plain GET.</summary>
+    public OnlineSetupWindow NewOnlineSetupWindow()
+    {
+        static async Task<bool> Probe(string url, CancellationToken ct)
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                using var r = await http.GetAsync(url, ct);
+                return (int)r.StatusCode < 500;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return false; }
+        }
+        static string? Lan()
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                foreach (var a in ni.GetIPProperties().UnicastAddresses)
+                {
+                    var b = a.Address.GetAddressBytes();
+                    if (b.Length == 4 && (b[0] == 10 || b[0] == 192 && b[1] == 168 || b[0] == 172 && b[1] is >= 16 and <= 31)) return a.Address.ToString();
+                }
+            }
+            return null;
+        }
+        var os = Core.Online.Setup.LocalSetup.ThisOs;
+        OnlineSetupWindow? w = null;
+        return w = new OnlineSetupWindow(
+            () => new Core.Online.Setup.DreamPiSetup(new SshNetConnector(), new Core.Online.Setup.KnownHosts(Core.Online.Setup.KnownHosts.DefaultPath()), probePage: Probe),
+            (dir, sudo) => new Core.Online.Setup.LocalSetup(new Core.Online.Setup.ProcessRunner(), os, Core.Online.Setup.LocalSetup.DefaultInstallDir(os), dir, sudo,
+                                                             probePage: Probe, lanAddress: Lan),
+            (title, text) => (Ask ?? CardWriteGuard.Dialog)(w!, title, text),
+            settings: _settings, logo: AetherOnlineLogo.Value);
+    }
+
+    /// <summary>File > Set up Aether Online…</summary>
+    public async Task ShowOnlineSetup() =>
+        await (OnlineSetupPrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewOnlineSetupWindow());
+
     /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
     /// ("Saturn Bomberman", "Keriotosse!"), else the list's own title.</summary>
     public string OnlineName(Core.Online.OnlineGame g) =>
