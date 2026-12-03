@@ -1,5 +1,5 @@
 {
- "omsat_pin": "36a1953",
+ "omsat_pin": "10c5442",
  "dates": {
   "610-6342": 19951201,
   "GS-9001": 19950402,
@@ -8,7 +8,7 @@
   "T-8113H": 19960115
  },
  "filled": 3,
- "len": 487,
- "sha256": "78425c2eaa91b7ed190a14588e2e2c1c61460fd0336191c3d76e6b011db37076",
+ "len": 407,
+ "sha256": "934c1d3b52070f7a7f5660f124149c0aef565de031d09898a334397cb1290d95",
  "source": "omsat.gamesdb.fill_dates (mkcases.py --gamesdb-fill)"
 }

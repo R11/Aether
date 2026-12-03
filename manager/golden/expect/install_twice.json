@@ -1,5 +1,5 @@
 {
- "omsat_pin": "36a1953",
+ "omsat_pin": "10c5442",
  "reports": [
   {
    "backups": [],
@@ -53,8 +53,8 @@
   },
   {
    "path": "aether/GAMES.DB",
-   "sha256": "0be777b476ffc3d69ee87fc91ede71a69443238cc101f506442b7881d866befb",
-   "size": 487
+   "sha256": "d2d37ae7ffa7d1e5e2fae3949edd9b87d16e45a6bb56f885a63d333b6024362e",
+   "size": 407
   },
   {
    "path": "aether/LAUNCHER.BIN",

@@ -77,7 +77,8 @@ public class GamesDbMutationTests
         // 0x2E000 (2026-12-03: ONLINE.BIN's 56 KB at 0x22E000); the menu refuses size + 4 > cap (menu/app/sd.c), so the
         // largest card file is 0x2E000 - 4
         Assert.Equal(0x2E000 - 4, GamesDb.ConsoleMax);
-        var recs = Enumerable.Range(0, 3340).Select(   // v2: 44 B records + 13 B titles, 190,447 Bi => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
+        // v2: 44 B records + 13 B titles, 190,447 B
+        var recs = Enumerable.Range(0, 3340).Select(i => new GameRecord { Key = $"T-{i:D6}", TitleEn = $"TITLE {i:D6}" });
         var msg = Assert.Throws<FormatException>(() => GamesDb.Write(recs, [], new Dictionary<string, string>(), 1)).Message;
         var size = int.Parse(System.Text.RegularExpressions.Regex.Match(msg, @"would be (\d+) B").Groups[1].Value);
         Assert.InRange(size, 0x2E000 - 3, 0x2F000 - 4);    // over the new limit, under the old one
