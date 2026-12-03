@@ -91,16 +91,16 @@
       ]
     },
     {
-      "match_id": "0FA115A7",
-      "title": "DIE HARD XBAND H8",
+      "match_id": "CB20CFE2",
+      "title": "DIE HARD ARCADE 2P",
       "title_keys": [
-        "DIE HARD XBAND"
+        "DIE HARD ARCADE 2P"
       ],
       "seats": 2,
       "min_players": 2,
       "per_saturn": 1,
-      "mode": "relay",
-      "folder": "Die Hard Arcade XBAND (USA)",
+      "mode": "lockstep",
+      "folder": "Die Hard Arcade 2P (USA)",
       "base": [
         {
           "product": "MK-81057",
@@ -117,48 +117,69 @@
         }
       ],
       "build": {
-        "name": "H8",
-        "track01_md5": "d1355f8548ccb8bc01802f2c923281c7"
+        "name": "SBDHL",
+        "track01_md5": "e4812521999ea72f4fc97054157f3655"
       },
       "patches": [
         {
-          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/die-hard-xband-h8.bps",
-          "patch_crc32": "5DA9DB47",
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/die-hard-arcade-2p.bps",
+          "patch_crc32": "B8F65F2A",
           "source": {
             "crc32": "838D0A5E",
             "size": 66081792
           },
           "target": {
-            "crc32": "E1086DB2",
-            "size": 69729744
+            "crc32": "3145A67C",
+            "size": 68685456
           },
-          "file": "Die Hard Arcade XBAND (USA) (Track 01).bin"
+          "file": "Die Hard Arcade 2P (USA) (Track 01).bin"
         }
       ]
     },
     {
-      "match_id": "5A0B5BCF",
-      "title": "WINTER HEAT XBAND W17",
+      "match_id": "67FB02E0",
+      "title": "WINTER HEAT 4P",
       "title_keys": [
-        "WINTER HEAT XBAND"
+        "WINTER HEAT 4P"
       ],
-      "seats": 2,
+      "seats": 4,
       "min_players": 2,
       "per_saturn": 1,
-      "mode": "relay",
-      "folder": "Winter Heat XBAND (USA)",
+      "mode": "lockstep",
+      "folder": "Winter Heat 4P (USA)",
       "base": [
         {
           "product": "MK-81129",
           "region": "U",
-          "version": "V1.001"
+          "version": "V1.001",
+          "redump": "Winter Heat (USA)",
+          "track01": {
+            "size": 57442896,
+            "crc32": "5414BE52",
+            "md5": "3a10f37b8fec880a0981868242809b28",
+            "sha1": "d0ee36eb01d652a8936221e3a821531214009f7e"
+          }
         }
       ],
       "build": {
-        "name": "W17",
-        "track01_md5": "014aa03e60ce23c03bb9506a32ff8b89"
+        "name": "SBWH4",
+        "track01_md5": "e4a9aaf4aa600c4604fbf8b612939713"
       },
-      "patches": []
+      "patches": [
+        {
+          "url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/games/patches/winter-heat-4p.bps",
+          "patch_crc32": "F6E62697",
+          "source": {
+            "crc32": "5414BE52",
+            "size": 57442896
+          },
+          "target": {
+            "crc32": "4BB4463B",
+            "size": 60051264
+          },
+          "file": "Winter Heat 4P (USA) (Track 01).bin"
+        }
+      ]
     },
     {
       "match_id": "0736C3CA",
