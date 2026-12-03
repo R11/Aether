@@ -12,8 +12,9 @@
 
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
-/* handle: the link's; ping: its host's, ms (0 or 0xFFFF: unknown) */
-typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping; } om_odroom;   /* host: the link's */
+/* handle: the link's; ping: its host's, ms (0 or 0xFFFF: unknown); lib: its game's LIBRARY.IDX entry + 1 (0: not on
+ * this card, or not known yet), whose cover the row shows when the art cache holds it (ondraw.c thumb) */
+typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; } om_odroom;   /* host: the link's */
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
 /* where: in the lobby, in a room ("In <what>", e.g. "RUDGER's room . Bomberman"), playing ("Playing <what>") */
 typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; } om_odpeer;   /* idx: sbc's; name: the link's */

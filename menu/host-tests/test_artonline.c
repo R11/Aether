@@ -50,6 +50,10 @@ static uint32_t frames(const om_item *sel, int n)
     while (n-- > 0) { om_art_tick(&c, &t, sel); loading += (uint32_t)om_art_loading(); }
     return loading;
 }
+static void on_frames(const om_item *sel, const om_item *items, int n)
+{   /* n menu frames while an Online screen shows: the art tick and the idle prefetch over the library's items */
+    while (n-- > 0) { om_art_tick(&c, &t, sel); om_art_prefetch(&c, &t, items, 3, 0); }
+}
 static const char *path_of(uint32_t i)
 {
     static om_lib_entry e;
@@ -156,6 +160,85 @@ int main(void)
     frames(&lib_sel, 2);
     CHECK_INT(s_starts, s0);
     CHECK(shown());
+
+    /* Online's room lists (onnet.c cover_set, ondraw.c thumb): the selected room's cover (om_art_want_lib) and its
+     * neighbours' (om_art_want_near) are loaded through the same job; the rows draw whatever the cache holds
+     * (om_art_thumb), never loading from the draw */
+    {
+        uint32_t tex, tex2, c0, k;
+        int tall;
+        om_item fsel = { OM_IT_FOLDER, 0 };
+        t.fpath[0] = "F0";
+        om_art_init();                                     /* an empty cache, 4 slots (C2 not claimed) */
+        CHECK_INT(om_art_cache_slots(), 4);
+        s_need = 3;
+        om_art_want_lib = 0xFFFFu;                         /* "Create a room" selected: no cover */
+        om_art_want_near[0] = 2;                           /* the rows next to it: entries 1 and 2 */
+        om_art_want_near[1] = 3;
+        om_art_hold = 1;                                   /* a reply is due: no SD command at all */
+        s0 = (uint32_t)s_starts;
+        st0 = (uint32_t)s_steps;
+        on_frames(&lib_sel, items, 60);
+        CHECK_INT(s_starts, s0);
+        CHECK_INT(s_steps, st0);
+        om_art_hold = 0;
+        k = 0;
+        while ((uint32_t)s_starts == s0 && k++ < 60) on_frames(&lib_sel, items, 1);
+        CHECK_STR(s_started, path_of(1));                  /* the row above first */
+        on_frames(&lib_sel, items, 60);
+        CHECK_INT(s_starts, s0 + 2);                       /* the library's items (0, 1, 2) are not prefetched */
+        CHECK_STR(s_started, path_of(2));
+        CHECK(om_art_thumb(1, &tex, &tall) && tall);
+        CHECK(om_art_thumb(2, &tex2, &tall) && tex2 != tex);
+        CHECK(!om_art_thumb(0, &tex, &tall));              /* a miss: the row draws its stand-in */
+        CHECK(!om_art_thumb(3, &tex, &tall));
+
+        /* a miss looked up every frame starts nothing (no load from the draw) */
+        s0 = (uint32_t)s_starts;
+        om_art_want_near[0] = om_art_want_near[1] = 0;
+        for (k = 0; k < 60; k++) { on_frames(&lib_sel, items, 1); (void)om_art_thumb(0, &tex, &tall); }
+        CHECK_INT(s_starts, s0);
+
+        /* a neighbour's load that leaves the window is dropped, but not while a reply is due */
+        s_need = 1000;
+        om_art_want_near[1] = 4;                           /* entry 3 */
+        k = 0;
+        while ((uint32_t)s_starts == s0 && k++ < 60) on_frames(&lib_sel, items, 1);
+        CHECK_INT(s_starts, s0 + 1);
+        CHECK_STR(s_started, path_of(3));
+        c0 = (uint32_t)s_cancels;
+        om_art_hold = 1;
+        om_art_want_near[1] = 0;                           /* the cursor moved away */
+        on_frames(&lib_sel, items, 10);
+        CHECK_INT(s_cancels, c0);
+        om_art_hold = 0;
+        on_frames(&lib_sel, items, 1);
+        CHECK_INT(s_cancels, c0 + 1);
+        CHECK(!om_art_thumb(3, &tex, &tall));
+
+        /* the cache full (entries 0..3, loaded 1, 2, 0, 3), then a fifth cover evicts the least recently drawn (entry
+         * 2, not the first loaded): its row draws the stand-in from the frame its slot starts being overwritten, the
+         * rows on screen keep theirs */
+        s_need = 1;
+        om_art_want_near[0] = 1;
+        om_art_want_near[1] = 4;
+        on_frames(&lib_sel, items, 80);
+        for (k = 0; k < 4; k++) CHECK(om_art_thumb((uint16_t)k, &tex, &tall));
+        (void)om_art_thumb(1, &tex, &tall);                /* rows 1, 0, 3 drawn since: entry 2 is the LRU */
+        (void)om_art_thumb(0, &tex, &tall);
+        (void)om_art_thumb(3, &tex, &tall);
+        om_art_want_lib = 0;                               /* back in the library, on a folder */
+        om_art_want_near[0] = om_art_want_near[1] = 0;
+        s0 = (uint32_t)s_starts;
+        k = 0;
+        while ((uint32_t)s_starts == s0 && k++ < 60) om_art_tick(&c, &t, &fsel);
+        CHECK_INT(s_starts, s0 + 1);
+        for (k = 0; k < 8; k++) {                          /* the upload's frames and after */
+            CHECK(!om_art_thumb(2, &tex, &tall));
+            CHECK(om_art_thumb(0, &tex, &tall) && om_art_thumb(1, &tex, &tall) && om_art_thumb(3, &tex, &tall));
+            om_art_tick(&c, &t, &fsel);
+        }
+    }
 
     printf("test_artonline: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;

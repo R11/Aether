@@ -70,12 +70,32 @@ void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (v
 uint16_t om_art_want_lib;
 uint8_t om_art_hold;
 static int s_shown = -1, s_scaled, s_scaled_y1;
+static int s_sc[8][4], s_nsc, s_thumbs;                 /* the scaled sprites' boxes; om_art_thumb's lookups */
+static uint16_t s_hit_tall = 0xFFFF, s_hit_sq = 0xFFFF;  /* the entries the cache holds: a tall cover, a square one */
+uint16_t om_art_want_near[2];
+int om_art_thumb(uint16_t idx, uint32_t *tex, int *tall)
+{
+    s_thumbs++;
+    if (idx != s_hit_tall && idx != s_hit_sq) return 0;
+    *tex = 0x2000u + idx;
+    *tall = idx == s_hit_tall;
+    return 1;
+}
 int om_art_shows(uint16_t idx) { return (int)idx == s_shown; }
 int om_art_loading(void) { return 0; }
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall) { *tex = 0x1000; *w = 128; *h = 200; *tall = 1; return s_shown >= 0; }
 void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
                   int z)
-{ (void)x0; (void)y0; (void)x1; (void)tex; (void)w; (void)h; (void)lut; (void)gour; (void)pmod; (void)z; s_scaled++; s_scaled_y1 = y1; }
+{
+    (void)tex; (void)w; (void)h; (void)lut; (void)gour; (void)pmod; (void)z;
+    s_scaled++; s_scaled_y1 = y1;
+    if (s_nsc < 8) { s_sc[s_nsc][0] = x0; s_sc[s_nsc][1] = y0; s_sc[s_nsc][2] = x1; s_sc[s_nsc][3] = y1; s_nsc++; }
+}
+static int inside(int k, int x0, int y0, int x1, int y1)
+{   /* scaled sprite k lies in the box (the stand-in's): nothing clipped, nothing over the row's words */
+    return k < s_nsc && s_sc[k][0] >= x0 && s_sc[k][1] >= y0 && s_sc[k][2] <= x1 && s_sc[k][3] <= y1 &&
+           s_sc[k][2] > s_sc[k][0] && s_sc[k][3] > s_sc[k][1];
+}
 
 /* the popup: pdraw.c's alloc over the real om_pd_slots; it rasterises and colours every slot it shows */
 static uint32_t p_pool;
@@ -149,5 +169,42 @@ int main(void)
     om_art_want_lib = 0; s_shown = 7;                                /* nothing asked (the library's own art) */
     om_ondraw(&u, &l, &sty, 256, f++);
     CHECK_INT(s_scaled, 0);
+
+    /* the Lobby's and Rooms' rows (art audit Phase 2): a room whose game's cover is in the art cache draws it, kept to
+     * its shape inside the stand-in's box; a miss, or a game not on the card (lib 0), draws the stand-in. Symptom when
+     * RED: the list of rooms shows blank grey tiles where the games' artwork belongs */
+    s_shown = -1;
+    memset(&l, 0, sizeof l);
+    l.nr = 4;
+    l.r[0].host = "RUDGER"; l.r[0].game = "Saturn Bomberman"; l.r[0].n = 5; l.r[0].lib = 5;   /* entry 4: cached, tall */
+    l.r[1].host = "LEO"; l.r[1].game = "Sega Rally"; l.r[1].n = 3;                          /* not on the card */
+    l.r[2].host = "JOE"; l.r[2].game = "Guardian Heroes"; l.r[2].n = 2; l.r[2].lib = 7;     /* entry 6: square */
+    l.r[3].host = "MAYU"; l.r[3].game = "Winter Heat"; l.r[3].n = 2; l.r[3].lib = 9;        /* entry 8: a miss */
+    s_hit_tall = 4; s_hit_sq = 6;
+    u.sc = OM_SC_LOBBY; u.sel = 1; u.dl = OM_DL_NONE;
+    s_nsc = s_thumbs = 0;
+    om_ondraw(&u, &l, &sty, 256, f++);
+    CHECK_INT(s_thumbs, 2);                                          /* rows 1..3 shown: lib 0 asks nothing */
+    CHECK_INT(s_nsc, 2);
+    CHECK(inside(0, 18, 63 + 26 + 4, 30, 63 + 26 + 20));             /* row 1: the tall cover, 11 x 17 */
+    CHECK_INT(s_sc[0][0], 19); CHECK_INT(s_sc[0][2], 29);
+    CHECK_INT(s_sc[0][1], 93); CHECK_INT(s_sc[0][3], 109);
+    CHECK(inside(1, 18, 63 + 78 + 4, 30, 63 + 78 + 20));             /* row 3: the square one, 13 x 13 */
+    CHECK_INT(s_sc[1][2] - s_sc[1][0], s_sc[1][3] - s_sc[1][1]);
+    s_hit_tall = s_hit_sq = 0xFFFF;                                  /* all misses: the stand-ins */
+    s_nsc = 0;
+    om_ondraw(&u, &l, &sty, 256, f++);
+    CHECK_INT(s_nsc, 0);
+
+    s_hit_tall = 4; s_hit_sq = 6;                                    /* the Rooms list: rows of 22 px from y 48 */
+    u.sc = OM_SC_ROOMS; u.sel = 1;
+    s_nsc = s_thumbs = 0;
+    om_ondraw(&u, &l, &sty, 256, f++);
+    CHECK_INT(s_thumbs, 3);                                          /* every room row with a game on the card */
+    CHECK_INT(s_nsc, 2);
+    CHECK(inside(0, 15, 64 + 2, 26, 64 + 18));                       /* row 1 (y 64, after Create's 16 px) */
+    CHECK(inside(1, 15, 64 + 44 + 2, 26, 64 + 44 + 18));             /* row 3 */
+    s_hit_tall = s_hit_sq = 0xFFFF;
+
     return th_done("test_chipvram");
 }

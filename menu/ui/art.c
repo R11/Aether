@@ -61,6 +61,7 @@ static int s_up_slot = -1;
 static uint32_t s_pf_hits;                     /* diagnostics: selections served from the cache */
 uint16_t om_art_want_lib;                      /* art.h: Online's cover (LIBRARY.IDX entry + 1), 0 the library's */
 uint8_t om_art_hold;                           /* art.h: Online's link waits for a reply: no SD command from here */
+uint16_t om_art_want_near[2];                  /* art.h: the covers next to Online's (LIBRARY.IDX entry + 1), 0 none */
 static om_item s_on_it;
 
 static void vram16(uint32_t off, const uint16_t *src, uint32_t words)
@@ -280,28 +281,41 @@ void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel)
 }
 
 static const om_item *s_pit;
+static uint32_t s_nlib;
+
+static __attribute__((optimize("Os"))) uint32_t pkey(int i)
+{   /* the view's item i, or under an Online screen its neighbour i (om_art_want_near) */
+    uint16_t v;
+    if (s_pit) return key_of(&s_pit[i]);
+    v = om_art_want_near[i];
+    return v && v <= s_nlib ? ((uint32_t)OM_IT_GAME << 16) | (uint16_t)(v - 1u) : OM_ART_NONE;
+}
 
 static int need(void *ctx, int i)
 {
-    uint32_t k = key_of(&s_pit[i]);
+    uint32_t k = pkey(i);
     (void)ctx;
     return k != OM_ART_NONE && om_ac_find(&s_ac, k) < 0 && !om_ac_noart(&s_ac, k);
 }
 
-void om_art_prefetch(const om_card *c, const om_tree *t, const om_item *items, uint16_t n, uint16_t cur)
-{   /* idle frames only: the selection is settled and nothing is loading */
+__attribute__((optimize("Os"))) void om_art_prefetch(const om_card *c, const om_tree *t, const om_item *items, uint16_t n,
+                                                    uint16_t cur)
+{   /* idle frames only: the selection is settled and nothing is loading. Under an Online screen (om_art_want_lib) its
+     * two neighbours in place of the view's items: no prefetch for the library then */
     int i;
-    if (!items || om_art_want_lib || om_art_hold) return;      /* no prefetch for the library under an Online screen */
+    if (om_art_hold) return;
     s_pit = items;
+    if (om_art_want_lib) { s_pit = 0; s_nlib = c->lib.count; n = 2; cur = 0; }
+    else if (!items) return;
     if (s_job_on && s_job_pf && !s_upload && s_job_key != s_want) {   /* still within cur +- radius? else dropped */
         int k, in = 0;
         for (k = (int)cur - PF_RADIUS; k <= (int)cur + PF_RADIUS; k++)
-            if (k >= 0 && k < (int)n && key_of(&items[k]) == s_job_key) in = 1;
+            if (k >= 0 && k < (int)n && pkey(k) == s_job_key) in = 1;
         if (!in) job_cancel();
     }
     if (s_job_on || s_shown != s_want || s_still < s_debounce) return;
     if ((i = om_pf_next((int)cur, (int)n, PF_RADIUS, need, 0)) < 0) return;
-    job_start(c, t, key_of(&items[i]), 1);
+    job_start(c, t, pkey(i), 1);
 }
 
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall)
@@ -315,6 +329,16 @@ int om_art_hero(uint32_t *tex, int *w, int *h, int *tall)
     *tex = k_hero[s_slot];
     *w = *tall ? 128 : 160;
     *h = *tall ? 200 : 160;
+    return 1;
+}
+
+__attribute__((optimize("Os"))) int om_art_thumb(uint16_t idx, uint32_t *tex, int *tall)
+{   /* the cache only: no job, no read. A slot being uploaded is out of the cache until it is whole (job_done) */
+    int k = om_ac_find(&s_ac, ((uint32_t)OM_IT_GAME << 16) | idx);
+    if (k < 0 || (s_ac.meta[k] & 0x80u)) return 0;
+    om_ac_touch(&s_ac, k);                                      /* a row on screen: the last to be evicted */
+    *tall = (s_ac.meta[k] & M_TALL) != 0;
+    *tex = k_hero[k];
     return 1;
 }
 

@@ -175,9 +175,20 @@ static void tag(const char *s, uint16_t col, uint16_t bg, int x1, int y)
     tx(K_S, s, x1 - 3, y + 9);
 }
 static void tile(int x0, int y0, int x1, int y1)
-{   /* a game's cover stand-in: the library's NO ART card, no words (no art for online builds yet) */
+{   /* a game's cover stand-in: the library's NO ART card, no words */
     rect(x0, y0, x1, y1, RGB(0x78788C), ZO_DECO);
     rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, RGB(0x282830), ZO_DECO - 1);
+}
+static void thumb(int x0, int y0, int x1, int y1, uint16_t lib)
+{   /* a room's game's cover (lib: LIBRARY.IDX entry + 1) inside the stand-in's box, kept to its shape: only when the art
+     * cache holds it (art.c om_art_thumb: no load from here; onnet.c asks for the selected row's and its neighbours');
+     * else the stand-in */
+    uint32_t tex;
+    int tall, d;
+    if (!lib || !om_art_thumb((uint16_t)(lib - 1u), &tex, &tall)) { tile(x0, y0, x1, y1); return; }
+    if (tall) { d = (x1 - x0 + 1 - (y1 - y0 + 1) * 16 / 25) / 2; x0 += d; x1 -= d; }   /* 128x200 */
+    else { d = (y1 - y0 - (x1 - x0)) / 2; y0 += d; y1 -= d; }                        /* 160x160 */
+    om_v1_scaled(x0, y0, x1, y1, tex, tall ? 128 : 160, tall ? 200 : 160, 0, 0, 0, ZZ(ZO_DECO));
 }
 static void letter(const char *s, int x, int y, int d, uint16_t fill)
 {   /* a square of fill with one character centred: an avatar's initial, the create row's "+" */
@@ -429,7 +440,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
             tx(K_M, "Create a room", 36, y + 16);
             continue;
         }
-        tile(18, y + 4, 30, y + 20);
+        thumb(18, y + 4, 30, y + 20, l->r[i - 1].lib);
         bars(164, y + 15, l->r[i - 1].ping);
         pen(sel ? c[C_TXT] : c[C_ROW], bg);
         tx(K_M, l->r[i - 1].game, 36, y + 11);
@@ -467,7 +478,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
 }
 
 /* --- every list screen: Players, versions, room settings ------------------------------------------------------------ */
-typedef struct { const char *a, *b, *tg, *val; uint16_t tc, ping; uint8_t kind; } om_odrow;
+typedef struct { const char *a, *b, *tg, *val; uint16_t tc, ping, lib; uint8_t kind; } om_odrow;
 enum { RK_TEXT, RK_TILE, RK_AVATAR, RK_PLUS };
 static uint16_t s_lbg;                                  /* a list on a panel: its fill (0: the background) */
 static const char *set_val(const om_onui *u, int i)
@@ -497,7 +508,7 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
         if (i > l->nr) return 0;
         if (!i) { r->a = "Create a room"; r->kind = RK_PLUS; return 1; }
         m = &l->r[i - 1];
-        r->a = m->game; r->kind = RK_TILE; r->ping = m->ping;
+        r->a = m->game; r->kind = RK_TILE; r->ping = m->ping; r->lib = m->lib;
         cat(num(cat(cat(cat(t, m->flags & OM_ODR_PRIVATE ? "Private" : "Host "), m->flags & OM_ODR_PRIVATE ? "" : m->host),
                     DOT), m->n), m->flags & OM_ODR_PLAYING ? " in room" DOT "playing" : " in room");
         r->b = t;
@@ -543,7 +554,7 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
     for (i = top; i < top + vis && list_row(u, l, i, &r, t); i++) {
         int sel = u->sel == i, h = r.b ? 20 : 14, ax = r.kind ? x0 + 21 : x0 + 6;
         uint16_t bg = sel ? selbar(x0, y, x1, y + h) : s_lbg ? s_lbg : bgat(x0 + 40, y + 8);
-        if (r.kind == RK_TILE) tile(x0 + 5, y + 2, x0 + 16, y + h - 2);
+        if (r.kind == RK_TILE) thumb(x0 + 5, y + 2, x0 + 16, y + h - 2, r.lib);
         else if (r.kind) letter(r.kind == RK_PLUS ? "+" : r.a, x0 + 5, y + (h - 11) / 2, 11, mix(bg, c[C_ACC], 200));
         if (!r.tg) bars(x1 - 14, y + h - 5, r.ping);
         pen(sel ? c[C_TXT] : c[C_ROW], bg);

@@ -653,7 +653,8 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 # ONLINE.BIN (Aether Online, menu/app/onabi.h): R11's client (online/, from switchboard) over saturn-io (vendored, MIT),
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
-ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c"})
+ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
+                         "onart.c"})
 # the room model (menu/src/onroom.c, run once a press or a ROOM read, never per frame) lives in the resident menu, -Os
 # (COLD_OS), for ONLINE.BIN's 52 KB: the overlay calls the menu's copy (--just-symbols); the menu keeps what the
 # overlay calls (nm -u of its objects; a new call that is not listed fails ONLINE.BIN's link, it never runs stale)
@@ -810,8 +811,9 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}", "-Wl,--sort-section=alignment",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
          *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + LU_MENU_KEEP +
-           ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep") + ON_MENU_KEEP +
-           (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it
+           ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep", "_om_art_thumb") + ON_MENU_KEEP +
+           (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it; om_art_thumb
+                                               # its room lists' covers (ondraw.c thumb)
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)

@@ -63,6 +63,7 @@ static uint8_t s_go;                        /* 1: a LOAD's game is in the librar
 #include "libidx.h"
 #include "satiator.h"
 #include "art.h"
+#include "onart.h"
 #include "onglue.h"
 extern om_card g_card;
 #define IDX_PATH "/aether/ONLINE.IDX"
@@ -103,15 +104,20 @@ static uint16_t lib_dir(const char *dir)
     }
     return 0xFFFFu;
 }
-/* the room head's cover (ondraw.c cover, art.c's job): our room's game's library entry, or New room's pick; art reads the
- * card only while no reply is due (om_art_hold) */
+/* the room head's cover (ondraw.c cover, art.c's job): our room's game's library entry, or New room's pick; the Lobby's
+ * and Rooms' rows (ondraw.c thumb): the selected room's game's and its neighbours' (onart.c, a game resolved a frame);
+ * art reads the card only while no reply is due (om_art_hold) */
 static uint16_t s_win_lib = 0xFFFFu, s_cov_lib = 0xFFFFu;
+static om_onart s_oa;                       /* the listed rooms' games -> library entries */
 static void cover_set(uint8_t hold)
 {
-    uint16_t e = 0xFFFFu;
     om_art_hold = hold;
-    if (s_u.dl == OM_DL_NONE) e = s_u.sc == OM_SC_ROOM ? s_cov_lib : s_u.sc == OM_SC_ROOM_SETTINGS ? s_win_lib : 0xFFFFu;
-    om_art_want_lib = (uint16_t)(e == 0xFFFFu ? 0u : e + 1u);
+    om_onart_cover(&s_oa, &s_u, s_cov_lib, s_win_lib, &om_art_want_lib, om_art_want_near);
+}
+static void rows_lib(void)
+{   /* each listed room's cover (s_l.r[].lib) */
+    uint8_t i;
+    for (i = 0; i < s_l.nr; i++) s_l.r[i].lib = om_onart_row(&s_oa, i);
 }
 static int first_one(const om_idx_line *l, void *ctx)
 {
@@ -233,20 +239,21 @@ static void link_pressed(uint8_t st0)
 static uint8_t link_prelaunch(uint32_t *game) { *game = 0; return 0; }
 static void link_drop(void) { }
 static void link_exit(void) { }
-static void link_shutdown(void) { om_lfake_init(&s_fk); om_art_want_lib = 0; }
+static void link_shutdown(void) { om_lfake_init(&s_fk); om_art_want_lib = 0; om_art_want_near[0] = om_art_want_near[1] = 0; }
 static void link_back(void) { }
 static void terms_tick(void) { if (om_terms_want() >= 0) om_terms_load(0, 0, 0); }   /* no TERMS.TXT here */
-/* the fake card's ONLINE.IDX (bf2e68e: Saturn Bomberman, Guardian Heroes): a disc's line by its folder or its title */
+/* the fake card's ONLINE.IDX (bf2e68e: Saturn Bomberman, Guardian Heroes): a disc's line by its folder, or a script's
+ * title found in its folder's name (the line's title is in capitals: "SATURN BOMBERMAN") */
 static const char *s_fk_want;               /* the title looked for (a script game's, "Bomberman"), else a folder */
 static uint16_t s_fk_at_lib, s_fk_hit;
 static int fk_one(const om_idx_line *l, void *ctx)
 {
     om_lib_entry e;
     (void)ctx;
-    if (s_fk_want) { if (!strstr(l->title, s_fk_want)) return 0; s_fk_hit = lib_dir(l->dir); return s_fk_hit != 0xFFFFu; }
+    if (s_fk_want) { if (!strstr(l->dir, s_fk_want)) return 0; s_fk_hit = lib_dir(l->dir); return s_fk_hit != 0xFFFFu; }
     om_libidx_entry(&g_card.lib, s_fk_at_lib, &e);
     if (!strstr(e.path, l->dir)) return 0;
-    for (s_fk_hit = 0; s_fk_hit < sizeof k_card / sizeof k_card[0] && !strstr(l->title, k_card[s_fk_hit].title); s_fk_hit++)
+    for (s_fk_hit = 0; s_fk_hit < sizeof k_card / sizeof k_card[0] && !strstr(l->dir, k_card[s_fk_hit].title); s_fk_hit++)
         ;
     return 1;
 }
@@ -270,15 +277,29 @@ static uint32_t picked(void)
     link_pressed(0);
     return OM_ON_F_OK;
 }
+static uint16_t fk_lib(uint32_t id, void *ctx)
+{   /* a listed room's game (the fake link's ids: its row + 1) to its library entry, by its title */
+    (void)ctx;
+    s_fk_want = k_rooms[id - 1u].game;
+    s_fk_hit = 0xFFFFu;
+    idx_scan(fk_one, 0);
+    return s_fk_hit;
+}
 static void fk_cover(void)
-{   /* our room's game (the script's title) to its library entry, once when it changes */
+{   /* our room's game (the script's title) to its library entry, once when it changes; else a listed room's game */
     static const char *seen;
     const char *t = s_u.is_host ? (s_u.game < sizeof k_card / sizeof k_card[0] ? k_card[s_u.game].title : 0) : s_l.game;
+    uint32_t ids[OM_OD_ROOMS];
+    uint8_t i;
+    for (i = 0; i < s_l.nr; i++) ids[i] = i + 1u;
+    om_onart_rows(&s_oa, ids, s_l.nr);
     if (t != seen) {
         seen = t;
         s_cov_lib = s_fk_hit = 0xFFFFu;
         if ((s_fk_want = t) != 0) { idx_scan(fk_one, 0); s_cov_lib = s_fk_hit; }
-    }
+    } else
+        om_onart_step(&s_oa, fk_lib, 0);
+    rows_lib();
     cover_set(0);
 }
 #else
@@ -543,6 +564,11 @@ static void lobby_of(void)
     s_l.online = s_players;
     s_l.bps = s_io ? (uint16_t)saturn_io_get_stats().baud_rate : 0;
     s_l.rtt = s_g.rtt;
+    {   /* the listed rooms' games, for their covers */
+        uint32_t ids[OM_OD_ROOMS];
+        for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS && i < OM_OD_ROOMS; i++) ids[i] = s_g.rooms.room[i].game;
+        om_onart_rows(&s_oa, ids, i);
+    }
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS && s_l.nr < OM_OD_ROOMS; i++) {
         const sb_room_entry_t *e = &s_g.rooms.room[i];
         om_odroom *r = &s_l.r[s_l.nr++];
@@ -572,12 +598,22 @@ static void lobby_of(void)
     if (s_l.game && !*s_l.game) s_l.game = 0;
 }
 static uint32_t s_cov_id;                   /* the game s_cov_lib was resolved for (once when it changes) */
-static int cov_one(const om_idx_line *l, void *ctx)
+static uint32_t s_fid;                      /* a game's id -> its library entry (lib_of) */
+static uint16_t s_flib;
+static int find_one(const om_idx_line *l, void *ctx)
 {
     (void)ctx;
-    if (l->id != s_cov_id) return 0;
-    s_cov_lib = lib_dir(l->dir);
-    return s_cov_lib != 0xFFFFu;
+    if (l->id != s_fid) return 0;
+    s_flib = lib_dir(l->dir);
+    return s_flib != 0xFFFFu;               /* another disc of that game may be on the card */
+}
+static uint16_t lib_of(uint32_t id, void *ctx)
+{
+    (void)ctx;
+    s_fid = id;
+    s_flib = 0xFFFFu;
+    idx_scan(find_one, 0);
+    return s_flib;
 }
 static void link_tick(void)
 {
@@ -588,13 +624,14 @@ static void link_tick(void)
         if (s_pickq != 0xFFFFu) { uint16_t at = s_pickq; s_pickq = 0xFFFFu; (void)pick_now(at); }
         if (s_rt_miss) titles();
         load_check();
-        if (s_g.rgame != s_cov_id) {
+        if (s_g.rgame != s_cov_id) {                       /* one game's library entry a frame (lib_dir) */
             s_cov_id = s_g.rgame;
-            s_cov_lib = 0xFFFFu;
-            if (s_cov_id) idx_scan(cov_one, 0);
-        }
+            s_cov_lib = s_cov_id ? lib_of(s_cov_id, 0) : 0xFFFFu;
+        } else
+            om_onart_step(&s_oa, lib_of, 0);
     }
     lobby_of();
+    rows_lib();
     cover_set((uint8_t)!om_glue_quiet(&s_g));
 }
 static void link_pressed(uint8_t st0)
@@ -620,6 +657,7 @@ static void link_shutdown(void)
     om_glue_init(&s_g);
     om_glue_set_my_games(&s_g, s_ngames, my_at);
     om_art_want_lib = 0;                                   /* the library's own art again */
+    om_art_want_near[0] = om_art_want_near[1] = 0;
     om_art_hold = 0;
 }
 static void link_back(void) { om_glue_back(&s_g, &s_u, g_frames); }   /* back from a room's game: on our room, after
