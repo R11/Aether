@@ -21,7 +21,7 @@ def test_limits_match_the_c_source():
     kb = int(re.search(r"#define OM_LIBBUF \((\d+)u \* 1024u\)", _c("menu/app/main.c")).group(1))
     assert "if (size + 4 > cap)" in _c("menu/app/sd.c")              # sd.c:65 read slack
     assert "need + 4 > b->arttab_cap" in _c("menu/app/card.c")      # card.c:37
-    assert check.GDB_MAX_FILE == gdb_cap - 4 == 192_508               # 0x2F000 cap (ONLINE.BIN 52 KB, VRTILES.BIN above it)
+    assert check.GDB_MAX_FILE == gdb_cap - 4 == 188_412               # 0x2E000 cap (ONLINE.BIN 56 KB, VRTILES.BIN above it)
     assert check.LIB_MAX_FILE == kb * 1024 - 4 == 212_988
     assert check.ART_MAX_HEAD == art_cap - 4 == 122_876              # 0x1E000 cap (BIGLOGO.BIN above it)
     assert check.ART_MAX_ENTRIES == (check.ART_MAX_HEAD - 64) // 48 == 2_558
@@ -36,7 +36,7 @@ def test_gamesdb_at_and_over_the_limit():
     assert check.limit_errors(at) == []
     over = at + b"\0"
     errs = check.limit_errors(over)
-    assert errs and "192509" in errs[0] and "192508" in errs[0]
+    assert errs and "188413" in errs[0] and "188412" in errs[0]
     assert check.check_bytes(over), "check_bytes must surface the limit error"
 
 
@@ -55,3 +55,15 @@ def test_artpak_entry_limit():
     assert check.limit_errors(_art(check.ART_MAX_ENTRIES)) == []
     errs = check.limit_errors(_art(check.ART_MAX_ENTRIES + 1))
     assert errs and "2559" in errs[0] and "2558" in errs[0]
+
+
+def test_the_built_gamesdb_fits_the_console_cap():
+    """2026-12-03: OM_LW_GAMESDB_MAX went 0x2F000 -> 0x2E000 (4 KB to ONLINE.BIN). The card DB this checkout built
+    (build/db/GAMES.DB, the Card Manager's bundled one, 185,115 B that day) must still load on the console."""
+    import pytest
+    p = ROOT / "build" / "db" / "GAMES.DB"
+    if not p.is_file():
+        pytest.skip("build/db/GAMES.DB is a build artifact, not on this checkout")
+    data = p.read_bytes()
+    assert len(data) <= check.GDB_MAX_FILE, f"{len(data)} B over the console's {check.GDB_MAX_FILE} B"
+    assert check.limit_errors(data) == []

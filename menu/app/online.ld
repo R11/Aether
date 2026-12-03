@@ -5,12 +5,12 @@ OUTPUT_FORMAT("elf32-sh")
 ENTRY(_om_on_header)
 SECTIONS
 {
-    .text 0x0022F000 : { KEEP(*(.onhdr)) *(.text .text.*) }
+    .text 0x0022E000 : { KEEP(*(.onhdr)) *(.text .text.*) }
     .rodata ALIGN(4) : { *(.rodata .rodata.*) . = ALIGN(4); }   /* padded here: with no .data the file (objcopy) ends
                                                               * at .rodata's last byte, short of ___on_img_end */
     .data ALIGN(4) : { *(.data .data.*) . = ALIGN(4); ___on_img_end = .; }
     .bss ALIGN(4) (NOLOAD) : { ___on_bss_start = .; *(.bss .bss.*) *(COMMON) . = ALIGN(4); ___on_bss_end = .; }
-    ___on_img_len = ___on_img_end - 0x0022F000;
+    ___on_img_len = ___on_img_end - 0x0022E000;
     /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }
 ASSERT(___on_bss_end <= 0x0023C000, "ONLINE.BIN (with .bss) runs past OM_LW_ONLINE + OM_LW_ONLINE_MAX (omlayout.h)")

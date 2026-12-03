@@ -648,7 +648,7 @@ POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "
 
 ONLINE = ROOT / "online"
 SATIO = ROOT / "menu" / "lib" / "saturn-io"
-ON_BASE, ON_END = 0x0022F000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
+ON_BASE, ON_END = 0x0022E000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
 ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
 # ONLINE.BIN (Aether Online, menu/app/onabi.h): R11's client (online/, from switchboard) over saturn-io (vendored, MIT),
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)

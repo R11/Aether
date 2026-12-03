@@ -25,9 +25,9 @@ public sealed record GamesDbData(List<GameRecord> Records, List<string> Genres, 
 public static class GamesDb
 {
     public const int Rec = 64;
-    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 192,508 B (OM_LW_GAMESDB_MAX 0x2F000 - 4; ONLINE.BIN,
-    /// the Aether Online overlay, sits above it at 0x22F000).</summary>
-    public const int ConsoleMax = 0x2F000 - 4;
+    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 188,412 B (OM_LW_GAMESDB_MAX 0x2E000 - 4; ONLINE.BIN,
+    /// the Aether Online overlay, sits above it at 0x22E000 since 2026-12-03).</summary>
+    public const int ConsoleMax = 0x2E000 - 4;
 
     public static int RegionFlagsFrom(string area) =>
         area.ToUpperInvariant().Distinct().Sum(c => "JTUEB".IndexOf(c) is int i and >= 0 ? 1 << i : 0);
