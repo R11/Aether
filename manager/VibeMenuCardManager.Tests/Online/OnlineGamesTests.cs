@@ -28,12 +28,21 @@ public class OnlineGamesTests
         Assert.Equal("bundled", b.Origin);
         var bm = b.Games.Single(g => g.MatchId == 0xE5C67C32);
         Assert.Equal(("SATURN BOMBERMAN", 10, 2, 2, "Saturn Bomberman (USA)"), (bm.Title, bm.Seats, bm.MinPlayers, bm.PerSaturn, bm.Folder));
-        Assert.Equal(new OnlineBase("MK-81070", "U", "V1.003"), bm.Base.Single());
-        var k = b.Games.Single(g => g.Title == "KERIOTOSSE");
-        Assert.Equal((2, 2, 1, "relay"), (k.Seats, k.MinPlayers, k.PerSaturn, k.Mode));   // the user's relay build
+        var b0 = bm.Base.Single();
+        Assert.Equal(("MK-81070", "U", "V1.003"), (b0.Product, b0.Region, b0.Version));
+        Assert.Equal("Saturn Bomberman (USA) (1S)", b0.Redump);
+        Assert.Equal((143399088L, 0x5019CBB1u), (b0.Track01Size, b0.Track01Crc!.Value));
+        Assert.DoesNotContain(b.Games, g => g.Title == "KERIOTOSSE");                    // 0385057: only the 4-console port is offered
         var k4 = b.Games.Single(g => g.Title == "KERIOTOSSE 4P");                       // the 4-console port
         Assert.Equal((4, 2, 1, "lockstep", 0x59224F10u), (k4.Seats, k4.MinPlayers, k4.PerSaturn, k4.Mode, k4.MatchId));
-        Assert.All(b.Games, g => Assert.Empty(g.Patches));     // no patch is published: the user decides
+        // every published patch is the list's own folder's, against its game's Redump Track 01 (aae8907: Saturn Bomberman's)
+        Assert.All(b.Games.SelectMany(g => g.Patches.Select(p => (g, p))), x =>
+        {
+            Assert.StartsWith(OnlineGames.Base + "patches/", x.p.Url, StringComparison.Ordinal);
+            Assert.Contains(x.g.Base, bb => bb.Track01Crc == x.p.SourceCrc && bb.Track01Size == x.p.SourceSize);
+            Assert.True(File.Exists(Repo.P("online/games/" + x.p.Url[OnlineGames.Base.Length..])), x.p.Url);
+        });
+        Assert.Single(bm.Patches);
     }
 
     [Fact]

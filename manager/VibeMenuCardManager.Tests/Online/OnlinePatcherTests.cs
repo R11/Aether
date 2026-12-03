@@ -51,7 +51,8 @@ public class OnlinePatcherTests
         using var t = new TempCard();
         var s = Make(t);
         var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
-        Assert.Equal(s.Source, found.Source);
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(s.Source)!, "Saturn Bomberman (USA).cue"), found.Source);   // the user's image: its cue
+        Assert.Equal(s.Source, found.Image!.Track1.File);
         var http = Serve(s.Patch);
         var made = await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found);
         Assert.Equal([PatchUrl], http.Asked);

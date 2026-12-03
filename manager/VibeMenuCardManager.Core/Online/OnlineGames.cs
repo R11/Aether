@@ -18,10 +18,37 @@ using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Online;
 
-public sealed record OnlineBase(string Product, string Region, string Version);
+/// <param name="Redump">the Redump DAT's name of the retail disc the patches are made from; Tosec: the TOSEC name whose
+/// ISO is its Track 01's user data (tools/omsat/mkpatches.py); Track01Size/Track01Crc: Redump's Track 01.</param>
+public sealed record OnlineBase(string Product, string Region, string Version, string? Redump = null, string? Tosec = null,
+                                long Track01Size = 0, uint? Track01Crc = null);
 
 /// <param name="File">the patched track's file name in the game's folder.</param>
 public sealed record OnlinePatch(string Url, uint PatchCrc, uint SourceCrc, long SourceSize, uint TargetCrc, long TargetSize, string File);
+
+/// <summary>A games-list game as the library knows it: its base disc's GAMES.DB key (the scanner's own matcher, so Sega's
+/// "MK-81070" is the database's "81070") and the database's title ("Saturn Bomberman", "Keriotosse!").</summary>
+public static class OnlineGameNames
+{
+    public static (string? Key, string? Title) Resolve(OnlineGame g, Formats.GamesDbData? db)
+    {
+        if (db == null || g.Base.FirstOrDefault() is not { } b) return (null, null);
+        var m = new Match.Matcher(db.Records.Select(r => r.Key), db.Aliases).Match(b.Product, b.Region);
+        if (m.Key is not string key) return (null, null);
+        var rec = db.Records.FirstOrDefault(r => r.Key == key);
+        return (key, rec?.TitleEn is { Length: > 0 } t ? t : null);
+    }
+
+    /// <summary>The games a user picks from: one a base disc (a disc with two entries, as KERIOTOSSE and KERIOTOSSE 4P,
+    /// shows the one with a published patch, else the one with the most seats), in the list's order.</summary>
+    public static List<OnlineGame> OnePerDisc(IEnumerable<OnlineGame> games)
+    {
+        var list = games.ToList();
+        var keep = list.GroupBy(g => g.Base.FirstOrDefault()?.Product ?? "\0" + g.Title)
+                       .Select(grp => grp.OrderByDescending(g => g.Patches.Count > 0).ThenByDescending(g => g.Seats).First()).ToHashSet();
+        return [.. list.Where(keep.Contains)];
+    }
+}
 
 public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string> TitleKeys, int Seats, int MinPlayers, int PerSaturn,
                                 string Mode, string Folder, IReadOnlyList<OnlineBase> Base, IReadOnlyList<OnlinePatch> Patches);
@@ -100,6 +127,18 @@ public sealed partial class OnlineGames
         return new OnlinePatch(url, pc, sc, sz, tc, tz, file);
     }
 
+    static OnlineBase ReadBase(JsonElement b)
+    {
+        long size = 0;
+        uint? crc = null;
+        if (b.TryGetProperty("track01", out var t) && t.ValueKind == JsonValueKind.Object)
+        {
+            if (t.TryGetProperty("size", out var z) && z.TryGetInt64(out long n) && n > 0) size = n;
+            crc = Crc(t, "crc32");
+        }
+        return new OnlineBase(Str(b, "product")!, Str(b, "region") ?? "", Str(b, "version") ?? "", Str(b, "redump"), Str(b, "tosec"), size, crc);
+    }
+
     static OnlineGame? ReadGame(JsonElement g)
     {
         if (g.ValueKind != JsonValueKind.Object) return null;
@@ -112,7 +151,7 @@ public sealed partial class OnlineGames
                                          .Select(k => k.GetString()!.ToUpperInvariant()).ToList();
         if (keys.Count == 0) keys.Add(title.ToUpperInvariant());
         var bases = Arr(g, "base").Where(b => b.ValueKind == JsonValueKind.Object && Str(b, "product") != null)
-                                    .Select(b => new OnlineBase(Str(b, "product")!, Str(b, "region") ?? "", Str(b, "version") ?? "")).ToList();
+                                    .Select(ReadBase).ToList();
         var patches = Arr(g, "patches").Select(ReadPatch).OfType<OnlinePatch>().ToList();
         return new OnlineGame(id, title, keys, seats, min, per, Str(g, "mode") ?? "relay", folder, bases, patches);
     }

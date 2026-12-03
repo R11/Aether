@@ -100,6 +100,15 @@ public static class PreSaveChecks
             string dest = Path.Combine(root, add.To.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(dest) || Directory.Exists(dest)) problems.Add($"/{add.To} already exists on the card: nothing is copied onto it (Ctrl+Z, then add it again)");
         }
+        foreach (var d in load.PendingOnlineDiscs)
+        {
+            needed += d.Bytes + DirBytes;
+            if (!File.Exists(d.Track1Temp)) problems.Add($"the made {d.Game.Title} disc is gone from this PC's work folder: make it again (Ctrl+Z, then Make disc)");
+            foreach (var (t, _) in d.Others)
+                if (!File.Exists(t.File)) problems.Add($"{t.File} (from {Path.GetFileName(d.Source)}) is not on this PC any more");
+            string dest = Path.Combine(root, d.To.Replace('/', Path.DirectorySeparatorChar));
+            if (Directory.Exists(dest) || File.Exists(dest)) problems.Add($"/{d.To} already exists on the card: nothing is written over it");
+        }
         if (load.PendingAdds.Select(a => a.To).Distinct(StringComparer.OrdinalIgnoreCase).Count() < load.PendingAdds.Count)
             problems.Add("two added games would land in the same folder");
         foreach (var set in load.DiscSets.Where(s => s.Cover != null && !s.Split))

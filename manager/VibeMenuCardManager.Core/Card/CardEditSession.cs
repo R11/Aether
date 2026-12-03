@@ -195,6 +195,9 @@ public sealed class CardLoad
     public List<BucketMove> BucketMoves = [];
     /// <summary>The online buckets: disc images from the PC staged to be copied onto the card at Save changes.</summary>
     public List<PendingAdd> PendingAdds = [];
+    /// <summary>Aether Online discs made from the user's images ("Make Aether Online discs"), patched already and
+    /// written into AetherOnlineGames/&lt;game&gt;/ at Save changes (ONLINE.IDX then lists them).</summary>
+    public List<Online.PendingOnlineDisc> PendingOnlineDiscs = [];
 }
 
 public sealed record StagedTheme(string Name, byte[] ThemeIni, byte[] BgBin);
@@ -419,6 +422,9 @@ public static class CardEditSession
         if (load.PendingAdds.Count > 0)
             o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
                   string.Join(", ", load.PendingAdds.Take(5).Select(a => "/" + a.To)) + (load.PendingAdds.Count > 5 ? ", ..." : ""));
+        if (load.PendingOnlineDiscs.Count > 0)
+            o.Add($"write {load.PendingOnlineDiscs.Count} Aether Online disc(s) ({string.Join(", ", load.PendingOnlineDiscs.Select(d => "/" + d.To))}, " +
+                  $"{load.PendingOnlineDiscs.Sum(d => d.Bytes) / 1_048_576} MB), made from your own images (they are only read), and list them in /aether/ONLINE.IDX");
         if (load.PendingRestoreFrom is string snap) o.Add($"restoring the PC backup from {snap}" +
             (load.PendingRestoreRawFiles.Count > 0 ? $" ({load.PendingRestoreRawFiles.Count} file(s) written as-is: CHEATS.PAK/saves)" : ""));
         o.Add("then rescan the card and rebuild /aether/GAMES.DB, LIBRARY.IDX and ART.PAK so the menu sees the changes");
@@ -428,7 +434,7 @@ public static class CardEditSession
     public static bool HasChanges(CardLoad load) =>
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
-        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0;
+        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -591,11 +597,27 @@ public static class CardEditSession
                     meter?.Done(add.To);
                 }
             }
+            // Aether Online discs made from the user's images: each into its new folder, undone on any failure
+            if (load.PendingOnlineDiscs.Count > 0)
+            {
+                meter?.Step("Writing Aether Online discs", load.PendingOnlineDiscs.Count);
+                foreach (var d in load.PendingOnlineDiscs)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var written = new List<string>();
+                    undo.Add(() => Online.OnlinePatcher.Unwrite(written));
+                    Online.OnlinePatcher.WriteDisc(fs, d, written, token);
+                    report.Steps.Add($"ONLINE DISC: /{d.To}");
+                    progress?.Invoke($"ONLINE DISC: /{d.To}");
+                    meter?.Done(d.To);
+                }
+            }
             // a bucket folder this save filled gets its folder art when it has none yet (made now, or made by hand)
             foreach (var bucket in new[] { OnlineKind.Xband, OnlineKind.AetherOnline })
             {
                 string top = OnlineBuckets.RootOf(bucket);
-                bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket);
+                bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket)
+                               || (bucket == OnlineKind.AetherOnline && load.PendingOnlineDiscs.Count > 0);
                 string dir = fs.Host("/" + top);
                 if (!touched || !Directory.Exists(dir)) continue;
                 if (Directory.EnumerateFiles(dir).Any(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()))) continue;

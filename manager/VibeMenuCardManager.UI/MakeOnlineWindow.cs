@@ -1,188 +1,340 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Make Aether Online discs from my images…": every game on the Aether Online games list, which of the user's own images
-// a listed patch is for (found by size and CRC32 of the data track, Core/Online/OnlinePatcher.Find), what kind of copy
-// it matched (TOSEC US / TOSEC JP / Redump: from the games list's own label when it has one, else read from the
-// image's file name), and, once Make is pressed, each disc's progress and result. Writing goes through the owner
-// (MainWindow.MakeFoundAsync: the card write confirmation, the patch download, ONLINE.IDX); nothing here writes.
+// "Make Aether Online discs": pick a game, choose your image, Make disc, done -- in the main window's own look (panes,
+// the inspector's cover and chips, its cards, pills and buttons; one primary action at a time).
+//   Left, GAMES: every game on the Aether Online games list (as fetched, else bundled), each with its cover from the
+//   library's cover pack, its players and the region it needs; a game whose patch is not published yet is dimmed,
+//   "Coming soon", and the games that can be made come first.
+//   Right, the picked game: its cover, title and chips, the dump it is made from (the list's `base`: Redump, TOSEC), then
+//   1 "Choose your disc image…" (.cue, .iso, .ccd; a .chd gets the one-line fix), checked against the game
+//   (OnlinePatcher.Check: the data track through the cue, a merged .bin, a .ccd/.img, a TOSEC .iso rebuilt as raw Mode 1)
+//   with the answer in a card (a match, or what is wrong and the fix in one sentence: the other region's release, not a
+//   clean retail dump), and 2 "Make disc": the patch downloaded and applied (the image only read), the disc staged into
+//   AetherOnlineGames/<game>/ for Save changes (Ctrl+Z, ONLINE.IDX refreshed), and a finished card that says so.
+//   "Find it on this PC…" looks through a folder for the game's dump (OnlinePatcher.Survey).
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
-using System.Text.RegularExpressions;
 using VibeMenuCardManager.Core.Online;
 
 namespace VibeMenuCardManager.UI;
 
-public sealed partial class MakeOnlineWindow : Window
+public sealed class MakeOnlineWindow : Window
 {
-    readonly OnlineGames _list;
-    readonly Func<string, Task<List<OnlineSourceFound>>> _find;
-    readonly Func<IReadOnlyList<OnlineSourceFound>, Action<OnlineSourceFound, string, bool?>, Task> _make;
-    readonly StackPanel _rows = new() { Spacing = 2 };
-    readonly Dictionary<OnlineGame, (TextBlock Line2, Border Status, TextBlock StatusText)> _ui = [];
-    public readonly TextBlock FolderText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    public readonly Button ChooseButton = new() { Content = "Choose folder…" };
-    public readonly Button MakeButton = new() { Content = "Make discs", Classes = { "primary" }, IsEnabled = false };
-    public readonly TextBlock Summary = new() { TextWrapping = TextWrapping.Wrap };
-    public List<OnlineSourceFound> Found { get; private set; } = [];
+    readonly Func<OnlineGame, Bitmap?> _art;
+    readonly Func<OnlineGame, string> _name;
+    readonly Func<OnlineGame, string, Task<(OnlineSourceFound? Found, string Message)>> _check;
+    readonly Func<OnlineSourceFound, Task<(bool Ok, string Message)>> _make;
+    readonly Func<OnlineGame, string, Task<OnlineSurvey>> _find;
+    readonly Dictionary<OnlineGame, Bitmap?> _covers = [];
+    readonly Bitmap? _tile;
 
-    public MakeOnlineWindow(OnlineGames list, Func<string, Task<List<OnlineSourceFound>>> find,
-                            Func<IReadOnlyList<OnlineSourceFound>, Action<OnlineSourceFound, string, bool?>, Task> make)
+    public readonly ListBox Games = new();
+    public readonly Button ChooseButton = new() { Content = "Choose your disc image…", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    public readonly Button MakeButton = new() { Content = "Make disc", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    public readonly Button FindButton = new() { Content = "Find it on this PC…", HorizontalAlignment = HorizontalAlignment.Left };
+    public readonly TextBlock Result = new() { TextWrapping = TextWrapping.Wrap };
+    public readonly TextBlock ResultTitle = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
+    public readonly TextBlock ImageText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+    readonly Border _resultCard = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), IsVisible = false };
+    readonly TextBlock _resultIcon = new() { FontSize = 18, FontWeight = FontWeight.Bold, Width = 24, VerticalAlignment = VerticalAlignment.Top };
+    readonly Image _cover = new() { Width = 120, Height = 170, Stretch = Stretch.Uniform };
+    readonly Border _coverHolder = new() { Width = 120, Height = 170, CornerRadius = new CornerRadius(6), ClipToBounds = true };
+    readonly TextBlock _title = new() { FontSize = 18, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
+    readonly WrapPanel _chips = new();
+    readonly TextBlock _dump = new() { TextWrapping = TextWrapping.Wrap };
+    readonly StackPanel _steps = new() { Spacing = 10 };
+    readonly StackPanel _detail = new() { Spacing = 12 };
+    readonly TextBlock _empty = new() { Text = "Pick a game", HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Opacity = 0.6 };
+
+    public OnlineSourceFound? Matched { get; private set; }
+    /// <summary>The game made in this window last (the finished state).</summary>
+    public bool Done { get; private set; }
+    public OnlineGame? Game => Games.SelectedItem as OnlineGame;
+
+    public MakeOnlineWindow(OnlineGames list, Func<OnlineGame, Bitmap?> art,
+                            Func<OnlineGame, string, Task<(OnlineSourceFound? Found, string Message)>> check,
+                            Func<OnlineSourceFound, Task<(bool Ok, string Message)>> make,
+                            Func<OnlineGame, string, Task<OnlineSurvey>> find,
+                            Bitmap? logo = null, Bitmap? tile = null, Func<OnlineGame, string>? name = null)
     {
-        _list = list; _find = find; _make = make;
-        Title = "Make Aether Online discs from my images";
-        Width = 940; Height = 640;
+        _art = art; _check = check; _make = make; _find = find; _tile = tile;
+        _name = name ?? (g => Pretty(g.Title));
+        Title = "Make Aether Online discs";
+        Width = 960; Height = 680; MinWidth = 820; MinHeight = 560;
         AppTheme.ApplyToWindow(this);
-        Summary.Bind(TextBlock.ForegroundProperty, "Muted");
-        FolderText.Bind(TextBlock.ForegroundProperty, "Muted");
-        FolderText.Text = "No folder chosen yet";
-        var intro = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
-            Text = "Choose the folder with your own disc images. Each game on the Aether Online list is matched by its data track (size and CRC32); " +
-                   "only the patch is downloaded, never a game. Each disc made goes to /AetherOnlineGames on the card.",
-        };
-        var folderRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        DockPanel.SetDock(ChooseButton, Dock.Right);
-        folderRow.Children.Add(ChooseButton);
-        folderRow.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children =
-        {
-            new TextBlock { Text = "Your images:", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }, FolderText,
-        } });
-        ChooseButton.Click += async (_, _) =>
-        {
-            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Your disc images" });
-            if (picked.Count > 0 && picked[0].TryGetLocalPath() is string p) await Search(p);
-        };
-        MakeButton.Click += async (_, _) => await MakeAll();
-        var close = new Button { Content = "Close", IsDefault = true };
-        close.Click += (_, _) => Close();
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,120,170"), Margin = new Thickness(6, 0, 6, 4) };
-        foreach (var (t, c) in new[] { ("GAME", 0), ("PLAYERS", 1), ("STATUS", 2) })
-        {
-            var h = new TextBlock { Text = t, FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 1, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
-            Grid.SetColumn(h, c);
-            head.Children.Add(h);
-        }
-        foreach (var g in list.Games) _rows.Children.Add(Row(g));
-        var bottom = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { close, MakeButton } };
-        DockPanel.SetDock(buttons, Dock.Right);
-        bottom.Children.Add(buttons);
-        bottom.Children.Add(Summary);
-        var dock = new DockPanel { Margin = new Thickness(16) };
-        foreach (var c in new Control[] { intro, folderRow, head }) { DockPanel.SetDock(c, Dock.Top); dock.Children.Add(c); }
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        dock.Children.Add(bottom);
-        dock.Children.Add(new ScrollViewer { Content = _rows });
-        Content = dock;
-        Refresh();
+        AppTheme.ApplyToList(Games);
+        Games.ItemsSource = OnlineGameNames.OnePerDisc(list.Games).OrderBy(g => g.Patches.Count == 0).ToList();
+        Games.ItemTemplate = new FuncDataTemplate<OnlineGame>((g, _) => Row(g), supportsRecycling: false);
+        Games.SelectionChanged += (_, _) => OnPicked();
+        ChooseButton.Click += async (_, _) => await Choose();
+        MakeButton.Click += async (_, _) => await Make();
+        FindButton.Click += async (_, _) => await FindIn();
+        FindButton.Background = Brushes.Transparent;
+        FindButton.BorderThickness = new Thickness(0);
+        FindButton.Padding = new Thickness(0, 2);
+        FindButton.Bind(Button.ForegroundProperty, "Acc2");
+        ChooseButton.Padding = MakeButton.Padding = new Thickness(14, 9);
+        MakeButton.FontWeight = FontWeight.Bold;
+        _coverHolder.Bind(Border.BackgroundProperty, "PillBg");
+        _resultCard.Bind(Border.BorderBrushProperty, "Line");
+        Content = Layout(logo);
+        OnPicked();
     }
+
+    Control Layout(Bitmap? logo)
+    {
+        // the header: the Aether Online mark, the title and what this does, in one line of plain English
+        var head = new DockPanel { Margin = new Thickness(20, 16, 20, 12) };
+        if (logo != null) head.Children.Add(new Image { Source = logo, Width = 44, Height = 26.5, VerticalAlignment = VerticalAlignment.Center,
+                                                        Margin = new Thickness(0, 0, 14, 0) }.Also(i => DockPanel.SetDock(i, Dock.Left)));
+        head.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children =
+        {
+            new TextBlock { Text = "Make Aether Online discs", FontSize = 18, FontWeight = FontWeight.Bold },
+            new TextBlock { Text = "Pick a game, choose your own disc image of it, and make its online disc. Only the patch is downloaded; your image is never changed.",
+                            TextWrapping = TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+        } });
+
+        var left = new DockPanel();
+        var gamesHead = new TextBlock { Text = "GAMES", FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 1.2, Margin = new Thickness(14, 12, 14, 4),
+                                        [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
+        DockPanel.SetDock(gamesHead, Dock.Top);
+        left.Children.Add(gamesHead);
+        left.Children.Add(new ScrollViewer { Content = Games, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
+
+        // the picked game, as the library's inspector shows a game: cover, title, chips, then the two steps
+        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        _coverHolder.Child = _cover;
+        top.Children.Add(_coverHolder);
+        top.Children.Add(new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Width = 230, Children = { _title, _chips } });
+        var dumpCard = Card(new StackPanel { Spacing = 4, Children =
+        {
+            Caps("YOUR DUMP"),
+            _dump,
+        } });
+        _resultCard.Child = new DockPanel { Children = { _resultIcon.Also(i => DockPanel.SetDock(i, Dock.Left)),
+                                                         new StackPanel { Spacing = 3, Children = { ResultTitle, Result, ImageText } } } };
+        _steps.Children.Add(ChooseButton);
+        _steps.Children.Add(_resultCard);
+        _steps.Children.Add(MakeButton);
+        _steps.Children.Add(FindButton);
+        _detail.Children.Add(top);
+        _detail.Children.Add(dumpCard);
+        _detail.Children.Add(_steps);
+        var right = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = new Grid { Margin = new Thickness(16), Children = { _detail, _empty } },
+        };
+
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,400"), Margin = new Thickness(14, 0, 14, 0) };
+        var leftPane = new Border { Classes = { "pane" }, Margin = new Thickness(0, 0, 5, 0), Child = left };
+        var rightPane = new Border { Classes = { "pane" }, Margin = new Thickness(5, 0, 0, 0), Child = right };
+        Grid.SetColumn(rightPane, 1);
+        body.Children.Add(leftPane); body.Children.Add(rightPane);
+
+        var close = new Button { Content = "Close", IsDefault = true, IsCancel = true };
+        close.Click += (_, _) => Close();
+        var foot = new DockPanel { Margin = new Thickness(20, 12) };
+        DockPanel.SetDock(close, Dock.Right);
+        foot.Children.Add(close);
+        foot.Children.Add(new TextBlock { Text = "A disc you make goes into Aether Online on the card when you click Save changes.", VerticalAlignment = VerticalAlignment.Center,
+                                          TextWrapping = TextWrapping.Wrap, FontSize = 12, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") });
+        var root = new DockPanel();
+        DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+        root.Children.Add(head); root.Children.Add(foot); root.Children.Add(body);
+        return root;
+    }
+
+    static TextBlock Caps(string t) => new() { Text = t, FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 1, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
+
+    static Border Card(Control child) => new()
+    {
+        CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"), Child = child,
+    };
+
+    static Border Chip(string text, string fg = "Text") => new()
+    {
+        [!Border.BackgroundProperty] = AppTheme.Dyn("PillBg"), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), Margin = new Thickness(0, 0, 5, 5),
+        Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold, [!TextBlock.ForegroundProperty] = AppTheme.Dyn(fg) },
+    };
+
+    static string Players(OnlineGame g) => g.MinPlayers == g.Seats ? $"{g.Seats} players" : $"{g.MinPlayers}–{g.Seats} players";
+
+    static string RegionOf(OnlineGame g) => g.Base.FirstOrDefault()?.Region.ToUpperInvariant() switch { "U" => "USA", "J" => "Japan", "E" => "Europe", var r => r ?? "" };
+
+    /// <summary>The dump a game is made from, as the list names it: its Redump name (and TOSEC's, when the list has one).</summary>
+    public static string Expected(OnlineGame g)
+    {
+        var b = g.Base.FirstOrDefault();
+        if (b == null) return "";
+        if (b.Redump == null) return $"{b.Product} {b.Region} {b.Version}".Trim();
+        return $"{b.Redump} (Redump)" + (b.Tosec != null ? $" or {b.Tosec} (TOSEC)" : "");
+    }
+
+    /// <summary>What the image matched (the games list's base): OnlineSourceFound.Label.</summary>
+    public static string MatchLabel(OnlineSourceFound f) => f.Label;
+
+    /// <summary>"SATURN BOMBERMAN" -> "Saturn Bomberman"; a build tag (H8, W17, 4P, II) kept as it is.</summary>
+    public static string Pretty(string t) => string.Join(' ', t.Split(' ').Select(w =>
+        w.Length <= 3 && w.Any(char.IsAsciiDigit) || w is "II" or "III" or "XBAND" ? w : w.Length == 0 ? w : w[0] + w[1..].ToLowerInvariant()));
+
+    Bitmap? CoverOf(OnlineGame g) => _covers.TryGetValue(g, out var b) ? b : _covers[g] = _art(g);
+
+    Control CoverThumb(OnlineGame g, double w, double h) => (CoverOf(g) ?? _tile) is Bitmap bmp
+        ? new Image { Source = bmp, Width = w, Height = h, Stretch = Stretch.Uniform }
+        : new Border { Width = w, Height = h, CornerRadius = new CornerRadius(4), [!Border.BackgroundProperty] = AppTheme.Dyn("PillBg"),
+                       Child = new TextBlock { Text = "?", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                                               [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") } };
 
     Control Row(OnlineGame g)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,120,170"), Margin = new Thickness(6, 4) };
-        var line2 = new TextBlock { FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
-        var title = new StackPanel { Children = { new TextBlock { Text = Pretty(g.Title), FontWeight = FontWeight.SemiBold }, line2 } };
-        var players = new TextBlock { Text = g.MinPlayers == g.Seats ? $"{g.Seats}" : $"{g.MinPlayers}-{g.Seats}", VerticalAlignment = VerticalAlignment.Center };
-        if (g.PerSaturn > 1) players.Text += $" ({g.PerSaturn} a Saturn)";
-        var statusText = new TextBlock { FontSize = 11, FontWeight = FontWeight.SemiBold };
-        var status = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), HorizontalAlignment = HorizontalAlignment.Left,
-                                  VerticalAlignment = VerticalAlignment.Center, [!Border.BackgroundProperty] = AppTheme.Dyn("PillBg"), Child = statusText };
-        Grid.SetColumn(players, 1); Grid.SetColumn(status, 2);
-        grid.Children.Add(title); grid.Children.Add(players); grid.Children.Add(status);
-        _ui[g] = (line2, status, statusText);
-        return grid;
-    }
-
-    /// <summary>"SATURN BOMBERMAN" -> "Saturn Bomberman"; a build tag (H8, W17, 4P) kept as it is.</summary>
-    static string Pretty(string t) => string.Join(' ', t.Split(' ').Select(w =>
-        w.Length <= 3 && w.Any(char.IsAsciiDigit) || w is "II" or "III" or "XBAND" ? w : w.Length == 0 ? w : w[0] + w[1..].ToLowerInvariant()));
-
-    [GeneratedRegex(@"\((19|20)\d\d\)\(", RegexOptions.CultureInvariant)]
-    private static partial Regex TosecRe();
-
-    /// <summary>What kind of copy matched: the games list's own label when it has one, else the image's name read the
-    /// TOSEC way ("Title (1996)(Sega)(US)") or the Redump way ("Title (USA)").</summary>
-    public static string MatchLabel(OnlineSourceFound f)
-    {
-        string n = Path.GetFileName(f.Source);
-        string cue = OnlinePatcher.CueOf(f.Source) is string c ? Path.GetFileName(c) : n;
-        if (TosecRe().IsMatch(cue) || TosecRe().IsMatch(n))
+        bool soon = g.Patches.Count == 0;
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children =
+            { new TextBlock { Text = _name(g), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center } } };
+        if (soon) name.Children.Add(Chip("Coming soon", "Muted").Also(c => c.Margin = new Thickness(0)));
+        string region = RegionOf(g);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(6, 5), Children =
         {
-            string r = cue.Contains("(JP)", StringComparison.Ordinal) || cue.Contains("(Japan", StringComparison.Ordinal) ? "JP"
-                     : cue.Contains("(US)", StringComparison.Ordinal) || cue.Contains("(USA", StringComparison.Ordinal) ? "US" : "";
-            return r == "" ? "TOSEC" : "TOSEC " + r;
-        }
-        return "Redump";
-    }
-
-    void SetStatus(OnlineGame g, string text, string fg)
-    {
-        var (_, _, t) = _ui[g];
-        t.Text = text;
-        t.Bind(TextBlock.ForegroundProperty, fg);
-    }
-
-    /// <summary>Each row's second line and status from Found (and the list's own state when nothing is found).</summary>
-    void Refresh()
-    {
-        foreach (var g in _list.Games)
-        {
-            var (line2, _, _) = _ui[g];
-            var f = Found.FirstOrDefault(x => x.Game == g);
-            string need = string.Join(" or ", g.Base.Select(b => $"{b.Product} {b.Region} {b.Version}".Trim()));
-            if (f != null)
+            CoverThumb(g, 34, 48),
+            new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children =
             {
-                line2.Text = $"Your image: {Path.GetFileName(OnlinePatcher.CueOf(f.Source) ?? f.Source)} · {MatchLabel(f)}";
-                ToolTip.SetTip(line2, f.Source);
-                SetStatus(g, "Ready to make", "Green");
+                name,
+                new TextBlock { Text = Players(g) + (region != "" ? $" · {region} release" : ""), FontSize = 12, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+            } },
+        } };
+        if (soon) { row.Opacity = 0.5; ToolTip.SetTip(row, "This game's patch is not published yet"); }
+        return row;
+    }
+
+    void ShowResult(string icon, string iconColor, string title, string text)
+    {
+        _resultCard.IsVisible = true;
+        _resultIcon.Text = icon;
+        _resultIcon.Bind(TextBlock.ForegroundProperty, iconColor);
+        ResultTitle.Text = title;
+        Result.Text = text;
+        Result.IsVisible = text != "";
+        Result.Bind(TextBlock.ForegroundProperty, "Muted");
+    }
+
+    void OnPicked()
+    {
+        Matched = null;
+        Done = false;
+        _resultCard.IsVisible = false;
+        ImageText.Text = "";
+        bool on = Game != null;
+        _detail.IsVisible = on;
+        _empty.IsVisible = !on;
+        if (Game is not { } g) return;
+        _title.Text = _name(g);
+        _cover.Source = CoverOf(g) ?? _tile;
+        _cover.Stretch = CoverOf(g) != null ? Stretch.Uniform : Stretch.None;
+        _cover.IsVisible = _cover.Source != null;
+        _chips.Children.Clear();
+        if (RegionOf(g) is { Length: > 0 } region) _chips.Children.Add(Chip(region));
+        if (g.Base.FirstOrDefault()?.Product is string p) _chips.Children.Add(Chip(p));
+        _chips.Children.Add(Chip(Players(g)));
+        if (g.PerSaturn > 1) _chips.Children.Add(Chip($"{g.PerSaturn} on each Saturn"));
+        bool soon = g.Patches.Count == 0;
+        var b = g.Base.FirstOrDefault();
+        _dump.Text = b?.Redump is string r
+            ? $"{r}\nfrom Redump" + (b.Tosec is string t ? $", or the TOSEC {t}" : "") + ". Other dumps of this disc will not work."
+            : Expected(g) is { Length: > 0 } e ? e : "Not listed yet.";
+        ChooseButton.IsVisible = FindButton.IsVisible = MakeButton.IsVisible = !soon;
+        MakeButton.IsEnabled = false;
+        MakeButton.IsVisible = false;
+        ChooseButton.Content = "Choose your disc image…";
+        ChooseButton.Classes.Set("primary", !soon);
+        if (soon) ShowResult("…", "Muted", "Coming soon", "This game's online patch is not published yet. It will appear here when it is.");
+    }
+
+    /// <summary>Picks a game in the list (tests and screenshots).</summary>
+    public void SelectGame(string title) => Games.SelectedItem = (Games.ItemsSource as IEnumerable<OnlineGame>)?.FirstOrDefault(g => g.Title == title);
+
+    async Task Choose()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Your disc image of " + (Game is { } g ? _name(g) : "the game"), AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Disc images (.cue, .iso, .ccd, .chd)") { Patterns = ["*.cue", "*.iso", "*.ccd", "*.chd"] }],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is string p) await CheckImage(p);
+    }
+
+    /// <summary>Checks an image against the picked game and shows the answer.</summary>
+    public async Task CheckImage(string path)
+    {
+        if (Game is not { } g) return;
+        Done = false;
+        ShowResult("…", "Muted", "Checking your image…", "");
+        ImageText.Text = "";
+        ToolTip.SetTip(_resultCard, path);
+        ChooseButton.IsEnabled = MakeButton.IsEnabled = false;
+        try
+        {
+            var (found, message) = await _check(g, path);
+            Matched = found;
+            if (found != null)
+            {
+                ShowResult("✓", "Green", $"Your image: {_name(g)}, {RegionOf(g)} release", message);
+                ImageText.Text = path;
             }
-            else if (g.Patches.Count == 0)
+            else ShowResult("!", "Warn", "This image won't work", message);
+            ChooseButton.Classes.Set("primary", found == null);
+            MakeButton.IsEnabled = MakeButton.IsVisible = found != null;
+            ChooseButton.Content = found != null ? "Choose another image…" : "Choose your disc image…";
+        }
+        finally { ChooseButton.IsEnabled = true; }
+    }
+
+    async Task FindIn()
+    {
+        if (Game is not { } g) return;
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Where your disc images are" });
+        if (picked.Count == 0 || picked[0].TryGetLocalPath() is not string dir) return;
+        await FindInFolder(dir);
+    }
+
+    /// <summary>Looks in a folder for the picked game's dump.</summary>
+    public async Task FindInFolder(string dir)
+    {
+        if (Game is not { } g) return;
+        ShowResult("…", "Muted", "Looking for your disc…", dir);
+        var s = await _find(g, dir);
+        if (s.Found.FirstOrDefault(f => f.Game == g) is { } f) await CheckImage(f.Source);
+        else ShowResult("!", "Warn", "Not found in that folder", s.Notes.TryGetValue(g, out var note) ? note : $"Nothing in {dir} is {Expected(g)}.");
+    }
+
+    /// <summary>Makes the matched disc (staged: Save changes writes it).</summary>
+    public async Task Make()
+    {
+        if (Matched is not { } f || Game is not { } g) return;
+        MakeButton.IsEnabled = ChooseButton.IsEnabled = false;
+        ShowResult("…", "Acc2", "Making your disc…", "Downloading the patch and applying it to a copy of your image.");
+        try
+        {
+            var (ok, message) = await _make(f);
+            if (ok)
             {
-                line2.Text = "Base disc: " + (need == "" ? "not listed" : need);
-                SetStatus(g, "No patch published yet", "Muted");
+                Done = true;
+                Matched = null;
+                ShowResult("✓", "Green", $"{_name(g)} is ready in Aether Online",
+                           "Click Save changes in the main window to put it on the card. Ctrl+Z takes it back.");
+                ImageText.Text = "";
+                MakeButton.IsVisible = FindButton.IsVisible = ChooseButton.IsVisible = false;
+                ChooseButton.Content = "Choose your disc image…";
             }
             else
             {
-                line2.Text = "Needs your copy of " + (need == "" ? "the base disc" : need);
-                SetStatus(g, FolderText.Text == "No folder chosen yet" ? "Choose a folder" : "No matching image", "Warn");
+                ShowResult("!", "Warn", "The disc was not made", message);
+                MakeButton.IsEnabled = true;
             }
         }
-        int ready = Found.Count;
-        MakeButton.IsEnabled = ready > 0;
-        MakeButton.Content = ready > 0 ? $"Make {ready} disc{(ready == 1 ? "" : "s")}" : "Make discs";
-        Summary.Text = $"{_list.Games.Count} games on the Aether Online list · {_list.Games.Count(g => g.Patches.Count > 0)} with a patch · {ready} matched your images";
-    }
-
-    /// <summary>Looks in `dir` for the images the list's patches are for.</summary>
-    public async Task Search(string dir)
-    {
-        FolderText.Text = dir;
-        Summary.Text = "Looking for the images the patches are for (size, then CRC32)...";
-        ChooseButton.IsEnabled = false;
-        try { Found = await _find(dir); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Found = []; Summary.Text = $"Could not read {dir}: {e.Message}"; }
         finally { ChooseButton.IsEnabled = true; }
-        Refresh();
-    }
-
-    /// <summary>Shows a given result (tests and screenshots).</summary>
-    public void ShowFound(string dir, List<OnlineSourceFound> found) { FolderText.Text = dir; Found = found; Refresh(); }
-
-    /// <summary>A disc's progress or result: ok null = working, true = made, false = failed.</summary>
-    public void Report(OnlineSourceFound f, string text, bool? ok) =>
-        SetStatus(f.Game, text, ok == null ? "Acc2" : ok.Value ? "Green" : "Warn");
-
-    async Task MakeAll()
-    {
-        if (Found.Count == 0) return;
-        MakeButton.IsEnabled = ChooseButton.IsEnabled = false;
-        foreach (var f in Found) Report(f, "Waiting", null);
-        try { await _make(Found, Report); }
-        finally { ChooseButton.IsEnabled = true; }
-        int made = Found.Count(f => _ui[f.Game].StatusText.Text?.StartsWith("Made", StringComparison.Ordinal) == true);
-        Summary.Text = $"{made} of {Found.Count} disc(s) made in /AetherOnlineGames; ONLINE.IDX updated.";
     }
 }

@@ -518,6 +518,7 @@ public sealed partial class MainWindow : Window
             DiscSetListRow d => BuildDiscSetRowView(d),
             GameRow r => BuildGameRowView(r),
             PendingAddRow p => BuildPendingAddRowView(p),
+            PendingOnlineRow o => BuildPendingOnlineRowView(o),
             _ => new TextBlock(),
         }, supportsRecycling: true);
         GameList.SelectionChanged += (_, _) => OnGameSelectionChanged();
@@ -2924,6 +2925,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The Aether Online games list in use: ONLINE.IDX's seats and the patches "Make Aether Online discs" offers.</summary>
     public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled;
+    public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
     /// <summary>The list from the repo's main branch, kept for the next start; offline or a 404 keeps the one in use.</summary>
     public async Task RefreshOnlineList()
@@ -2940,9 +2942,8 @@ public sealed partial class MainWindow : Window
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
         if (dir == null)
         {
-            // the list window: every game, which of the user's images matched, then each disc's progress
-            var w = new MakeOnlineWindow(OnlineList, d => Task.Run(() => Core.Online.OnlinePatcher.Find(OnlineList, d)), MakeFoundAsync);
-            await w.ShowDialog(this);
+            // pick a game, choose its image, Make disc: staged for Save changes
+            await (MakeOnlinePrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewMakeOnlineWindow());
             return;
         }
         int listed = OnlineList.Games.Sum(g => g.Patches.Count);
@@ -3748,7 +3749,7 @@ public sealed partial class MainWindow : Window
             if (Load.PendingRestoreFrom != null) unsaved++;
             if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
-                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count;
+                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count;
         }
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";

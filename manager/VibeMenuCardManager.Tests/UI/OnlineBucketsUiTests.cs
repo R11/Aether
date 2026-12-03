@@ -187,43 +187,121 @@ public class OnlineBucketsUiTests
     }
 
     [Fact]
-    public async Task The_make_window_lists_every_game_with_the_image_that_matched_and_its_kind()
+    public async Task Make_Aether_Online_discs_picks_a_game_checks_the_image_and_stages_the_disc()
     {
+        using var card = new TempCard();
         using var pc = new TempCard();
-        void Src(string cue, string track)
-        {
-            File.WriteAllBytes(Path.Combine(pc.Dir, track), new byte[4]);
-            File.WriteAllText(Path.Combine(pc.Dir, cue), $"FILE \"{track}\" BINARY\r\n  TRACK 01 MODE1/2352\r\n");
-        }
-        Src("Saturn Bomberman (USA).cue", "Saturn Bomberman (USA) (Track 1).bin");
-        Src("Keriotosse! (1996)(Fuji Television)(JP).cue", "Keriotosse! (1996)(Fuji Television)(JP)(Track 01 of 02).bin");
+        using var work = new TempCard();
+        using var backups = new TempCard();
+        MakeCard(card.Dir);
+        // the user's merged .bin of the game: Track 01 the patch's source, Track 02 audio
+        var raw = new byte[2352 * 40];
+        for (int s = 0; s < 40; s++) VibeMenuCardManager.Core.Disc.Mode1Sector.Build(s, new byte[2048].Select((_, i) => (byte)(i + s)).ToArray(), raw.AsSpan(s * 2352, 2352));
+        Ip("MK-81070", "U").CopyTo(raw, 16);
+        var audio = TempCard.DataBytes(5, 2352 * 160);
+        string dir = Path.Combine(pc.Dir, "Saturn Bomberman (USA) (1S)");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "SB.bin"), [.. raw, .. audio]);
+        string cue = Path.Combine(dir, "SB.cue");
+        File.WriteAllText(cue, "FILE \"SB.bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:00:40\r\n    INDEX 01 00:02:40\r\n");
+        string jp = Path.Combine(pc.Dir, "Saturn Bomberman (Japan).cue");
+        var jpRaw = (byte[])raw.Clone();
+        Ip("T-14305G", "J").CopyTo(jpRaw, 16);
+        File.WriteAllBytes(Path.Combine(pc.Dir, "Saturn Bomberman (Japan).bin"), jpRaw[..(2352 * 39)]);
+        File.WriteAllText(jp, "FILE \"Saturn Bomberman (Japan).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n");
+        var target = (byte[])raw.Clone();
+        for (int i = 2352 * 2 + 16; i < 2352 * 2 + 300; i++) target[i] ^= 0x41;
+        var patchBytes = VibeMenuCardManager.Tests.Online.BpsWriter.Simple(raw, target);
+        string url = Core.Online.OnlineGames.Base + "patches/saturn-bomberman.bps";
+        var patch = new Core.Online.OnlinePatch(url, Core.Online.Bps.Crc(patchBytes.AsSpan(0, patchBytes.Length - 4)), Core.Online.Bps.Crc(raw), raw.Length,
+                                                Core.Online.Bps.Crc(target), target.Length, "Saturn Bomberman (USA) (Track 01).bin");
         var bundled = Core.Online.OnlineGames.Bundled;
-        var patch = new Core.Online.OnlinePatch(Core.Online.OnlineGames.Base + "patches/x.bps", 1, 2, 3, 4, 5, "x.bin");
-        var games = bundled.Games.Select(g => g.Title is "SATURN BOMBERMAN" or "KERIOTOSSE 4P" ? g with { Patches = [patch] } : g).ToList();
+        var games = bundled.Games.Select(g => g.Title == "SATURN BOMBERMAN"
+            ? g with { Patches = [patch], Base = [g.Base[0] with { Track01Size = raw.Length, Track01Crc = Core.Online.Bps.Crc(raw) }] } : g with { Patches = [] }).ToList();
         var list = new Core.Online.OnlineGames { Games = games, Origin = "test" };
-        var found = new List<Core.Online.OnlineSourceFound>
+        CardBackup.RootOverrideForTests = backups.Dir;
+        try
         {
-            new(games.First(g => g.Title == "SATURN BOMBERMAN"), patch, Path.Combine(pc.Dir, "Saturn Bomberman (USA) (Track 1).bin")),
-            new(games.First(g => g.Title == "KERIOTOSSE 4P"), patch, Path.Combine(pc.Dir, "Keriotosse! (1996)(Fuji Television)(JP)(Track 01 of 02).bin")),
-        };
-        Assert.Equal("Redump", MakeOnlineWindow.MatchLabel(found[0]));
-        Assert.Equal("TOSEC JP", MakeOnlineWindow.MatchLabel(found[1]));
-        var made = new List<string>();
-        var (button, summary) = await HeadlessApp.Run(async () =>
-        {
-            var w = new MakeOnlineWindow(list, _ => Task.FromResult(found), (f, report) =>
+            var (msgs, staged, status) = await HeadlessApp.Run(async () =>
             {
-                foreach (var x in f) { made.Add(x.Game.Title); report(x, "Made: /AetherOnlineGames/" + x.Game.Folder, true); }
-                return Task.CompletedTask;
+                var w = Window(card.Dir);
+                w.Show();
+                w.OpenCard(card.Dir);
+                await w.OnlineScanTaskForTests!;
+                w.SetOnlineListForTests(list);
+                w.OnlineWorkDirForTests = work.Dir;
+                w.UpdateHttpForTests = new VibeMenuCardManager.Tests.Update.FakeHttp(r => r.RequestUri!.ToString() == url
+                    ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(patchBytes) }
+                    : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+                var msgs = new List<string>();
+                w.MakeOnlinePrompt = async (_, m) =>
+                {
+                    Assert.Equal("SATURN BOMBERMAN", Assert.IsType<Core.Online.OnlineGame>(((IEnumerable<object>)m.Games.ItemsSource!).First()).Title);   // makeable first
+                    m.SelectGame("KERIOTOSSE 4P");
+                    Assert.False(m.ChooseButton.IsVisible);                            // coming soon
+                    m.SelectGame("SATURN BOMBERMAN");
+                    await m.CheckImage(jp);
+                    msgs.Add(m.Result.Text ?? "");
+                    Assert.False(m.MakeButton.IsEnabled);
+                    await m.CheckImage(Path.Combine(pc.Dir, "x.chd"));
+                    msgs.Add(m.Result.Text ?? "");
+                    await m.CheckImage(cue);
+                    msgs.Add(m.Result.Text ?? "");
+                    Assert.True(m.MakeButton.IsEnabled);
+                    await m.Make();
+                    msgs.Add(m.ResultTitle.Text ?? "");
+                    Assert.True(m.Done);
+                };
+                await w.MakeOnlineDiscs();
+                int staged = w.Load!.PendingOnlineDiscs.Count;
+                Assert.False(Directory.Exists(Path.Combine(card.Dir, "AetherOnlineGames")));     // nothing on the card yet
+                w.UndoLast();
+                Assert.Empty(w.Load.PendingOnlineDiscs);
+                w.RedoLast();
+                await w.SaveChanges();
+                return (msgs, staged, w.Status.Text ?? "");
             });
-            await w.Search(pc.Dir);
-            string b = w.MakeButton.Content as string ?? "";
-            w.MakeButton.Command?.Execute(null);
-            w.MakeButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
-            return (b, w.Summary.Text ?? "");
+            Assert.Contains("Japanese release", msgs[0]);
+            Assert.Contains("needs the USA one", msgs[0]);
+            Assert.Contains("CHD", msgs[1]);
+            Assert.Equal("Matches Saturn Bomberman (USA) (1S) - Redump", msgs[2]);
+            Assert.Equal("Saturn Bomberman is ready in Aether Online", msgs[3]);
+            Assert.Equal(1, staged);
+            Assert.StartsWith("Saved:", status);
+            string made = Path.Combine(card.Dir, "AetherOnlineGames", "Saturn Bomberman (USA)");
+            Assert.Equal(target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 01).bin")));
+            Assert.Equal(audio, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 02).bin")));
+            Assert.Equal(raw, File.ReadAllBytes(Path.Combine(dir, "SB.bin"))[..raw.Length]);                    // the user's image: only read
+            Assert.True(File.Exists(Path.Combine(card.Dir, "AetherOnlineGames", "FOLDER.PNG")));                  // the bucket's art came with it
+            // (ONLINE.IDX lists a disc by its Aether payload, which this synthetic one has none of: OnlineIndexTests)
+        }
+        finally { CardBackup.RootOverrideForTests = null; }
+    }
+}
+
+public class OnlineCoverTests
+{
+    static readonly string Pack = Path.Combine(Repo.Root, "manager", "VibeMenuCardManager.UI", "bin", "Debug", "net10.0", "covers", "COVERS.PAK");
+
+    /// <summary>Every game on the Aether Online list shows its real cover (the library's cover pack, found by the
+    /// GAMES.DB key as well as the product code: Saturn Bomberman's MK-81070 is "81070" there).</summary>
+    [SkippableFact]
+    public async Task Every_listed_game_has_a_real_cover_and_its_real_name()
+    {
+        Skip.IfNot(File.Exists(Pack), "no cover pack in this checkout's UI build");
+        var db = VibeMenuCardManager.Core.Formats.BuiltInDb.Load();
+        Skip.If(db == null, "no built-in GAMES.DB in this build");
+        var (missing, names) = await HeadlessApp.Run(() =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [] };
+            w.SetCoverPackForTests(VibeMenuCardManager.Core.Art.CoverPack.Open(Pack));
+            w.SetBuiltInDbForTests(db);
+            var games = VibeMenuCardManager.Core.Online.OnlineGames.Bundled.Games;
+            return Task.FromResult((games.Where(g => w.OnlineCover(g) == null).Select(g => g.Title).ToList(),
+                                    games.ToDictionary(g => g.Title, w.OnlineName)));
         });
-        Assert.Equal("Make 2 discs", button);
-        Assert.Equal(["SATURN BOMBERMAN", "KERIOTOSSE 4P"], made);
-        Assert.StartsWith("2 of 2 disc(s) made", summary);
+        Assert.Empty(missing);
+        Assert.Equal("Saturn Bomberman", names["SATURN BOMBERMAN"]);
+        Assert.DoesNotContain(names.Values, n => n.Contains("XBAND", StringComparison.Ordinal) || n.Contains("4P", StringComparison.Ordinal));
     }
 }

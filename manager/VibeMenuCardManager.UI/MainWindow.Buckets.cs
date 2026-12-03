@@ -17,6 +17,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using VibeMenuCardManager.Core.Art;
 using VibeMenuCardManager.Core.Card;
 
 namespace VibeMenuCardManager.UI;
@@ -25,6 +26,67 @@ public sealed partial class MainWindow
 {
     /// <summary>A staged add's own row in a bucket view (not on the card until Save changes).</summary>
     public sealed record PendingAddRow(PendingAdd Add);
+    /// <summary>A made Aether Online disc's row in the Aether Online bucket (written at Save changes).</summary>
+    public sealed record PendingOnlineRow(Core.Online.PendingOnlineDisc Disc);
+
+    /// <summary>Tests and screenshots answer the Make Aether Online discs window (null: shown as a dialog).</summary>
+    public Func<MainWindow, MakeOnlineWindow, Task>? MakeOnlinePrompt;
+    /// <summary>Where made discs' patched Track 01 waits for Save changes (tests: a scratch folder).</summary>
+    public string? OnlineWorkDirForTests;
+
+    string OnlineWorkDir() => OnlineWorkDirForTests ?? Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "online-made");
+
+    /// <summary>The Make Aether Online discs window, wired to this card: each game's cover from the cover pack, the image
+    /// check, Make disc (staged), and Find my images.</summary>
+    public MakeOnlineWindow NewMakeOnlineWindow() => new(OnlineList,
+        g => OnlineCover(g) is { } img ? ToBitmap(img) : null,
+        (g, path) => Task.Run(() => Core.Online.OnlinePatcher.Check(g, path)),
+        StageOnlineDisc,
+        (g, dir) => Task.Run(() => Core.Online.OnlinePatcher.Survey(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, dir)),
+        AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName);
+
+    /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
+    /// ("Saturn Bomberman", "Keriotosse!"), else the list's own title.</summary>
+    public string OnlineName(Core.Online.OnlineGame g) =>
+        Core.Online.OnlineGameNames.Resolve(g, EnsureBuiltInDb()).Title ?? MakeOnlineWindow.Pretty(g.Title);
+
+    /// <summary>A games-list game's cover as the library finds one: the cover pack by its GAMES.DB key (Sega's US
+    /// "MK-81070" is the database's "81070"), then by the product code as written, then with the MK- prefix.</summary>
+    public RgbaImage? OnlineCover(Core.Online.OnlineGame g)
+    {
+        if (g.Base.FirstOrDefault() is not { } b) return null;
+        var forms = new List<string>();
+        if (Core.Online.OnlineGameNames.Resolve(g, EnsureBuiltInDb()).Key is string key) { forms.Add(key); forms.Add("MK-" + key); }
+        forms.Add(b.Product);
+        foreach (var f in forms.Distinct())
+            if (BestPackCover(f) is { } img) return img;
+        return null;
+    }
+
+    /// <summary>Make disc: downloads and applies the patch (the user's image only read), then stages the disc into
+    /// AetherOnlineGames/&lt;game&gt;/ for Save changes (one Ctrl+Z).</summary>
+    public async Task<(bool Ok, string Message)> StageOnlineDisc(Core.Online.OnlineSourceFound found)
+    {
+        if (Load is not { Problem: null } load) return (false, "Open an Aether card first.");
+        string to = OnlineIndex.Folder + "/" + found.Game.Folder;
+        if (Directory.Exists(Path.Combine(load.Root, OnlineIndex.Folder, found.Game.Folder)))
+            return (false, $"/{to} is already on the card: nothing was made (remove it first to make it again).");
+        if (load.PendingOnlineDiscs.Any(d => string.Equals(d.To, to, StringComparison.OrdinalIgnoreCase)))
+            return (false, $"/{to} is staged already: click Save changes to write it.");
+        Core.Online.PendingOnlineDisc disc;
+        try
+        {
+            using var http = UpdateHttp();
+            disc = await Core.Online.OnlinePatcher.PrepareAsync(http, found, OnlineWorkDir());
+        }
+        catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException)
+        { return (false, "Not made: " + e.Message); }
+        Stage();
+        load.PendingOnlineDiscs.Add(disc);
+        AfterBucketChange($"Staged: {OnlineName(found.Game)} in /{to}, written to the card at Save changes.");
+        return (true, $"Made: /{to} is staged. Click Save changes to write it to the card (Ctrl+Z undoes it).");
+    }
+
 
     /// <summary>Each image's detected kind (path -> kind), filled in the background after OpenCard.</summary>
     readonly Dictionary<string, OnlineKind> _onlineKinds = new(StringComparer.Ordinal);
@@ -143,7 +205,8 @@ public sealed partial class MainWindow
 
     int BucketCount(OnlineKind bucket) =>
         Load == null ? 0 : Load.Rows.Count(r => !r.Removed && OnlineBuckets.BucketOf(PlannedPath(r)) == bucket)
-                           + Load.PendingAdds.Count(a => OnlineBuckets.BucketOf(a.To) == bucket);
+                           + Load.PendingAdds.Count(a => OnlineBuckets.BucketOf(a.To) == bucket)
+                           + (bucket == OnlineKind.AetherOnline ? Load.PendingOnlineDiscs.Count : 0);
 
     /// <summary>The sidebar's bucket rows (LIBRARY, after Recently played) and CHECK's row.</summary>
     void AddBucketViews(List<object> items, bool check)
@@ -169,6 +232,7 @@ public sealed partial class MainWindow
         {
             var o = SortGames(rows, db).Cast<object>().ToList();
             o.AddRange(adds.Select(a => (object)new PendingAddRow(a)));
+            o.AddRange(Load.PendingOnlineDiscs.Select(d => (object)new PendingOnlineRow(d)));
             return o;
         }
         // XBAND & NetLink: its subfolders (Japan, USA, Homebrew, then any other), each a folder row with its games
@@ -302,7 +366,11 @@ public sealed partial class MainWindow
         if (PlannedPath(row) != row.Path) panel.Children.Add(StatusPill("Moves at save", "Acc2"));
     }
 
-    Control BuildPendingAddRowView(PendingAddRow p)
+    Control BuildPendingOnlineRowView(PendingOnlineRow p) =>
+        BuildPendingAddRowView(new PendingAddRow(new PendingAdd(p.Disc.Source, p.Disc.To, OnlineName(p.Disc.Game), OnlineKind.AetherOnline, p.Disc.Bytes)),
+                               $"Made from your {Path.GetFileName(p.Disc.Source)} ({p.Disc.Label})");
+
+    Control BuildPendingAddRowView(PendingAddRow p, string? tip = null)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(ColSpec()), Margin = new Thickness(4, 3, 4, 3), MinWidth = ColSum() };
         var cover = NoCoverThumb(26, 36);
@@ -311,7 +379,7 @@ public sealed partial class MainWindow
             new TextBlock { Text = p.Add.Title, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") },
             new TextBlock { Text = "/" + p.Add.To, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
         } };
-        ToolTip.SetTip(title, $"{p.Add.Source}\ncopied to /{p.Add.To} at Save changes");
+        ToolTip.SetTip(title, tip ?? $"{p.Add.Source}\ncopied to /{p.Add.To} at Save changes");
         var status = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { StatusPill("Copies at save", "Acc2") } };
         if (p.Add.Kind == OnlineKind.Xband) status.Children.Add(StatusPill("XBAND found", "Green"));
         if (p.Add.Kind == OnlineKind.AetherOnline) status.Children.Add(StatusPill("Aether Online", "Green"));
@@ -396,10 +464,12 @@ public sealed partial class MainWindow
     {
         if (Load is not { Problem: null }) return;
         var adds = (GameList.SelectedItems?.Cast<object>() ?? []).OfType<PendingAddRow>().ToList();
+        var discs = (GameList.SelectedItems?.Cast<object>() ?? []).OfType<PendingOnlineRow>().ToList();
         var rows = SelectedRows().Where(r => OnlineBuckets.BucketOf(PlannedPath(r)) != OnlineKind.None).ToList();
-        if (adds.Count == 0 && rows.Count == 0) { Status.Text = "Select the games to take out of the bucket first."; return; }
+        if (adds.Count == 0 && rows.Count == 0 && discs.Count == 0) { Status.Text = "Select the games to take out of the bucket first."; return; }
         Stage();
         foreach (var a in adds) Load.PendingAdds.Remove(a.Add);
+        foreach (var d in discs) Load.PendingOnlineDiscs.Remove(d.Disc);
         // a game only staged into the bucket: its move is dropped; one on the card in the bucket: moved to the root
         var staged = rows.Where(r => PlannedPath(r) != r.Path && OnlineBuckets.BucketOf(r.Path) == OnlineKind.None).ToList();
         if (staged.Count > 0)
@@ -408,7 +478,7 @@ public sealed partial class MainWindow
         }
         var onCard = rows.Except(staged).ToList();
         if (onCard.Count > 0) StageMove(onCard, _ => BucketTarget.Root, stage: false);
-        else AfterBucketChange($"Removed {adds.Count + staged.Count} staged change(s).");
+        else AfterBucketChange($"Removed {adds.Count + discs.Count + staged.Count} staged change(s).");
     }
 
     public void LeaveSelectedHere()
