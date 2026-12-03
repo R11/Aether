@@ -29,9 +29,9 @@ FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
 
 # (seats, min players, players per Saturn) by title key (the longest the title contains), from R11's docs/games.md
 RULES = {
-    "GUNGRIFFON II XBAND": (2, 2, 1),   # the XBAND relay discs (GUNGRIFFON II XBAND G5, WARCRAFT II XBAND): two
-                                        # consoles; Die Hard and Winter Heat are R11's lockstep discs (DIE HARD, WINTER HEAT)
-    "WARCRAFT II XBAND": (2, 2, 1),
+    "WARCRAFT II 2P": (2, 2, 1),        # R11's lockstep discs, two consoles (Die Hard and Winter Heat go by their
+    "GUNGRIFFON II 2P": (2, 2, 1),      # base game's key); the relay disc GUNGRIFFON II XBAND G5 until its lockstep
+    "GUNGRIFFON II XBAND": (2, 2, 1),   # one replaces it in the games list
     "BOMBERMAN": (10, 2, 2),      # Saturn Bomberman: 2-10 players, two pads a console
     "GUARDIAN HEROES": (6, 2, 1),
     "FIGHTERS MEGAMIX": (2, 2, 1),
