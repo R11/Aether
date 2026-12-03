@@ -1362,7 +1362,7 @@ static uint32_t panel_read_vbl(void)
 static uint8_t s_pg_fdmax;              /* the panel's FDMAX, iterations and V-blanks while it was open */
 static uint32_t s_pg_it0, s_pg_vb0;
 #endif
-static om_ovgame s_ovg = { &s_pg, s_pg_loader, NULL, NULL, 0, 0, 0, 0, 0 };
+static om_ovgame s_ovg = { &s_pg, s_pg_loader, NULL, NULL, 0, 0, 0, 0, 0, 0 };
 /* 2026-11-27: the panel's Disc row -- its set's images (discset.h om_discset_opts) and the shown one's text */
 static uint16_t s_dopt[OM_DS_OPTS];
 static uint8_t s_dn, s_dtotal, s_dcode;   /* s_dcode: the shown choice as pergame.h's disc value */
@@ -1545,6 +1545,7 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     memcpy(s_pg_key, e.key, sizeof s_pg_key - 1);
     s_pg_key[sizeof s_pg_key - 1] = 0;
     s_pg_chflags = 0;                                  /* pg_cheat_line sets it from this game's record */
+    s_ovg.aonline = (uint8_t)om_browse_in_aether(&s_b, it->idx);   /* row 0 "Aether Online": a room starts it */
     /* the panel's static Pad row, whatever pad is connected -- unknown (NULL) if this key has no compat row */
     {
         const char *note = NULL;
@@ -1978,7 +1979,7 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     om_pop_req r;                                          /* copied by the overlay's open */
     char why[OM_TOAST_MSG];
     int rc;
-    if (om_card_old_folder && mode != 2 && mode != 5) { om_folders_status(OM_OLD_FOLDER_MSG); return 1; }
+    if (om_card_old_folder && mode != 2 && mode != 5 && mode != 6) { om_folders_status(OM_OLD_FOLDER_MSG); return 1; }
     if (mode == 2 || mode == 3) {
         om_loading_preload_pause();
         s_pg_preload = 0;
@@ -1989,7 +1990,8 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     om_loading_preload_drop();                             /* its HWRAM and LW bytes are the popup's now */
     om_loading_preload_lw_drop();
     memset(&r, 0, sizeof r);
-    r.kind = mode == 2 ? OM_POP_CHEATS : mode == 3 ? OM_POP_SAVES : mode == 5 ? OM_POP_ABOUT : OM_POP_SAVES_ALL;
+    r.kind = mode == 2 ? OM_POP_CHEATS : mode == 3 ? OM_POP_SAVES : mode == 5 ? OM_POP_ABOUT
+           : mode == 6 ? OM_POP_ONLINE : OM_POP_SAVES_ALL;
     r.cheat_jhl = s_ovg.ch_notice == OM_CPN_NEEDCWX;        /* 0.2: the record says JHL cannot arm them */
     if (mode == 2 || mode == 3) {
         strncpy(r.gid, s_pg_id, sizeof r.gid - 1);
@@ -2004,6 +2006,14 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     r.tables_cap = OM_ART_LEND_BYTES;
     r.fps = s_ps.set.anim == OM_ANIM_OFF ? 0u : s_fps;          /* 0: Animations Off, the popup's text never scrolls */
     r.pump = pop_pump;
+    if (mode == 6) {                                       /* the Aether Online popup (pop/ponline.h) */
+        uint32_t k;
+        r.tree = s_b.tree;
+        r.lib = s_b.lib;
+        r.art = c->art_rc ? NULL : &c->art;
+        for (k = 0; k < 3u && k < OM_BK_COUNT; k++) r.bucket[k] = s_b.bucket[k];
+        r.online = (om_online_flags() & OM_ON_F_ON) != 0;
+    }
     if ((rc = om_pop_open(&r, (uint8_t *)bufs->work, why, sizeof why)) == 0) return 1;
     pop_closed(bufs, 0);
     {   /* named, then the launcher's tool runs as before */
@@ -2971,6 +2981,9 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (pf & OM_POP_CLOSED) {                              /* B: back to the panel or Settings, at once */
                 pop_closed(bufs, (pf & OM_POP_SAVED) != 0);
                 om_pad_prime();
+                if (pf & OM_POP_GO_ONLINE) online_row(bufs, OM_ON_KEY_ROW);   /* Aether Online popup: Connect */
+                else if ((pf & OM_POP_GO_FOLDER) && om_browse_open_bucket(&s_b, OM_POP_FOLDER(pf)))
+                    list_changed(1);                       /* ... or one of its folders */
             }
             pm = ph_now();                                         /* an operation blocks by design: not charged */
         } else if (s_ov.kind != OM_OV_NONE) {
@@ -3062,7 +3075,10 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                         pm = ph_now();                                 /* a launch blocks by design: not charged */
                     }
                 }
-                else if (r == 3) online_row(bufs, OM_ON_KEY_ROW);      /* the Aether Online row */
+                else if (r == 3) {                                     /* the Aether Online row: its popup */
+                    if (pop_try(c, bufs, 6)) om_sfx(OM_SFX_SELECT);
+                    else online_row(bufs, OM_ON_KEY_ROW);              /* it could not open: connect */
+                }
                 else if (r) { list_changed(1); om_sfx(OM_SFX_SELECT); }
             }
             if (a & ACT(OM_ACT_FAV)) toggle_fav(c);
