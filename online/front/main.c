@@ -196,6 +196,7 @@ void tick(void)
     bool vb = (TVSTAT & 0x0008) != 0;
     if (vb && !g_last_vb) {
         g_frames++;
+        screen_vblank();
         if (g_pad_tick) pad_edges(pad_read());   /* INTBACK early in VBLANK; drawing comes after */
         present();
     }
@@ -208,6 +209,7 @@ void tick_quiet(void)
     bool vb = (TVSTAT & 0x0008) != 0;
     if (vb && !g_last_vb) {
         g_frames++;
+        screen_vblank();
         if (g_pad_tick && !g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_begin();
     }
     g_last_vb = vb;
@@ -722,8 +724,8 @@ static int8_t g_sat;            /* a Satiator answered (1), did not (-1), not as
 
 static uint32_t hello_caps(void)
 {
-    return SB_CAPS | PANEL_CAPS | (g_save_addr ? SB_CAP_SAVE : 0) |
-           (g_sat > 0 ? SB_CAP_LOADS_DISCS | SB_CAP_HOME : 0);     /* (Aether) a Satiator can go back to Aether */
+    return SB_CAPS | PANEL_CAPS | SB_CAP_MENU_RETURN | (g_save_addr ? SB_CAP_SAVE : 0) |
+           (g_sat > 0 ? SB_CAP_LOADS_DISCS : 0);
 }
 
 static bool helper_hello(void)
@@ -769,7 +771,7 @@ static uint32_t dial_clock(void* u)
 {
     (void)u;
     bool vb = (TVSTAT & 0x0008) != 0;
-    if (vb && !g_dial_vb) g_dial_fields++;
+    if (vb && !g_dial_vb) { g_dial_fields++; screen_vblank(); }
     g_dial_vb = vb;
     return g_dial_fields * 1000u / g_fps;
 }
@@ -2320,30 +2322,29 @@ static void pn_caption(char out[40], const char* a, uint32_t game, const char* b
 static void pn_start(const sb_start_t* s)
 {
     char cap[40];
-    pn_caption(cap, "Starting ", s->game, " with ", s->name[0] ? s->name : "PLAYER");
+    line_t l = { .n = 0 };                  /* (Aether) the card shows the game above: the step and who with */
+    ls(&l, "Starting with "); ls(&l, s->name[0] ? s->name : "PLAYER");
+    memcpy(cap, l.b, (size_t)l.n);
+    cap[l.n] = '\0';
     panel_busy(&PN, cap);
     pn_show();
+    screen_fade_out();                      /* over GO's round trip and launch's two fields */
     helper_start(s);
     panel_busy(&PN, 0);
     pn_online();
     if (g_helper) panel_message(&PN, "Online", g_result);
 }
 
-/* (Aether) The helper's LOAD_HOME: this disc's room game is over (or the room's next game is on another disc), so back
- * to the Satiator menu, which autoboots Aether, and Aether takes the room from there. LOADING (game 0) first: the
- * helper holds our room and seat while we are silent; the call is left as it is (no BYE, no ATH0), so Aether can
- * re-attach to it if it survives the reset. Returns only if it could not. */
-static void pn_home(void)
+/* Back to the Satiator menu (the panel's exit, or R11's LOAD of SB_PICK_LOBBY after we left a game); returns only if
+ * the Satiator menu did not load: the panel says why and calls the helper again. */
+static void pn_to_satiator(void)
 {
-    panel_busy(&PN, "Back to Aether...");
+    panel_busy(&PN, "Back to the Satiator menu...");
     pn_show();
-    if (!sbc_loading(0, false)) { panel_busy(&PN, 0); return; }
-    g_helper = false;
-    link_close();
-    int r = sat_home();
+    bool sat = to_satiator();
     panel_busy(&PN, 0);
     pn_online();
-    panel_message(&PN, "Online", r == -3 ? "The console did not reset." : "No Satiator answered.");
+    panel_message(&PN, "Online", sat ? "The Satiator menu did not load." : "No Satiator answered.");
 }
 
 /* A LOAD (a Satiator): find the game's folder on the SD card, say LOADING, mount and boot it. Returns only if the boot
@@ -2352,7 +2353,6 @@ static void pn_load(const sb_load_t* l)
 {
     static char dir[SAT_DIR_MAX], own[SAT_DIR_MAX];
     char cap[40], msg[40];
-    if (l->why == SB_LOAD_HOME) { pn_home(); return; }
     pn_caption(cap, "Loading ", l->game, "...", 0);
     panel_busy(&PN, cap);
     pn_show();
@@ -2426,12 +2426,7 @@ static void __attribute__((noreturn)) panel_ui(void)
         if (ev == PANEL_EV_RENAME) (void)pn_rename(true);
         if (ev == PANEL_EV_CALL) { backoff = 0; retry_at = g_frames; }
         if (ev == PANEL_EV_EXIT) {
-            panel_busy(&PN, "Back to the Satiator menu...");
-            pn_show();
-            bool sat = to_satiator();
-            panel_busy(&PN, 0);
-            pn_online();
-            panel_message(&PN, "Online", sat ? "The Satiator menu did not load." : "No Satiator answered.");
+            pn_to_satiator();
             backoff = 0;
             retry_at = g_frames;
         }
@@ -2461,7 +2456,12 @@ static void __attribute__((noreturn)) panel_ui(void)
             }
             if (r == 2 && PN.start.game == P->match_id) { pending_until = 0; pn_start(&PN.start); }
             else if (r == 2) (void)sbc_unready();
-            if (r == 3 && g_sat > 0) {
+            if (r == 3 && PN.load.game == SB_PICK_LOBBY) {          /* we left a game: back to the Satiator menu */
+                (void)sbc_loading(SB_PICK_LOBBY, false);
+                pn_to_satiator();
+                backoff = 0;
+                retry_at = g_frames;
+            } else if (r == 3 && g_sat > 0) {
                 pn_load(&PN.load);
                 if (!g_helper) { backoff = 0; retry_at = g_frames; }
             }
@@ -2537,6 +2537,7 @@ int main(void)
         memcpy(g_pn_footer, l.b, (size_t)l.n);
     }
     g_panel = true;                         /* a lobby helper's screen from the first frame: one look everywhere */
+    screen_live(my_title());                /* the card fades and pulses: screen_vblank() from the frame clock */
     screen_init();
     panel_init(&PN, &g_pn_host);
     panel_busy(&PN, "Joining Aether Online...");

@@ -3,10 +3,12 @@
 #include <stdint.h>
 #include <string.h>
 #include "satlaunch.h"
+#include "screen.h"
 
 #define HIRQ    (*(volatile uint16_t *)0x25890008u)
 #define CR(n)   (*(volatile uint16_t *)(0x25890018u + 4u * (n)))
 #define DATA    (*(volatile uint32_t *)0x25818000u)
+#define TVSTAT  (*(volatile uint16_t *)0x25F80004u)
 #define CMOK 0x0001
 #define DRDY 0x0002
 #define EHST 0x0080
@@ -19,10 +21,22 @@
 
 extern uint8_t __low_start[], __low_end[], __low_load[];
 
+/* (Aether) The front end's frame clock goes on while we wait on the CD block (the knock on a disc that is not on a
+ * Satiator, a scan of /online): screen_vblank() once a field, so the card keeps fading and pulsing. TVSTAT is read
+ * between runs of 256 spins, so a wait's length in time is what it was. */
+static int s_vb;
+
 static int wait_bits(uint16_t bits, uint32_t spins)
 {
-    for (uint32_t i = 0; i < spins; i++)
-        if (HIRQ & bits) return 0;
+    for (uint32_t i = 0; i < spins; ) {
+        uint32_t n = spins - i < 256u ? spins - i : 256u;
+        for (uint32_t k = 0; k < n; k++)                  /* R11's spin, unchanged inside */
+            if (HIRQ & bits) return 0;
+        i += n;
+        int vb = (TVSTAT & 8u) != 0;
+        if (vb && !s_vb) screen_vblank();
+        s_vb = vb;
+    }
     return -1;
 }
 
