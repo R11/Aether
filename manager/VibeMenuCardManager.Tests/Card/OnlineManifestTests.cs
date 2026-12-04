@@ -55,7 +55,7 @@ public class OnlineManifestTests
         Assert.Equal(["SBBOMB", "SBGH", "SBLINK"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
         var d1 = m.GetProperty("discs")[1];
         Assert.Equal("E7558C56", d1.GetProperty("match_id").GetString());
-        Assert.Equal("/AetherOnlineGames/Guardian Heroes/GH.cue", d1.GetProperty("cue").GetString());
+        Assert.False(d1.TryGetProperty("cue", out _));
         Assert.Equal("/AetherOnlineGames/Guardian Heroes/GH SWITCHBOARD (Track 01).bin", d1.GetProperty("track01").GetString());
         Assert.Equal(Md5(T1(gh, "GH")), d1.GetProperty("track01_md5").GetString());
         var raw = OnlineManifest.Build(card, Now, g, "x", "y")!;
@@ -90,7 +90,7 @@ public class OnlineManifestTests
         using var t = new TempCard();
         string card = NewCard(t);
         var entries = new List<(string, string, string, string?)>();
-        for (int k = 0; k < 20; k++)
+        for (int k = 0; k < 30; k++)
         {
             uint id = 0x10000000u + (uint)k;
             string f = Online(card, $"A Rather Long Online Game Folder Name {k:00}");

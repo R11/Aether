@@ -71,8 +71,7 @@ def test_fields_sorting_and_the_md5_of_the_file_on_the_card(tmp_path):
         (1, "switchboard", "0.3-abc1234", "6218c4e", 2, "2026-12-04T17:23:32Z")
     assert [d["disc"] for d in m["discs"]] == ["SBBOMB", "SBGH", "SBLINK"]
     gh = m["discs"][1]
-    assert gh == {"disc": "SBGH", "match_id": "E7558C56", "cue": "/AetherOnlineGames/Guardian Heroes/GH.cue",
-                  "track01": "/AetherOnlineGames/Guardian Heroes/GH (Track 01).bin",
+    assert gh == {"disc": "SBGH", "match_id": "E7558C56", "track01": "/AetherOnlineGames/Guardian Heroes/GH (Track 01).bin",
                   "track01_md5": md5(t1(on / "Guardian Heroes", "GH"))}
     # compact, ASCII, no newline
     raw = onlineman.build(card, NOW, g, aether="x", commit="y")
@@ -116,7 +115,7 @@ def test_over_4096_bytes_is_refused_and_an_old_file_removed(tmp_path):
     card = aether_card(tmp_path)
     on = card / "AetherOnlineGames"
     entries = []
-    for k in range(20):
+    for k in range(30):
         mid = 0x10000000 + k
         name = "A Rather Long Online Game Folder Name %02d" % k
         make_disc(on / name, "D%02d" % k, mid, "GAME %d" % k)
@@ -148,7 +147,7 @@ def test_the_root_fallback_on_a_card_without_aether(tmp_path):
     assert onlineman.path_of(card) == card / "ONLINE.MAN"
     onlineman.write(card, NOW, g)
     m = json.loads((card / "ONLINE.MAN").read_bytes())
-    assert [d["cue"] for d in m["discs"]] == ["/online/SBBOMB/SBBOMB.cue", "/online/SBLINK/SBLINK.cue"]
+    assert [d["track01"] for d in m["discs"]] == ["/online/SBBOMB/SBBOMB (Track 01).bin", "/online/SBLINK/SBLINK (Track 01).bin"]
     assert not (card / "aether").exists()
     # an Aether card never writes the root one, and reads AetherOnlineGames, not /online
     (card / "aether").mkdir()
@@ -186,7 +185,7 @@ def test_online_idx_writes_it_with_online_idx(tmp_path):
 def test_a_full_switchboard_card_and_the_4096_limit(tmp_path, monkeypatch, capsys):
     """Every disc of the pinned games.json with a match id, laid out as switchboard makes them (/online/<DISC>/<DISC>.cue,
     Track 01 "<source cue stem> SWITCHBOARD (Track 01).bin": the DISC for a hooked disc, the image name for a relay
-    one): its size is printed, and the writer refuses it exactly when it is over the limit."""
+    one): its size is printed, and it fits the limit (it did not with each disc's cue path in it)."""
     pinned = json.loads(onlineman.sbmanifest.KEPT.read_text(encoding="utf-8"))
     card = tmp_path / "full"
     on = card / "online"
@@ -206,8 +205,5 @@ def test_a_full_switchboard_card_and_the_4096_limit(tmp_path, monkeypatch, capsy
         print("\nfull switchboard card at %s: %d discs, ONLINE.MAN %d bytes (limit 4096)" % (
             onlineman.sbvendor.short(), sum(1 for d in pinned["discs"] if d.get("match_id")), size))
     monkeypatch.setattr(onlineman, "MAX", 4096)
-    if size > 4096:
-        with pytest.raises(onlineman.ManifestError, match="over the 4096"):
-            onlineman.build(card, NOW, pinned)
-    else:
-        assert len(onlineman.build(card, NOW, pinned)) == size
+    assert size <= 4096
+    assert len(onlineman.build(card, NOW, pinned)) == size

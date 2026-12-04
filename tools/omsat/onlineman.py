@@ -16,7 +16,7 @@ One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most
                         gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
     switchboard_commit  the pin (sbvendor.short); games_json_schema: the pinned games.json's schema
     written             UTC, yyyy-mm-ddThh:mm:ssZ
-    discs               each {"disc","match_id","cue","track01","track01_md5"}, sorted by disc (then cue path): every
+    discs               each {"disc","match_id","track01","track01_md5"}, sorted by disc (then track01 path): every
                         disc read_disc reads whose match id the pinned games.json lists (SBLINK included; SBLOBBY has
                         none); card paths from the root ("/AetherOnlineGames/..."); track01_md5 is the md5 of the file
                         on the card now, never games.json's. A disc whose match id is not at the pin is left out.
@@ -159,10 +159,10 @@ def discs(card: Path, manifest: dict, log=None) -> list[dict]:
         if not t1 or not os.path.isfile(t1):
             continue
         md5 = _md5(Path(t1))
-        out.append({"disc": e["disc"], "match_id": mid, "cue": _card_path(card, cue), "track01": _card_path(card, Path(t1)),
+        out.append({"disc": e["disc"], "match_id": mid, "track01": _card_path(card, Path(t1)),
                     "track01_md5": md5, "_front": sbmanifest.front_of(e, md5)})
-    # by disc, then cue path (component by component, case-folded: OnlineIndex.ComparePaths)
-    out.sort(key=lambda d: (d["disc"], [c.lower() for c in d["cue"].split("/")]))
+    # by disc, then Track 01 path (component by component, case-folded: OnlineIndex.ComparePaths)
+    out.sort(key=lambda d: (d["disc"], [c.lower() for c in d["track01"].split("/")]))
     return out
 
 
@@ -195,7 +195,7 @@ def build(card: Path, now: datetime | None = None, manifest: dict | None = None,
         "switchboard_commit": commit or sbvendor.short(),
         "games_json_schema": manifest["schema"],
         "written": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "discs": [{k: d[k] for k in ("disc", "match_id", "cue", "track01", "track01_md5")} for d in found],
+        "discs": [{k: d[k] for k in ("disc", "match_id", "track01", "track01_md5")} for d in found],
     }
     data = json.dumps(doc, separators=(",", ":")).encode("ascii")
     if len(data) > MAX:

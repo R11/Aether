@@ -70,7 +70,7 @@
      }
     ]
    },
-   "expect": "{\"format\":1,\"front\":\"aether\",\"aether_build\":\"0.3-abc1234\",\"switchboard_commit\":\"6218c4e\",\"games_json_schema\":2,\"written\":\"2026-12-04T17:23:32Z\",\"discs\":[{\"disc\":\"SBBOMB\",\"match_id\":\"885D2558\",\"cue\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB.cue\",\"track01\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\",\"track01_md5\":\"fd99bbc2e382e1b09f861470da01f8ec\"},{\"disc\":\"SBGH\",\"match_id\":\"E7558C56\",\"cue\":\"/AetherOnlineGames/guardian heroes/GH.cue\",\"track01\":\"/AetherOnlineGames/guardian heroes/GH (Track 01).bin\",\"track01_md5\":\"9f54d598c6eb41950cb959601fd87c28\"},{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"cue\":\"/AetherOnlineGames/Link Test/SBLINK.cue\",\"track01\":\"/AetherOnlineGames/Link Test/SBLINK (Track 01).bin\",\"track01_md5\":\"eb317c3672ae1b97ba2e7b5f5ca4e48e\"}]}"
+   "expect": "{\"format\":1,\"front\":\"aether\",\"aether_build\":\"0.3-abc1234\",\"switchboard_commit\":\"6218c4e\",\"games_json_schema\":2,\"written\":\"2026-12-04T17:23:32Z\",\"discs\":[{\"disc\":\"SBBOMB\",\"match_id\":\"885D2558\",\"track01\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\",\"track01_md5\":\"fd99bbc2e382e1b09f861470da01f8ec\"},{\"disc\":\"SBGH\",\"match_id\":\"E7558C56\",\"track01\":\"/AetherOnlineGames/guardian heroes/GH (Track 01).bin\",\"track01_md5\":\"9f54d598c6eb41950cb959601fd87c28\"},{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01\":\"/AetherOnlineGames/Link Test/SBLINK (Track 01).bin\",\"track01_md5\":\"eb317c3672ae1b97ba2e7b5f5ca4e48e\"}]}"
   },
   {
    "name": "fronts that disagree are refused",
