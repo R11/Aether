@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GAMES = ROOT / "online" / "games" / "aether_online_games.json"
 KEPT = ROOT / "online" / "games" / "switchboard_games.json"
-PIN = "7855031"   # SwitchboardManifest.Commit
+PIN = "6218c4e"   # SwitchboardManifest.Commit
 URL = "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % PIN
 
 
