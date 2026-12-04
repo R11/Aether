@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// R11's switchboard games manifest, pinned and bundled (online/games/switchboard_games.json), joined with our games
+// R11's switchboard games manifest, pinned and bundled (the vendored online/switchboard/games.json), joined with our games
 // list on match id: its seats, min players and players per Saturn (but an entry's "keep"), its other discs coming
 // soon; every Aether entry's match id is in it unless it is one of Aether's own ports (tools/omsat/sbmanifest.py the same).
 using System.Net;
@@ -20,11 +20,11 @@ public class SwitchboardManifestTests
         Assert.Equal("6218c4e", SwitchboardManifest.Commit);
         Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/6218c4e/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
-        var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/games/switchboard_games.json")))!;
+        var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(24, m.Discs.Count);                                                  // 25 in the file: SBLOBBY has no match id
         Assert.Equal(23, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("PIN = \"6218c4e\"", File.ReadAllText(Repo.P("tools/omsat/sbmanifest.py")));   // mirrored there
+        Assert.Contains("\"commit\": \"6218c4e", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     [Fact]

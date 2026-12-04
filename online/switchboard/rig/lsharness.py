@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+"""One console's lockstep session in Beetle, in process, for the 2-byte-pad hooks (Guardian Heroes, Fighters Megamix,
+Die Hard Arcade, Death Tank Zwei):
+a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in place of the UART), the helper's own host
+relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
+seats are bots (Death Tank: --seats, 2-7).
+
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+                                                                  [--window 2] [--rare] [--save FILE]
+
+--jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
+wait). --rare: the helper never asks for a pad every run (a slow line). --save: a SAV1 shared save (Megamix) put in
+place before the hook boots. Prints a JSON summary line last; "pad_bad" counts runs whose pad as the helper rebuilt it
+differs from the pad the hook took (the hook logs it, HARNESS only).
+"""
+
+import argparse
+import json
+import random
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SWB = HERE.parent
+sys.path.insert(0, str(SWB / "helper"))
+sys.path.insert(0, str(SWB / "patches" / "bomberman"))
+import sbhelper as sb  # noqa: E402
+
+MB = 0x06002800             # hook.c HARNESS: rx head, rx tail, tx head; rx ring +0x10, tx ring +0x90, pad log +0xD0,
+                            # hold flags +0x150
+GAMES = {
+    "gh": dict(dir="guardian-heroes", hook_base=0x06003400, mailbox=0x060033F8, boot=("a", "start")),
+    "mega": dict(dir="megamix", hook_base=0x06002E40, mailbox=0x06003FF8, boot=()),
+    "dh": dict(dir="die-hard", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkdh.py"),
+    "dt": dict(dir="death-tank", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkdt.py"),
+    "wh": dict(dir="winter-heat", hook_base=0x06003400, mailbox=0x06003FF8, boot=(), mk="mkwh.py", mb=0x06003E00,
+               save=0x002FC000),
+}
+
+
+DH_GO = 3000                    # Die Hard's lockstep starts before its logos: by this run the intro is up
+
+
+def dh_local(run):
+    """Die Hard: Start at the intro and the title menu (DIE HARD ARCADE), then walk and punch; Start again every 1200
+    runs (a continue, or a new game from the attract)."""
+    if run < DH_GO:
+        return []
+    k = (run - DH_GO) % 1200
+    if run in range(DH_GO, DH_GO + 4) or run in range(DH_GO + 130, DH_GO + 134) or (run > DH_GO + 1200 and k < 4):
+        return ["start"]
+    if run < DH_GO + 400:
+        return []
+    d = DIRS[(run // 24) % len(DIRS)]
+    return ([d] if d else []) + (["a"] if run % 20 < 2 else [])
+
+
+def dh_bot(frame):
+    """Die Hard's seat 2: Start to join once the game runs, then walk and punch (R L D U St A C B | R X Y Z L 0 0 0)."""
+    if frame < DH_GO + 700:
+        return 0
+    if frame < DH_GO + 704 or (frame - DH_GO) % 1200 in (700, 701, 702, 703):
+        return 0x0800
+    return (0x8000 if (frame >> 6) & 1 else 0x4000) | (0x0400 if frame % 16 < 2 else 0)
+
+
+DT_PERIOD = 1200
+
+
+def dt_bits(run, seat):
+    """Death Tank, every seat by run (2-byte pad): Start, A (PLAY GAME, join, fire), aim and drive; seats past the first
+    fire straight up (their own shells end their round), and every third period self-destruct (hold Start, then A B C:
+    they leave the game, which ends it); Start carries through results and the shop. Seat 1 presses left in the join
+    screen (fewer rounds, 5 at the least) and aims with it later."""
+    k = run % DT_PERIOD
+    quit = (run // DT_PERIOD) % 3 == 2
+    if k < 3 or k in range(600, 1001, 100) and k % 100 < 3 or (k - 600) % 100 < 3 and 600 <= k <= 1000:
+        return 0x0800
+    if 60 + 10 * seat <= k < 63 + 10 * seat:
+        return 0x0400
+    if seat and quit and 500 <= k < 520:
+        return 0x0800
+    if seat and quit and 520 <= k < 530:
+        return 0x0F00
+    if seat and 100 <= k < 500:
+        return 0x0400 if (k + 7 * seat) % 30 < 2 else 0
+    if 100 <= k < 500:
+        f = run + 37 * seat
+        if not seat and run < DT_PERIOD and k % 20 < 4 and k < 340:
+            return 0x4000
+        d = (0x1000, 0x2000, 0, 0x8000, 0x4000, 0)[(f // 30) % 6]
+        return d | (0x0400 if f % 50 < 2 else 0) | (0x0008 if (f // 70) & 1 else 0x0080)
+    return 0
+
+
+def dt_local(run):
+    v = dt_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def dt_bot(frame, seat=1):
+    return dt_bits(frame, seat)
+
+
+WH_PERIOD = 2400
+
+
+def wh_bits(run, seat):
+    """Winter Heat, every seat by run (2-byte pad): seat 1 takes the title (START) and 11 EVENT HEAT (A); the others
+    join at character select with START; then everyone mashes A (the events' run and push), a few seats at their own
+    pace, holds still for 60 runs in every 600 (a start waits for no buttons), and taps B now and then (jump, tuck)."""
+    if run < 400:
+        if not seat and run in (60, 61, 62, 63, 260, 261, 262, 263):
+            return 0x0800 if run < 200 else 0x0400
+        if seat and run in range(330 + 8 * seat, 334 + 8 * seat):
+            return 0x0800
+        return 0
+    k = (run + 13 * seat) % 600
+    if k < 60:
+        return 0
+    return (0x0400 if (run // (1 + seat % 2)) % 2 else 0) | (0x0100 if k % 97 < 2 else 0)
+
+
+def wh_local(run):
+    v = wh_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def wh_bot(frame, seat=1):
+    return wh_bits(frame, seat)
+
+
+SCRIPTS = {"dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot)}
+# Die Hard's game state for an A/B: its data and objects, and the malloc heap. DH_NOISE is each console's own timing,
+# zeroed before the hash: CD status, GFS's work area, the frame sync, SBL's raw pads, slave counters, the SCU DMA list.
+DH_LOGIC = ((0x06094000, 0x060AB000), (0x060CB970, 0x060F8000))
+DH_NOISE = ((0x0609D5D8, 0x0609D5E4), (0x0609E8A4, 0x0609FA44), (0x0609FA48, 0x0609FA4C), (0x0609FC20, 0x0609FC34),
+            (0x0609FD48, 0x0609FD58), (0x0609FD64, 0x0609FD6C), (0x0609FD98, 0x0609FDAC))
+# Death Tank: its data and bss and its low RAM heap. DT_NOISE is each console's own timing: the field counters, the
+# vblank-in's colour cycle, SBL's PER work and buffers, the RTC, the stack, the slave's smoke bitmap (a copy of VDP2's),
+# the VDP1 command list and gouraud table being built (their VRAM pointers, counts and staging).
+DT_LOGIC = ((0x0602E000, 0x060E5AC8), (0x00200000, 0x00226000))
+DT_NOISE = ((0x0602EDA4, 0x0602EDAC), (0x0602EDB4, 0x0602EDB8), (0x0603C52C, 0x0603C5C0), (0x0603DA0C, 0x0603DBA4),
+            (0x0603E300, 0x0603E308), (0x0603E94C, 0x0603E950), (0x0603E970, 0x0603E974), (0x06058000, 0x0605AA30),
+            (0x0605AA54, 0x0605AA58), (0x0605AC74, 0x06096C74), (0x06035908, 0x06035918), (0x06036118, 0x06038930))
+# Winter Heat: the game's data and bss, the overlay region and the heap above it, low RAM, slRandom. WH_NOISE is each
+# console's own timing: the sound channel tables the sequencer fills from the sound CPU's status and its count of
+# busy retries, GFS's work area.
+WH_LOGIC = ((0x06052000, 0x060C0000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40))
+WH_NOISE = ((0x06062C80, 0x06062CF8), (0x0606BAC8, 0x0606C900))
+LOGIC = {"dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE)}
+PAD_BITS = {"right": 0x8000, "left": 0x4000, "down": 0x2000, "up": 0x1000, "start": 0x0800, "a": 0x0400,
+            "c": 0x0200, "b": 0x0100, "r": 0x0080, "x": 0x0040, "y": 0x0020, "z": 0x0010, "l": 0x0008}
+
+
+def dh_pad(buttons):
+    """Beetle button names as a 2-byte pad (R L D U St A C B | R X Y Z L 0 0 0)."""
+    v = 0
+    for b in buttons:
+        v |= PAD_BITS[b]
+    return v
+
+
+SAVE_ADDR = 0x06003A58
+DIRS = ("right", "right", None, "left", "down", None, None, "up")
+
+
+class Harness:
+    def __init__(self, game, cue, out, delay, jitter=0.0, window=None, rare=False, seed=1, cache="full", seats=2):
+        from beetle import Saturn       # the kit's venv (PIL); the tests only call run()
+        global MB, SAVE_ADDR
+        self.g = GAMES[game]
+        self.game = game
+        MB, SAVE_ADDR = self.g.get("mb", 0x06002800), self.g.get("save", 0x06003A58)
+        self.seats = seats
+        self.s = Saturn(cue, out, pads=1, cache=cache)
+        bdir = SWB / "patches" / self.g["dir"] / "build-harness"
+        sym = dict((l.split()[2], int(l.split()[0], 16)) for l in (bdir / "hook.sym").read_text().splitlines()
+                   if len(l.split()) == 3)
+        self.hook = (bdir / "hook.bin").read_bytes()
+        self.S = sym["_S"]
+        self.fields = 0
+        self.relay = sb.LsRelay(seats, delay, clock=lambda: 0.0, width=2)
+        self.relay.consoles = {0}
+        self.feed = sb.LsFeed(0, seats, delay, clock=lambda: self.fields * sb.LS_FIELD_S, width=2)
+        if window:
+            self.feed.queue = self.feed.queue_v2 = window
+        if rare:
+            self.feed.want_every = lambda: False
+        self.jitter, self.rng = jitter, random.Random(seed)
+        self.tx = 0
+        self.bot_next = 0
+        self.local = None               # by run: seat 1's pad in place of the console's own (an A/B needs equal input)
+        self.bot = SCRIPTS[game][1] if game in SCRIPTS else (lambda f, seat=1: 0x8000 if (f >> 7) & 1 else 0)
+        self.seeded = False
+        self.armed = False
+        self.taken = {}             # run -> the pad the hook took (its log)
+        self.rebuilt = {}           # run -> the pad the helper rebuilt from the packets
+        self.last_run = 0
+        self.up = sb.LsUpParser(2)
+        self.stall_run, self.wait_ends = None, 0     # wait_ends: a packet for the run just waited on, without STALL
+        self.snap = None                # every run's work RAM hashed while the hook holds
+        self.dump_at = set()            # runs whose whole work RAM is written beside the screenshots
+        self.logic = None               # [logic_hash() at each held step], with --logic
+        self.hold_at, self.held = set(), {}
+
+    def u32(self, a):
+        return int.from_bytes(self.s.peek(a, 4), "big")
+
+    def state(self):
+        b = self.s.peek(self.S, 6)
+        return dict(run=int.from_bytes(b[0:4], "big"), seats=b[4], armed=b[5])
+
+    def seed(self, save=None):
+        """Once the IP (with the hook) is in RAM and before the hook reads it: START's seed for two seats."""
+        if self.seeded or self.s.peek(self.g["hook_base"], 16) != self.hook[:16]:
+            return
+        mb = self.g["mailbox"]
+        self.s.poke(mb, (0x1234567).to_bytes(4, "big") + sb.ls_start_seed(self.seats, 2).to_bytes(4, "big"))
+        if save:
+            self.s.poke(SAVE_ADDR, save)
+        self.s.poke(MB, bytes(0x152))
+        self.seeded = True
+
+    def pump(self):
+        st = self.state()
+        if not self.armed:              # Megamix's S is IP code until hook_boot zeroes it
+            if not (self.seeded and st["armed"] == 1 and st["seats"] == self.seats and
+                    not self.u32(self.g["mailbox"] + 4)):
+                return st
+        self.armed = True
+        log = self.s.peek(MB + 0xD0, 128)
+        for r in range(max(self.last_run, st["run"] - 63), st["run"] + 1):     # the log holds 64 runs
+            k = (r & 63) * 2
+            self.taken[r] = int.from_bytes(log[k:k + 2], "big")
+        self.last_run = max(self.last_run, st["run"] - 1)
+        head = self.s.peek(MB + 2, 1)[0]
+        data = b""
+        while self.tx != head:
+            data += self.s.peek(MB + 0x90 + self.tx, 1)
+            self.tx = (self.tx + 1) & 0x3F
+        for fr8, _, info, _ in self.up.feed(data):
+            if info & sb.LS_STALL:
+                self.stall_run = fr8
+            elif fr8 == self.stall_run:
+                self.wait_ends += 1
+                self.stall_run = None
+        for frame, pad in self.feed.feed(data):
+            self.rebuilt[frame - self.feed.delay] = pad
+            self.relay.put(0, frame, self.local(frame - self.feed.delay) if self.local else pad)
+            while self.bot_next <= frame:
+                for seat in range(1, self.seats):
+                    self.relay.put(seat, self.bot_next, self.bot(self.bot_next) if seat == 1 and self.seats == 2
+                                   else self.bot(self.bot_next, seat))
+                self.bot_next += 1
+        for f in self.relay.emit():
+            self.feed.add(f, self.relay.bundles[f])
+        if self.jitter and self.rng.random() < self.jitter:
+            return st
+        rh, rt = self.s.peek(MB, 2)
+        room = (rt - rh - 1) & 0x7F
+        out = self.feed.out()
+        assert len(out) <= room, "rx ring full"
+        for b in out:
+            self.s.poke(MB + 0x10 + rh, bytes([b]))
+            rh = (rh + 1) & 0x7F
+        self.s.poke(MB, bytes([rh]))
+        return st
+
+    def logic_hash(self):
+        """The game's state at a held step: its LOGIC ranges of work RAM, its NOISE bytes zeroed."""
+        import hashlib
+        ram = C_ram(self.s)
+        h = hashlib.blake2b(digest_size=8)
+        logic, noise = LOGIC[self.game]
+        for lo, hi in logic:
+            base = 0x100000 - 0x06000000 if lo >= 0x06000000 else -0x00200000
+            b = bytearray(ram[lo + base:hi + base])
+            for nlo, nhi in noise:
+                if nlo < hi and nhi > lo:
+                    b[max(nlo, lo) - lo:min(nhi, hi) - lo] = bytes(min(nhi, hi) - max(nlo, lo))
+            h.update(b)
+        return h.hexdigest()
+
+    def snapshot(self):
+        """HARNESS hooks that hold each step (MB+0x150) until released: hash work RAM in 4 KB pieces, per run."""
+        import hashlib
+        if not self.armed or self.s.peek(MB + 0x151, 1) != b"\x01":
+            if self.armed and self.snap:
+                self.s.poke(MB + 0x151, b"\x01")
+            return
+        if self.s.peek(MB + 0x150, 1) != b"\x01":
+            return
+        run = self.state()["run"]
+        if self.logic is not None:
+            self.logic.append(self.logic_hash())
+            if self.snap is True:
+                if run in self.dump_at:
+                    (self.s.out / ("ram%06d.bin" % run)).write_bytes(C_ram(self.s))
+                self.s.poke(MB + 0x150, b"\x00")
+                return
+        ram = C_ram(self.s)
+        out = bytearray(run.to_bytes(4, "big"))
+        for k in range(0, len(ram), 0x1000):
+            out += hashlib.blake2b(ram[k:k + 0x1000], digest_size=4).digest()
+        self.snap.write(out)
+        if run in self.dump_at:
+            (self.s.out / ("ram%06d.bin" % run)).write_bytes(ram)
+        self.s.poke(MB + 0x150, b"\x00")
+
+    def hold_once(self):
+        """--hold-at: hold the hook at those runs only (an unheld session otherwise) and hash the game's state there."""
+        if not self.armed or not self.hold_at:
+            return
+        run = self.state()["run"]
+        if self.s.peek(MB + 0x150, 1) == b"\x01":
+            self.held[run] = self.logic_hash()
+            self.s.poke(MB + 0x151, b"\x00")
+            self.s.poke(MB + 0x150, b"\x00")
+        elif run in self.hold_at and run not in self.held:
+            self.s.poke(MB + 0x151, b"\x01")
+
+    def field(self, pads=None, save=None):
+        if not self.seeded:
+            self.seed(save)
+        self.hold_once()
+        if self.snap:
+            self.snapshot()
+        st = self.pump()
+        self.s.run(1, pads)
+        self.fields += 1
+        return st
+
+
+def C_ram(s):
+    """Work RAM low then high, as the emulator holds them (byte-swapped pairs: equal either way)."""
+    import ctypes
+    return ctypes.string_at(s.ram, 0x200000)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("game", choices=sorted(GAMES))
+    ap.add_argument("cue")
+    ap.add_argument("out")
+    ap.add_argument("--delay", type=int, default=6)
+    ap.add_argument("--runs", type=int, default=3000)
+    ap.add_argument("--jitter", type=float, default=0.0)
+    ap.add_argument("--window", type=int)
+    ap.add_argument("--rare", action="store_true")
+    ap.add_argument("--save", help="a shared save image (SAV1 header + BupDir + data) for the hook's save address")
+    ap.add_argument("--peek", action="append", default=[], help="ADDR:N, printed at the end")
+    ap.add_argument("--shots", type=int, default=0, help="a screenshot every N runs")
+    ap.add_argument("--snap", help="write every run's work RAM hashes here (HARNESS hooks that hold, e.g. dh)")
+    ap.add_argument("--logic", action="store_true", help="each held step's DH_LOGIC hash, in the summary")
+    ap.add_argument("--dump-at", type=int, action="append", default=[], help="with --snap or --logic: work RAM at this run")
+    ap.add_argument("--scripted", action="store_true", help="seat 1 plays the script by run, not the console's pad")
+    ap.add_argument("--boot-every", type=int, default=120, help="fields between boot presses (each console's own boot)")
+    ap.add_argument("--seed", type=int, default=1, help="the jitter's random seed")
+    ap.add_argument("--cache", default="full", help="Beetle's CPU cache emulation (full, data_only, fast): CPU timing")
+    ap.add_argument("--reset-at", type=int, help="at this run the helper sends LS_RESET: the console must boot again")
+    ap.add_argument("--seats", type=int, default=2, help="the session's seats (Death Tank: 2-7)")
+    ap.add_argument("--abcs-at", type=int, help="seat 2 holds START A C B for 240 frames from this one (a soft reset)")
+    ap.add_argument("--abcs-pad", type=lambda v: int(v, 16), default=0x0F00, help="... or this pad (hex) instead")
+    ap.add_argument("--local-abcs-at", type=int, help="seat 1 (this console) holds START A B C for 30 runs from this run")
+    ap.add_argument("--trap", action="store_true", help="with --abcs-at: SYS_EXECDMP becomes a stub that stores PR at "
+                    "0x06002A10 and spins (which call sends the console to the BIOS)")
+    ap.add_argument("--hold-at", type=int, action="append", default=[], help="hash the game's state held at this run "
+                    "only (HARNESS hooks that hold), in the summary's held")
+    a = ap.parse_args()
+    h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats)
+    if a.abcs_at is not None:
+        bot = h.bot
+        h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
+    if a.scripted:
+        h.local = lambda r: dh_pad(SCRIPTS[a.game][0](r))
+    h.dump_at = set(a.dump_at)
+    if a.snap:
+        h.snap = open(a.snap, "wb")
+    h.hold_at = set(a.hold_at)
+    if a.logic:
+        h.logic = []
+        h.snap = h.snap or True
+    save = Path(a.save).read_bytes() if a.save else None
+    k = 0
+    while not h.armed:                          # each console's own boot: GH's save prompt (A) and movie (Start)
+        boot = h.g["boot"]
+        btn = boot[(k // a.boot_every) % len(boot)] if boot and a.boot_every and k % a.boot_every < 4 else None
+        h.field({0: [btn]} if btn else None, save)
+        k += 1
+        if k > 20000:
+            raise SystemExit("never armed")
+    armed_at = h.fields
+    shot_at = None
+    print("armed at field %d" % armed_at, flush=True)
+    while h.state()["run"] < (a.reset_at or a.runs):
+        st = h.state()
+        if a.trap and st["run"] >= a.abcs_at - 20 and not getattr(h, "trapped", False):
+            h.s.poke(0x06002A00, bytes.fromhex("012ad0022012affe00090009") + (0x06002A10).to_bytes(4, "big") + bytes(4))
+            h.s.poke(0x0600026C, (0x06002A00).to_bytes(4, "big"))
+            h.trapped = True
+        watch = a.abcs_at if a.abcs_at is not None else a.local_abcs_at
+        if watch is not None and not 0 <= st["run"] - h.last_run < 1000:     # S was reset or reloaded
+            print("the run went from %d to %d: the console restarted" % (h.last_run, st["run"]), flush=True)
+            h.s.shot("restarted.png")
+            break
+        if a.game in SCRIPTS:
+            btn = SCRIPTS[a.game][0](st["run"])
+            h.field({0: btn} if btn else None)
+        elif a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
+            h.field({0: ["start", "a", "b", "c"]})
+        else:
+            d = DIRS[(st["run"] // 16) % len(DIRS)] if st["run"] % 400 < 300 else None     # then 100 runs idle
+            h.field({0: [d]} if d else None)
+        if a.shots and st["run"] and st["run"] % a.shots == 0 and st["run"] != shot_at:
+            shot_at = st["run"]
+            h.s.shot("run%06d.png" % st["run"])
+        if h.fields - armed_at > a.runs * 8:
+            break
+        if watch is not None and st["run"] > watch:              # the held pad stopped the steps: say so, stop
+            if st["run"] != getattr(h, "last_seen", None):
+                h.last_seen, h.seen_at = st["run"], h.fields
+            elif h.fields - h.seen_at > 600:
+                print("no step for 600 fields from run %d" % st["run"], flush=True)
+                break
+    reset = None
+    if a.reset_at:
+        at = h.state()["run"]
+        rh = h.s.peek(MB, 1)[0]
+        for b in sb.ls_reset():
+            h.s.poke(MB + 0x10 + rh, bytes([b]))
+            rh = (rh + 1) & 0x7F
+        h.s.poke(MB, bytes([rh]))
+        h.s.shot("before_reset.png")
+        for k in range(1200):           # the hook's run count starts again only if the console booted again
+            h.s.run(1, None)
+            if h.state()["run"] < at // 2:
+                reset = dict(at_run=at, fields=k + 1)
+                break
+        h.s.run(240, None)
+        h.s.shot("after_reset.png")
+        print(json.dumps(dict(reset=reset)), flush=True)
+        return
+    st = h.state()
+    h.s.shot("end.png")
+    runs = [r for r in sorted(h.rebuilt) if r in h.taken and r < st["run"] - 2]
+    bad = [r for r in runs if h.rebuilt[r] != h.taken[r]]
+    f = h.feed
+    out = dict(st, fields=h.fields - armed_at, packets=f.packets, up_bad=f.parser.bad, v2=f.v2, v3=f.v3,
+               every=f.every, spare=f.spare(), rtt=f.rtt, waits=f.waits, queue=f.queue, aux=f.aux, naks=f.naks,
+               bundles=f.have, wait_ends=h.wait_ends, pads_checked=len(runs), pad_bad=len(bad), first_bad=bad[:3],
+               changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
+               leaving=getattr(f, "leaving", None))
+    if h.logic is not None:
+        out.update(logic=h.logic, logic_runs=len(h.logic))
+    if h.held:
+        out.update(held=dict((str(k), v) for k, v in sorted(h.held.items())))
+    for p in a.peek:
+        ad, n = p.split(":")
+        out["peek_" + ad.lower()] = h.s.peek(int(ad, 16), int(n)).hex()
+    print(json.dumps(out), flush=True)
+
+
+def plain_disc(game, cue, out):
+    """A --plain disc of the stock image with the HARNESS=1 hook (build-harness/), for this harness."""
+    import subprocess
+    g = GAMES[game]
+    mk = SWB / "patches" / g["dir"] / g.get("mk", "mkgh.py" if game == "gh" else "mkfm.py")
+    subprocess.run(["/usr/bin/python3", "-I", str(mk), cue, out, "--name", "LSH", "--plain",
+                    "--hook", str(SWB / "patches" / g["dir"] / "build-harness" / "hook.bin")],
+                   check=True, stdout=subprocess.DEVNULL)
+    return str(Path(out) / "LSH.cue")
+
+
+def run(game, cue, *extra):
+    """One harness process (its own Beetle): the summary dict."""
+    import subprocess
+    import tempfile
+    sys.path.insert(0, str(HERE))
+    from kit import kit
+    out = tempfile.mkdtemp(prefix="lsh-%s-" % game)
+    r = subprocess.run([str(kit() / ".venv" / "bin" / "python"), str(HERE / "lsharness.py"), game, cue, out] +
+                       [str(x) for x in extra], capture_output=True, text=True, timeout=3600)
+    last = [l for l in r.stdout.splitlines() if l.startswith("{")]
+    if not last:
+        raise AssertionError("harness failed: %s" % (r.stdout[-2000:] + r.stderr[-2000:]))
+    return json.loads(last[-1])
+
+
+if __name__ == "__main__":
+    main()

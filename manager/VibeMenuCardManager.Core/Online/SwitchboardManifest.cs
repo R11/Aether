@@ -3,8 +3,8 @@
 // the online discs a switchboard release makes, each by match id with its name, method (lockstep or relay; "none" for
 // SBLOBBY and SBLINK), seats, min players and players per Saturn. The games list names the commit it is pinned at
 // ("switchboard", OnlineGames.Switchboard), so the pin moves with the feed and needs no release: that commit's games.json
-// is fetched once and kept in the app-data folder. The app's own pin (Commit; mirrored in tools/omsat/sbmanifest.py PIN),
-// whose file is in the repo as online/games/switchboard_games.json and bundled, is the fallback: a list with no pin,
+// is fetched once and kept in the app-data folder. The app's own pin (Commit: the vendored switchboard's, online/
+// switchboard.json), whose games.json is the vendored tree's (online/switchboard/games.json) and bundled, is the fallback: a list with no pin,
 // offline with nothing kept, or a fetch that does not read. A disc's match id moves when its hook changes (Saturn
 // Bomberman's moves when R11's PR #6 merges): the pin and the Aether patch built for it move together.
 //

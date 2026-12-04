@@ -1,0 +1,8 @@
+.claude/
+__pycache__/
+*.pyc
+build/
+evidence/
+out/
+build-harness/
+/lib/

@@ -4,12 +4,11 @@ The Card Manager joins online/games/aether_online_games.json with switchboard's 
 (manager/.../Online/SwitchboardManifest.cs): seats, min players and players per Saturn come from the manifest (but for
 an entry's "keep"), and a manifest disc with no Aether patch is shown as coming soon. The games list pins the manifest
 at a switchboard commit ("switchboard"; move it with `mkpatches stamp --switchboard COMMIT`), so the pin moves with the
-feed. The app's own pin, PIN (mirrors SwitchboardManifest.Commit), is the fallback; its file is kept as
-online/games/switchboard_games.json and bundled.
+feed. The app's own pin, PIN (the vendored switchboard's, online/switchboard.json; mirrored by SwitchboardManifest.Commit),
+is the fallback; its games.json is the vendored tree's (online/switchboard/games.json), bundled with the Card Manager.
 
     python -m omsat.sbmanifest check     every Aether entry's match id in the manifest at the list's pin (fetched
                                          when it is not PIN); fields that disagree
-    python -m omsat.sbmanifest fetch     (re)write the kept copy from PIN (at a release, after moving PIN), then check
 
 check exits 1 when an Aether entry's match id is missing from the manifest (other than Aether's own ports, which
 switchboard does not make: OWN_PORTS) or a field disagrees without a "keep". A disc's match id moves when its hook
@@ -24,10 +23,12 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from . import sbvendor
+
 ROOT = Path(__file__).resolve().parents[2]
 GAMES = ROOT / "online" / "games" / "aether_online_games.json"
-KEPT = ROOT / "online" / "games" / "switchboard_games.json"
-PIN = "6218c4e"   # SwitchboardManifest.Commit
+KEPT = sbvendor.VENDORED / "games.json"
+PIN = sbvendor.short()   # SwitchboardManifest.Commit
 URL = "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % PIN
 
 
@@ -80,14 +81,8 @@ def check(games: dict, manifest: dict) -> tuple[list[str], list[str]]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("check", "fetch"))
-    a = ap.parse_args(argv)
-    if a.cmd == "fetch":
-        with urllib.request.urlopen(URL, timeout=30) as r:
-            body = r.read()
-        json.loads(body)
-        KEPT.write_bytes(body)
-        print("wrote %s from %s" % (KEPT, URL))
+    ap.add_argument("cmd", choices=("check",))
+    ap.parse_args(argv)
     games = json.loads(GAMES.read_text(encoding="utf-8"))
     problems, notes = check(games, manifest_for(games))
     for n in notes:

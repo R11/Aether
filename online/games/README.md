@@ -10,8 +10,8 @@ The list's `revision` (a UTC timestamp, written by `mkpatches`) decides which co
 the built-in, kept and fetched lists. A fetched list older than the one in use is ignored.
 
 The list's `switchboard` field pins R11's switchboard `games.json` at a commit. The Card Manager fetches that commit's
-file once and keeps it. `switchboard_games.json` is the copy at the app's own pin (`SwitchboardManifest.Commit`, also
-`PIN` in `tools/omsat/sbmanifest.py`), used when the pinned file can't be had. The Card Manager matches it to our list by
+file once and keeps it. The `games.json` of the vendored switchboard (`online/switchboard/`, pinned in
+`online/switchboard.json`) is the copy at the app's own pin, used when the pinned file can't be had. The Card Manager matches it to our list by
 match id and takes seats, minimum players and players per Saturn from it, except for any field an entry lists under
 `keep`. Switchboard discs with no patch here show as "Coming soon".
 

@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Build a copy of an XBAND disc with the switchboard in place of XBAND/XBAND.BIN.
+
+  mkdisc.py SRC.cue OUTDIR [--dial '#123#' --wait '#023#'] [--direct '#127*0*0*1#' ...]
+            [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin]
+
+Reads XBMAP.BIN and the game's GAMEINFO.BIN from the source image, appends the
+payload (record inputs, library, game IP, FLD_KNL) to the switchboard, writes it
+over XBAND.BIN's extent in a new Track 01 with fresh EDC/ECC, and points a new
+cue at the untouched tracks (hard links where possible). Never writes to SRC.
+"""
+
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))           # mkcue.py, a copy of saturn-io examples/netlink-dialtest/mkcue.py
+from mkcue import mode1_sector  # noqa: E402
+
+SECTOR = 2352
+USER = 2048
+PAYLOAD_FMT = ">4sIIHBB32s24s24s96s12sIII"
+
+
+class Track:
+    def __init__(self, path):
+        self.path = path
+        self.data = bytearray(Path(path).read_bytes())
+
+    def user(self, lba):
+        o = lba * SECTOR + 16
+        return bytes(self.data[o:o + USER])
+
+    def extent(self, lba, size):
+        out = bytearray()
+        n = lba
+        while len(out) < size:
+            out += self.user(n)
+            n += 1
+        return bytes(out[:size])
+
+    def write_user(self, lba, user):
+        assert len(user) == USER
+        self.data[lba * SECTOR:(lba + 1) * SECTOR] = mode1_sector(lba, user)
+
+
+def records(track, lba, size):
+    """Directory records in on-disc order: (index, name, lba, size, is_dir, sector, offset)."""
+    raw = track.extent(lba, size)
+    i = idx = 0
+    while i < len(raw):
+        n = raw[i]
+        if n == 0:
+            i = (i // USER + 1) * USER
+            continue
+        e = raw[i:i + n]
+        name = e[33:33 + e[32]]
+        name = {b"\x00": ".", b"\x01": ".."}.get(name, name.decode("ascii", "replace").split(";")[0])
+        yield (idx, name, struct.unpack("<I", e[2:6])[0], struct.unpack("<I", e[10:14])[0],
+               bool(e[25] & 2), lba + i // USER, i % USER)
+        idx += 1
+        i += n
+
+
+def find(track, dlba, dsize, name):
+    for r in records(track, dlba, dsize):
+        if r[1].upper() == name.upper():
+            return r
+    raise SystemExit("not found on disc: %s" % name)
+
+
+def cstr(b):
+    return b.split(b"\x00", 1)[0].decode("ascii")
+
+
+def parse_cue(cue):
+    files = re.findall(r'FILE\s+"([^"]+)"', Path(cue).read_text())
+    if not files:
+        raise SystemExit("no FILE lines in %s" % cue)
+    return files
+
+
+def link_or_copy(src, dst):
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cue")
+    ap.add_argument("outdir")
+    ap.add_argument("--dial", help="matchmaking dial number (default: XBAND.BIN's #1nn#)")
+    ap.add_argument("--wait", help="matchmaking wait number (default: #0nn# for that route)")
+    ap.add_argument("--direct", action="append", default=[], help="extra dial numbers (C, X, Y, Z)")
+    ap.add_argument("--name", default="SATURN-IO")
+    ap.add_argument("--game-id", help="hex ID that SIOF and AT*NLG= carry (default: CRC32 of the game's files)")
+    ap.add_argument("--image", default=str(HERE / "build" / "switchboard.bin"))
+    ap.add_argument("--mailbox", help="hex address where a lockstep launch leaves START's seed for the game's hook "
+                                      "(default 06005FFC; the session seed goes in the word before it)")
+    ap.add_argument("--save", help="NAME:ADDR:MAX (hex): a lockstep session shares the host's backup RAM save NAME; "
+                                   "the switchboard leaves it at ADDR for the game's hook, at most MAX data bytes "
+                                   "(needs --mailbox)")
+    a = ap.parse_args()
+    if len(a.direct) > 4:
+        raise SystemExit("at most four --direct numbers")
+
+    src_cue = Path(a.cue).resolve()
+    files = parse_cue(src_cue)
+    t1 = Track(src_cue.parent / files[0])
+
+    pvd = t1.user(16)
+    assert pvd[1:6] == b"CD001", "track 1 is not ISO9660"
+    root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
+
+    xbmap = t1.extent(*find(t1, root_lba, root_size, "XBMAP.BIN")[2:4])
+    game_dir, info_dir, info_file = (cstr(xbmap[4 + 16 * k:20 + 16 * k]) for k in range(3))
+    track_no = xbmap[52]
+
+    info_rec = find(t1, root_lba, root_size, info_dir)
+    gameinfo = t1.extent(*find(t1, info_rec[2], info_rec[3], info_file)[2:4])
+    assert len(gameinfo) == 288, "GAMEINFO must be 288 bytes"
+    game_id = struct.unpack(">I", gameinfo[0:4])[0]
+    title = cstr(gameinfo[8:72])
+    ip_name, lib_name = cstr(gameinfo[0xC8:0xD8]), cstr(gameinfo[0xD8:0xE8])
+
+    lib = t1.extent(*find(t1, info_rec[2], info_rec[3], lib_name)[2:4])
+    ip = t1.extent(*find(t1, root_lba, root_size, ip_name)[2:4])
+    fld = t1.extent(*find(t1, root_lba, root_size, "FLD_KNL.BIN")[2:4])
+    game_rec = find(t1, root_lba, root_size, game_dir)
+    dir_fid = game_rec[0]
+    first = next(r for r in records(t1, game_rec[2], game_rec[3]) if not r[4])
+    # GAMEINFO's ID is shared between titles (H7 and H9 both say 00010004), so match on the files.
+    match_id = int(a.game_id, 16) if a.game_id else zlib.crc32(gameinfo + ip + lib + t1.extent(*first[2:4]))
+    if not 0 < match_id <= 0xFFFFFFFF:
+        raise SystemExit("game ID must be 1..FFFFFFFF")
+
+    xb_dir = find(t1, root_lba, root_size, "XBAND")
+    xb = find(t1, xb_dir[2], xb_dir[3], "XBAND.BIN")
+    _, _, xb_lba, xb_size, _, xb_rec_sector, xb_rec_off = xb
+    if not (a.dial and a.wait):
+        # XBAND OS dials #1nn# and waits on #0nn#; the patched XBAND.BIN holds only the dial string.
+        routes = set(re.findall(rb"#1([0-9]{2})#\x00", t1.extent(xb_lba, xb_size)))
+        if len(routes) != 1:
+            raise SystemExit("XBAND.BIN route not found (%r); pass --dial and --wait" % routes)
+        nn = routes.pop().decode()
+        a.dial, a.wait = a.dial or "#1%s#" % nn, a.wait or "#0%s#" % nn
+
+    def pad4(b):
+        return b + b"\x00" * (-len(b) % 4)
+
+    def field(s, n):
+        b = s.encode("ascii")
+        if len(b) >= n:
+            raise SystemExit("too long: %r" % s)
+        return b
+
+    direct = [field(d, 24) for d in a.direct] + [b""] * (4 - len(a.direct))
+    if a.save and not a.mailbox:
+        raise SystemExit("--save needs --mailbox")
+    payload = struct.pack(PAYLOAD_FMT, b"FDP4" if a.save else b"FDP3" if a.mailbox else b"FDP2", game_id, match_id, dir_fid, track_no,
+                          len(a.direct), title.encode("ascii")[:31], field(a.dial, 24), field(a.wait, 24),
+                          b"".join(d.ljust(24, b"\x00") for d in direct),
+                          field(a.name.upper(), 13)[:12], len(lib), len(ip), len(fld))
+    if a.mailbox:
+        payload += struct.pack(">I", int(a.mailbox, 16))
+    if a.save:
+        sname, saddr, smax = a.save.split(":")
+        payload += field(sname, 12).ljust(12, b"\x00") + struct.pack(">IHH", int(saddr, 16), int(smax, 16), 0)
+    image = Path(a.image).read_bytes()
+    blob = pad4(image) + payload + pad4(lib) + pad4(ip) + pad4(fld)
+    if len(blob) > xb_size:
+        raise SystemExit("switchboard (%d bytes) larger than XBAND.BIN's extent (%d)" % (len(blob), xb_size))
+
+    # Sanity check of the sector writer against an untouched sector of the original.
+    o = xb_lba * SECTOR
+    if mode1_sector(xb_lba, t1.user(xb_lba)) != bytes(t1.data[o:o + SECTOR]):
+        raise SystemExit("EDC/ECC rebuild does not reproduce the original sector; refusing")
+
+    padded = blob + b"\x00" * (-len(blob) % USER)
+    for k in range(len(padded) // USER):
+        t1.write_user(xb_lba + k, padded[k * USER:(k + 1) * USER])
+
+    # Directory record: data length (both-endian) = switchboard size.
+    sec = bytearray(t1.user(xb_rec_sector))
+    sec[xb_rec_off + 10:xb_rec_off + 18] = struct.pack("<I", len(blob)) + struct.pack(">I", len(blob))
+    t1.write_user(xb_rec_sector, bytes(sec))
+
+    out = Path(a.outdir)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = src_cue.stem + " SWITCHBOARD"
+    t1_name = stem + " (Track 01).bin"
+    (out / t1_name).write_bytes(t1.data)
+    cue_text = src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1)
+    for f in files[1:]:
+        dst = out / f
+        if not dst.exists():
+            link_or_copy(src_cue.parent / f, dst)
+    with open(str(out / (stem + ".cue")), "w", newline="\n") as f:     # LF on Windows too: same bytes everywhere
+        f.write(cue_text)
+
+    check = Track(out / t1_name)
+    got = find(check, xb_dir[2], xb_dir[3], "XBAND.BIN")
+    assert got[3] == len(blob) and check.extent(got[2], got[3]) == blob, "verify failed"
+    print("game     %s (id %08X), dir %s fid %d, track %d" % (title, game_id, game_dir, dir_fid, track_no))
+    print("route    dial %s, wait %s" % (a.dial, a.wait))
+    print("match id %08X (first game file %s)" % (match_id, first[1]))
+    if a.mailbox:
+        print("mailbox  %08X" % int(a.mailbox, 16))
+    if a.save:
+        print("save     %s" % a.save)
+    print("files    %s %d B, %s %d B, FLD_KNL.BIN %d B" % (lib_name, len(lib), ip_name, len(ip), len(fld)))
+    print("XBAND.BIN lba %d: %d -> %d bytes" % (xb_lba, xb_size, len(blob)))
+    print("wrote    %s" % (out / (stem + ".cue")))
+    print("track01  md5 %s" % hashlib.md5(t1.data).hexdigest())
+
+
+if __name__ == "__main__":
+    main()

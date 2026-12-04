@@ -1,11 +1,7 @@
 """omsat.sbmanifest: every Aether Online entry's match id is in switchboard's pinned games.json (or is one of
-Aether's own ports), the kept copy is the pinned commit's file, and the pin is the Card Manager's."""
+Aether's own ports), the kept copy is the vendored switchboard's games.json, and the pin is the Card Manager's."""
 import json
 import re
-import urllib.error
-import urllib.request
-
-import pytest
 
 from omsat import sbmanifest as S
 
@@ -52,10 +48,6 @@ def test_the_pin_is_the_card_managers():
     assert re.search(r'Commit = "([0-9a-f]+)"', cs).group(1) == S.PIN
 
 
-def test_the_kept_copy_is_the_pinned_commits_file():
-    try:
-        with urllib.request.urlopen(S.URL, timeout=15) as r:
-            body = r.read()
-    except (urllib.error.URLError, OSError) as e:
-        pytest.skip("offline: %s" % e)
-    assert body == S.KEPT.read_bytes()
+def test_the_kept_copy_is_the_vendored_games_json():
+    assert S.KEPT == S.ROOT / "online" / "switchboard" / "games.json"
+    assert S.PIN == S.sbvendor.pin()["commit"][:7]
