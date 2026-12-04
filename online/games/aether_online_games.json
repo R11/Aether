@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "revision": 202612031954,
-  "switchboard": "03609c2",
+  "revision": 202612040350,
+  "switchboard": "7855031",
   "games": [
     {
-      "match_id": "F12F3976",
+      "match_id": "885D2558",
       "title": "SATURN BOMBERMAN",
       "name": "Saturn Bomberman",
       "title_keys": [
@@ -35,21 +35,21 @@
       "patches": [
         {
           "url": "patches/saturn-bomberman.bps",
-          "patch_crc32": "A95EB447",
+          "patch_crc32": "2FF86EDF",
           "source": {
             "crc32": "5019CBB1",
             "size": 143399088
           },
           "target": {
-            "crc32": "D2A8C9B3",
+            "crc32": "06C2EDBC",
             "size": 143399088
           },
           "file": "Saturn Bomberman (USA) (Track 01).bin"
         }
       ],
       "build": {
-        "name": "SBBOMB, R11's hook at switchboard becbe1f (until switchboard PR #6, Aether's carrier-loss SYSRES, is merged)",
-        "track01_md5": "0f72635a4e0275e9d7ef6408a6b33b1c"
+        "name": "SBBOMB at switchboard 7855031",
+        "track01_md5": "fd048903d4226c8cab6deea26ac5c51b"
       }
     },
     {
@@ -79,19 +79,19 @@
         }
       ],
       "build": {
-        "name": "SBKER4 at switchboard 03609c2",
-        "track01_md5": "1e8509842ade3fde416c31e3e31113be"
+        "name": "SBKER4 at switchboard 7855031",
+        "track01_md5": "3eba3b8a4f0fe50c698cb21920f43c1f"
       },
       "patches": [
         {
           "url": "patches/keriotosse-4p.bps",
-          "patch_crc32": "B3B9E4D9",
+          "patch_crc32": "E1740879",
           "source": {
             "crc32": "E18A109A",
             "size": 86360736
           },
           "target": {
-            "crc32": "F78EE113",
+            "crc32": "BC449079",
             "size": 89510064
           },
           "file": "Keriotosse! 4P (Japan) (Track 01).bin"
@@ -218,19 +218,19 @@
         }
       ],
       "build": {
-        "name": "SBGG2 at switchboard 03609c2",
-        "track01_md5": "dfed56dd1cfd4fc0a0ddd58456c6521b"
+        "name": "SBGG2 at switchboard 7855031",
+        "track01_md5": "5052be9b454596278ce8445712db9570"
       },
       "patches": [
         {
           "url": "patches/gungriffon-ii-2p.bps",
-          "patch_crc32": "CDA1CA79",
+          "patch_crc32": "7FF3CD3C",
           "source": {
             "crc32": "DEB1D5D9",
             "size": 84255696
           },
           "target": {
-            "crc32": "94BBD058",
+            "crc32": "60160D66",
             "size": 88602192
           },
           "file": "Gungriffon II 2P (Japan) (Track 01).bin"
@@ -264,19 +264,19 @@
         }
       ],
       "build": {
-        "name": "SBWC2 at switchboard 03609c2",
-        "track01_md5": "0a94f01792c8ba41b222eafc8bc04595"
+        "name": "SBWC2 at switchboard 7855031",
+        "track01_md5": "f77e2ba14279f4f74fa11fa6f9bdc7d0"
       },
       "patches": [
         {
           "url": "patches/warcraft-ii-2p.bps",
-          "patch_crc32": "7269D7D8",
+          "patch_crc32": "36C3458D",
           "source": {
             "crc32": "6C5F7FA0",
             "size": 617084832
           },
           "target": {
-            "crc32": "459F554A",
+            "crc32": "AEB0FFCE",
             "size": 622179264
           },
           "file": "WarCraft II 2P (USA) (Track 01).bin"
@@ -310,19 +310,19 @@
         }
       ],
       "build": {
-        "name": "SBTDD3 at switchboard 03609c2",
-        "track01_md5": "5393af0fb4bc03872bf3c2f3a2497291"
+        "name": "SBTDD3 at switchboard 7855031",
+        "track01_md5": "ccb6200fd8aa9b5da3d59f24ad27ec50"
       },
       "patches": [
         {
           "url": "patches/three-dirty-dwarves-3p.bps",
-          "patch_crc32": "D0C7E6C8",
+          "patch_crc32": "C12A5A41",
           "source": {
             "crc32": "A68779B5",
             "size": 190095696
           },
           "target": {
-            "crc32": "AD75124E",
+            "crc32": "10A7B3F6",
             "size": 193412016
           },
           "file": "Three Dirty Dwarves 3P (USA) (Track 01).bin"

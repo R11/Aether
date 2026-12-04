@@ -13,8 +13,8 @@ online/games/switchboard_games.json and bundled.
 
 check exits 1 when an Aether entry's match id is missing from the manifest (other than Aether's own ports, which
 switchboard does not make: OWN_PORTS) or a field disagrees without a "keep". A disc's match id moves when its hook
-changes (Saturn Bomberman's moved with switchboard PR #6; its manifest entry follows when games.json is
-regenerated): move PIN and rebuild that patch together.
+changes (Saturn Bomberman's moved with switchboard PR #6, in games.json since 7855031): move PIN and rebuild that patch
+together.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 GAMES = ROOT / "online" / "games" / "aether_online_games.json"
 KEPT = ROOT / "online" / "games" / "switchboard_games.json"
-PIN = "03609c2"   # SwitchboardManifest.Commit
+PIN = "7855031"   # SwitchboardManifest.Commit
 URL = "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % PIN
 
 

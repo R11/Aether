@@ -12,19 +12,19 @@ namespace VibeMenuCardManager.Tests.Online;
 public class SwitchboardManifestTests
 {
     /// <summary>Aether's own ports, which switchboard does not make (tools/omsat/sbmanifest.py OWN_PORTS).</summary>
-    static readonly Dictionary<uint, string> OwnPorts = new();      // none since 03609c2: switchboard makes all four
+    static readonly Dictionary<uint, string> OwnPorts = new();      // none since 7855031: switchboard makes all four
 
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("03609c2", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/03609c2/games.json", SwitchboardManifest.Url);
+        Assert.Equal("7855031", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/7855031/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/games/switchboard_games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(24, m.Discs.Count);                                                  // 25 in the file: SBLOBBY has no match id
         Assert.Equal(23, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("PIN = \"03609c2\"", File.ReadAllText(Repo.P("tools/omsat/sbmanifest.py")));   // mirrored there
+        Assert.Contains("PIN = \"7855031\"", File.ReadAllText(Repo.P("tools/omsat/sbmanifest.py")));   // mirrored there
     }
 
     [Fact]
@@ -55,13 +55,13 @@ public class SwitchboardManifestTests
         // a manifest whose seats differ wins for an entry that does not keep them; a field kept stays
         string json = """
             {"schema":1,"discs":[{"disc":"SBDHL","match_id":"AC673CD7","name":"Die Hard","disc_title":"D","method":"lockstep","seats":3,"min_players":3,"players_per_saturn":2},
-                                 {"disc":"SBBOMB","match_id":"F12F3976","name":"B","disc_title":"B","method":"lockstep","seats":8,"min_players":2,"players_per_saturn":1},
+                                 {"disc":"SBBOMB","match_id":"885D2558","name":"B","disc_title":"B","method":"lockstep","seats":8,"min_players":2,"players_per_saturn":1},
                                  {"disc":"SBBAD","match_id":"00000009","name":"Bad","disc_title":"BAD","method":"relay","seats":1,"min_players":2,"players_per_saturn":1}]}
             """;
         var j2 = bundled.WithSwitchboard(SwitchboardManifest.Parse(json));
         var dh = j2.Games.Single(g => g.MatchId == 0xAC673CD7);
         Assert.Equal((3, 3, 2), (dh.Seats, dh.MinPlayers, dh.PerSaturn));
-        var bm2 = j2.Games.Single(g => g.MatchId == 0xF12F3976);
+        var bm2 = j2.Games.Single(g => g.MatchId == 0x885D2558);
         Assert.Equal((8, 2, 2), (bm2.Seats, bm2.MinPlayers, bm2.PerSaturn));
         Assert.DoesNotContain(j2.Games, g => g.MatchId == 9);                           // min players over seats: not a game
         Assert.Equal(bundled.Games.Count, j2.Games.Count);
@@ -72,9 +72,9 @@ public class SwitchboardManifestTests
     {
         using var t = new TempCard();
         string dir = Path.Combine(t.Dir, "appdata");
-        Assert.Equal("03609c2", OnlineGames.Bundled.Switchboard);
+        Assert.Equal("7855031", OnlineGames.Bundled.Switchboard);
         Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load(null, dir));          // no pin: the app's own
-        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("03609c2", dir));
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("7855031", dir));
         // the feed's list moves the pin: that commit's games.json is fetched once and kept; it names a new disc
         string moved = """{"schema":1,"discs":[{"disc":"SBNEW","match_id":"0BADF00D","name":"New Disc (USA)","disc_title":"NEW","method":"relay","seats":2,"min_players":2,"players_per_saturn":1}]}""";
         var http = new FakeHttp(r => r.RequestUri!.ToString() == SwitchboardManifest.UrlFor("abcdef1")
