@@ -1,7 +1,7 @@
 """ONLINE.MAN: the card's manifest of its switchboard discs, for R11's lab mode (switchboard #20, the S0 gate): the
 disc forwards it whole, and the lab checks each disc's Track 01 md5 against the pinned games.json.
 
-    python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run])
+    python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run] [--rehash])
 
 Where: /aether/ONLINE.MAN on an Aether card (its discs: AetherOnlineGames/, as ONLINE.IDX lists them); on a card with
 no /aether (a switchboard-front card, discs in /online/<DISC>/ as switchboard's docs say) /ONLINE.MAN at the root,
@@ -28,6 +28,17 @@ written. No known disc at all is refused too (any front would be a guess).
 Refused (ManifestError, nothing written): fronts that disagree or none known, a path that is not printable ASCII, or a
 file over MAX bytes (the disc sends only that much, else status 13). A refusal, or a card with no such discs, removes an
 older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is missing).
+write() leaves an ONLINE.MAN that differs only in "written" as it is (online-man always writes it).
+
+ONLINE.MD5, beside it (/aether/ONLINE.MD5, or /ONLINE.MD5 at the root): the md5s already read, so a save reads only the
+Track 01s that are new or changed, not the card's whole ~1 GB again. ASCII; the Card Manager's OnlineManifest.Md5Cache
+reads and writes the same bytes (contract/fixtures/online_man.json "md5_cache"):
+    ONLINE.MD5 1
+    <md5> <size> <mtime> <track01 card path>        a line each, "\n" ends, sorted by path (ordinal)
+mtime: the file's modified time in ns since 1970-01-01 UTC, in whole 100 ns (what both stat calls give alike). A Track
+01 whose path, size and mtime are the cache's takes the cache's md5; any other is read whole. The file then holds the
+Track 01s this run looked at (a removed disc drops out), written only when it changed (also on a refusal: the md5s are
+still right), removed with no discs. One that does not parse counts as empty. --rehash reads every Track 01 again.
 """
 from __future__ import annotations
 
@@ -45,6 +56,8 @@ from . import sbmanifest, sbvendor
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "ONLINE.MAN"
+CACHE_NAME = "ONLINE.MD5"
+CACHE_HEAD = "ONLINE.MD5 1"
 MAX = 4096
 FORMAT = 1
 AETHER_FOLDER = "AetherOnlineGames"     # online_idx.FOLDER
@@ -108,6 +121,57 @@ def _md5(p: Path) -> str:
     return h.hexdigest()
 
 
+_CACHE_LINE = re.compile(r"([0-9a-f]{32}) (0|[1-9][0-9]*) (-?[0-9]+) (/[ -~]*)")
+
+
+class Md5Cache:
+    """ONLINE.MD5: card path -> (size, mtime, md5). old: as read; new: what this run looked at; reads: card paths read
+    whole."""
+
+    def __init__(self, old: dict | None = None):
+        self.old = dict(old or {})
+        self.new: dict[str, tuple[int, int, str]] = {}
+        self.reads: list[str] = []
+
+    @staticmethod
+    def parse(data: bytes) -> dict:
+        try:
+            lines = data.decode("ascii").split("\n")
+        except UnicodeDecodeError:
+            return {}
+        if lines[0] != CACHE_HEAD:
+            return {}
+        out = {}
+        for line in lines[1:]:
+            m = _CACHE_LINE.fullmatch(line)
+            if m:
+                out[m.group(4)] = (int(m.group(2)), int(m.group(3)), m.group(1))
+        return out
+
+    @classmethod
+    def load(cls, path: Path) -> "Md5Cache":
+        return cls(cls.parse(_read(Path(path)) or b""))
+
+    def md5(self, card_path: str, p: Path) -> str:
+        st = os.stat(p)
+        size, mtime = st.st_size, st.st_mtime_ns // 100 * 100
+        e = self.old.get(card_path)
+        if e is not None and e[0] == size and e[1] == mtime:
+            md5 = e[2]
+        else:
+            md5 = _md5(p)
+            self.reads.append(card_path)
+        self.new[card_path] = (size, mtime, md5)
+        return md5
+
+    def data(self) -> bytes | None:
+        """The file's bytes; None when it holds nothing."""
+        if not self.new:
+            return None
+        return "".join([CACHE_HEAD + "\n"] + ["%s %d %d %s\n" % (v[2], v[0], v[1], k)
+                                               for k, v in sorted(self.new.items())]).encode("ascii")
+
+
 def _child(card: Path, name: str) -> Path | None:
     try:
         return next((p for p in card.iterdir() if p.is_dir() and p.name.lower() == name.lower()), None)
@@ -125,6 +189,11 @@ def path_of(card: Path) -> Path:
     return card / "aether" / NAME if is_aether(card) else card / NAME
 
 
+def cache_path_of(card: Path) -> Path:
+    """ONLINE.MD5, beside ONLINE.MAN."""
+    return path_of(card).with_name(CACHE_NAME)
+
+
 def _card_path(card: Path, p: Path) -> str:
     s = "/" + Path(os.path.relpath(p, card)).as_posix()
     if not all(" " <= c <= "~" for c in s):
@@ -132,9 +201,11 @@ def _card_path(card: Path, p: Path) -> str:
     return s
 
 
-def discs(card: Path, manifest: dict, log=None) -> list[dict]:
-    """The card's switchboard discs with front (None: not known), sorted as written."""
+def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -> list[dict]:
+    """The card's switchboard discs with front (None: not known), sorted as written. cache: the md5s of unchanged Track
+    01s (none: every one is read)."""
     card = Path(card)
+    cache = Md5Cache() if cache is None else cache
     folder = _child(card, AETHER_FOLDER if is_aether(card) else SB_FOLDER)
     if folder is None:
         return []
@@ -158,9 +229,9 @@ def discs(card: Path, manifest: dict, log=None) -> list[dict]:
         t1 = sb._cue_track1(str(cue))
         if not t1 or not os.path.isfile(t1):
             continue
-        md5 = _md5(Path(t1))
-        out.append({"disc": e["disc"], "match_id": mid, "track01": _card_path(card, Path(t1)),
-                    "track01_md5": md5, "_front": sbmanifest.front_of(e, md5)})
+        tp = _card_path(card, Path(t1))         # refused before anything is cached
+        md5 = cache.md5(tp, Path(t1))
+        out.append({"disc": e["disc"], "match_id": mid, "track01": tp, "track01_md5": md5, "_front": sbmanifest.front_of(e, md5)})
     # by disc, then Track 01 path (component by component, case-folded: OnlineIndex.ComparePaths)
     out.sort(key=lambda d: (d["disc"], [c.lower() for c in d["track01"].split("/")]))
     return out
@@ -180,11 +251,11 @@ def front_of(found: list[dict]) -> str:
 
 
 def build(card: Path, now: datetime | None = None, manifest: dict | None = None, aether: str | None = None,
-          commit: str | None = None, log=None) -> bytes | None:
-    """The file's bytes; None when the card has no switchboard discs. ManifestError when refused."""
+          commit: str | None = None, log=None, cache: Md5Cache | None = None) -> bytes | None:
+    """The file's bytes; None when the card has no switchboard discs. ManifestError when refused. cache: as discs."""
     if manifest is None:
         manifest = sbmanifest.taken(json.loads(sbmanifest.KEPT.read_text(encoding="utf-8")))
-    found = discs(card, manifest, log)
+    found = discs(card, manifest, log, cache)
     if not found:
         return None
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -213,20 +284,54 @@ def _replace(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def write(card: Path, now: datetime | None = None, manifest: dict | None = None, log=None) -> bytes | None:
-    """Writes (or, with no discs, removes) the card's ONLINE.MAN; a refusal removes an older one, then raises."""
-    out = path_of(card)
+_WRITTEN = re.compile(rb'"written":"[^"]*"')
+
+
+def same(old: bytes | None, new: bytes) -> bool:
+    """new is old but for its written time."""
+    m = _WRITTEN.search(old) if old else None
+    return m is not None and _WRITTEN.sub(lambda _: m.group(0), new, count=1) == old
+
+
+def _read(p: Path) -> bytes | None:
     try:
-        data = build(card, now, manifest, log=log)
+        return p.read_bytes()
+    except OSError:
+        return None
+
+
+def save_cache(card: Path, cache: Md5Cache) -> None:
+    """Writes ONLINE.MD5 when it changed; removes it when it holds nothing."""
+    p = cache_path_of(card)
+    data = cache.data()
+    if data is None:
+        if p.is_file():
+            p.unlink()
+    elif _read(p) != data:
+        _replace(p, data)
+
+
+def write(card: Path, now: datetime | None = None, manifest: dict | None = None, log=None, force: bool = False,
+          rehash: bool = False) -> bytes | None:
+    """Writes (or, with no discs, removes) the card's ONLINE.MAN, and its ONLINE.MD5; a refusal removes an older
+    ONLINE.MAN, then raises. An ONLINE.MAN that differs only in its written time is left as it is, unless force. rehash:
+    ONLINE.MD5 is not read (every Track 01 is read again)."""
+    out = path_of(card)
+    cache = Md5Cache() if rehash else Md5Cache.load(cache_path_of(card))
+    try:
+        data = build(card, now, manifest, log=log, cache=cache)
     except ManifestError:
+        save_cache(card, cache)
         if out.is_file():
             out.unlink()
         raise
+    save_cache(card, cache)
     if data is None:
         if out.is_file():
             out.unlink()
         return None
-    _replace(out, data)
+    if force or not same(_read(out), data):
+        _replace(out, data)
     return data
 
 
@@ -234,13 +339,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m omsat online-man", description=__doc__.split("\n\n")[0])
     ap.add_argument("card", type=Path)
     ap.add_argument("--dry-run", action="store_true", help="print it, write nothing")
+    ap.add_argument("--rehash", action="store_true", help="read every Track 01 again, not the md5s kept in " + CACHE_NAME)
     a = ap.parse_args(argv)
     if not a.card.is_dir():
         print("error: %s: not a folder" % a.card, file=sys.stderr)
         return 1
     note = lambda s: print("note: " + s)
     try:
-        data = build(a.card, log=note) if a.dry_run else write(a.card, log=note)
+        if a.dry_run:
+            data = build(a.card, log=note, cache=Md5Cache() if a.rehash else Md5Cache.load(cache_path_of(a.card)))
+        else:
+            data = write(a.card, log=note, force=True, rehash=a.rehash)
     except (ManifestError, sbmanifest.SchemaError) as e:
         print("error: %s not written: %s" % (NAME, e), file=sys.stderr)
         return 1

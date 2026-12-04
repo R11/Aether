@@ -106,5 +106,47 @@
    },
    "expect": null
   }
- ]
+ ],
+ "md5_cache": {
+  "about": "ONLINE.MD5 (onlineman.Md5Cache, OnlineManifest.Md5Cache): cases[0]'s card with each Track 01's mtime set to mtime_ns (ns since 1970 UTC), built with cache_in (null: none) as the card's ONLINE.MD5. reads: the Track 01 card paths read whole (sorted); cache_out: the ONLINE.MD5 written; expect: ONLINE.MAN.",
+  "case": 0,
+  "mtime_ns": {
+   "AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin": 1796400000000000000,
+   "AetherOnlineGames/Link Test/SBLINK (Track 01).bin": 1796400001234567800,
+   "AetherOnlineGames/guardian heroes/GH (Track 01).bin": 1796400002000000100
+  },
+  "cases": [
+   {
+    "name": "no ONLINE.MD5: every Track 01 is read",
+    "cache_in": null,
+    "reads": [
+     "/AetherOnlineGames/Link Test/SBLINK (Track 01).bin",
+     "/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin",
+     "/AetherOnlineGames/guardian heroes/GH (Track 01).bin"
+    ],
+    "cache_out": "ONLINE.MD5 1\neb317c3672ae1b97ba2e7b5f5ca4e48e 54096 1796400001234567800 /AetherOnlineGames/Link Test/SBLINK (Track 01).bin\nfd99bbc2e382e1b09f861470da01f8ec 54096 1796400000000000000 /AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\n9f54d598c6eb41950cb959601fd87c28 54096 1796400002000000100 /AetherOnlineGames/guardian heroes/GH (Track 01).bin\n",
+    "expect": "{\"format\":1,\"front\":\"aether\",\"aether_build\":\"0.3-abc1234\",\"switchboard_commit\":\"6218c4e\",\"games_json_schema\":2,\"written\":\"2026-12-04T17:23:32Z\",\"discs\":[{\"disc\":\"SBBOMB\",\"match_id\":\"885D2558\",\"track01\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\",\"track01_md5\":\"fd99bbc2e382e1b09f861470da01f8ec\"},{\"disc\":\"SBGH\",\"match_id\":\"E7558C56\",\"track01\":\"/AetherOnlineGames/guardian heroes/GH (Track 01).bin\",\"track01_md5\":\"9f54d598c6eb41950cb959601fd87c28\"},{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01\":\"/AetherOnlineGames/Link Test/SBLINK (Track 01).bin\",\"track01_md5\":\"eb317c3672ae1b97ba2e7b5f5ca4e48e\"}]}"
+   },
+   {
+    "name": "a hit takes the cache's md5 unread (SBBOMB's made-up one), a changed mtime is read again (GH), a junk line and a disc no longer on the card drop out",
+    "cache_in": "ONLINE.MD5 1\nnot a line\neb317c3672ae1b97ba2e7b5f5ca4e48e 54096 1796400001234567800 /AetherOnlineGames/Link Test/SBLINK (Track 01).bin\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 54096 1796400000000000000 /AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\n9f54d598c6eb41950cb959601fd87c28 54096 1796400002000000200 /AetherOnlineGames/guardian heroes/GH (Track 01).bin\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 5 1796400000000000000 /AetherOnlineGames/Gone/GONE (Track 01).bin\n",
+    "reads": [
+     "/AetherOnlineGames/guardian heroes/GH (Track 01).bin"
+    ],
+    "cache_out": "ONLINE.MD5 1\neb317c3672ae1b97ba2e7b5f5ca4e48e 54096 1796400001234567800 /AetherOnlineGames/Link Test/SBLINK (Track 01).bin\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 54096 1796400000000000000 /AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\n9f54d598c6eb41950cb959601fd87c28 54096 1796400002000000100 /AetherOnlineGames/guardian heroes/GH (Track 01).bin\n",
+    "expect": "{\"format\":1,\"front\":\"aether\",\"aether_build\":\"0.3-abc1234\",\"switchboard_commit\":\"6218c4e\",\"games_json_schema\":2,\"written\":\"2026-12-04T17:23:32Z\",\"discs\":[{\"disc\":\"SBBOMB\",\"match_id\":\"885D2558\",\"track01\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\",\"track01_md5\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"disc\":\"SBGH\",\"match_id\":\"E7558C56\",\"track01\":\"/AetherOnlineGames/guardian heroes/GH (Track 01).bin\",\"track01_md5\":\"9f54d598c6eb41950cb959601fd87c28\"},{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01\":\"/AetherOnlineGames/Link Test/SBLINK (Track 01).bin\",\"track01_md5\":\"eb317c3672ae1b97ba2e7b5f5ca4e48e\"}]}"
+   },
+   {
+    "name": "a header that is not ONLINE.MD5 1: the cache counts as empty",
+    "cache_in": "ONLINE.MD5 2\neb317c3672ae1b97ba2e7b5f5ca4e48e 54096 1796400001234567800 /AetherOnlineGames/Link Test/SBLINK (Track 01).bin\nfd99bbc2e382e1b09f861470da01f8ec 54096 1796400000000000000 /AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\n9f54d598c6eb41950cb959601fd87c28 54096 1796400002000000100 /AetherOnlineGames/guardian heroes/GH (Track 01).bin\n",
+    "reads": [
+     "/AetherOnlineGames/Link Test/SBLINK (Track 01).bin",
+     "/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin",
+     "/AetherOnlineGames/guardian heroes/GH (Track 01).bin"
+    ],
+    "cache_out": "ONLINE.MD5 1\neb317c3672ae1b97ba2e7b5f5ca4e48e 54096 1796400001234567800 /AetherOnlineGames/Link Test/SBLINK (Track 01).bin\nfd99bbc2e382e1b09f861470da01f8ec 54096 1796400000000000000 /AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\n9f54d598c6eb41950cb959601fd87c28 54096 1796400002000000100 /AetherOnlineGames/guardian heroes/GH (Track 01).bin\n",
+    "expect": "{\"format\":1,\"front\":\"aether\",\"aether_build\":\"0.3-abc1234\",\"switchboard_commit\":\"6218c4e\",\"games_json_schema\":2,\"written\":\"2026-12-04T17:23:32Z\",\"discs\":[{\"disc\":\"SBBOMB\",\"match_id\":\"885D2558\",\"track01\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\",\"track01_md5\":\"fd99bbc2e382e1b09f861470da01f8ec\"},{\"disc\":\"SBGH\",\"match_id\":\"E7558C56\",\"track01\":\"/AetherOnlineGames/guardian heroes/GH (Track 01).bin\",\"track01_md5\":\"9f54d598c6eb41950cb959601fd87c28\"},{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01\":\"/AetherOnlineGames/Link Test/SBLINK (Track 01).bin\",\"track01_md5\":\"eb317c3672ae1b97ba2e7b5f5ca4e48e\"}]}"
+   }
+  ]
+ }
 }

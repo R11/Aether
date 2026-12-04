@@ -3037,7 +3037,7 @@ public sealed partial class MainWindow : Window
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
         if (Target(out string root) is not CardTarget target) return;
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
-        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{f.Game.Folder}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append(OnlineIndex.SdPath).Append(OnlineManifest.SdPath).ToList();
+        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{f.Game.Folder}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append(OnlineIndex.SdPath).Append(OnlineManifest.SdPath).Append(OnlineManifest.CacheSdPath).ToList();
         string? refused = await CardWriteGuard.Check(this, target, "Make Aether Online discs", writes, Ask);
         if (refused != null) { Status.Text = refused; foreach (var f in found) report?.Invoke(f, "Not made (cancelled)", false); return; }
         Busy(true);

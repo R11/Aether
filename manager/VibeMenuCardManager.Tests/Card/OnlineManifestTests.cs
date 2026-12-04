@@ -154,4 +154,93 @@ public class OnlineManifestTests
         using var doc = JsonDocument.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")));
         Assert.Equal(doc.RootElement.GetProperty("schema").GetInt32(), SwitchboardManifest.Embedded.Schema);
     }
+
+    // ---- ONLINE.MD5 ----
+
+    static (string Card, string A, string B, SwitchboardManifest G) TwoDiscs(TempCard t)
+    {
+        string card = NewCard(t), a = Online(card, "A"), b = Online(card, "B");
+        OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(b, "SBLINK", 0x4C4E4B54, "LINK TEST");
+        return (card, a, b, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")), null), ("SBLINK", "4C4E4B54", Md5(T1(b, "SBLINK")), null)));
+    }
+
+    /// <summary>What a save does (Write's steps): the Track 01s it read whole.</summary>
+    static List<string> Reads(string card, SwitchboardManifest g, bool rehash = false)
+    {
+        var fs = new VibeMenuCardManager.Core.Saves.CardFs(card);
+        var cache = OnlineManifest.LoadCache(fs, rehash);
+        OnlineManifest.Build(card, Now, g, "v", "c", cache: cache);
+        OnlineManifest.SaveCache(fs, cache);
+        return [.. cache.Reads.Select(r => Path.GetFileName(r))];
+    }
+
+    static readonly DateTime Old = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void A_cache_hit_reads_nothing_and_nothing_is_written_when_nothing_changed()
+    {
+        using var t = new TempCard();
+        var (card, a, _, g) = TwoDiscs(t);
+        string man = Path.Combine(card, "aether", OnlineManifest.Name), md5s = Path.Combine(card, "aether", OnlineManifest.CacheName);
+        Assert.Equal(["SBBOMB SWITCHBOARD (Track 01).bin", "SBLINK SWITCHBOARD (Track 01).bin"], Reads(card, g).Order());
+        Assert.StartsWith("ONLINE.MD5 1\n", File.ReadAllText(md5s));
+        Assert.Empty(Reads(card, g));
+        var first = OnlineManifest.Write(card, null, Now, g)!;
+        File.SetLastWriteTimeUtc(man, Old);
+        File.SetLastWriteTimeUtc(md5s, Old);
+        Assert.NotNull(OnlineManifest.Write(card, null, Now.AddDays(1), g));
+        Assert.Equal(Old, File.GetLastWriteTimeUtc(man));                 // the same discs: neither file written
+        Assert.Equal(Old, File.GetLastWriteTimeUtc(md5s));
+        Assert.Equal(first, File.ReadAllBytes(man));
+        OnlineManifest.Write(card, null, Now.AddDays(1), g, force: true);  // online-man's: always written
+        Assert.NotEqual(first, File.ReadAllBytes(man));
+        Assert.True(OnlineManifest.Same(first, File.ReadAllBytes(man)));
+    }
+
+    [Fact]
+    public void A_changed_size_or_mtime_is_read_again_and_rehash_reads_every_one()
+    {
+        using var t = new TempCard();
+        var (card, a, _, g) = TwoDiscs(t);
+        Reads(card, g);
+        string p = T1(a, "SBBOMB");
+        File.SetLastWriteTimeUtc(p, File.GetLastWriteTimeUtc(p).AddSeconds(2));
+        Assert.Equal(["SBBOMB SWITCHBOARD (Track 01).bin"], Reads(card, g));
+        var time = File.GetLastWriteTimeUtc(p);
+        using (var f = new FileStream(p, FileMode.Append)) f.Write(new byte[2352]);
+        File.SetLastWriteTimeUtc(p, time);                                  // a new size, the old time
+        Assert.Equal(["SBBOMB SWITCHBOARD (Track 01).bin"], Reads(card, g));
+        Assert.Equal(Md5(p), Parsed(card, g).GetProperty("discs")[0].GetProperty("track01_md5").GetString());
+        Assert.Empty(Reads(card, g));
+        Assert.Equal(2, Reads(card, g, rehash: true).Count);
+    }
+
+    [Fact]
+    public void A_removed_disc_drops_out_and_a_refusal_keeps_the_md5s_read()
+    {
+        using var t = new TempCard();
+        var (card, a, b, g) = TwoDiscs(t);
+        string md5s = Path.Combine(card, "aether", OnlineManifest.CacheName);
+        var bad = Games(("SBBOMB", "885D2558", new string('0', 32), null), ("SBLINK", "4C4E4B54", new string('1', 32), null));
+        Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, bad));
+        Assert.Contains("SBLINK", File.ReadAllText(md5s));
+        Assert.Empty(Reads(card, g));
+        Directory.Delete(b, recursive: true);
+        Assert.Empty(Reads(card, g));
+        Assert.DoesNotContain("SBLINK", File.ReadAllText(md5s));
+        Directory.Delete(a, recursive: true);
+        Assert.Null(OnlineManifest.Write(card, null, Now, g));
+        Assert.False(File.Exists(md5s));
+    }
+
+    [Fact]
+    public void A_cache_that_does_not_parse_counts_as_empty()
+    {
+        Assert.Empty(OnlineManifest.Md5Cache.Parse(null));
+        Assert.Empty(OnlineManifest.Md5Cache.Parse([0xFF, 0xFE]));
+        var got = OnlineManifest.Md5Cache.Parse(Encoding.ASCII.GetBytes("ONLINE.MD5 1\n" + new string('a', 32) + " 01 5 /x\n" + new string('b', 32) + " 1 5 /y\n"));
+        Assert.Equal(["/y"], got.Keys);
+        Assert.Equal((1L, 5L, new string('b', 32)), got["/y"]);
+    }
 }

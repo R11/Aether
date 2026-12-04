@@ -4,6 +4,7 @@ OnlineManifest.cs (CliParityTests) to the same bytes."""
 import base64
 import hashlib
 import json
+import os
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -207,3 +208,125 @@ def test_a_full_switchboard_card_and_the_4096_limit(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(onlineman, "MAX", 4096)
     assert size <= 4096
     assert len(onlineman.build(card, NOW, pinned)) == size
+
+
+def _fixture_card(f: dict, d: Path) -> Path:
+    for rel, v in f["cases"][f["md5_cache"]["case"]]["files"].items():
+        p = d.joinpath(*rel.split("/"))
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(v["text"].encode("ascii") if "text" in v else zlib.decompress(base64.b64decode(v["zlib_b64"])))
+    (d / "aether").mkdir(exist_ok=True)
+    for rel, ns in f["md5_cache"]["mtime_ns"].items():
+        os.utime(d.joinpath(*rel.split("/")), ns=(ns, ns))
+    return d
+
+
+def test_the_md5_cache_fixture_gives_the_same_bytes_and_reads_as_the_card_manager(tmp_path):
+    f = json.loads(FIX.read_text(encoding="utf-8"))
+    now = datetime.strptime(f["written"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    games_json = f["cases"][f["md5_cache"]["case"]]["games_json"]
+    for k, c in enumerate(f["md5_cache"]["cases"]):
+        card = _fixture_card(f, tmp_path / str(k))
+        cache = onlineman.Md5Cache(None if c["cache_in"] is None else onlineman.Md5Cache.parse(c["cache_in"].encode("ascii")))
+        assert onlineman.build(card, now, games_json, commit=f["commit"], cache=cache).decode("ascii") == c["expect"], c["name"]
+        assert sorted(cache.reads) == c["reads"], c["name"]
+        assert cache.data().decode("ascii") == c["cache_out"], c["name"]
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """Track 01s read whole, and files written, by onlineman.write."""
+    reads, writes = [], []
+    md5, replace = onlineman._md5, onlineman._replace
+    monkeypatch.setattr(onlineman, "_md5", lambda p: (reads.append(Path(p).name), md5(p))[1])
+    monkeypatch.setattr(onlineman, "_replace", lambda p, d: (writes.append(Path(p).name), replace(p, d))[1])
+    return reads, writes
+
+
+@pytest.fixture
+def two_discs(tmp_path, monkeypatch):
+    """An Aether card with two discs, and their games.json, which online-man reads as the pinned one."""
+    card = aether_card(tmp_path)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "A", "SBBOMB", 0x885D2558, "SATURN BOMBERMAN")
+    make_disc(on / "B", "SBLINK", 0x4C4E4B54, "LINK TEST")
+    g = games(("SBBOMB", "885D2558", md5(t1(on / "A", "SBBOMB")), None), ("SBLINK", "4C4E4B54", md5(t1(on / "B", "SBLINK")), None))
+    kept = tmp_path / "games.json"
+    kept.write_text(json.dumps(g), encoding="utf-8")
+    monkeypatch.setattr(onlineman.sbmanifest, "KEPT", kept)
+    return card, on, g
+
+
+def test_the_cache_skips_reads_and_nothing_is_written_when_nothing_changed(two_discs, counted):
+    reads, writes = counted
+    card, on, g = two_discs
+    first = onlineman.write(card, NOW, g)
+    assert sorted(reads) == ["SBBOMB (Track 01).bin", "SBLINK (Track 01).bin"] and sorted(writes) == ["ONLINE.MAN", "ONLINE.MD5"]
+    cache = (card / "aether" / "ONLINE.MD5").read_bytes()
+    assert cache.startswith(b"ONLINE.MD5 1\n") and cache.count(b"\n") == 3
+    reads.clear(), writes.clear()
+    later = datetime(2026, 12, 5, tzinfo=timezone.utc)
+    assert onlineman.write(card, later, g) is not None
+    assert reads == [] and writes == []                       # a hit reads nothing; the same discs write nothing
+    assert (card / "aether" / "ONLINE.MAN").read_bytes() == first
+    # online-man always writes it (a new written time), from the cache
+    assert onlineman.main([str(card)]) == 0
+    assert reads == [] and writes == ["ONLINE.MAN"]
+    assert (card / "aether" / "ONLINE.MAN").read_bytes() != first
+
+
+def test_a_changed_size_or_mtime_is_read_again(two_discs, counted):
+    reads, writes = counted
+    card, on, g = two_discs
+    onlineman.write(card, NOW, g)
+    p = t1(on / "A", "SBBOMB")
+    st = p.stat()
+    reads.clear(), writes.clear()
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))      # same bytes, a new time: read again
+    onlineman.write(card, NOW, g)
+    assert reads == ["SBBOMB (Track 01).bin"] and writes == ["ONLINE.MD5"]   # the same md5: ONLINE.MAN as it was
+    reads.clear(), writes.clear()
+    with open(p, "r+b") as fh:                                 # a new size, the old time
+        fh.seek(0, 2)
+        fh.write(b"\0" * 2352)
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+    m = json.loads(onlineman.write(card, NOW, g))
+    assert reads == ["SBBOMB (Track 01).bin"] and sorted(writes) == ["ONLINE.MAN", "ONLINE.MD5"]
+    assert m["discs"][0]["track01_md5"] == md5(p)
+
+
+def test_a_removed_disc_drops_out_and_rehash_reads_every_one(two_discs, counted):
+    reads, writes = counted
+    card, on, g = two_discs
+    onlineman.write(card, NOW, g)
+    import shutil
+    shutil.rmtree(on / "B")
+    reads.clear(), writes.clear()
+    m = json.loads(onlineman.write(card, NOW, g))
+    assert reads == [] and sorted(writes) == ["ONLINE.MAN", "ONLINE.MD5"]
+    assert [d["disc"] for d in m["discs"]] == ["SBBOMB"]
+    assert b"SBLINK" not in (card / "aether" / "ONLINE.MD5").read_bytes()
+    reads.clear(), writes.clear()
+    assert onlineman.main([str(card), "--rehash"]) == 0
+    assert reads == ["SBBOMB (Track 01).bin"]
+    # no discs: both go
+    shutil.rmtree(on / "A")
+    assert onlineman.write(card, NOW, g) is None
+    assert not (card / "aether" / "ONLINE.MAN").exists() and not (card / "aether" / "ONLINE.MD5").exists()
+
+
+def test_a_refusal_keeps_the_md5s_read(two_discs, counted):
+    reads, writes = counted
+    card, on, g = two_discs
+    bad = games(("SBBOMB", "885D2558", "0" * 32, None), ("SBLINK", "4C4E4B54", "1" * 32, None))
+    with pytest.raises(onlineman.ManifestError):
+        onlineman.write(card, NOW, bad)
+    assert len(reads) == 2 and writes == ["ONLINE.MD5"]
+    reads.clear()
+    onlineman.write(card, NOW, g)
+    assert reads == []
+
+
+def test_a_cache_that_does_not_parse_counts_as_empty():
+    assert onlineman.Md5Cache.parse(b"") == {} and onlineman.Md5Cache.parse(b"\xff\xfe") == {}
+    assert onlineman.Md5Cache.parse(b"ONLINE.MD5 1\n" + b"a" * 32 + b" 01 5 /x\n" + b"b" * 32 + b" 1 5 /y\n") == {"/y": (1, 5, "b" * 32)}

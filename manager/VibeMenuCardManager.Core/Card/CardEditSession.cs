@@ -908,12 +908,22 @@ public static class CardEditSession
             // (never a manifest of discs no longer there) and is reported, never failing the save
             byte[]? man = null;
             string? manRefused = null;
-            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow); }
+            // ONLINE.MD5 keeps the md5s already read, so only new or changed Track 01s are read; it is kept whatever the
+            // save does (each md5 is checked against its file's size and time), and a failure to write it fails nothing
+            var md5s = OnlineManifest.LoadCache(fs);
+            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s); }
             catch (OnlineManifestException e) { manRefused = e.Message; }
+            try { OnlineManifest.SaveCache(fs, md5s); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            { report.Steps.Add($"{OnlineManifest.CacheName} not written: {e.Message}"); }
             if (man != null)
             {
-                WriteTracked(OnlineManifest.SdPath, man);
-                report.Steps.Add(OnlineManifest.Name);
+                // unchanged but for its time: left as it is
+                if (!OnlineManifest.Same(fs.Absent(OnlineManifest.SdPath) ? null : fs.ReadAll(OnlineManifest.SdPath), man))
+                {
+                    WriteTracked(OnlineManifest.SdPath, man);
+                    report.Steps.Add(OnlineManifest.Name);
+                }
             }
             else
             {

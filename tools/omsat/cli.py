@@ -2,7 +2,7 @@
 type. `python -m omsat --help` lists the commands; `python -m omsat <command> --help` explains one.
 
 The card commands work on a card folder (a mounted SD card, or a copy of one) and write only what the Card Manager
-would: /autoboot.iso and /aether/ for prepare/update; /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,ONLINE.IDX,ONLINE.MAN,TERMS.TXT} for
+would: /autoboot.iso and /aether/ for prepare/update; /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,ONLINE.IDX,ONLINE.MAN,ONLINE.MD5,TERMS.TXT} for
 rebuild; the game folders only for gather --apply, make-online and covers import. They ask no questions.
 """
 from __future__ import annotations

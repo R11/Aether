@@ -111,6 +111,39 @@ public class CliParityTests
             else
                 Assert.True(want.GetString() == System.Text.Encoding.ASCII.GetString(OnlineManifest.Build(t.Dir, now, manifest, commit: commit)!), name);
         }
+        // ONLINE.MD5: the same cache bytes, the same Track 01s read
+        var mc = f.GetProperty("md5_cache");
+        var card = f.GetProperty("cases")[mc.GetProperty("case").GetInt32()];
+        var games = Core.Online.SwitchboardManifest.Parse(card.GetProperty("games_json").GetRawText())!;
+        foreach (var c in mc.GetProperty("cases").EnumerateArray())
+        {
+            string name = c.GetProperty("name").GetString()!;
+            using var t = new TempCard();
+            foreach (var file in card.GetProperty("files").EnumerateObject())
+            {
+                string p = Path.Combine(t.Dir, file.Name.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+                if (file.Value.TryGetProperty("text", out var text)) File.WriteAllBytes(p, System.Text.Encoding.ASCII.GetBytes(text.GetString()!));
+                else
+                {
+                    using var z = new System.IO.Compression.ZLibStream(new MemoryStream(Convert.FromBase64String(file.Value.GetProperty("zlib_b64").GetString()!)),
+                                                                        System.IO.Compression.CompressionMode.Decompress);
+                    using var o = File.Create(p);
+                    z.CopyTo(o);
+                }
+            }
+            Directory.CreateDirectory(Path.Combine(t.Dir, "aether"));
+            foreach (var m in mc.GetProperty("mtime_ns").EnumerateObject())
+                File.SetLastWriteTimeUtc(Path.Combine(t.Dir, m.Name.Replace('/', Path.DirectorySeparatorChar)),
+                                         new DateTime(DateTime.UnixEpoch.Ticks + m.Value.GetInt64() / 100, DateTimeKind.Utc));
+            var cin = c.GetProperty("cache_in");
+            var cache = new OnlineManifest.Md5Cache(cin.ValueKind == JsonValueKind.Null ? null
+                                                    : OnlineManifest.Md5Cache.Parse(System.Text.Encoding.ASCII.GetBytes(cin.GetString()!)));
+            Assert.True(c.GetProperty("expect").GetString() ==
+                        System.Text.Encoding.ASCII.GetString(OnlineManifest.Build(t.Dir, now, games, commit: commit, cache: cache)!), name);
+            Assert.Equal(c.GetProperty("reads").EnumerateArray().Select(r => r.GetString()), cache.Reads.Order(StringComparer.Ordinal));
+            Assert.True(c.GetProperty("cache_out").GetString() == System.Text.Encoding.ASCII.GetString(cache.Data()!), name);
+        }
     }
 
     [Fact]
