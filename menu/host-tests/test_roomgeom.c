@@ -27,9 +27,17 @@ static void add(int x0, int y0, int x1, int y1, int z, int txt)
 }
 
 /* stubs: rasters do nothing but keep the width (the real font's), draws record their boxes */
+/* each rasterised string this frame: its text and whether all of it fit (not cut by a clip or the slot's cap) */
+static char s_str[80][48];
+static uint8_t s_cut[80];
+static int s_nstr;
 int om_ut_text(om_ut *t, int face, const char *s, int clipw)
 {
     uint32_t w = om_uf_width(face == OM_FACE_TITLE ? &om_face_title : &om_face_small, s);
+    if (s_nstr < 80) {
+        snprintf(s_str[s_nstr], sizeof s_str[0], "%s", s);
+        s_cut[s_nstr++] = (clipw > 0 && w > (uint32_t)clipw) || w > t->cap;
+    }
     if (clipw > 0 && w > (uint32_t)clipw) w = (uint32_t)clipw;
     if (w > t->cap) w = t->cap;
     t->w = (uint16_t)w;
@@ -259,6 +267,49 @@ int main(void)
             }
         u.dl = OM_DL_NONE;
         CHECK_INT(bad, 0);
+    }
+    {   /* 2026-12-03 (the demo): the room's news after a return, up to the helper's 40 characters (NEWS_MAX), was cut
+         * ("...back to the r") and drawn alone; now on two lines of the panel when wide, whole, over the room */
+        static const char *const news[] = { "WWWWWWWWWWWW ended the game - back to the", "The start was cancelled: not everyone lo",
+                                             "MMMMMMMMMMMM is gone - game over, WWWWWWW", "Cancelled by the host" };
+        int k, i;
+        for (k = 0; k < 4; k++) {
+            char all[120] = "";
+            int seat = 0, bad = 0;
+            room_case(4, 2, 2);
+            u.dl = OM_DL_CANT_JOIN; u.dl_title = news[k]; u.dl_line = ""; u.dl_sel = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            s_nb = 0; s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < s_nstr; i++) {
+                if (!strncmp(s_str[i], "P1", 2)) seat = 1;                    /* the room behind it */
+                if (strstr(news[k], s_str[i]) && strlen(s_str[i]) > 2) {
+                    if (s_cut[i]) bad++;
+                    if (*all) strcat(all, " ");
+                    strcat(all, s_str[i]);
+                }
+            }
+            CHECK_STR(all, news[k]);                                         /* every word, whole */
+            CHECK_INT(bad, 0);
+            CHECK_INT(seat, 1);
+            for (i = 0; i < s_nb; i++)                                       /* the notice's words inside its panel */
+                if (s_b[i].txt && s_b[i].y0 > 60 && s_b[i].y0 < 140 && s_b[i].x0 >= 50 && s_b[i].x0 < 70)
+                    CHECK(s_b[i].x1 <= 268);
+        }
+        u.dl = OM_DL_NONE;
+    }
+    {   /* 2026-12-03 (the demo): a long name selected in NEXT UP / WATCHING stayed cut ("KONSTANTIN"); it scrolls as a
+         * seat's does: rasterised whole (a medium slot), then marqueed in its row */
+        int i, whole = 0;
+        room_case(4, 0, 0);
+        member(k_long[1], 0, 1);                                             /* WWWWWWWWWWWW, next up: the widest */
+        u.sel = 4;                                                           /* the 4 seats, then it */
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        s_nb = 0; s_nstr = 0;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        for (i = 0; i < s_nstr; i++)
+            if (strstr(s_str[i], "WWWWWWWWWWWW")) whole += !s_cut[i];
+        CHECK_INT(whole, 1);
     }
     return th_done("test_roomgeom");
 }

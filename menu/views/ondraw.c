@@ -697,7 +697,8 @@ static void member_row(const om_room *r, int m, int k, int x, int y, int w, int 
     pen(sel || !g ? c[C_TXT] : c[C_LIT], f);
     s_clip = (int16_t)(w - 4 - e - PING_W - 1);
     s_mq = (uint8_t)sel;
-    tx(ks(), t, x + 4 + e, y + 9);
+    tx(sel ? K_M : ks(), t, x + 4 + e, y + 9);           /* the selected one a medium slot: its whole name, which
+                                                         * then scrolls sideways (a small slot's 80 px cut it) */
     ping_col(x + w, y, y + 9, p->ping, f);
 }
 /* group g (n people, places k0..) as a list window of rows from y: still when it fits or the cursor is in it (the
@@ -837,7 +838,7 @@ static void bubble(const om_onui *u)
 static void dialog(const om_onui *u, const om_odlobby *l)
 {
     const char *ti = u->dl_title, *ln = u->dl_line, *b[2] = { "OK", 0 };
-    char t[48], t2[48];
+    char t[48], t2[48], t3[48];
     uint16_t f = c[C_OV], edge = mix(f, c[C_ACC2], 140), lc = c[C_PALE];
     int i, x, y = 67;
     switch (u->dl) {
@@ -969,9 +970,28 @@ static void dialog(const om_onui *u, const om_odlobby *l)
     }
     s_zl = 6;                                           /* no dimmed screen behind it: a half-transparent quad over the
                                                          * body ran VDP1 past its frame (Mednafen: the panel never drew) */
-    box(50, 57, 270, 57 + 54 + (ln && *ln ? 15 : 0), f, edge);
-    pen(c[C_TXT], f);
-    tx_face(K_T, OM_FACE_TITLE, ti, 60, y + 13, 0);
+    {   /* a title wider than the panel (a notice: the helper's room news, up to 40 characters, "SAM ended the game -
+         * back to the room") goes on two lines of the small face, broken at a space (2026-12-03: it was cut) */
+        int n = 0, k = 0, two = om_uf_width(&om_face_title, ti) > 200;
+        if (two) {
+            for (; ti[n] && n < 47; n++) {
+                t3[n] = ti[n]; t3[n + 1] = 0;
+                if (ti[n] == ' ') k = n;
+                if (sw(t3) > 200 && k) { n = k; break; }
+            }
+            t3[n] = 0;
+        }
+        box(50, 57, 270, 57 + 54 + (ln && *ln ? 15 : 0) + (two ? 10 : 0), f, edge);
+        pen(c[C_TXT], f);
+        if (!two) tx_face(K_T, OM_FACE_TITLE, ti, 60, y + 13, 0);
+        else {
+            tx(K_W, t3, 60, y + 11);
+            while (ti[n] == ' ') n++;
+            s_clip = 200;
+            tx(K_W, ti + n, 60, y + 23);
+            y += 10;
+        }
+    }
     y += 18;
     if (ln && *ln) { pen(lc, f); s_clip = 200; tx(K_W, ln, 60, y + 11); y += 15; }
     for (i = 0, x = 60; i < 2 && b[i]; i++) {           /* the highlighted one filled (A takes it), the other edged */
@@ -1122,7 +1142,9 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     else if (u->dl != OM_DL_NONE) dialog(u, l);
     s_zl = 0;
     if (u->sc != OM_SC_LIBRARY) chip(u, l);
-    if (u->dl && u->dl != OM_DL_HELP && u->sc > OM_SC_NAME) return;   /* a dialog alone on the body (F3.b3, F5.b7) */
+    if (u->dl && u->dl != OM_DL_HELP && u->dl != OM_DL_CANT_JOIN && u->sc > OM_SC_NAME) return;   /* a dialog alone on the
+                                                         * body (F3.b3, F5.b7); a notice (CANT_JOIN: a refusal, the room's
+                                                         * news) over its screen, as the help bubble */
     switch (u->sc) {
     case OM_SC_CONNECT: dialing(u); break;
     case OM_SC_NAME: connecting(u); break;
