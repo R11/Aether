@@ -3067,7 +3067,8 @@ public sealed partial class MainWindow : Window
             {
                 await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
                 try { await Task.Run(() => OnlineManifest.Write(root, identity)); }      // the lab's manifest of the discs
-                catch (OnlineManifestException e) { failed.Add($"{OnlineManifest.Name}: {e.Message}"); }
+                catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
+                { failed.Add($"{OnlineManifest.Name}: {e.Message}"); }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException) { failed.Add($"{OnlineIndex.Name}: {e.Message}"); }
