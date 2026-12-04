@@ -266,8 +266,10 @@ def test_the_cache_skips_reads_and_nothing_is_written_when_nothing_changed(two_d
     assert cache.startswith(b"ONLINE.MD5 1\n") and cache.count(b"\n") == 3
     reads.clear(), writes.clear()
     later = datetime(2026, 12, 5, tzinfo=timezone.utc)
-    assert onlineman.write(card, later, g) is not None
+    notes = []
+    assert onlineman.write(card, later, g, log=notes.append) is not None
     assert reads == [] and writes == []                       # a hit reads nothing; the same discs write nothing
+    assert any("not written again" in n for n in notes)
     assert (card / "aether" / "ONLINE.MAN").read_bytes() == first
     # online-man always writes it (a new written time), from the cache
     assert onlineman.main([str(card)]) == 0

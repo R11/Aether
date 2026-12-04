@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         except (onlineman.ManifestError, sbmanifest.SchemaError) as e:
             print(f"error: {onlineman.NAME} not written: {e}", file=sys.stderr)
             return 1
-        if man is not None:
+        if man is not None and onlineman._read(onlineman.path_of(a.card)) == man:     # else as it was (noted)
             print(f"wrote {onlineman.path_of(a.card)} ({len(man)} B)")
     return 0
 

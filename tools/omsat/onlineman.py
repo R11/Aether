@@ -332,6 +332,8 @@ def write(card: Path, now: datetime | None = None, manifest: dict | None = None,
         return None
     if force or not same(_read(out), data):
         _replace(out, data)
+    elif log:
+        log("%s is as it was (the same discs): not written again" % out)
     return data
 
 
