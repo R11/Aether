@@ -544,6 +544,20 @@ static void back_to_room(void)
     frames(120);
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
     om_onui_press(&u, OM_PK_A);
+    reset("GARY");                                                 /* the same, with an invite already waiting in the
+                                                                   * call's first ROOMS: the room and the news first,
+                                                                   * then the invite once the news is closed */
+    s_in_room = 1; s_room_gen++; s_invited = 1; s_rooms_gen++;
+    g.back = 1;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    CHECK_INT(u.badge, 1);
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.dl_line, "RUDGER");
+    om_onui_press(&u, OM_PK_B);                                    /* Decline */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.badge, 0);
+    s_invited = 0; s_rooms_gen++;
     s_news = "";
     reset("GARY");                                                 /* back, but the room is gone: the lobby */
     s_room_gen++;

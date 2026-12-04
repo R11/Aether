@@ -362,7 +362,8 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     if ((!(g->have & 1) || sbc_rooms_gen != g->rooms_gen) && sbc_rooms(&g->rooms)) {
         g->have |= 1;
         g->rooms_gen = sbc_rooms_gen;
-        invites(g, u);
+        if (!g->first) invites(g, u);                      /* the call's first: after the return (below), so an
+                                                            * invite waiting in it never hides the room and its news */
     }
     if (!(g->have & 2) || sbc_room_gen != g->room_gen) {
         sb_room_t room;                                    /* read here, only what our_room keeps of it stays */
@@ -378,6 +379,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
                                                             * Rejoin / Leave it */
         om_onui_returned(u, g->back, g->news);
         g->first = g->back = 0;
+        if (g->have & 1) invites(g, u);                    /* the ROOMS held back while first */
     }
 }
 

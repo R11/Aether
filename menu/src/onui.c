@@ -434,7 +434,13 @@ static void press_room(om_onui *u, uint16_t pk)
 void om_onui_press(om_onui *u, uint16_t pk)
 {
     const char *term;
-    if (u->dl != OM_DL_NONE) { press_dialog(u, pk); return; }
+    if (u->dl != OM_DL_NONE) {
+        uint8_t was = u->dl;
+        press_dialog(u, pk);
+        if (was == OM_DL_CANT_JOIN && u->dl == OM_DL_NONE && u->badge && u->sc != OM_SC_LIBRARY)
+            dialog(u, OM_DL_INVITE, "Invite", u->inv);     /* an invite that came while the notice was up */
+        return;
+    }
     if ((pk & OM_PK_R) && (term = om_onui_term(u)) != 0) {   /* R: the highlighted item's term (G.1, G.2) */
         dialog(u, OM_DL_HELP, term, om_term_line(term));
         return;
@@ -582,7 +588,9 @@ void om_onui_event(om_onui *u, const om_lev *e)
     case OM_LE_INVITE:
         copy_name(u->inv, e->room);
         u->badge++;
-        if (u->sc != OM_SC_LIBRARY) dialog(u, OM_DL_INVITE, "Invite", u->inv);
+        if (u->sc != OM_SC_LIBRARY && u->dl != OM_DL_CANT_JOIN) dialog(u, OM_DL_INVITE, "Invite", u->inv);
+                                                            /* over a notice (the room's news): opened once it is
+                                                             * closed (om_onui_press) */
         break;
     case OM_LE_LINK_LOST:
         om_sess_link_lost(&u->sess);
