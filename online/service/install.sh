@@ -22,7 +22,8 @@ done
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$(uname)
-SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../sbhelper/sbhelper.py
+SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../switchboard/helper/sbhelper.py   # the vendored switchboard helper
+THEME=$HERE/aether_theme.json; [ -f "$THEME" ] || THEME=$(dirname "$SB")/themes/aether.json  # its companion page's Aether look
 SVC=$HERE/aether_service.py
 [ -f "$SB" ] || { echo "sbhelper.py is missing next to install.sh" >&2; exit 1; }
 [ -f "$SVC" ] || { echo "aether_service.py is missing next to install.sh" >&2; exit 1; }
@@ -53,6 +54,7 @@ do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 do_ mkdir -p "$DEST"
 do_ install -m 0644 "$SB" "$DEST/sbhelper.py"
 do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
+if [ -f "$THEME" ]; then do_ mkdir -p "$DEST/themes"; do_ install -m 0644 "$THEME" "$DEST/themes/aether.json"; fi
 
 # 2. the dial code beside netlink.py (netlink.py reads /boot/netlink_config.ini first when there is one)
 if [ -n "$NL" ]; then

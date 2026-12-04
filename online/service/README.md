@@ -1,14 +1,16 @@
 # Aether Online helper as a service
 
-The helper (`../sbhelper/sbhelper.py`) runs under `aether_service.py`, which starts it at boot or log-on, starts it
-again if it stops, and checks once an hour for a new `sbhelper.py` (`../sbhelper/RELEASE.json` on GitHub's `main`).
-A new helper is used only if its SHA-256 matches the manifest, and the helper is restarted only while it is idle,
+The helper is R11's switchboard helper as Aether vendors it (`../switchboard/helper/sbhelper.py`, and its page theme
+`themes/aether.json`). It runs under `aether_service.py`, which starts it at boot or log-on, starts it again if it
+stops, and checks once an hour for a new `sbhelper.py`: the `helper` in Aether's switchboard pin
+(`../switchboard.json` on GitHub's `main`), switchboard's helper at the pinned commit. A new helper is used only if its
+SHA-256 matches the pin's, and the helper is restarted only while it is idle,
 never during a call or a game (it says which in `sbhelper_status.json`). If the new helper fails to start, the
 previous one (`sbhelper.py.prev`) is put back and that release is skipped. Logs: `aether_service.log` in the
 install folder; the last update check is in `aether_service_status.json`, and `aether_service.py status` prints it all.
 
-Updates come from this repository. A second source, R11's switchboard helper (`run --source r11`, or `r11` in a file
-`update_source` beside the service), is ready but off until Aether pins his helper: a new file is used only when its
+Updates follow Aether's pin. A second source, R11's helper on switchboard's `main` ahead of the pin (`run --source r11`,
+or `r11` in a file `update_source` beside the service), is off unless chosen: a new file is used only when its
 git blob SHA matches GitHub's for that commit, it compiles, and it says idle when started alone on spare loopback ports.
 
 | Where | Install | Remove |
@@ -20,7 +22,7 @@ git blob SHA matches GitHub's for that commit, it compiles, and it says idle whe
 
 All of them take `--dry-run` (`-DryRun` on Windows) to show what they would do.
 
-The Card Manager runs these same installers for you: File > Set up Aether Online… (a DreamPi over SSH, or this
+The Card Manager runs these same installers for you: File > Set up Aether OnlineÂ… (a DreamPi over SSH, or this
 computer), with the dry run shown first.
 
 Needs Python 3.5 or newer. On Windows, install it from python.org (tick "Add python.exe to PATH", or pass

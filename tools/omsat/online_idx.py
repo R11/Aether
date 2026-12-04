@@ -3,7 +3,7 @@ list and for the helper's LOAD (menu/app/onnet.c games_load, load_check).
 
 Each disc is one R11 switchboard disc made by mkonline.py, kept in a folder named after its game (for example
 AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
-read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/sbhelper/sbhelper.py read_disc), so the
+read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/switchboard/helper/sbhelper.py read_disc), so the
 ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>]\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
@@ -51,7 +51,7 @@ RULES = {
 
 
 def _reader():
-    spec = importlib.util.spec_from_file_location("sbhelper", ROOT / "online" / "sbhelper" / "sbhelper.py")
+    spec = importlib.util.spec_from_file_location("sbhelper", ROOT / "online" / "switchboard" / "helper" / "sbhelper.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.read_disc

@@ -3,7 +3,7 @@
   "commit": "6218c4ebf08df9f189d3928896317ed38f1c5efa",
   "tree": "bce3583044f8836fa12fe7910173863eb21e0f01",
   "helper": {
-    "version": 8,
+    "version": 7,
     "sha256": "3782a4dd8934d4f50e17d7072d606330a6ccb677af327e346f984f8f4f050a87",
     "url": "https://raw.githubusercontent.com/R11/switchboard/6218c4ebf08df9f189d3928896317ed38f1c5efa/helper/sbhelper.py"
   }

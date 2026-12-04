@@ -1,7 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // /aether/ONLINE.IDX: the Aether Online discs in the card's AetherOnlineGames/ folder (R11's switchboard discs, made by
 // mkonline.py, each in a folder named after its game), for the menu's Create a room list and the helper's LOAD (menu/app/onnet.c games_load). A
-// port of tools/omsat/online_idx.py; each disc's match id and title are read as online/sbhelper/sbhelper.py read_disc
+// port of tools/omsat/online_idx.py; each disc's match id and title are read as online/switchboard/helper/sbhelper.py read_disc
 // reads them (Track 01's ISO9660, XBAND/XBAND.BIN, the mkdisc.py payload at its end). One ASCII line per disc:
 //     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>[\t<display name>]\n
 // with <folder> relative to the card root, '/' separated, ending '/'. Seats, minimum and players per Saturn come from

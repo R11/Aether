@@ -1,6 +1,6 @@
 /* menu/host-tests/test_onnet.c -- Aether Online's link (menu/app/onglue.c) against R11's real client (online/sbc.c,
  * sbframe.c) over a fake UART: the helper's side is scripted here, frame by frame, in sbc.c's own wire format (the
- * pattern of R11's online/sbhelper/tests/csbc_main.c, with its saturn_io stub header). The screens are the real onui.
+ * pattern of R11's helper/tests/csbc_main.c (online/switchboard), with its saturn_io stub header). The screens are the real onui.
  * BSD-3-Clause. */
 #include "th.h"
 #include <saturn_io/net.h>

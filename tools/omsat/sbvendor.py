@@ -7,7 +7,7 @@ installs and updates to (version, SHA-256 and raw URL at the pinned commit).
 
     python -m omsat.sbvendor check                 the vendored tree is the pinned commit's, byte for byte
     python -m omsat.sbvendor vendor CLONE COMMIT   replace online/switchboard with COMMIT's tree from a switchboard
-                                                   clone, and write the pin (the helper's version moves when it changes)
+                                                   clone, and write the pin (the helper's version is its own VERSION)
 
 After a vendor: python -m omsat.mkpatches stamp --switchboard <short commit>, python -m omsat.sbmanifest check, and
 SwitchboardManifest.Commit in the Card Manager; commit them together.
@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -69,6 +70,9 @@ def check() -> list[str]:
     h = p["helper"]
     if hashlib.sha256(helper_bytes()).hexdigest() != h["sha256"]:
         problems.append("the pin's helper sha256 is not %s/%s's" % (PREFIX, HELPER))
+    v = re.search(rb"(?m)^VERSION = (\d+)", helper_bytes())
+    if h["version"] != (int(v.group(1)) if v else 0):
+        problems.append("the pin's helper version is not the helper's VERSION")
     if h["url"] != RAW % (p["repo"], p["commit"], HELPER):
         problems.append("the pin's helper url is not %s at the pinned commit" % HELPER)
     return problems
@@ -80,13 +84,13 @@ def vendor(clone: Path, commit: str) -> dict:
     full = git("rev-parse", "--verify", commit + "^{commit}", cwd=clone)
     tree = git("rev-parse", full + "^{tree}", cwd=clone)
     git("fetch", "--quiet", "--no-tags", str(clone), full)
-    old = pin() if PIN_FILE.is_file() else None
     if VENDORED.exists():
         git("rm", "-r", "-q", "--", PREFIX)
     git("read-tree", "--prefix=%s/" % PREFIX, "-u", tree)
     data = helper_bytes()
     sha = hashlib.sha256(data).hexdigest()
-    version = (old["helper"]["version"] + (old["helper"]["sha256"] != sha)) if old else 1
+    v = re.search(rb"(?m)^VERSION = (\d+)", data)
+    version = int(v.group(1)) if v else 0      # what the service's status shows as helper_version
     p = {"repo": REPO, "commit": full, "tree": tree,
          "helper": {"version": version, "sha256": sha, "url": RAW % (REPO, full, HELPER)}}
     PIN_FILE.write_text(json.dumps(p, indent=2) + "\n", encoding="utf-8", newline="\n")

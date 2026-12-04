@@ -28,8 +28,8 @@ match id and takes seats, minimum players and players per Saturn from it, except
    you click **Check for new games**. You don't need a new release. The menu needs no change either, because the Card
    Manager writes `ONLINE.IDX` on Save.
 
-A new lockstep game also needs a room entry in the helper (`ROOM_GAMES` in `online/sbhelper/sbhelper.py`), which reaches
-players through the helper's own updates.
+A new lockstep game also needs a room entry in the helper (`ROOM_GAMES` in switchboard's `helper/sbhelper.py`): it comes with
+switchboard, and reaches players when Aether's switchboard pin moves (`python -m omsat.sbvendor vendor`).
 
 ## Moving the switchboard pin
 

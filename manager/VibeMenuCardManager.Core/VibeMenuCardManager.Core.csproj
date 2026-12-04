@@ -37,7 +37,9 @@
     <EmbeddedResource Include="..\..\online\service\uninstall.ps1" LogicalName="kit/service/uninstall.ps1" Link="kit\service\uninstall.ps1" />
     <EmbeddedResource Include="..\..\online\service\install.sh" LogicalName="kit/service/install.sh" Link="kit\service\install.sh" />
     <EmbeddedResource Include="..\..\online\service\uninstall.sh" LogicalName="kit/service/uninstall.sh" Link="kit\service\uninstall.sh" />
-    <EmbeddedResource Include="..\..\online\sbhelper\sbhelper.py" LogicalName="kit/sbhelper/sbhelper.py" Link="kit\sbhelper\sbhelper.py" />
+    <!-- the helper is the vendored switchboard's (online/switchboard, pinned in online/switchboard.json), with its Aether page theme -->
+    <EmbeddedResource Include="..\..\online\switchboard\helper\sbhelper.py" LogicalName="kit/sbhelper/sbhelper.py" Link="kit\sbhelper\sbhelper.py" />
+    <EmbeddedResource Include="..\..\online\switchboard\helper\themes\aether.json" LogicalName="kit/sbhelper/themes/aether.json" Link="kit\sbhelper\themes\aether.json" />
     <!-- M-art-pack: the Card Manager's bundled GAMES.DB (build/db/GAMES.DB, ~168 KB, built by tools/omsat), for
          "Match to game..." to search. A build artifact, never committed (see .gitignore's build/); conditional so a
          dev checkout without a build/db copy still builds (BuiltInDb.Load() then returns null). -->

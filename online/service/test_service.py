@@ -12,7 +12,8 @@ import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SB_DIR = os.path.join(os.path.dirname(HERE), "sbhelper")
+SB_DIR = os.path.join(os.path.dirname(HERE), "switchboard", "helper")      # the vendored switchboard helper
+PIN = os.path.join(os.path.dirname(HERE), "switchboard.json")
 DREAMPI = os.path.join(os.path.dirname(HERE), "dreampi")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SB_DIR)
@@ -21,7 +22,7 @@ import sbhelper as sb  # noqa: E402
 
 OLD = b"# old helper\n"
 NEW = b"# new helper\n"
-URL = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/sbhelper/sbhelper.py"
+URL = "https://raw.githubusercontent.com/R11/switchboard/6218c4ebf08df9f189d3928896317ed38f1c5efa/helper/sbhelper.py"
 
 
 def sha(b):
@@ -45,17 +46,15 @@ class Manifest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 svc.parse_manifest(bad)
 
-    def test_release_json_matches_the_helper(self):
-        """RELEASE.json is regenerated (python aether_service.py manifest) whenever sbhelper.py changes."""
-        with open(os.path.join(SB_DIR, "RELEASE.json"), "rb") as f:
+    def test_the_pin_names_the_vendored_helper(self):
+        """The switchboard pin's "helper" is the vendored helper (python -m omsat.sbvendor writes it)."""
+        with open(PIN, "rb") as f:
             m = svc.parse_manifest(f.read())
         with open(os.path.join(SB_DIR, "sbhelper.py"), "rb") as f:
-            self.assertEqual(m["sha256"], sha(f.read()), "stale RELEASE.json: python online/service/aether_service.py "
-                                                         "manifest")
+            self.assertEqual(m["sha256"], sha(f.read()), "stale pin: python -m omsat.sbvendor check")
         self.assertEqual(m["version"], sb.VERSION)
         self.assertEqual(m["url"], URL)
-        self.assertEqual(svc.MANIFEST_URL,
-                         "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/sbhelper/RELEASE.json")
+        self.assertEqual(svc.MANIFEST_URL, "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/switchboard.json")
 
 
 class Child:
@@ -686,7 +685,7 @@ class Installers(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("companion page: ", out)
         dest = os.path.join(self.home, "aether-sbhelper")
-        for n in ("sbhelper.py", "aether_service.py"):
+        for n in ("sbhelper.py", "aether_service.py", os.path.join("themes", "aether.json")):   # the page's Aether look
             self.assertTrue(os.path.isfile(os.path.join(dest, n)), n)
         unit = self.unit("aether-sbhelper.service")
         self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 "

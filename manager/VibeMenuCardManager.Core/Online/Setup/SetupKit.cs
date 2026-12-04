@@ -1,6 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The installers the Aether Online setup runs, exactly as they are in the repository (online/dreampi, online/service,
-// online/sbhelper), embedded in the app so a setup always runs the scripts this build was tested with. Nothing here
+// The installers the Aether Online setup runs, exactly as they are in the repository (online/dreampi, online/service),
+// and the helper, R11's switchboard helper as vendored (online/switchboard/helper: sbhelper.py and its page theme
+// themes/aether.json, installed as themes/aether.json beside it), embedded in the app so a setup always runs the scripts this build was tested with. Nothing here
 // installs anything itself: the setup copies these and runs them.
 using System.Reflection;
 using System.Security.Cryptography;
@@ -16,6 +17,7 @@ public sealed class SetupKit
         ["uninstall.sh"] = "kit/dreampi/uninstall.sh",
         ["aether_service.py"] = "kit/service/aether_service.py",
         ["sbhelper.py"] = "kit/sbhelper/sbhelper.py",
+        ["aether_theme.json"] = "kit/sbhelper/themes/aether.json",
     };
 
     /// <summary>name in the PC's kit folder -> embedded resource (online/service's installers for Windows, Mac and Linux).</summary>
@@ -27,6 +29,7 @@ public sealed class SetupKit
         ["uninstall.sh"] = "kit/service/uninstall.sh",
         ["aether_service.py"] = "kit/service/aether_service.py",
         ["sbhelper.py"] = "kit/sbhelper/sbhelper.py",
+        ["aether_theme.json"] = "kit/sbhelper/themes/aether.json",
     };
 
     readonly Func<string, byte[]> _read;
@@ -57,7 +60,7 @@ public sealed class SetupKit
 
     /// <summary>online/service's installer for a Linux PC or a Mac, as copied there over SSH.</summary>
     public IEnumerable<(string Name, byte[] Data)> PcShell() =>
-        new[] { "install.sh", "uninstall.sh", "aether_service.py", "sbhelper.py" }.Select(n => (n, File(PcFiles[n])));
+        new[] { "install.sh", "uninstall.sh", "aether_service.py", "sbhelper.py", "aether_theme.json" }.Select(n => (n, File(PcFiles[n])));
 
     /// <summary>The matchmaker the helper uses (sbhelper.py's MATCH_URL), for Test connection.</summary>
     public string MatchmakerUrl()

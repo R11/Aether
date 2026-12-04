@@ -47,7 +47,8 @@ say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
 # beside install.sh, or where they are in the repo
-SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../sbhelper/sbhelper.py
+SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../switchboard/helper/sbhelper.py   # the vendored switchboard helper
+THEME=$HERE/aether_theme.json; [ -f "$THEME" ] || THEME=$(dirname "$SB")/themes/aether.json  # its companion page's Aether look
 SVC=$HERE/aether_service.py; [ -f "$SVC" ] || SVC=$HERE/../service/aether_service.py
 [ -f "$SB" ] || { echo "sbhelper.py is missing next to install.sh" >&2; exit 1; }
 [ -f "$SVC" ] || { echo "aether_service.py is missing next to install.sh" >&2; exit 1; }
@@ -77,6 +78,7 @@ else say "our helper answers 7926 on 127.0.0.1:$PORT, lobby room -1"; fi
 do_ mkdir -p "$DEST"
 do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
 [ "$SHARED" = 1 ] || do_ install -m 0644 "$SB" "$DEST/sbhelper.py"
+if [ "$SHARED" != 1 ] && [ -f "$THEME" ]; then do_ mkdir -p "$DEST/themes"; do_ install -m 0644 "$THEME" "$DEST/themes/aether.json"; fi
 [ "$DRY" = 1 ] || chown -R "$U:$U" "$DEST"
 
 # 2. our helper's service, or none beside the shared one

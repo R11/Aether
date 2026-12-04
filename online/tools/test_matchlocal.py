@@ -10,7 +10,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "sbhelper"))
+sys.path.insert(0, os.path.join(HERE, "..", "switchboard", "helper"))
 import matchlocal  # noqa: E402
 import sbhelper  # noqa: E402
 

@@ -96,7 +96,7 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.Null(plan.Refused);
         Assert.Empty(plan.Unknown);
         Assert.All(_pi.Uploads, u => Assert.StartsWith("aether-kit/", u.Path));
-        Assert.Equal(["aether-kit/install.sh", "aether-kit/uninstall.sh", "aether-kit/aether_service.py", "aether-kit/sbhelper.py"], _pi.Uploads.Select(u => u.Path));
+        Assert.Equal(["aether-kit/install.sh", "aether-kit/uninstall.sh", "aether-kit/aether_service.py", "aether-kit/sbhelper.py", "aether-kit/aether_theme.json"], _pi.Uploads.Select(u => u.Path));
         Assert.DoesNotContain(_pi.Commands, c => c.Contains("sudo", StringComparison.Ordinal));
         Assert.All(_pi.Runs, r => Assert.Null(r.Stdin));
         Assert.Equal(["mkdir -p ~/aether-kit", "sed -i 's/\\r$//' ~/aether-kit/*.sh", "cd ~/aether-kit && AETHER_USER=$(id -un) bash install.sh --dry-run"], _pi.Commands);
@@ -108,7 +108,8 @@ public sealed class DreamPiSetupTests : IDisposable
         var sh = _pi.Uploaded("install.sh")!;
         Assert.DoesNotContain((byte)'\r', sh);
         Assert.Equal(File.ReadAllBytes(Repo.P("online/dreampi/install.sh")).Where(b => b != '\r'), sh);
-        Assert.Equal(File.ReadAllBytes(Repo.P("online/sbhelper/sbhelper.py")), _pi.Uploaded("sbhelper.py"));
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/switchboard/helper/sbhelper.py")), _pi.Uploaded("sbhelper.py"));     // the vendored switchboard helper
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/switchboard/helper/themes/aether.json")), _pi.Uploaded("aether_theme.json"));
     }
 
     [Fact]
@@ -232,7 +233,7 @@ public sealed class DreamPiSetupTests : IDisposable
 
         _pi.Uploads.Clear();
         Assert.True(await s.UpdateAsync(new Steps()));
-        Assert.Equal(4, _pi.Uploads.Count);
+        Assert.Equal(5, _pi.Uploads.Count);                                  // the kit: installers, service, helper, its page theme
         Assert.Equal(2, _pi.Commands.Count(c => c == "sudo -S -p '' bash ~/aether-kit/install.sh"));
 
         _pi.JournalNeedsSudo = true;

@@ -94,7 +94,8 @@ public class SetupKitTests
     [InlineData("kit/service/uninstall.ps1", "online/service/uninstall.ps1")]
     [InlineData("kit/service/install.sh", "online/service/install.sh")]
     [InlineData("kit/service/uninstall.sh", "online/service/uninstall.sh")]
-    [InlineData("kit/sbhelper/sbhelper.py", "online/sbhelper/sbhelper.py")]
+    [InlineData("kit/sbhelper/sbhelper.py", "online/switchboard/helper/sbhelper.py")]
+    [InlineData("kit/sbhelper/themes/aether.json", "online/switchboard/helper/themes/aether.json")]
     public void The_kit_is_the_repositorys_files(string resource, string repo)
     {
         Assert.Equal(File.ReadAllBytes(Repo.P(repo)), SetupKit.Embedded(resource));

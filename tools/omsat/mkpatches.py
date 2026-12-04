@@ -16,7 +16,7 @@ make:
 3. The XBAND interface (XBAND OS's XBAND/XBAND.DAT, XBAND/DRAMDB.BIN and THEME files, and the old XBAND OS mkdisc.py
    leaves in the unused sectors right after XBAND/XBAND.BIN's new end) must not come from the patch: a target sector there that is not zero and whose data the retail disc does not
    have refuses the patch. --scrub zeroes them first (fresh EDC/ECC; --disc-out writes that disc, to test it).
-4. The disc's match id is read as the helper reads it (online/sbhelper/sbhelper.py read_disc); a different one than
+4. The disc's match id is read as the helper reads it (online/switchboard/helper/sbhelper.py read_disc, the vendored switchboard helper); a different one than
    the entry's replaces it, and says so (the helper and ONLINE.IDX use it).
 5. The patch is written to <patches>/<title slug>.bps, applied back (Bps.cs's checks) and compared with the target;
    the entry gets one patch per retail Track 01 (an entry for the same source is replaced) and build.track01_md5.
@@ -539,7 +539,7 @@ def dat_iso(dats: list, size: int, crc: int) -> str | None:
 # --- the games list --------------------------------------------------------------------------------------------------
 
 def read_disc(cue: Path):
-    spec = importlib.util.spec_from_file_location("sbhelper", ROOT / "online" / "sbhelper" / "sbhelper.py")
+    spec = importlib.util.spec_from_file_location("sbhelper", ROOT / "online" / "switchboard" / "helper" / "sbhelper.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.read_disc(str(cue))

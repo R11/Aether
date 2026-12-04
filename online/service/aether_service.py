@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""aether_service.py -- runs the Aether Online helper (sbhelper.py, beside this file) as a service, and keeps it current.
+"""aether_service.py -- runs the Aether Online helper (sbhelper.py, beside this file: R11's switchboard helper, unmodified,
+at the commit Aether pins) as a service, and keeps it current.
 
   python3 aether_service.py run [-- helper arguments]   what the service runs (systemd, launchd, a Scheduled Task)
-  python3 aether_service.py manifest                     rewrite ../sbhelper/RELEASE.json from ../sbhelper/sbhelper.py
   python3 aether_service.py add-dial-code CONFIG         add the [server:7926] block to a netlink_config.ini
   python3 aether_service.py remove-dial-code CONFIG [--backup]   our blocks out again (the file as it was before)
   python3 aether_service.py ensure-routes CONFIG [--old] [--backup] [--dry-run] [--status FILE] [--restart-if-idle]
@@ -14,16 +14,17 @@
                                                          restarted when a route was put back and no call is up
   python3 aether_service.py status [--dir DIR]           what the Card Manager's setup shows, as JSON
 
-run starts the helper, starts it again if it stops, and once an hour reads RELEASE.json on GitHub. A new sbhelper.py
-is downloaded, checked against the manifest's SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
+run starts the helper, starts it again if it stops, and once an hour reads Aether's switchboard pin on GitHub
+(online/switchboard.json: its "helper" names the version, SHA-256 and URL of switchboard's helper at the pinned commit,
+the file Aether vendors as online/switchboard/helper/sbhelper.py). A new sbhelper.py is downloaded, checked against
+that SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
 helper is restarted only while its status file (sbhelper_status.json) says idle, never in a call or a game. A new
 helper that stops, or says nothing for HEALTH_S seconds, is rolled back (and why is logged), and that release is not
 tried again. Each check is written to aether_service_status.json.
 
 Where updates come from (run --source, else the one word in update_source beside this file, else "aether"):
-  aether  this repository's RELEASE.json (above). The default.
-  r11     R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), for once Aether pins his helper;
-          not used until then. A new file is used only when its git blob SHA matches the one GitHub's API gives for
+  aether  the helper at Aether's switchboard pin (above). The default.
+  r11     R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), ahead of Aether's pin. A new file is used only when its git blob SHA matches the one GitHub's API gives for
           that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
           spare loopback ports, it must say idle within SELFTEST_S seconds.
 Python 3.5+, stdlib only.
@@ -45,8 +46,7 @@ import threading
 import time
 import urllib.request
 
-MANIFEST_URL = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/sbhelper/RELEASE.json"
-HELPER_URL = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/sbhelper/sbhelper.py"
+MANIFEST_URL = "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/switchboard.json"   # its "helper"
 HELPER = "sbhelper.py"
 STATUS_FILE = "sbhelper_status.json"     # written by sbhelper.py beside its state file
 REFUSED = "sbhelper.refused"             # the SHA-256 of a release that was rolled back
@@ -54,7 +54,7 @@ SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Ca
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
 SOURCE_FILE = "update_source"            # one word beside this file: aether (default) or r11
 SOURCES = ("aether", "r11")
-# R11's switchboard helper: the source for once Aether pins his helper (off until then; confirm the path at the pin)
+# R11's switchboard helper on his main branch: the r11 source, ahead of Aether's pin
 R11_REPO = "R11/switchboard"
 R11_BRANCH = "main"
 R11_HELPER_PATH = "helper/sbhelper.py"
@@ -81,11 +81,13 @@ def sha256(data):
 
 
 def parse_manifest(raw):
-    """{"version", "sha256", "url"}; anything else is refused (ValueError)."""
+    """{"version", "sha256", "url"}, or a switchboard pin whose "helper" is that; anything else is refused (ValueError)."""
     try:
         m = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
     except (ValueError, UnicodeDecodeError) as e:
         raise ValueError("manifest is not JSON: %s" % e)
+    if isinstance(m, dict) and isinstance(m.get("helper"), dict):
+        m = m["helper"]
     if not isinstance(m, dict) or "version" not in m:
         raise ValueError("manifest has no version")
     if not re.fullmatch(r"[0-9a-f]{64}", str(m.get("sha256", ""))):
@@ -230,7 +232,7 @@ def self_test(data, timeout=SELFTEST_S, popen=None, clock=time.time, sleep=time.
 
 class R11Updater(Updater):
     """R11's helper from his repository's main branch, verified before it is used: the file's git blob SHA must match
-    the commit's (GitHub's API), it must compile, and it must pass self_test. Off until Aether pins his helper."""
+    the commit's (GitHub's API), it must compile, and it must pass self_test."""
 
     def __init__(self, folder, fetch=fetch, repo=R11_REPO, path=R11_HELPER_PATH, branch=R11_BRANCH,
                  selftest=self_test):
@@ -774,15 +776,6 @@ def remove_dial_code(path, backup=False):
     return True
 
 
-def write_manifest(sb_dir):
-    with open(os.path.join(sb_dir, HELPER), "rb") as f:
-        data = f.read()
-    v = re.search(br"(?m)^VERSION = (\d+)", data)
-    m = {"version": int(v.group(1)) if v else 0, "sha256": sha256(data), "url": HELPER_URL}
-    write_file(os.path.join(sb_dir, "RELEASE.json"), (json.dumps(m, indent=2) + "\n").encode())
-    return m
-
-
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -799,7 +792,6 @@ def main(argv=None):
                    "file, else aether)" % SOURCE_FILE)
     st = sub.add_parser("status")
     st.add_argument("--dir", default=here)
-    sub.add_parser("manifest")
     sub.add_parser("add-dial-code").add_argument("config")
     rm = sub.add_parser("remove-dial-code")
     rm.add_argument("config")
@@ -817,9 +809,6 @@ def main(argv=None):
         return run(os.path.abspath(a.dir), helper_args, a.manifest, a.source)
     if a.cmd == "status":
         print(json.dumps(service_status(os.path.abspath(a.dir)), sort_keys=True))
-        return 0
-    if a.cmd == "manifest":
-        print(json.dumps(write_manifest(os.path.join(os.path.dirname(here), "sbhelper"))))
         return 0
     if a.cmd == "ensure-routes":
         plan = ensure_routes(a.config, keep_old=True if a.old else None, backup=a.backup, dry=a.dry_run)

@@ -9,7 +9,9 @@ $ErrorActionPreference = "Stop"
 
 $Here = $PSScriptRoot
 $Sb = Join-Path $Here "sbhelper.py"
-if (-not (Test-Path $Sb)) { $Sb = Join-Path (Split-Path $Here) "sbhelper\sbhelper.py" }
+if (-not (Test-Path $Sb)) { $Sb = Join-Path (Split-Path $Here) "switchboard\helper\sbhelper.py" }   # the vendored switchboard helper
+$Theme = Join-Path $Here "aether_theme.json"                                                         # its companion page's Aether look
+if (-not (Test-Path $Theme)) { $Theme = Join-Path (Split-Path $Sb) "themes\aether.json" }
 $Svc = Join-Path $Here "aether_service.py"
 foreach ($f in $Sb, $Svc) { if (-not (Test-Path $f)) { throw "$f is missing next to install.ps1" } }
 $Root = if ($env:AETHER_HOME) { $env:AETHER_HOME } else { $env:LOCALAPPDATA }
@@ -45,6 +47,10 @@ Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.
 New-Item -ItemType Directory -Force $Dest | Out-Null
 Copy-Item $Sb (Join-Path $Dest "sbhelper.py") -Force
 Copy-Item $Svc (Join-Path $Dest "aether_service.py") -Force
+if (Test-Path $Theme) {
+    New-Item -ItemType Directory -Force (Join-Path $Dest "themes") | Out-Null
+    Copy-Item $Theme (Join-Path $Dest "themes\aether.json") -Force
+}
 Set-Content (Join-Path $Dest "python.txt") $Exe
 Say "helper in $Dest"
 

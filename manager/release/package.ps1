@@ -271,7 +271,7 @@ function UnixPack([string[]]$ArgList) {
 # 4a. Aether-<ver>-release-files.zip: the release folder as plain files, for the command line (python -m omsat; README
 #     "Command line"), next to the Card Manager builds. tools/ is pinned to this commit (from the clean export), and
 #     what the tools read by their repo-relative paths sits at the same paths here: tools/data, online/games (the
-#     Aether Online games list and its patches), online/sbhelper/sbhelper.py (ONLINE.IDX's disc reader),
+#     Aether Online games list and its patches), online/switchboard/helper/sbhelper.py (ONLINE.IDX's disc reader),
 #     menu/src/onterms.txt (TERMS.TXT). The buckets' folder art goes to tools/data/online_art (omsat/buckets.py).
 # =========================================================================================================
 Section "Release files (command line)"
@@ -284,10 +284,10 @@ foreach ($d in @("tools/omsat", "tools/data")) { Copy-Item (Join-Path $ExportDir
 Copy-Item (Join-Path $ExportDir "tools/pyproject.toml") (Join-Path $RfDir "tools/pyproject.toml")
 New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "tools/data/online_art") | Out-Null
 Copy-Item (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Online/Art/*.png") (Join-Path $RfDir "tools/data/online_art")
-New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "online/sbhelper"), (Join-Path $RfDir "menu/src") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "online/switchboard/helper"), (Join-Path $RfDir "menu/src") | Out-Null
 Copy-Item (Join-Path $ExportDir "online/games") (Join-Path $RfDir "online/games") -Recurse -Force
 Remove-Item (Join-Path $RfDir "online/games/README.md") -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $ExportDir "online/sbhelper/sbhelper.py") (Join-Path $RfDir "online/sbhelper/sbhelper.py")
+Copy-Item (Join-Path $ExportDir "online/switchboard/helper/sbhelper.py") (Join-Path $RfDir "online/switchboard/helper/sbhelper.py")
 Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/src/onterms.txt")
 Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $RfDir "LICENSES") -Recurse -Force
 Copy-Item $NoticePath (Join-Path $RfDir "NOTICE.txt")
@@ -316,7 +316,7 @@ More: https://github.com/likeagfeld/Aether#command-line
 "@
 [System.IO.File]::WriteAllText((Join-Path $RfDir "README.txt"), ($rfReadme -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding $false))
 foreach ($must in @("release/autoboot.iso", "release/LAUNCHER.BIN", "release/GAMES.DB", "release/jp_titles.json", "tools/omsat/cli.py",
-                    "tools/omsat/__main__.py", "online/games/aether_online_games.json", "online/sbhelper/sbhelper.py")) {
+                    "tools/omsat/__main__.py", "online/games/aether_online_games.json", "online/switchboard/helper/sbhelper.py")) {
     if (-not (Test-Path (Join-Path $RfDir $must))) { Warn "release files: $must is missing (a -SkipMenuBuild run has no menu image)" }
 }
 $rfZip = Join-Path $DistDir "$RfName.zip"
