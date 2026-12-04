@@ -79,6 +79,22 @@ def build() -> dict[str, bytes]:
         ap.ArtEntry("T-4507G", 2, _gradient(80, 80), None, None, 4),
         ap.ArtEntry(ap.folder_art_key("RPG"), 0, None, _gradient(160, 160), None, 5),
     ], DATE)
+    # a rebuild's ART.PAK merged forward (artpak.merge_forward, CardRebuilder.MergeArtForward): the new build found no
+    # hero for GS-9001 (tall thumb only) and no JP title for T-4507G disc 1; the old pack's fill them; T-8113H is kept
+    # as built; a key only the old pack has is dropped
+    old = ap.write_artpak([
+        ap.ArtEntry("GS-9001", 0, _gradient(80, 80), _gradient(160, 160), None, 1),
+        ap.ArtEntry("T-4507G", 1, None, None, (16, 16, bytes(range(128))), 2),
+        ap.ArtEntry("T-8113H", 0, None, _gradient(128, 200), (8, 2, bytes(8)), 3),
+        ap.ArtEntry("MK-81009", 0, None, _gradient(160, 160), None, 4),
+    ], DATE)
+    new = ap.write_artpak([
+        ap.ArtEntry("GS-9001", 0, _gradient(64, 100), None, None, 7),
+        ap.ArtEntry("T-4507G", 1, _gradient(80, 80), _gradient(160, 160), None, 8),
+        ap.ArtEntry("T-8113H", 0, _gradient(64, 100), _gradient(64, 100), (8, 1, bytes(range(4))), 9),
+    ], DATE + 1)
+    out["merge.old.art.pak"], out["merge.new.art.pak"] = old, new
+    out["merge.out.art.pak"] = ap.merge_forward(old, new, DATE + 2)
     out["tiny.games.db"] = write_gamesdb([
         # M6 Task 16 (SPEC §5.3 amendment): one compat row, on GS-9001 -- hint OM_LH_JHL(1), flags 3
         # (OM_CF_3DPAD | OM_CF_STDPAD), a note and a region mask of U only (bit2 = 0x04), independent of the

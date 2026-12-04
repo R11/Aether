@@ -20,6 +20,9 @@
 # build/dist_release/ (or produces a release folder with no autoboot.iso/LAUNCHER.BIN, which CardPipeline.CheckRelease refuses --
 # useful only for iterating on the .NET publish/packaging steps themselves, never for a real release).
 #
+# Beside them, Aether-<ver>-release-files.zip holds the release folder as plain files with a pinned tools/ for the
+# command line (section 4a); it is in SHA256SUMS.txt with the rest.
+#
 # Every package bundles: the release folder (autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
 # the compat tables, CHEATS.PAK, GAMES.DB, jp_titles.json -- CardPipeline.ReleaseRequired/BuildOptionsFor), the cover pack
 # (covers/COVERS.PAK, Core/Art/CoverPack.cs DefaultPath) and the Noto Sans JP font (fonts/NotoSansJP-Regular.otf,
@@ -263,6 +266,62 @@ function UnixPack([string[]]$ArgList) {
     & $PyExe $UnixPack @ArgList
     if ($LASTEXITCODE -ne 0) { throw "unixpack.py $($ArgList[0]) failed (exit $LASTEXITCODE)" }
 }
+
+# =========================================================================================================
+# 4a. Aether-<ver>-release-files.zip: the release folder as plain files, for the command line (python -m omsat; README
+#     "Command line"), next to the Card Manager builds. tools/ is pinned to this commit (from the clean export), and
+#     what the tools read by their repo-relative paths sits at the same paths here: tools/data, online/games (the
+#     Aether Online games list and its patches), online/sbhelper/sbhelper.py (ONLINE.IDX's disc reader),
+#     menu/src/onterms.txt (TERMS.TXT). The buckets' folder art goes to tools/data/online_art (omsat/buckets.py).
+# =========================================================================================================
+Section "Release files (command line)"
+$RfName = "Aether-$Version-release-files"
+$RfDir = Join-Path $PkgRoot "relfiles/$RfName"
+New-Item -ItemType Directory -Force -Path $RfDir | Out-Null
+Copy-Item $ReleaseDir (Join-Path $RfDir "release") -Recurse -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "tools") | Out-Null
+foreach ($d in @("tools/omsat", "tools/data")) { Copy-Item (Join-Path $ExportDir $d) (Join-Path $RfDir $d) -Recurse -Force }
+Copy-Item (Join-Path $ExportDir "tools/pyproject.toml") (Join-Path $RfDir "tools/pyproject.toml")
+New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "tools/data/online_art") | Out-Null
+Copy-Item (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Online/Art/*.png") (Join-Path $RfDir "tools/data/online_art")
+New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "online/sbhelper"), (Join-Path $RfDir "menu/src") | Out-Null
+Copy-Item (Join-Path $ExportDir "online/games") (Join-Path $RfDir "online/games") -Recurse -Force
+Remove-Item (Join-Path $RfDir "online/games/README.md") -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $ExportDir "online/sbhelper/sbhelper.py") (Join-Path $RfDir "online/sbhelper/sbhelper.py")
+Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/src/onterms.txt")
+Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $RfDir "LICENSES") -Recurse -Force
+Copy-Item $NoticePath (Join-Path $RfDir "NOTICE.txt")
+$rfReadme = @"
+Aether $Version release files (build $Build, commit $Sha)
+
+release/   Aether's files: autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
+           the compat tables, CHEATS.PAK, GAMES.DB and jp_titles.json
+tools/     the command line (Python 3.10 or later, with Pillow: pip install Pillow), pinned to this build
+online/    the Aether Online games list and its patches (patches only: no game data)
+
+Run the commands from the tools folder. E: is the SD card (on a Mac or Linux, its folder):
+
+  python -m omsat --help                                  every command
+  python -m omsat prepare E: --release ../release         make the card an Aether card, or update Aether on it
+  python -m omsat rebuild E:                              after adding, moving or removing games
+  python -m omsat make-online "D:/My images" --card E:    Aether Online discs from your own disc images
+  python -m omsat online-idx E:                           list the card's online discs (ONLINE.IDX)
+  python -m omsat check E:                                check the card's Aether files
+  python -m omsat upgrade-db E:                           an older card's GAMES.DB, rewritten for this menu
+
+Aether does not include or download any games. To make Aether Online discs you must supply your own
+legally obtained game disc images; only patches are provided.
+
+More: https://github.com/likeagfeld/Aether#command-line
+"@
+[System.IO.File]::WriteAllText((Join-Path $RfDir "README.txt"), ($rfReadme -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding $false))
+foreach ($must in @("release/autoboot.iso", "release/LAUNCHER.BIN", "release/GAMES.DB", "release/jp_titles.json", "tools/omsat/cli.py",
+                    "tools/omsat/__main__.py", "online/games/aether_online_games.json", "online/sbhelper/sbhelper.py")) {
+    if (-not (Test-Path (Join-Path $RfDir $must))) { Warn "release files: $must is missing (a -SkipMenuBuild run has no menu image)" }
+}
+$rfZip = Join-Path $DistDir "$RfName.zip"
+UnixPack @("zip", $RfDir, $rfZip)
+$Results += [pscustomobject]@{ Rid = "all"; Kind = "zip (files)"; Path = $rfZip }
 
 foreach ($rid in $Rids) {
     Section "Publish + package: $rid"

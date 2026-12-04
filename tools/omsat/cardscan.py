@@ -144,13 +144,15 @@ def _is_game_dir(sdirs, images) -> bool:
     return not sdirs and len(images) == 1
 
 
-def _entry(path, sid, matcher, folder_id, has_box) -> LibEntry:
+def _entry(path, sid, matcher, folder_id, has_box, forced_keys=None) -> LibEntry:
     key, area, disc, total = "", 0, 1, 1
     if sid is not None:
         r = matcher.match(sid.product, sid.area)
         key = r.key or ""
         area = region_flags_from(sid.area)
         disc, total = disc_n_m(sid.device)
+    if forced_keys and path in forced_keys:
+        key = forced_keys[path]        # "Match to game..." (USEREDIT.INI [MATCH]) wins, header or not (CardScanner.cs)
     return LibEntry(path=path, key=key, disc=disc, disc_total=total, area_flags=area,
                     image_type=1 if path.lower().endswith(".cue") else 2, folder_id=folder_id, has_box=has_box)
 
@@ -159,8 +161,30 @@ MAX_DEPTH = 8
 MAX_FOLDERS_DEFAULT = 1024
 
 
-def scan(src: DirSource, keys, aliases, build_date: int, max_folders: int = MAX_FOLDERS_DEFAULT) -> ScanResult:
-    """SPEC.md v1 clarification 7, including the depth <= 8 / <= max_folders folder limits."""
+def parse_match(text: str) -> dict[str, str]:
+    """USEREDIT.INI's [MATCH] section (Core/Formats/MatchOverrides.cs): one <sd path>=<GAMES.DB key> line per disc."""
+    out: dict[str, str] = {}
+    inside = False
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line[0] == "#":
+            continue
+        if line[0] == "[" and line.endswith("]"):
+            inside = line[1:-1].strip() == "MATCH"
+            continue
+        if not inside or "=" not in line:
+            continue
+        eq = line.rfind("=")                    # last: an SD path could hold '='
+        path, key = line[:eq].strip(), line[eq + 1:].strip()
+        if path and key:
+            out[path] = key
+    return out
+
+
+def scan(src: DirSource, keys, aliases, build_date: int, max_folders: int = MAX_FOLDERS_DEFAULT,
+         forced_keys: dict | None = None) -> ScanResult:
+    """SPEC.md v1 clarification 7, including the depth <= 8 / <= max_folders folder limits. forced_keys: SD path ->
+    GAMES.DB key, the Card Manager's "Match to game..." overrides (USEREDIT.INI [MATCH], parse_match)."""
     matcher = Matcher(keys, aliases)
     folders = [Folder("", 0xFFFF)]
     entries: list[LibEntry] = []
@@ -171,7 +195,7 @@ def scan(src: DirSource, keys, aliases, build_date: int, max_folders: int = MAX_
     sysids: dict = {}
 
     def add(path, sid, fid, box):
-        e = _entry(path, sid, matcher, fid, box)
+        e = _entry(path, sid, matcher, fid, box, forced_keys)
         if sid is not None:
             products[path] = sid.product
             sysids[path] = sid

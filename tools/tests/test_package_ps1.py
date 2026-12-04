@@ -160,3 +160,19 @@ def test_unixpack_modes_and_archives(tmp_path):
         assert zi.create_system == 3 and stat.S_ISREG(zi.external_attr >> 16)
     with tarfile.open(tmp_path / "t.tar.gz") as tf:
         assert all(m.uid == 0 and m.gid == 0 for m in tf.getmembers())
+
+
+def test_the_release_files_zip_is_made_from_the_clean_export_and_summed():
+    t = _text()
+    i = t.index('$RfName = "Aether-$Version-release-files"')
+    block = t[i:t.index("$Results +=", i) + 200]
+    # the release folder, and tools/ pinned to this commit: copied from $ExportDir (git archive), never the working tree
+    assert 'Copy-Item $ReleaseDir (Join-Path $RfDir "release")' in block
+    for p in ('"tools/omsat", "tools/data"', '"online/games"', '"online/sbhelper/sbhelper.py"', '"menu/src/onterms.txt"'):
+        assert p in block, p
+    assert not re.search(r"Join-Path \$Root \"(tools|online|menu)", block), "the release files copy from the working tree"
+    assert 'UnixPack @("zip", $RfDir, $rfZip)' in block
+    assert '$Results += [pscustomobject]@{ Rid = "all"; Kind = "zip (files)"; Path = $rfZip }' in block
+    # every $Results entry goes into SHA256SUMS.txt, and the zip is added before the sums are written
+    assert t.index("$Results += [pscustomobject]@{ Rid = \"all\"; Kind = \"zip (files)\"") < t.index("$sumsPath = ")
+    assert re.search(r"\$sums = \$Results \|", t)

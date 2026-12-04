@@ -1,7 +1,8 @@
 """`python -m omsat.cardbuild CARD --gamesdb GAMES.DB --jp-titles jp_titles.json [--covers-zip ZIP]
 [--font TTF] [--no-download] [--out DIR] [--date YYYYMMDD] [--art-cache DIR] [--title-cards]
-[--folder-art PATH=IMAGE ...] [--art-prefer KEY=SOURCE ...] [--no-cheats]`
-Stand-in for Aether Card Manager until M4. Scans CARD (contract/SPEC.md v1 clarification 7) and writes LIBRARY.IDX,
+[--folder-art PATH=IMAGE ...] [--art-prefer KEY=SOURCE ...] [--keep-art] [--no-cheats]`
+A supported command-line tool, the Card Manager's card build (CardBuilder/CardRebuilder) for scripts; `python -m omsat
+rebuild` and `prepare` wrap it. Scans CARD (contract/SPEC.md v1 clarification 7) and writes LIBRARY.IDX,
 GAMES.DB (copied), ART.PAK (hero covers + folder art + JP-title bitmaps), CHEATS.PAK (the repo's, merged with the copy
 already there, SPEC §5.15), manifest.csv and report.json into --out
 (default CARD/aether). Reads the card; writes nothing outside --out (and --art-cache).
@@ -18,7 +19,10 @@ source first for product KEY, then falls back to the normal order on a miss.
 
 2026-11-23: the card's own /aether/USEREDIT.INI (Card Manager's metadata edits) is applied onto GAMES.DB, and a user
 title sets record byte 0x35 bit0 (SPEC §5.3), as the Card Manager does; a game's own BOX.TGA is its first cover source;
-a folder's BOX.TGA is its art (Satiator Rings' model)."""
+a folder's BOX.TGA is its art (Satiator Rings' model). Its [MATCH] lines ("Match to game...") force a disc's key and
+its [DISCSETS] lines (the disc-set editor) set the multi-disc sets, as the Card Manager's own builds do. --keep-art
+fills a game this build has no cover or JP title for from the card's previous ART.PAK (Save changes' merge), and keeps
+the previous pack's entry for any game or folder still on the card that this build found no art for at all."""
 from __future__ import annotations
 
 import argparse
@@ -32,10 +36,10 @@ from pathlib import Path, PurePosixPath
 
 from PIL import Image
 
-from .artpak import ArtEntry, folder_art_key, write_artpak
+from .artpak import ArtEntry, folder_art_key, merge_forward, write_artpak
 from .artsrc import RemoteArt, region_names, title_card, zip_title_stem
 from . import discsets
-from .cardscan import FsSource, scan
+from .cardscan import FsSource, parse_match, scan
 from .check import check_bytes
 from . import compat as compatmod
 from . import cheatpak as cheatpakmod
@@ -138,7 +142,7 @@ def _try_named_source(source: str, e, r, cz, remote, card: Path, fallbacks: bool
 def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, download: bool, out: Path, date: int,
           remote: RemoteArt | None = None, title_cards: bool = False, folder_art: dict | None = None,
           art_prefer: dict | None = None, compat: bool = True, cheats: bool = True,
-          dat_text: str | None = None) -> dict:
+          dat_text: str | None = None, keep_art: bool = False) -> dict:
     t0 = time.time()
     card, out = Path(card), Path(out)
     gamesdb = to_v2(gamesdb)                                      # SPEC §5.3.1: the card's copy is always version 2
@@ -147,8 +151,14 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
     per_title: list[dict] = []
     rejected: list[str] = []
     fallbacks = remote is not None or title_cards
-    res = scan(FsSource(card), [r.key for r in recs], aliases, date)
-    discsets.apply(res, date)                                     # SPEC §5.4: multi-disc sets for the lid swap
+    # the card's own USEREDIT.INI (the Card Manager's edits, CardPipeline.Run): its [MATCH] keys and its [DISCSETS]
+    # sets survive every build, as its metadata edits do below
+    ue_path = card / "aether" / "USEREDIT.INI"
+    ue_text = ue_path.read_text(encoding="utf-8", errors="replace") if ue_path.is_file() else ""
+    forced = parse_match(ue_text)
+    set_edits = discsets.parse_overrides(ue_text)
+    res = scan(FsSource(card), [r.key for r in recs], aliases, date, forced_keys=forced or None)
+    discsets.apply_edits(res, date, set_edits)                    # SPEC §5.4: multi-disc sets for the lid swap
     gamesdb, years_filled = fill_dates(gamesdb, res.dates)       # the IP.BIN year the menu shows, sortable by it
     compat_applied = 0
     compat_notes: list[str] = []
@@ -161,8 +171,7 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
             compatmod.discs_of(res.entries, res.sysids), compat_notes)
     # 2026-11-23 (Card Manager parity, SPEC §5.3 byte 0x35): the card's own USEREDIT.INI, after the IP.BIN years and
     # the compat rows, so a user's year wins; a user title sets the flag the menu shows it by
-    ue_path = card / "aether" / "USEREDIT.INI"
-    ue = usereditmod.parse(ue_path.read_text(encoding="utf-8", errors="replace")) if ue_path.is_file() else {}
+    ue = usereditmod.parse(ue_text) if ue_text else {}
     gamesdb, useredit_report = usereditmod.apply(gamesdb, ue)
     cz = CoverZip(covers_zip) if covers_zip else None
     finder = CoverFinder(recs, aliases, cz, remote, dat_text)
@@ -331,7 +340,16 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
             found += 1
 
     out.mkdir(parents=True, exist_ok=True)
-    files = {"LIBRARY.IDX": res.data, "GAMES.DB": gamesdb, "ART.PAK": write_artpak(list(entries.values()), date)}
+    art = write_artpak(list(entries.values()), date)
+    kept_from = None
+    if keep_art:
+        # a rebuild keeps the covers and JP titles an earlier build baked in (CardRebuilder.MergeArtForward): the card's
+        # own ART.PAK fills any entry this build found no hero or JP bitmap for
+        old_art = card / "aether" / "ART.PAK"
+        if old_art.is_file():
+            keep = {e.key for e in res.entries if e.key} | {folder_art_key(f.path) for f in res.folders[1:]}
+            art, kept_from = merge_forward(old_art.read_bytes(), art, date, keep_keys=keep), str(old_art)
+    files = {"LIBRARY.IDX": res.data, "GAMES.DB": gamesdb, "ART.PAK": art}
     errors = {}
     for name, data in files.items():
         (out / name).write_bytes(data)
@@ -352,6 +370,8 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
         w.writerows(manifest)
     report = {"card": str(card), "out": str(out), "scan": res.report, "years_from_ipbin": years_filled,
               "compat_applied": compat_applied, "useredit": useredit_report, "covers": cov, "jp": jp,
+              "match_overrides": len(forced), "user_disc_sets": sum(1 for x in set_edits if not x["split"]),
+              "art_kept_from": kept_from,
               "folder_art": {"found": found, "denominator": f"{len(res.folders) - 1} folders below root"},
               "art_entries": len(entries), "check_errors": errors, "seconds": round(time.time() - t0, 1)}
     if compat_notes:
@@ -401,6 +421,9 @@ def main(argv=None) -> int:
                     help="skip the loader-hint/controller compat rows (SPEC §5.3, on by default)")
     ap.add_argument("--libretro-dat", default=str(dbextra.DEFAULT_DAT),
                     help="libretro Saturn DAT for Redump-name cover lookups (fetched when missing unless --no-download; '' = none)")
+    ap.add_argument("--keep-art", action="store_true",
+                    help="keep the covers and JP titles the card's own ART.PAK already has for any game still on the "
+                         "card that this build finds none for (Save changes' merge)")
     ap.add_argument("--no-cheats", action="store_true",
                     help="do not copy CHEATS.PAK (SPEC §5.15; by default it is copied, merged with the card's copy)")
     a = ap.parse_args(argv)
@@ -423,7 +446,7 @@ def main(argv=None) -> int:
     rep = build(Path(a.card), Path(a.gamesdb).read_bytes(), jp, a.covers_zip, a.font, not a.no_download, out, a.date,
                 remote=remote, title_cards=a.title_cards, folder_art=fa, art_prefer=art_prefer,
                 compat=not a.no_compat, cheats=not a.no_cheats,
-                dat_text=_dat_text(a.libretro_dat, not a.no_download))
+                dat_text=_dat_text(a.libretro_dat, not a.no_download), keep_art=a.keep_art)
     print(json.dumps(rep, indent=2, ensure_ascii=False))
     return 1 if rep["check_errors"] else 0
 

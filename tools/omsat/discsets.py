@@ -166,3 +166,155 @@ def apply(res, build_date: int) -> int:
         e.sets = f
     res.data = write_libidx(res.entries, res.folders, res.fingerprint, build_date)
     return max(flags, default=0) >> 4
+
+
+# ---------------- the user's own sets: USEREDIT.INI [DISCSETS] (the Card Manager's disc-set editor) ----------------
+# As Core/Formats/DiscSetOverrides.cs and DiscSets.Resolve/Apply, gated by contract/fixtures/discset_edits.json in
+# both suites. One line per image, keyed by SD path:
+#   <sd path>=<n> <set name>     disc n of the set, the image that launches for that number
+#   <sd path>=<n>a <set name>    an alternate image of disc n
+#   <sd path>=0                  in no set, whatever its header says ("Split up")
+# The menu never reads the section: the card build turns it into LIBRARY.IDX's set bits and disc bytes.
+
+SECTION = "DISCSETS"
+
+
+def clean_name(name: str) -> str:
+    """A set name as the file can hold it: no '=', no control characters, trimmed."""
+    return "".join(c for c in (name or "") if c >= " " and c != "=" and c != "\x7f").strip()
+
+
+def parse_overrides(text: str) -> list[dict]:
+    """The [DISCSETS] section as a list of {"name", "split", "members": [(path, disc, alt)]}, in file order."""
+    sets: list[dict] = []
+    by_name: dict[str, dict] = {}
+    split = None
+    seen: set[str] = set()
+    inside = False
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line[0] == "#":
+            continue
+        if line[0] == "[" and line.endswith("]"):
+            inside = line[1:-1].strip() == SECTION
+            continue
+        if not inside:
+            continue
+        eq = line.rfind("=")
+        if eq <= 0:
+            continue
+        path, v = line[:eq].strip(), line[eq + 1:].strip()
+        if not path or path in seen:
+            continue                                       # an image is in one set only: the first line wins
+        seen.add(path)
+        if v == "0":
+            if split is None:
+                split = {"name": "", "split": True, "members": []}
+                sets.append(split)
+            split["members"].append((path, 0, False))
+            continue
+        sp = v.find(" ")
+        if sp < 0:
+            seen.discard(path)
+            continue
+        num, name = v[:sp], clean_name(v[sp + 1:])
+        alt = num.endswith("a")
+        if alt:
+            num = num[:-1]
+        disc = int(num) if num and num.isascii() and num.isdigit() and len(num) <= 9 else -1
+        if not name or not 1 <= disc <= 9:
+            seen.discard(path)
+            continue
+        key = "".join(c.upper() if len(c.upper()) == 1 else c for c in name)   # OrdinalIgnoreCase
+        s = by_name.get(key)
+        if s is None:
+            s = by_name[key] = {"name": name, "split": False, "members": []}
+            sets.append(s)
+        s["members"].append((path, disc, alt))
+    return sets
+
+
+def write_overrides(sets) -> str:
+    lines = []
+    for s in sets:
+        if s["split"]:
+            lines += [f"{p}=0" for p, _, _ in s["members"]]
+            continue
+        name = clean_name(s["name"])
+        if not name:
+            continue
+        lines += [f"{p}={d}{'a' if a else ''} {name}" for p, d, a in s["members"] if 1 <= d <= 9]
+    return "" if not lines else f"[{SECTION}]\n" + "".join(l + "\n" for l in lines)
+
+
+def replace_section(text: str, section_text: str) -> str:
+    """USEREDIT.INI's text with its [DISCSETS] section replaced by `section_text` ("" removes it); every other line kept."""
+    out, inside = [], False
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            inside = line[1:-1].strip() == SECTION
+        if not inside:
+            out.append(raw)
+    body = "\n".join(out).rstrip("\n")
+    body = body + "\n" if body else ""
+    if section_text:
+        body += ("\n" if body else "") + section_text
+    return body
+
+
+def resolve(items, edits=None) -> list[dict]:
+    """Every set the build writes, in LIBRARY.IDX order: {"members": [(index, disc, alt)], "user": bool}. The user's
+    sets take their images out of detection (a split image is in no set; a user set keeps its own disc numbers, and per
+    number its first non-alternate image launches, else its first one); every other image goes through `assign`."""
+    idx: dict[str, int] = {}
+    for i, it in enumerate(items):
+        idx.setdefault(it[0], i)
+    taken: set[int] = set()
+    user = []
+    for e in edits or []:
+        present = [m for m in e["members"] if m[0] in idx and idx[m[0]] not in taken]
+        for m in present:
+            taken.add(idx[m[0]])
+        if e["split"]:
+            continue
+        groups: dict[int, list] = {}
+        for m in present:
+            if 1 <= m[1] <= 9:
+                groups.setdefault(m[1], []).append(m)
+        ms = []
+        for disc, lst in groups.items():
+            lead = next((k for k, m in enumerate(lst) if not m[2]), 0)
+            ms += [(idx[m[0]], disc, k != lead) for k, m in enumerate(lst)]
+        if len({d for _, d, _ in ms}) >= 2:
+            user.append({"members": ms, "user": True})
+    rest = [i for i in range(len(items)) if i not in taken]
+    flags = assign([items[i] for i in rest])
+    detected: dict[int, dict] = {}
+    for k, i in enumerate(rest):
+        sid = flags[k] >> 4
+        if sid:
+            detected.setdefault(sid, {"members": [], "user": False})["members"].append((i, items[i][2], bool(flags[k] & FLAG_ALT)))
+    allsets = user + list(detected.values())
+    allsets.sort(key=lambda r: min(m[0] for m in r["members"]))   # stable, as C#'s OrderBy
+    return allsets[:SET_MAX]
+
+
+def apply_edits(res, build_date: int, edits=None) -> int:
+    """`apply` with the user's sets (USEREDIT.INI [DISCSETS], parse_overrides): a user set's images also take the
+    user's disc numbers (byte 0x10, what the menu swaps by) and the set's highest number (0x11). With no edits this is
+    `apply` byte for byte. Returns the set count."""
+    from .libidx import write_libidx
+    items = [(e.path, res.products.get(e.path, ""), e.disc, e.disc_total) for e in res.entries]
+    sets = resolve(items, edits)
+    for e in res.entries:
+        e.sets = 0
+    for s, r in enumerate(sets):
+        total = max(d for _, d, _ in r["members"])
+        for i, disc, alt in r["members"]:
+            e = res.entries[i]
+            e.sets = (s + 1) << 4 | (FLAG_ALT if alt else 0)
+            if r["user"]:
+                e.disc, e.disc_total = disc, total
+    res.data = write_libidx(res.entries, res.folders, res.fingerprint, build_date)
+    return len(sets)

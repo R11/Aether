@@ -130,3 +130,97 @@ def get_blob(data: bytes, e: dict, kind: str) -> bytes:
         sec, n = e["jp_sec"], e["jp_w"] // 2 * e["jp_h"]
     start = e["_data_off"] + sec * bf.SECTOR
     return data[start:start + n]
+
+
+@dataclass
+class RawArtEntry:
+    """An entry as already-encoded blobs (Core/Formats/ArtPak.cs ArtEntry): RGB555 thumb/hero, a 4bpp JP title."""
+    key: str
+    disc: int
+    square: bool
+    thumb: bytes | None
+    hero: bytes | None
+    jp_title: tuple | None          # (w, h, data)
+    manifest_row: int
+
+
+def write_artpak_raw(entries, build_date: int) -> bytes:
+    """write_artpak for blobs already encoded (ArtPak.Write, byte for byte)."""
+    ents = sorted(entries, key=lambda e: (bf.key_bytes(e.key), e.disc))
+    table_off = bf.HEADER_SIZE
+    table_size = 48 * len(ents)
+    data_off = bf.align(table_off + table_size)
+    blobs, table = bytearray(), bytearray()
+
+    def put(b: bytes) -> int:
+        sec = len(blobs) // bf.SECTOR
+        blobs.extend(b)
+        blobs.extend(b"\x00" * (bf.align(len(b)) - len(b)))
+        return sec
+
+    for e in ents:
+        lay = "square" if e.square else "tall"
+        tw, th = THUMB[lay] if e.thumb is not None else (0, 0)
+        hw, hh = HERO[lay] if e.hero is not None else (0, 0)
+        flags, crc_src, ts, hs, js, jw, jh = 0, b"", 0, 0, 0, 0, 0
+        if e.thumb is not None:
+            ts = put(e.thumb); crc_src += e.thumb; flags |= F_THUMB
+        if e.hero is not None:
+            hs = put(e.hero); crc_src += e.hero; flags |= F_HERO
+        if e.jp_title is not None:
+            jw, jh, b = e.jp_title; js = put(b); crc_src += b; flags |= F_JP
+        if e.square and (e.thumb is not None or e.hero is not None):
+            flags |= F_SQUARE
+        table += _ENT.pack(bf.key_bytes(e.key), e.disc, flags, tw, th, hw, hh, jw, jh, b"\x00" * 3,
+                           ts, hs, js, e.manifest_row, bf.crc32(crc_src))
+    h = bf.Header(magic=bf.MAGIC_ART, count=len(ents), table_off=table_off, table_size=table_size,
+                  data_off=data_off, data_size=len(blobs), build_date=build_date,
+                  table_crc=bf.crc32(bytes(table)), sections=((0, 0), (0, 0), (0, 0)))
+    head = bf.pack_header(h) + bytes(table)
+    return head + b"\x00" * (data_off - len(head)) + bytes(blobs)
+
+
+def _blob(data: bytes, e: dict, kind: str, flag: int):
+    return get_blob(data, e, kind) if e["flags"] & flag else None
+
+
+def merge_forward(old_pak: bytes, new_pak: bytes, build_date: int, keep_keys=None) -> bytes:
+    """A rebuild's ART.PAK that keeps what an earlier build baked in (Core/Card/CardRebuilder.cs MergeArtForward, byte
+    for byte): an entry of `new_pak` with no hero cover or no JP-title bitmap takes the same (key, disc) entry's from
+    `old_pak` (and its thumb when it has none); everything else is kept as built. A pack that does not read: `new_pak`.
+    keep_keys (the command line's rebuild, which has no bundled cover pack to find a cover again): an `old_pak` entry
+    whose key is in it and which `new_pak` has no entry for at all is kept too."""
+    try:
+        nd = read_artpak(new_pak)
+    except (bf.FormatError, ValueError, struct.error):
+        return new_pak
+    try:
+        od = read_artpak(old_pak)
+    except (bf.FormatError, ValueError, struct.error):
+        return new_pak
+    old_by = {}
+    for e in od:
+        old_by[(e["key"], e["disc"])] = e
+    merged = []
+    for e in nd:
+        square = bool(e["flags"] & F_SQUARE)
+        hero = _blob(new_pak, e, "hero", F_HERO)
+        thumb = _blob(new_pak, e, "thumb", F_THUMB)
+        jp = (e["jp_w"], e["jp_h"], get_blob(new_pak, e, "jp")) if e["flags"] & F_JP else None
+        oe = old_by.get((e["key"], e["disc"]))
+        if (hero is None or jp is None) and oe is not None:
+            if hero is None and (oh := _blob(old_pak, oe, "hero", F_HERO)) is not None:
+                hero, square = oh, bool(oe["flags"] & F_SQUARE)
+            if thumb is None:
+                thumb = _blob(old_pak, oe, "thumb", F_THUMB)
+            if jp is None and oe["flags"] & F_JP:
+                jp = (oe["jp_w"], oe["jp_h"], get_blob(old_pak, oe, "jp"))
+        merged.append(RawArtEntry(e["key"], e["disc"], square, thumb, hero, jp, e["manifest_row"]))
+    if keep_keys:
+        have = {(e["key"], e["disc"]) for e in nd}
+        for oe in od:
+            if oe["key"] in keep_keys and (oe["key"], oe["disc"]) not in have:
+                jp = (oe["jp_w"], oe["jp_h"], get_blob(old_pak, oe, "jp")) if oe["flags"] & F_JP else None
+                merged.append(RawArtEntry(oe["key"], oe["disc"], bool(oe["flags"] & F_SQUARE), _blob(old_pak, oe, "thumb", F_THUMB),
+                                          _blob(old_pak, oe, "hero", F_HERO), jp, oe["manifest_row"]))
+    return write_artpak_raw(merged, build_date)

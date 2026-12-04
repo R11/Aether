@@ -12,6 +12,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 - [Getting started](#getting-started): [Putting games on the card](#putting-games-on-the-card), [Supported disc images](#supported-disc-images)
 - [Aether Online (experimental)](#aether-online-experimental): [Online games](#online-games), [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Play, watch or wait your turn](#play-watch-or-wait-your-turn), [Making online discs](#making-online-discs), [Glossary](#glossary)
 - [Controls](#controls)
+- [Command line](#command-line)
 - [FAQ](#faq): [Getting started](#getting-started-1), [Card Manager](#card-manager), [On the console](#on-the-console), [Aether Online](#aether-online), [Troubleshooting](#troubleshooting)
 - [Known issues](#known-issues)
 - [Credits and licenses](#credits-and-licenses)
@@ -228,6 +229,42 @@ These are the words the online screens use; press R on one in the menu to see it
 | A+B+C+Start (in a game) | Leave the game; the host ends it for everyone |
 
 You can remap the buttons in Settings > Controls.
+
+## Command line
+
+Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
+
+**Prepare a card, or update Aether on it.** This builds the game list and covers, then installs the menu, like **Prepare SD Card for Aether**. On a card that has Aether already, your settings, saves, favourites, edits, disc sets and covers are kept. Add `--covers-zip <the Rings cover zip>` or `--art-cache <a folder>` (looks covers up online) to give new games covers.
+
+```
+python -m omsat prepare E: --release ../release
+```
+
+**Rebuild after adding games.** The console finds new games by itself; a rebuild also gives them their covers and links new multi-disc sets, like **Save changes**. Run it after you add, move, rename or remove games.
+
+```
+python -m omsat rebuild E:
+python -m omsat discset E: list                                    the multi-disc sets
+python -m omsat discset E: link "Policenauts" "Policenauts/Disc 1.cue=1" "Policenauts/Disc 2.cue=2"
+python -m omsat covers E: set "Shooters/Batsugun (Japan)/Batsugun (Japan).iso" cover.png
+```
+
+**Aether Online.** `make-online` turns your own disc images into online discs (it searches a folder for the right ones), writes them into AetherOnlineGames and updates the list of online games, `ONLINE.IDX`. `--list` shows which disc each game is made from. To add online discs you made another way, such as with R11's switchboard `mkonline.py`, copy each disc's folder into AetherOnlineGames and run `online-idx`. `gather` shows where your XBAND and NetLink discs belong, and `--apply` moves them.
+
+```
+python -m omsat make-online "D:/My Saturn images" --card E:
+python -m omsat online-idx E:
+python -m omsat gather E: --apply
+```
+
+Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The helper is set up with the Card Manager (see [Set up the helper](#set-up-the-helper)); without the Card Manager, switchboard's own installer sets up R11's helper.
+
+**Check a card.** `check` reads Aether's files on the card and says PASS or FAIL for each. `upgrade-db` rewrites an older card's GAMES.DB in the format the menu now reads.
+
+```
+python -m omsat check E:
+python -m omsat upgrade-db E:
+```
 
 ## FAQ
 

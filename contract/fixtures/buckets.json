@@ -1,0 +1,372 @@
+{
+ "about": "The online buckets (tools/omsat/buckets.py, Core/Card/OnlineBuckets.cs): retail codes, the XBAND & NetLink subfolder from a header, folder names, and the Gather list for a card whose discs (path, kind, product or null for no header, area) are empty files. expect: [from, folder, name, target, discs, why] in order.",
+ "retail": [
+  "MK-81071",
+  "GS-7114",
+  "T-30306G",
+  "T-5023H",
+  "SG-7103",
+  "HSS-0123",
+  "610-6018"
+ ],
+ "not_retail": [
+  "",
+  "   ",
+  "SG0000000",
+  "HOMEBREW",
+  "T-00000"
+ ],
+ "region": [
+  [
+   "MK-81218",
+   "J",
+   "japan"
+  ],
+  [
+   "GS-9100",
+   "U",
+   "usa"
+  ],
+  [
+   "T-30306G",
+   "JTUBKAEL",
+   "japan"
+  ],
+  [
+   "T-5023H",
+   "JTUBKAEL",
+   "usa"
+  ],
+  [
+   "MK-81057",
+   "",
+   "usa"
+  ],
+  [
+   "GS-7110",
+   "JTUBKAEL",
+   "japan"
+  ],
+  [
+   "",
+   "U",
+   "homebrew"
+  ],
+  [
+   "SG0000000",
+   "T",
+   "homebrew"
+  ],
+  [
+   null,
+   null,
+   "homebrew"
+  ]
+ ],
+ "clean_name": [
+  [
+   "!_NETLINK COUP TEST",
+   "NETLINK COUP TEST"
+  ],
+  [
+   "!_NET LINK PATCHED_!",
+   "NET LINK PATCHED"
+  ],
+  [
+   "_!",
+   "_!"
+  ],
+  [
+   "A:B?.",
+   "AB"
+  ],
+  [
+   "  Name  ",
+   "Name"
+  ]
+ ],
+ "gather": [
+  {
+   "name": "a uniform folder moves whole, a mixed one splits, a bucket's own disc stays",
+   "discs": [
+    [
+     "!_NETLINK COUP TEST/Coup 1.0/COUP.cue",
+     "none",
+     "",
+     "U"
+    ],
+    [
+     "!_NETLINK COUP TEST/Coup 2.0/game.cue",
+     "none",
+     "",
+     "JTUE"
+    ],
+    [
+     "!_NET LINK PATCHED_!/Japan/Decathlete for SegaNet (JP)/DECATHLETE.cue",
+     "xband",
+     "GS-7110",
+     "JTUBKAEL"
+    ],
+    [
+     "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue",
+     "xband",
+     "MK-81071",
+     "U"
+    ],
+    [
+     "!_NET LINK PATCHED_!/USA/BattleCubes/BattleCubes.CUE",
+     "xband",
+     "SG0000000",
+     "T"
+    ],
+    [
+     "Games/Duke Nukem 3D (USA)/Duke Nukem 3D (USA).cue",
+     "xband",
+     "MK-81071",
+     "U"
+    ],
+    [
+     "Games/Daytona USA (USA)/Daytona USA (USA).cue",
+     "none",
+     "MK-81200",
+     "U"
+    ],
+    [
+     "Online Bomb/Bomb.cue",
+     "aether_online",
+     "MK-81070",
+     "U"
+    ],
+    [
+     "XBAND & NetLink/USA/Virtual-On/VO.cue",
+     "xband",
+     "MK-81072",
+     "U"
+    ]
+   ],
+   "expect": [
+    [
+     "!_NET LINK PATCHED_!/Japan/Decathlete for SegaNet (JP)",
+     true,
+     "Decathlete for SegaNet (JP)",
+     "japan",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "!_NET LINK PATCHED_!/USA/BattleCubes",
+     true,
+     "BattleCubes",
+     "homebrew",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)",
+     true,
+     "Duke Nukem (USA)",
+     "usa",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "!_NETLINK COUP TEST",
+     true,
+     "NETLINK COUP TEST",
+     "homebrew",
+     2,
+     "in your NetLink folder; no retail product code (homebrew)"
+    ],
+    [
+     "Games/Duke Nukem 3D (USA)",
+     true,
+     "Duke Nukem 3D (USA)",
+     "usa",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "Online Bomb",
+     true,
+     "Online Bomb",
+     "aether_online",
+     1,
+     "Aether Online disc (its XBAND.BIN has the Aether payload)"
+    ]
+   ]
+  },
+  {
+   "name": "Dragon's Dream from the user's folders goes to Japan",
+   "discs": [
+    [
+     "!_NETLINK DRAGONS DREAM/Dragon's Dream (Japan).cue",
+     "none",
+     "GS-7114",
+     ""
+    ],
+    [
+     "!_NETLINK DRAGONS DREAM - T-EN/T-EN 0.6/Dragon's Dream (Japan).cue",
+     "none",
+     "GS-7114",
+     "J"
+    ],
+    [
+     "!_NETLINK DRAGONS DREAM - T-EN/OLD/0.1/Dragon's Dream (Japan).cue",
+     "none",
+     "GS-7114",
+     ""
+    ]
+   ],
+   "expect": [
+    [
+     "!_NETLINK DRAGONS DREAM",
+     true,
+     "NETLINK DRAGONS DREAM",
+     "japan",
+     1,
+     "in your NetLink folder; region from its header"
+    ],
+    [
+     "!_NETLINK DRAGONS DREAM - T-EN",
+     true,
+     "NETLINK DRAGONS DREAM - T-EN",
+     "japan",
+     2,
+     "in your NetLink folder; region from its header"
+    ]
+   ]
+  },
+  {
+   "name": "two folders of one name get two names; a loose disc gets a folder of its own",
+   "discs": [
+    [
+     "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue",
+     "xband",
+     "MK-81071",
+     "U"
+    ],
+    [
+     "!_NET LINK PATCHED_!/USA/Other/O.cue",
+     "xband",
+     "MK-81072",
+     "J"
+    ],
+    [
+     "!_NET LINK PATCHED_! V2/USA/Duke Nukem (USA)/DUKE.cue",
+     "xband",
+     "MK-81071",
+     "U"
+    ],
+    [
+     "!_NET LINK PATCHED_! V2/USA/Other/O.cue",
+     "xband",
+     "MK-81072",
+     "J"
+    ],
+    [
+     "Sega Rally (NetLink).iso",
+     "xband",
+     "MK-81215",
+     "U"
+    ],
+    [
+     "Loose/Homebrew Net.iso",
+     "none",
+     null,
+     null
+    ],
+    [
+     "Loose/Bomb B6.iso",
+     "aether_online",
+     "MK-81070",
+     "U"
+    ]
+   ],
+   "expect": [
+    [
+     "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)",
+     true,
+     "Duke Nukem (USA)",
+     "usa",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "!_NET LINK PATCHED_!/USA/Other",
+     true,
+     "Other",
+     "japan",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "!_NET LINK PATCHED_! V2/USA/Duke Nukem (USA)",
+     true,
+     "Duke Nukem (USA) (2)",
+     "usa",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "!_NET LINK PATCHED_! V2/USA/Other",
+     true,
+     "Other (2)",
+     "japan",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ],
+    [
+     "Loose/Bomb B6.iso",
+     false,
+     "Bomb B6",
+     "aether_online",
+     1,
+     "Aether Online disc (its XBAND.BIN has the Aether payload)"
+    ],
+    [
+     "Sega Rally (NetLink).iso",
+     false,
+     "Sega Rally (NetLink)",
+     "usa",
+     1,
+     "XBAND/XBAND.BIN on the disc"
+    ]
+   ]
+  },
+  {
+   "name": "a move that would not work stays, with the reason: too deep, a name the scan hides",
+   "discs": [
+    [
+     "!_NET DEEP/a/b/c/d/e/f/g.iso",
+     "xband",
+     "MK-81071",
+     "U"
+    ],
+    [
+     "!_$NET HIDDEN/h.iso",
+     "xband",
+     "MK-81072",
+     "U"
+    ]
+   ],
+   "expect": [
+    [
+     "!_$NET HIDDEN",
+     true,
+     "$NET HIDDEN",
+     "leave",
+     1,
+     "XBAND/XBAND.BIN on the disc; can't move: \"$NET HIDDEN\" is a name the card scan hides"
+    ],
+    [
+     "!_NET DEEP",
+     true,
+     "NET DEEP",
+     "leave",
+     1,
+     "XBAND/XBAND.BIN on the disc; can't move: !_NET DEEP has folders inside it that would end up more than 8 deep in XBAND & NetLink/USA/NET DEEP"
+    ]
+   ]
+  }
+ ]
+}
