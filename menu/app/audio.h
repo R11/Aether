@@ -48,6 +48,10 @@ void om_audio_chant(void);                       /* the boot animation's OM_BOOT
 void om_audio_menu_start(int music, uint32_t music_vol, int sfx);
 void om_audio_settings(int music, uint32_t music_vol, int sfx);
 void om_audio_tick(void);                        /* once per menu frame: the music's SD refill (2 KB reads) */
+/* 1: no SD command from the music (Aether Online's link has a helper reply due: an SD read lets the polled UART's
+ * 16-byte FIFO overrun, R11's integrating-a-menu.md; hardware 2026-12-03, two hangs with the music streaming); the ring
+ * (7 blocks, ~1.3 s) plays on. ONLINE.BIN sets it every frame, 0 when quiet */
+extern uint8_t om_audio_hold;
 void om_audio_tick_low(void);                    /* om_audio_tick only if the ring is under 3 blocks */
 void om_audio_vblank(void);                      /* slIntFunction: om_v2_vblank + fades, ducking, the ring monitor */
 void om_sfx(unsigned id);

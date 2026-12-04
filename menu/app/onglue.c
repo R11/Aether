@@ -17,6 +17,7 @@ void om_glue_back(om_glue *g, om_onui *u, uint32_t frame)
     g->hold = frame + g_fps * OM_GLUE_BACK_HOLD_S;
 }
 int om_glue_quiet(const om_glue *g) { return g->st == OM_GS_OFF || (g->st >= OM_GS_NAME && !g->due); }
+int om_glue_sd_hold(const om_glue *g) { return g->st != OM_GS_OFF && g->due; }
 
 /* --- ONLINE.IDX, streamed ------------------------------------------------------------------------------------- */
 static uint32_t field(char **p, int hex)

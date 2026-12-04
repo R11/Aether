@@ -1034,8 +1034,33 @@ static void invites_said(void)
     s_invited = 0;
 }
 
+/* hardware 2026-12-03 (two hangs on 6c83f56, the music streaming while a reply was due): no SD command -- the music's
+ * refill (audio.c om_audio_hold) or art's (om_art_hold) -- while a helper reply is due; when the helper answers, the
+ * hold goes. sbc's waits call tick_quiet, which reads no card (onnet.c) */
+static void sd_hold(void)
+{
+    int k, held = 0;
+    reset("GARY");
+    go_online();
+    frames(60);
+    CHECK_INT(om_glue_sd_hold(&g), 0);                             /* quiet between POLLs: the music may read */
+    s_silent = 1;                                                  /* a POLL goes unanswered: due from that frame */
+    for (k = 0; k < 120 && !g.due; k++) frames(1);
+    CHECK_INT(g.due, 1);
+    CHECK_INT(om_glue_sd_hold(&g), 1);                             /* RED before: no hold, the music read the card */
+    for (k = 0; k < 30 && g.due; k++) held += om_glue_sd_hold(&g), frames(1);
+    s_silent = 0;
+    for (k = 0; k < 120 && g.due; k++) frames(1);
+    CHECK_INT(g.due, 0);
+    CHECK_INT(om_glue_sd_hold(&g), 0);                             /* answered: the music refills again */
+    CHECK(held > 0);
+    om_glue_init(&g);
+    CHECK_INT(om_glue_sd_hold(&g), 0);                             /* offline: never held */
+}
+
 int main(void)
 {
+    sd_hold();
     invites_said();
     change_game();
     left_and_refused();

@@ -40,11 +40,10 @@ __attribute__((section(".onhdr"), used)) const om_on_hdr om_on_header = {
 uint32_t g_frames, g_fps = 60;
 void tick(void) { g_frames = om_v2_vblanks(); }
 void tick_quiet(void)
-{   /* a request waits: not a hang; a V-blank gone by, the music's ring refilled if it runs low (under 0.56 s ahead, so
-     * never on a round trip the helper answers: only a silent helper's 1 s try or the modem's AT waits) */
-    uint32_t v = om_v2_vblanks();
-    if (v != g_frames) om_audio_tick_low();
-    g_frames = v;
+{   /* a request waits: not a hang. Never an SD command here (nlc.h: "a pad read that never waits: the 16-byte FIFO
+     * overruns in ~5 ms"; hardware 2026-12-03, two hangs on 6c83f56: this refilled the music inside sbc's await, a 2 KB
+     * read of ~7 ms, up to a second on a slow card, while the helper's reply came in); the music's ring plays on */
+    g_frames = om_v2_vblanks();
     OM_HANG_BEAT();
 }
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
@@ -668,6 +667,7 @@ static void link_tick(void)
     lobby_of();
     rows_lib();
     cover_set((uint8_t)!om_glue_quiet(&s_g));
+    om_audio_hold = (uint8_t)om_glue_sd_hold(&s_g);        /* the music's refill waits for the reply (audio.h) */
 }
 static void link_pressed(uint8_t st0)
 {
@@ -694,6 +694,7 @@ static void link_shutdown(void)
     om_art_want_lib = 0;                                   /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
     om_art_hold = 0;
+    om_audio_hold = 0;
 }
 static void link_back(void) { om_glue_back(&s_g, &s_u, g_frames); }   /* back from a room's game: on our room, after
                                                                        * B Stay offline's few seconds */

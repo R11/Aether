@@ -527,10 +527,12 @@ static void mus_key_on(uint32_t fade_vb)
     if (s_music_lost) s_music_lost = 0;                        /* om_audio_music_reloaded: the ring is ours again */
 }
 
+uint8_t om_audio_hold;                                         /* audio.h */
+
 void om_audio_tick(void)
 {
     uint32_t reads = 0, budget;
-    if (!s_inited || (int32_t)(now() - s_retry_at) < 0) return;
+    if (!s_inited || om_audio_hold || (int32_t)(now() - s_retry_at) < 0) return;
     switch (s_mstate) {
     case M_WAIT_CHANT:                                         /* the music region holds the chant until it ends */
         if ((int32_t)(now() - s_chant_end) < 0) break;

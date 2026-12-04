@@ -108,6 +108,8 @@ void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32
 /* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card (a byte arriving while it
  * does would be lost: the UART is polled, its FIFO 16 bytes) */
 int om_glue_quiet(const om_glue *g);
+/* no SD command now (the music's refill included): a helper reply is due (a request went unanswered and stands) */
+int om_glue_sd_hold(const om_glue *g);
 /* the boot after a room's game (OM_ON_KEY_BACK): Online opens on our room, but first OM_GLUE_BACK_HOLD_S with
  * "B Stay offline" (u->ret): its B dials nothing and lands in the library offline */
 void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
