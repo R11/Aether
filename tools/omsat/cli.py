@@ -26,6 +26,7 @@ COMMANDS = [
     ("discset", "list, link or split multi-disc sets (USEREDIT.INI [DISCSETS]), then rebuild"),
     ("gather", "move online discs into their buckets (Aether Online, XBAND & NetLink, Online Homebrew)"),
     ("make-online", "make Aether Online discs from your own disc images (the games list's patches)"),
+    ("online-discs", "build switchboard's kit at Aether's pin and make its online discs with its own mkonline.py"),
     ("online-idx", "write /aether/ONLINE.IDX from the card's AetherOnlineGames folder"),
     ("covers", "export the card's covers to PNG files, import a folder of covers, or set one game's cover"),
     ("check", "validate Aether's card files (ART.PAK, GAMES.DB, LIBRARY.IDX, CHEATS.PAK, PERGAME.INI ...)"),
@@ -533,7 +534,7 @@ HANDLERS = {
     "prepare": cmd_prepare, "update": cmd_prepare, "rebuild": cmd_rebuild, "upgrade-db": cmd_upgrade_db,
     "discset": cmd_discset, "gather": cmd_gather, "make-online": cmd_make_online, "covers": cmd_covers,
     "online-idx": _passthrough("online_idx"), "check": lambda argv: cmd_check(argv), "cardbuild": _passthrough("cardbuild"),
-    "install": _passthrough("install"),
+    "install": _passthrough("install"), "online-discs": _passthrough("sbdiscs"),
 }
 
 

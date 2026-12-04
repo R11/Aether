@@ -271,7 +271,8 @@ function UnixPack([string[]]$ArgList) {
 # 4a. Aether-<ver>-release-files.zip: the release folder as plain files, for the command line (python -m omsat; README
 #     "Command line"), next to the Card Manager builds. tools/ is pinned to this commit (from the clean export), and
 #     what the tools read by their repo-relative paths sits at the same paths here: tools/data, online/games (the
-#     Aether Online games list and its patches), online/switchboard/helper/sbhelper.py (ONLINE.IDX's disc reader),
+#     Aether Online games list and its patches), online/switchboard and its pin online/switchboard.json (R11's switchboard
+#     as vendored: its helper reads discs for ONLINE.IDX, its mkonline.py makes them for omsat online-discs),
 #     menu/src/onterms.txt (TERMS.TXT). The buckets' folder art goes to tools/data/online_art (omsat/buckets.py).
 # =========================================================================================================
 Section "Release files (command line)"
@@ -284,10 +285,11 @@ foreach ($d in @("tools/omsat", "tools/data")) { Copy-Item (Join-Path $ExportDir
 Copy-Item (Join-Path $ExportDir "tools/pyproject.toml") (Join-Path $RfDir "tools/pyproject.toml")
 New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "tools/data/online_art") | Out-Null
 Copy-Item (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Online/Art/*.png") (Join-Path $RfDir "tools/data/online_art")
-New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "online/switchboard/helper"), (Join-Path $RfDir "menu/src") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "online"), (Join-Path $RfDir "menu/src") | Out-Null
 Copy-Item (Join-Path $ExportDir "online/games") (Join-Path $RfDir "online/games") -Recurse -Force
 Remove-Item (Join-Path $RfDir "online/games/README.md") -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $ExportDir "online/switchboard/helper/sbhelper.py") (Join-Path $RfDir "online/switchboard/helper/sbhelper.py")
+Copy-Item (Join-Path $ExportDir "online/switchboard") (Join-Path $RfDir "online/switchboard") -Recurse -Force
+Copy-Item (Join-Path $ExportDir "online/switchboard.json") (Join-Path $RfDir "online/switchboard.json")
 Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/src/onterms.txt")
 Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $RfDir "LICENSES") -Recurse -Force
 Copy-Item $NoticePath (Join-Path $RfDir "NOTICE.txt")
@@ -297,7 +299,8 @@ Aether $Version release files (build $Build, commit $Sha)
 release/   Aether's files: autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
            the compat tables, CHEATS.PAK, GAMES.DB and jp_titles.json
 tools/     the command line (Python 3.10 or later, with Pillow: pip install Pillow), pinned to this build
-online/    the Aether Online games list and its patches (patches only: no game data)
+online/    the Aether Online games list and its patches (patches only: no game data), and R11's switchboard
+           as Aether pins it (switchboard/: its helper and the mkonline.py that makes its online discs)
 
 Run the commands from the tools folder. E: is the SD card (on a Mac or Linux, its folder):
 

@@ -1,0 +1,36 @@
+"""omsat.sbdiscs and the mkpatches gate: Aether Online discs are switchboard's own, made by its mkonline.py at the pin,
+and a patch is made only from such a disc."""
+import hashlib
+import json
+
+import pytest
+
+from omsat import mkpatches, sbdiscs
+
+
+def test_every_aether_game_is_a_switchboard_disc_at_the_pin():
+    games = json.loads((sbdiscs.ROOT / "online" / "games" / "aether_online_games.json").read_text(encoding="utf-8"))
+    for g in games["games"]:
+        e = sbdiscs.entry_by_match(g["match_id"])
+        assert e is not None and e["method"] == g["mode"], g["title"]
+        assert g["build"]["name"] == "%s at switchboard %s" % (e["disc"], sbdiscs.sbvendor.short()), g["title"]
+        assert g["build"]["disc_track01_md5"] == e["track01_md5"], g["title"]
+
+
+def test_the_list_names_every_disc_and_the_image_it_needs():
+    lines = sbdiscs.listing()
+    assert any(ln.startswith("SBDHL ") and "AC673CD7" in ln and "cf92e7e4283e4b00a74855d5ec98a35f" in ln for ln in lines)
+    assert not any(ln.startswith(("SBLOBBY", "SBLINK")) for ln in lines)
+
+
+def test_mkpatches_takes_only_the_pinned_disc(monkeypatch):
+    e = sbdiscs.entry_of("SBDHL")
+    monkeypatch.setattr(mkpatches, "read_disc", lambda cue: (int(e["match_id"], 16), e["disc_title"]))
+    other = b"not switchboard's Track 01"
+    with pytest.raises(mkpatches.PatchError, match="not SBDHL's at switchboard"):
+        mkpatches.switchboard_disc("x.cue", other)
+    monkeypatch.setattr(mkpatches.hashlib, "md5", lambda b=b"": type("H", (), {"hexdigest": lambda s: e["track01_md5"]})())
+    assert mkpatches.switchboard_disc("x.cue", other)["disc"] == "SBDHL"
+    monkeypatch.setattr(mkpatches, "read_disc", lambda cue: (0x12345678, "X"))
+    with pytest.raises(mkpatches.PatchError, match="not in switchboard's games.json"):
+        mkpatches.switchboard_disc("x.cue", other)

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "revision": 202612040359,
+  "revision": 202612041235,
   "switchboard": "6218c4e",
   "games": [
     {
@@ -48,7 +48,8 @@
         }
       ],
       "build": {
-        "name": "SBBOMB at switchboard 7855031",
+        "name": "SBBOMB at switchboard 6218c4e",
+        "disc_track01_md5": "fd048903d4226c8cab6deea26ac5c51b",
         "track01_md5": "fd048903d4226c8cab6deea26ac5c51b"
       }
     },
@@ -79,7 +80,8 @@
         }
       ],
       "build": {
-        "name": "SBKER4 at switchboard 7855031",
+        "name": "SBKER4 at switchboard 6218c4e",
+        "disc_track01_md5": "f6fd647090fc92ca8af88fc68215d020",
         "track01_md5": "3eba3b8a4f0fe50c698cb21920f43c1f"
       },
       "patches": [
@@ -126,19 +128,20 @@
         }
       ],
       "build": {
-        "name": "SBDHL at switchboard becbe1f",
-        "track01_md5": "2a8a4bd24bcd3fc7b34f6fe64fcab7ab"
+        "name": "SBDHL at switchboard 6218c4e",
+        "disc_track01_md5": "2fbdd81a8c502d664b18965b49408984",
+        "track01_md5": "bdf80fbc180cb1c7e1759a912d3fa63e"
       },
       "patches": [
         {
           "url": "patches/die-hard-arcade-2p.bps",
-          "patch_crc32": "C957B47C",
+          "patch_crc32": "E537CA85",
           "source": {
             "crc32": "838D0A5E",
             "size": 66081792
           },
           "target": {
-            "crc32": "9B11D7B8",
+            "crc32": "83A8BD1C",
             "size": 68685456
           },
           "file": "Die Hard Arcade 2P (USA) (Track 01).bin"
@@ -172,19 +175,20 @@
         }
       ],
       "build": {
-        "name": "SBWH4 at switchboard becbe1f",
-        "track01_md5": "43473d25cab7a7e1a6e06b9d77b010bd"
+        "name": "SBWH4 at switchboard 6218c4e",
+        "disc_track01_md5": "bb16cab98cbbfc0bb480532f93b80d41",
+        "track01_md5": "0cf9a68d47503a52e802b5b6d9b5dbd4"
       },
       "patches": [
         {
           "url": "patches/winter-heat-4p.bps",
-          "patch_crc32": "949F1F59",
+          "patch_crc32": "0739C86A",
           "source": {
             "crc32": "5414BE52",
             "size": 57442896
           },
           "target": {
-            "crc32": "AD56A7EC",
+            "crc32": "18B9235C",
             "size": 60051264
           },
           "file": "Winter Heat 4P (USA) (Track 01).bin"
@@ -218,7 +222,8 @@
         }
       ],
       "build": {
-        "name": "SBGG2 at switchboard 7855031",
+        "name": "SBGG2 at switchboard 6218c4e",
+        "disc_track01_md5": "492a249086fe4ace792c5e039c80a996",
         "track01_md5": "5052be9b454596278ce8445712db9570"
       },
       "patches": [
@@ -264,7 +269,8 @@
         }
       ],
       "build": {
-        "name": "SBWC2 at switchboard 7855031",
+        "name": "SBWC2 at switchboard 6218c4e",
+        "disc_track01_md5": "ba82a357cc890e5b242a24eb9e9a3f7c",
         "track01_md5": "f77e2ba14279f4f74fa11fa6f9bdc7d0"
       },
       "patches": [
@@ -310,7 +316,8 @@
         }
       ],
       "build": {
-        "name": "SBTDD3 at switchboard 7855031",
+        "name": "SBTDD3 at switchboard 6218c4e",
+        "disc_track01_md5": "23550717b49d458dd8408e2448508b38",
         "track01_md5": "ccb6200fd8aa9b5da3d59f24ad27ec50"
       },
       "patches": [

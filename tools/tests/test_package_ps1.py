@@ -168,7 +168,7 @@ def test_the_release_files_zip_is_made_from_the_clean_export_and_summed():
     block = t[i:t.index("$Results +=", i) + 200]
     # the release folder, and tools/ pinned to this commit: copied from $ExportDir (git archive), never the working tree
     assert 'Copy-Item $ReleaseDir (Join-Path $RfDir "release")' in block
-    for p in ('"tools/omsat", "tools/data"', '"online/games"', '"online/switchboard/helper/sbhelper.py"', '"menu/src/onterms.txt"'):
+    for p in ('"tools/omsat", "tools/data"', '"online/games"', '"online/switchboard"', '"online/switchboard.json"', '"online/switchboard/helper/sbhelper.py"', '"menu/src/onterms.txt"'):
         assert p in block, p
     assert not re.search(r"Join-Path \$Root \"(tools|online|menu)", block), "the release files copy from the working tree"
     assert 'UnixPack @("zip", $RfDir, $rfZip)' in block

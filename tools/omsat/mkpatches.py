@@ -2,13 +2,14 @@
 Card Manager's "Make Aether Online discs from my images" applies (manager/.../Online/OnlinePatcher.cs, Bps.cs), and the
 game's `patches` entry in online/games/aether_online_games.json.
 
-    python -m omsat.mkpatches make --title "DIE HARD XBAND H8" --base RETAIL.cue --built BUILT.cue \\
+    python -m omsat.mkpatches make --title "DIE HARD ARCADE 2P" --base RETAIL.cue --built OUT/online/SBDHL/SBDHL.cue \\
         --dat redump.dat [--dat tosec.dat] [--scrub --disc-out DIR] [--json ...] [--patches ...]
     python -m omsat.mkpatches check [--json ...] [--patches ...]     every listed patch against its file
     python -m omsat.mkpatches stamp [--switchboard COMMIT]             a new revision (after a hand edit); move the pin
     python -m omsat.mkpatches apply SOURCE PATCH OUT                   Bps.cs's rules, in Python
 
-make:
+make (--built: a disc switchboard made, python -m omsat.sbdiscs make: its Track 01 must be the one the vendored
+switchboard's games.json lists for its match id, so every patch makes switchboard's own disc):
 1. Both cues are read as tracks (a single-file image is cut where Redump cuts: a track starts at its INDEX 00, else 01).
    The tracks after Track 01 must be the retail image's, byte for byte: the Card Manager copies the user's own.
 2. With --dat, every retail track must be one game's in a Redump DAT (size and CRC32); the entry's `base` records the
@@ -36,6 +37,8 @@ import time
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
+
+from . import sbdiscs, sbvendor
 
 ROOT = Path(__file__).resolve().parents[2]
 JSON = ROOT / "online" / "games" / "aether_online_games.json"
@@ -545,6 +548,23 @@ def read_disc(cue: Path):
     return mod.read_disc(str(cue))
 
 
+def switchboard_disc(cue: Path, track01: bytes) -> dict:
+    """The pinned switchboard games.json's entry for the built disc: its match id there, and its Track 01 exactly the
+    one listed (the disc mkonline.py makes at the pin), else PatchError."""
+    got = read_disc(cue)
+    if not got:
+        raise PatchError("%s has no switchboard payload (no match id)" % cue)
+    mid = "%08X" % got[0]
+    e = sbdiscs.entry_by_match(mid)
+    if e is None:
+        raise PatchError("%s: match id %s is not in switchboard's games.json at %s" % (cue, mid, sbvendor.short()))
+    md5 = hashlib.md5(track01).hexdigest()
+    if md5 != e.get("track01_md5"):
+        raise PatchError("%s: Track 01 %s is not %s's at switchboard %s (%s): make it with python -m omsat.sbdiscs make"
+                         % (cue, md5, e["disc"], sbvendor.short(), e.get("track01_md5")))
+    return e
+
+
 def slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
 
@@ -634,6 +654,8 @@ def make(a) -> int:
         if t["size"] != b["size"] or track_crc(t) != c:
             raise PatchError("Track %02d of the built disc is not the retail image's" % t["no"])
     source, target = read_track(base[0]), read_track(built[0])
+    sb = switchboard_disc(a.built, target)
+    print("built    %s: %s at switchboard %s, Track 01 %s" % (a.built, sb["disc"], sbvendor.short(), sb["track01_md5"]))
 
     info = {}
     if a.dat:
@@ -695,7 +717,8 @@ def make(a) -> int:
     game["patches"] = [p for p in game.get("patches", []) if p["source"]["crc32"] != entry["source"]["crc32"]] + [entry]
     for b in game.get("base", []):
         b.update(info)
-    game.setdefault("build", {})["track01_md5"] = hashlib.md5(target).hexdigest()
+    game["build"] = {"name": "%s at switchboard %s" % (sb["disc"], sbvendor.short()), "disc_track01_md5": sb["track01_md5"],
+                     "track01_md5": hashlib.md5(target).hexdigest()}
     save_json(a.json, doc)
     print("%-24s match %s  source %s %d B (%s)  target %s %d B  patch %s %d B  round trip OK"
           % (game["title"], mid, entry["source"]["crc32"], len(source), info.get("redump", "no DAT"),
