@@ -17,7 +17,20 @@ using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Online;
 
-public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, string DiscTitle, string Method, int Seats, int MinPlayers, int PerSaturn);
+// Track01Md5: the made disc's Track 01 md5 with switchboard's default front; Track01Md5Aether (schema 2): with FRONT=aether,
+// null when that front was not built or the manifest is schema 1 (not published: never a match).
+public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, string DiscTitle, string Method, int Seats, int MinPlayers, int PerSaturn,
+                                     string? Track01Md5 = null, string? Track01Md5Aether = null)
+{
+    /// <summary>The front a made disc with this Track 01 md5 is ("switchboard" or "aether"); null when it is neither
+    /// (an aether md5 the manifest does not give is never a match). tools/omsat/sbmanifest.py front_of the same.</summary>
+    public string? FrontOf(string md5)
+    {
+        if (Track01Md5 != null && string.Equals(md5, Track01Md5, StringComparison.OrdinalIgnoreCase)) return "switchboard";
+        if (Track01Md5Aether != null && string.Equals(md5, Track01Md5Aether, StringComparison.OrdinalIgnoreCase)) return "aether";
+        return null;
+    }
+}
 
 public sealed record SwitchboardManifest
 {
@@ -90,16 +103,20 @@ public sealed record SwitchboardManifest
     public static SwitchboardManifest Embedded => EmbeddedOnce.Value;
 
     static string? Str(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    static string? Md5(JsonElement e, string n) => Str(e, n) is { Length: 32 } m && m.All(Uri.IsHexDigit) ? m.ToLowerInvariant() : null;
     static int? Int(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : null;
 
-    /// <summary>Schema 1; a disc that does not read is left out. Null for another schema or a body that does not read.</summary>
+    /// <summary>The schemas read: 1, and 2 (each disc's track01_md5_aether added, switchboard PR #23).</summary>
+    public static readonly IReadOnlySet<int> Schemas = new HashSet<int> { 1, 2 };
+
+    /// <summary>Schema 1 or 2; a disc that does not read is left out. Null for another schema or a body that does not read.</summary>
     public static SwitchboardManifest? Parse(string json)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || Int(root, "schema") != 1) return null;
+            if (root.ValueKind != JsonValueKind.Object || Int(root, "schema") is not { } schema || !Schemas.Contains(schema)) return null;
             if (!root.TryGetProperty("discs", out var discs) || discs.ValueKind != JsonValueKind.Array) return null;
             var list = new List<SwitchboardDisc>();
             foreach (var d in discs.EnumerateArray())
@@ -107,7 +124,8 @@ public sealed record SwitchboardManifest
                 if (d.ValueKind != JsonValueKind.Object || Str(d, "disc") is not { } disc || Str(d, "match_id") is not { Length: 8 } id
                     || !uint.TryParse(id, System.Globalization.NumberStyles.HexNumber, null, out uint mid)) continue;
                 int seats = Int(d, "seats") ?? 0, min = Int(d, "min_players") ?? 0, per = Int(d, "players_per_saturn") ?? 0;
-                list.Add(new SwitchboardDisc(disc, mid, Str(d, "name") ?? disc, Str(d, "disc_title") ?? "", Str(d, "method") ?? "none", seats, min, per));
+                list.Add(new SwitchboardDisc(disc, mid, Str(d, "name") ?? disc, Str(d, "disc_title") ?? "", Str(d, "method") ?? "none", seats, min, per,
+                                             Md5(d, "track01_md5"), schema >= 2 ? Md5(d, "track01_md5_aether") : null));
             }
             return new SwitchboardManifest { Discs = list };
         }

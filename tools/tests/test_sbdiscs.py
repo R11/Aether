@@ -34,3 +34,20 @@ def test_mkpatches_takes_only_the_pinned_disc(monkeypatch):
     monkeypatch.setattr(mkpatches, "read_disc", lambda cue: (0x12345678, "X"))
     with pytest.raises(mkpatches.PatchError, match="not in switchboard's games.json"):
         mkpatches.switchboard_disc("x.cue", other)
+
+
+def test_mkpatches_takes_a_FRONT_aether_disc_only_by_its_published_md5(monkeypatch):
+    e = dict(sbdiscs.entry_of("SBDHL"), track01_md5_aether="ab42f98501f67351d09cd8b17352f906")
+    monkeypatch.setattr(sbdiscs, "entry_by_match", lambda mid: e)
+    monkeypatch.setattr(mkpatches, "read_disc", lambda cue: (int(e["match_id"], 16), e["disc_title"]))
+    md5 = {"v": e["track01_md5_aether"]}
+    monkeypatch.setattr(mkpatches.hashlib, "md5", lambda b=b"": type("H", (), {"hexdigest": lambda s: md5["v"]})())
+    got = mkpatches.switchboard_disc("x.cue", b"t1")
+    assert (got["front"], got["built_md5"]) == ("aether", e["track01_md5_aether"])
+    md5["v"] = e["track01_md5"]
+    got = mkpatches.switchboard_disc("x.cue", b"t1")
+    assert (got["front"], got["built_md5"]) == ("switchboard", e["track01_md5"])
+    e["track01_md5_aether"] = None                       # not published: never a pass
+    md5["v"] = "ab42f98501f67351d09cd8b17352f906"
+    with pytest.raises(mkpatches.PatchError, match="not SBDHL's at switchboard"):
+        mkpatches.switchboard_disc("x.cue", b"t1")

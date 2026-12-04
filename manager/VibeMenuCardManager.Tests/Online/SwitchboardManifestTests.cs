@@ -99,9 +99,53 @@ public class SwitchboardManifestTests
     }
 
     [Fact]
+    public void Schema_1_reads_with_no_aether_md5()
+    {
+        var d = SwitchboardManifest.Parse("""
+            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"AC673CD7","name":"D","disc_title":"D","method":"lockstep","seats":2,"min_players":2,"players_per_saturn":1,
+                                  "track01_md5":"2FBDD81A8C502D664B18965B49408984","track01_md5_aether":"ab42f98501f67351d09cd8b17352f906"}]}
+            """)!.Discs.Single();
+        Assert.Equal(("2fbdd81a8c502d664b18965b49408984", null), (d.Track01Md5, d.Track01Md5Aether));   // schema 1 has no aether md5
+        Assert.Equal("switchboard", d.FrontOf("2fbdd81a8c502d664b18965b49408984"));
+        Assert.Null(d.FrontOf("ab42f98501f67351d09cd8b17352f906"));
+        Assert.All(SwitchboardManifest.Embedded.Discs, x => Assert.Null(x.Track01Md5Aether));      // the pin's file is schema 1
+        Assert.All(SwitchboardManifest.Embedded.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
+    }
+
+    [Fact]
+    public void Schema_2_gives_each_disc_its_FRONT_aether_md5_and_an_absent_one_is_never_a_match()
+    {
+        var m = SwitchboardManifest.Parse("""
+            {"schema":2,"switchboard":{"version":"261204","commit":"672e9c0"},"discs":[
+              {"disc":"SBDHL","match_id":"AC673CD7","name":"D","disc_title":"D","method":"lockstep","seats":2,"min_players":2,"players_per_saturn":1,
+               "track01_md5":"4ba5756164abb5ec76b5134e475f79e9","track01_md5_aether":"ab42f98501f67351d09cd8b17352f906"},
+              {"disc":"SBWH4","match_id":"AF77040D","name":"W","disc_title":"W","method":"lockstep","seats":4,"min_players":2,"players_per_saturn":1,
+               "track01_md5":"ae80404b37c2f8cb59278c320d390b80","track01_md5_aether":null},
+              {"disc":"SBGH","match_id":"E7558C56","name":"G","disc_title":"G","method":"lockstep","seats":4,"min_players":2,"players_per_saturn":1,
+               "track01_md5":"0db3fe9b2d4212b7bc7a32af03f19624"}]}
+            """)!;
+        Assert.Equal(3, m.Playable().Count);
+        var dh = m.Discs.Single(d => d.Disc == "SBDHL");
+        Assert.Equal(("4ba5756164abb5ec76b5134e475f79e9", "ab42f98501f67351d09cd8b17352f906"), (dh.Track01Md5, dh.Track01Md5Aether));
+        Assert.Equal("aether", dh.FrontOf("AB42F98501F67351D09CD8B17352F906"));
+        Assert.Equal("switchboard", dh.FrontOf("4ba5756164abb5ec76b5134e475f79e9"));
+        Assert.Null(dh.FrontOf("00000000000000000000000000000000"));
+        foreach (var d in m.Discs.Where(d => d.Disc != "SBDHL"))                                 // null or left out: not published
+        {
+            Assert.Null(d.Track01Md5Aether);
+            Assert.Null(d.FrontOf("ab42f98501f67351d09cd8b17352f906"));
+            Assert.Equal("switchboard", d.FrontOf(d.Track01Md5!));
+        }
+    }
+
+    [Fact]
     public void A_manifest_of_another_schema_or_that_does_not_read_is_not_taken()
     {
-        Assert.Null(SwitchboardManifest.Parse("""{"schema":2,"discs":[]}"""));
+        Assert.Null(SwitchboardManifest.Parse("""{"schema":3,"discs":[]}"""));
+        Assert.Null(SwitchboardManifest.Parse("""{"schema":0,"discs":[]}"""));
+        Assert.Null(SwitchboardManifest.Parse("""{"discs":[]}"""));
+        Assert.Null(SwitchboardManifest.Parse("""{"schema":"2","discs":[]}"""));
+        Assert.NotNull(SwitchboardManifest.Parse("""{"schema":2,"discs":[]}"""));
         Assert.Null(SwitchboardManifest.Parse("<html>404</html>"));
         Assert.Empty(SwitchboardManifest.Parse("""{"schema":1,"discs":[{"disc":"X","match_id":"nothex!!"}]}""")!.Discs);
     }

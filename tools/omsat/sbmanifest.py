@@ -41,13 +41,42 @@ def pin_of(games: dict) -> str:
     return games.get("switchboard") or PIN
 
 
+# the games.json schemas read (SwitchboardManifest.Schemas): 2 adds each disc's track01_md5_aether (switchboard PR #23)
+SCHEMAS = (1, 2)
+
+
+class SchemaError(ValueError):
+    pass
+
+
+def taken(manifest: dict) -> dict:
+    """The manifest when its schema is one read here, else SchemaError (the Card Manager's Parse gives null)."""
+    if not isinstance(manifest, dict) or manifest.get("schema") not in SCHEMAS or isinstance(manifest.get("schema"), bool):
+        raise SchemaError("switchboard games.json schema %r: this reads %s" % (
+            manifest.get("schema") if isinstance(manifest, dict) else None, " and ".join(map(str, SCHEMAS))))
+    return manifest
+
+
+def front_of(disc: dict, md5: str) -> str | None:
+    """The front a made disc with this Track 01 md5 is: "switchboard" (track01_md5) or "aether" (track01_md5_aether,
+    schema 2); None for neither. An aether md5 the manifest does not give (schema 1, or null: that front not built) is
+    never a match (SwitchboardDisc.FrontOf the same)."""
+    md5 = (md5 or "").lower()
+    if disc.get("track01_md5") and md5 == disc["track01_md5"].lower():
+        return "switchboard"
+    if disc.get("track01_md5_aether") and md5 == disc["track01_md5_aether"].lower():
+        return "aether"
+    return None
+
+
 def manifest_for(games: dict) -> dict:
-    """The manifest at the list's pin: the kept copy for PIN, else fetched from switchboard."""
+    """The manifest at the list's pin: the kept copy for PIN, else fetched from switchboard; SchemaError for a schema
+    not read here."""
     pin = pin_of(games)
     if pin == PIN:
-        return json.loads(KEPT.read_text(encoding="utf-8"))
+        return taken(json.loads(KEPT.read_text(encoding="utf-8")))
     with urllib.request.urlopen(url_for(pin), timeout=30) as r:
-        return json.loads(r.read())
+        return taken(json.loads(r.read()))
 
 # Aether's own lockstep ports: Aether's discs, not switchboard's, so not in its manifest (match id -> title)
 OWN_PORTS: dict[str, str] = {}   # none since 03609c2: switchboard makes all four of Aether's ports
@@ -84,7 +113,12 @@ def main(argv=None) -> int:
     ap.add_argument("cmd", choices=("check",))
     ap.parse_args(argv)
     games = json.loads(GAMES.read_text(encoding="utf-8"))
-    problems, notes = check(games, manifest_for(games))
+    try:
+        manifest = manifest_for(games)
+    except SchemaError as e:
+        print("PROBLEM: %s" % e)
+        return 1
+    problems, notes = check(games, manifest)
     for n in notes:
         print("note: " + n)
     for p in problems:

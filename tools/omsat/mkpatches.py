@@ -38,7 +38,7 @@ import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 
-from . import sbdiscs, sbvendor
+from . import sbdiscs, sbmanifest, sbvendor
 
 ROOT = Path(__file__).resolve().parents[2]
 JSON = ROOT / "online" / "games" / "aether_online_games.json"
@@ -559,10 +559,12 @@ def switchboard_disc(cue: Path, track01: bytes) -> dict:
     if e is None:
         raise PatchError("%s: match id %s is not in switchboard's games.json at %s" % (cue, mid, sbvendor.short()))
     md5 = hashlib.md5(track01).hexdigest()
-    if md5 != e.get("track01_md5"):
-        raise PatchError("%s: Track 01 %s is not %s's at switchboard %s (%s): make it with python -m omsat.sbdiscs make"
-                         % (cue, md5, e["disc"], sbvendor.short(), e.get("track01_md5")))
-    return e
+    front = sbmanifest.front_of(e, md5)        # the default front's or (schema 2) FRONT=aether's; an absent md5 never
+    if front is None:
+        raise PatchError("%s: Track 01 %s is not %s's at switchboard %s (%s%s): make it with python -m omsat.sbdiscs make"
+                         % (cue, md5, e["disc"], sbvendor.short(), e.get("track01_md5"),
+                            ", FRONT=aether %s" % e["track01_md5_aether"] if e.get("track01_md5_aether") else ""))
+    return dict(e, front=front, built_md5=e["track01_md5_aether"] if front == "aether" else e["track01_md5"])
 
 
 def slug(title: str) -> str:
@@ -655,7 +657,8 @@ def make(a) -> int:
             raise PatchError("Track %02d of the built disc is not the retail image's" % t["no"])
     source, target = read_track(base[0]), read_track(built[0])
     sb = switchboard_disc(a.built, target)
-    print("built    %s: %s at switchboard %s, Track 01 %s" % (a.built, sb["disc"], sbvendor.short(), sb["track01_md5"]))
+    print("built    %s: %s at switchboard %s (%s front), Track 01 %s" % (a.built, sb["disc"], sbvendor.short(), sb["front"],
+                                                                     sb["built_md5"]))
 
     info = {}
     if a.dat:
@@ -717,8 +720,9 @@ def make(a) -> int:
     game["patches"] = [p for p in game.get("patches", []) if p["source"]["crc32"] != entry["source"]["crc32"]] + [entry]
     for b in game.get("base", []):
         b.update(info)
-    game["build"] = {"name": "%s at switchboard %s" % (sb["disc"], sbvendor.short()), "disc_track01_md5": sb["track01_md5"],
-                     "track01_md5": hashlib.md5(target).hexdigest()}
+    game["build"] = {"name": "%s at switchboard %s%s" % (sb["disc"], sbvendor.short(),
+                                                          ", FRONT=aether" if sb["front"] == "aether" else ""),
+                     "disc_track01_md5": sb["built_md5"], "track01_md5": hashlib.md5(target).hexdigest()}
     save_json(a.json, doc)
     print("%-24s match %s  source %s %d B (%s)  target %s %d B  patch %s %d B  round trip OK"
           % (game["title"], mid, entry["source"]["crc32"], len(source), info.get("redump", "no DAT"),

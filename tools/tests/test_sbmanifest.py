@@ -51,3 +51,40 @@ def test_the_pin_is_the_card_managers():
 def test_the_kept_copy_is_the_vendored_games_json():
     assert S.KEPT == S.ROOT / "online" / "switchboard" / "games.json"
     assert S.PIN == S.sbvendor.pin()["commit"][:7]
+
+
+def test_schema_1_and_2_are_read_and_another_is_refused(monkeypatch):
+    assert S.taken({"schema": 1, "discs": []}) == {"schema": 1, "discs": []}
+    assert S.taken({"schema": 2, "discs": []}) == {"schema": 2, "discs": []}
+    for bad in ({"schema": 3, "discs": []}, {"discs": []}, {"schema": "2", "discs": []}, {"schema": True}, []):
+        try:
+            S.taken(bad)
+        except S.SchemaError:
+            continue
+        raise AssertionError(bad)
+
+    class Body:
+        def __init__(self, url): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"schema":3,"discs":[]}'
+
+    monkeypatch.setattr(S.urllib.request, "urlopen", lambda url, timeout=0: Body(url))
+    try:
+        S.manifest_for({"switchboard": "abcdef1"})
+    except S.SchemaError as e:
+        assert "schema 3" in str(e)
+    else:
+        raise AssertionError("schema 3 taken")
+
+
+def test_front_of_tells_the_two_fronts_and_an_absent_aether_md5_never_matches():
+    two = {"track01_md5": "4ba5756164abb5ec76b5134e475f79e9", "track01_md5_aether": "ab42f98501f67351d09cd8b17352f906"}
+    assert S.front_of(two, "4ba5756164abb5ec76b5134e475f79e9") == "switchboard"
+    assert S.front_of(two, "AB42F98501F67351D09CD8B17352F906") == "aether"
+    assert S.front_of(two, "0" * 32) is None
+    for unpublished in ({"track01_md5": "4ba5756164abb5ec76b5134e475f79e9", "track01_md5_aether": None},
+                        {"track01_md5": "4ba5756164abb5ec76b5134e475f79e9"}):
+        assert S.front_of(unpublished, "ab42f98501f67351d09cd8b17352f906") is None
+        assert S.front_of(unpublished, None) is None
+        assert S.front_of(unpublished, "") is None
