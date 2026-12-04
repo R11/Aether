@@ -87,7 +87,7 @@ public static partial class OnlineIndex
     public static string Display(string name) => RegionRe().Replace(name, "").Trim(' ');
 
     /// <summary>Track 01's file beside the cue when it is MODE1/2352, else null (sbhelper _cue_track1).</summary>
-    static string? Track1(string cue)
+    internal static string? Track1(string cue)
     {
         string text;
         try { text = File.ReadAllText(cue, Encoding.Latin1); }
@@ -186,7 +186,7 @@ public static partial class OnlineIndex
     }
 
     /// <summary>Python's Windows path order (sorted Path objects): component by component, each case-folded.</summary>
-    static int ComparePaths(string[] a, string[] b)
+    internal static int ComparePaths(string[] a, string[] b)
     {
         for (int i = 0; i < Math.Min(a.Length, b.Length); i++)
         {

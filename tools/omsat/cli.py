@@ -2,7 +2,7 @@
 type. `python -m omsat --help` lists the commands; `python -m omsat <command> --help` explains one.
 
 The card commands work on a card folder (a mounted SD card, or a copy of one) and write only what the Card Manager
-would: /autoboot.iso and /aether/ for prepare/update; /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,ONLINE.IDX,TERMS.TXT} for
+would: /autoboot.iso and /aether/ for prepare/update; /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,ONLINE.IDX,ONLINE.MAN,TERMS.TXT} for
 rebuild; the game folders only for gather --apply, make-online and covers import. They ask no questions.
 """
 from __future__ import annotations
@@ -28,6 +28,7 @@ COMMANDS = [
     ("make-online", "make Aether Online discs from your own disc images (the games list's patches)"),
     ("online-discs", "build switchboard's kit at Aether's pin and make its online discs with its own mkonline.py"),
     ("online-idx", "write /aether/ONLINE.IDX from the card's AetherOnlineGames folder"),
+    ("online-man", "write the card's ONLINE.MAN (its switchboard discs' Track 01 md5s, for switchboard's lab mode)"),
     ("covers", "export the card's covers to PNG files, import a folder of covers, or set one game's cover"),
     ("check", "validate Aether's card files (ART.PAK, GAMES.DB, LIBRARY.IDX, CHEATS.PAK, PERGAME.INI ...)"),
     ("cardbuild", "the card build on its own: LIBRARY.IDX, GAMES.DB, ART.PAK and CHEATS.PAK into a folder"),
@@ -533,7 +534,7 @@ def _passthrough(mod: str):
 HANDLERS = {
     "prepare": cmd_prepare, "update": cmd_prepare, "rebuild": cmd_rebuild, "upgrade-db": cmd_upgrade_db,
     "discset": cmd_discset, "gather": cmd_gather, "make-online": cmd_make_online, "covers": cmd_covers,
-    "online-idx": _passthrough("online_idx"), "check": lambda argv: cmd_check(argv), "cardbuild": _passthrough("cardbuild"),
+    "online-idx": _passthrough("online_idx"), "online-man": _passthrough("onlineman"), "check": lambda argv: cmd_check(argv), "cardbuild": _passthrough("cardbuild"),
     "install": _passthrough("install"), "online-discs": _passthrough("sbdiscs"),
 }
 

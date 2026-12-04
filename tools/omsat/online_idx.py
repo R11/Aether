@@ -17,6 +17,9 @@ when there is none or it equals the title. Every disc gets its line, whole: the 
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
 
     python -m omsat.online_idx <card root> [--dry-run] [--games aether_online_games.json]
+
+/aether/ONLINE.MAN (omsat.onlineman: the same discs' Track 01 md5s, for R11's lab mode) is written with it; a refused
+manifest is an error here (exit 1), ONLINE.IDX still written.
 """
 from __future__ import annotations
 
@@ -151,6 +154,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {out} ({len(text)} B)")
         terms = a.card / "aether" / TERMS_NAME          # the help terms ONLINE.BIN reads (menu/src/onterms.h)
         terms.write_bytes(TERMS_SRC.read_bytes())
+        from . import onlineman, sbmanifest            # the lab's manifest of the same discs (/aether/ONLINE.MAN)
+        try:
+            man = onlineman.write(a.card, log=lambda s: print("note: " + s))
+        except (onlineman.ManifestError, sbmanifest.SchemaError) as e:
+            print(f"error: {onlineman.NAME} not written: {e}", file=sys.stderr)
+            return 1
+        if man is not None:
+            print(f"wrote {onlineman.path_of(a.card)} ({len(man)} B)")
     return 0
 
 

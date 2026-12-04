@@ -8,7 +8,8 @@ builds, its mkonline.py (the disc) and its mkmanifest.py (the disc's games.json 
         kit makes the bytes that games.json lists.
     python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--lib DIR] [--work DIR]
         switchboard's mkonline.py DISC SOURCE OUT for each (OUT/online/<DISC>/), then mkmanifest.py's entry for it,
-        checked against the pinned games.json: the same match id and the same Track 01 md5, or it is refused.
+        checked against the pinned games.json: the same match id and the same Track 01 md5, or it is refused. Then
+        OUT's ONLINE.MAN (omsat.onlineman): /ONLINE.MAN for OUT as a switchboard-front card (no /aether).
     python -m omsat.sbdiscs list
         the discs the pin makes, with the image each needs (mkonline.py list) and its games.json match id
 
@@ -28,7 +29,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import sbmanifest, sbvendor
+from . import onlineman, sbmanifest, sbvendor
 
 ROOT = sbvendor.ROOT
 VENDORED = sbvendor.VENDORED
@@ -202,6 +203,13 @@ def main(argv=None) -> int:
                     raise DiscError("%s: give DISC=SOURCE.cue" % j)
                 jobs.append((disc.upper(), Path(src)))
             make(jobs, a.out, a.lib, a.work)
+            # OUT as a card: /ONLINE.MAN (or /aether/ONLINE.MAN on an Aether card)
+            man = onlineman.write(a.out, log=lambda s: print("note: " + s))
+            if man is not None:
+                print("wrote %s (%d B)" % (onlineman.path_of(a.out), len(man)))
+    except (onlineman.ManifestError, sbmanifest.SchemaError) as e:
+        print("error: ONLINE.MAN not written: %s" % e)
+        return 1
     except (DiscError, sbvendor.VendorError) as e:
         print("error: %s" % e)
         return 1

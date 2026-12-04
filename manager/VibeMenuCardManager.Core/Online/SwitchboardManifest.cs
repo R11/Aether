@@ -44,6 +44,8 @@ public sealed record SwitchboardManifest
     public const string ResourceName = "switchboard_games.json";
 
     public required IReadOnlyList<SwitchboardDisc> Discs { get; init; }
+    /// <summary>The games.json schema it was read as (1 or 2): ONLINE.MAN's games_json_schema.</summary>
+    public int Schema { get; init; } = 1;
 
     static readonly Lazy<SwitchboardManifest> EmbeddedOnce = new(() =>
     {
@@ -127,7 +129,7 @@ public sealed record SwitchboardManifest
                 list.Add(new SwitchboardDisc(disc, mid, Str(d, "name") ?? disc, Str(d, "disc_title") ?? "", Str(d, "method") ?? "none", seats, min, per,
                                              Md5(d, "track01_md5"), schema >= 2 ? Md5(d, "track01_md5_aether") : null));
             }
-            return new SwitchboardManifest { Discs = list };
+            return new SwitchboardManifest { Discs = list, Schema = schema };
         }
         catch (JsonException) { return null; }
     }

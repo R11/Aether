@@ -396,7 +396,8 @@ public class OnlineIndexTests
         Skip.If(p == null, "python is not on this machine");
         string outp = p!.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
         p.WaitForExit();
-        Assert.True(p.ExitCode == 0, outp);
+        // ONLINE.IDX is written; its ONLINE.MAN is refused (exit 1): no fake disc's Track 01 is the pin's (OnlineManifestTests)
+        Assert.True(p.ExitCode == 1 && outp.Contains("ONLINE.MAN not written: no disc's Track 01", StringComparison.Ordinal), outp);
         var py = File.ReadAllBytes(Idx(card));
         Assert.Equal(OnlineIndex.Terms, File.ReadAllBytes(Path.Combine(card, "aether", "TERMS.TXT")));   // its terms too
         File.Delete(Idx(card));

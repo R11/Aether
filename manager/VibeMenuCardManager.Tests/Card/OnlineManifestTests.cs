@@ -1,0 +1,157 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// /aether/ONLINE.MAN (OnlineManifest, tools/omsat/onlineman.py's port): the card's switchboard discs for R11's lab mode.
+// CliParityTests.Online_man_is_byte_identical_to_omsats holds the two writers to the same bytes.
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using VibeMenuCardManager.Core.Card;
+using VibeMenuCardManager.Core.Online;
+
+namespace VibeMenuCardManager.Tests.Card;
+
+public class OnlineManifestTests
+{
+    static readonly DateTime Now = new(2026, 12, 4, 17, 23, 32, DateTimeKind.Utc);
+
+    static string NewCard(TempCard t)
+    {
+        Directory.CreateDirectory(Path.Combine(t.Dir, "aether"));
+        return t.Dir;
+    }
+
+    static string Online(string card, string folder) => Path.Combine(card, OnlineIndex.Folder, folder);
+    static string T1(string folder, string stem) => Path.Combine(folder, stem + " SWITCHBOARD (Track 01).bin");
+    static string Md5(string p) => Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(p)));
+
+    /// <summary>A schema-2 games.json: (disc, match id, track01_md5, track01_md5_aether or null).</summary>
+    static SwitchboardManifest Games(params (string Disc, string Id, string Md5, string? Aether)[] discs) =>
+        SwitchboardManifest.Parse(JsonSerializer.Serialize(new
+        {
+            schema = 2,
+            discs = discs.Select(d => new { disc = d.Disc, match_id = d.Id, track01_md5 = d.Md5, track01_md5_aether = d.Aether }),
+        }))!;
+
+    static JsonElement Parsed(string card, SwitchboardManifest g) =>
+        JsonDocument.Parse(OnlineManifest.Build(card, Now, g, "0.3-abc1234", "6218c4e")!).RootElement;
+
+    [Fact]
+    public void Fields_are_in_order_sorted_by_disc_with_the_md5_of_the_file_on_the_card()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string bomb = Online(card, "Saturn Bomberman"), link = Online(card, "Link Test"), gh = Online(card, "Guardian Heroes");
+        OnlineDiscFixture.Make(bomb, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(link, "SBLINK", 0x4C4E4B54, "LINK TEST");
+        OnlineDiscFixture.Make(gh, "GH", 0xE7558C56, "GUARDIAN HEROES");
+        var g = Games(("SBLINK", "4c4e4b54", Md5(T1(link, "SBLINK")), null), ("SBBOMB", "885D2558", Md5(T1(bomb, "SBBOMB")), null),
+                      ("SBGH", "E7558C56", new string('f', 32), null));        // not the card's: the card's is written
+        var m = Parsed(card, g);
+        Assert.Equal(["format", "front", "aether_build", "switchboard_commit", "games_json_schema", "written", "discs"],
+                     m.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(1, m.GetProperty("format").GetInt32());
+        Assert.Equal("switchboard", m.GetProperty("front").GetString());
+        Assert.Equal(2, m.GetProperty("games_json_schema").GetInt32());
+        Assert.Equal("2026-12-04T17:23:32Z", m.GetProperty("written").GetString());
+        Assert.Equal(["SBBOMB", "SBGH", "SBLINK"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
+        var d1 = m.GetProperty("discs")[1];
+        Assert.Equal("E7558C56", d1.GetProperty("match_id").GetString());
+        Assert.Equal("/AetherOnlineGames/Guardian Heroes/GH.cue", d1.GetProperty("cue").GetString());
+        Assert.Equal("/AetherOnlineGames/Guardian Heroes/GH SWITCHBOARD (Track 01).bin", d1.GetProperty("track01").GetString());
+        Assert.Equal(Md5(T1(gh, "GH")), d1.GetProperty("track01_md5").GetString());
+        var raw = OnlineManifest.Build(card, Now, g, "x", "y")!;
+        Assert.DoesNotContain((byte)'\n', raw);
+        Assert.DoesNotContain(": ", Encoding.ASCII.GetString(raw));
+        // read at write time: change the file, the manifest follows
+        File.AppendAllText(T1(gh, "GH"), "\0");
+        Assert.Equal(Md5(T1(gh, "GH")), Parsed(card, g).GetProperty("discs")[1].GetProperty("track01_md5").GetString());
+    }
+
+    [Fact]
+    public void The_front_is_the_one_every_known_disc_agrees_on()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string a = Online(card, "A"), b = Online(card, "B");
+        OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(b, "SBLINK", 0x4C4E4B54, "LINK TEST");
+        string ma = Md5(T1(a, "SBBOMB")), mb = Md5(T1(b, "SBLINK")), z = new('0', 32), o = new('1', 32);
+        Assert.Equal("aether", Parsed(card, Games(("SBBOMB", "885D2558", z, ma), ("SBLINK", "4C4E4B54", o, mb))).GetProperty("front").GetString());
+        Assert.Equal("switchboard", Parsed(card, Games(("SBBOMB", "885D2558", ma, null), ("SBLINK", "4C4E4B54", mb, null))).GetProperty("front").GetString());
+        Assert.Equal("aether", Parsed(card, Games(("SBBOMB", "885D2558", z, null), ("SBLINK", "4C4E4B54", o, mb))).GetProperty("front").GetString());
+        Assert.Contains("different fronts", Assert.Throws<OnlineManifestException>(
+            () => Parsed(card, Games(("SBBOMB", "885D2558", ma, null), ("SBLINK", "4C4E4B54", o, mb)))).Message);
+        Assert.Contains("no disc's Track 01", Assert.Throws<OnlineManifestException>(
+            () => Parsed(card, Games(("SBBOMB", "885D2558", z, null), ("SBLINK", "4C4E4B54", o, null)))).Message);
+    }
+
+    [Fact]
+    public void Over_4096_bytes_is_refused_and_an_older_file_removed()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        var entries = new List<(string, string, string, string?)>();
+        for (int k = 0; k < 20; k++)
+        {
+            uint id = 0x10000000u + (uint)k;
+            string f = Online(card, $"A Rather Long Online Game Folder Name {k:00}");
+            OnlineDiscFixture.Make(f, $"D{k:00}", id, $"GAME {k}");
+            entries.Add(($"SBD{k:00}", id.ToString("X8"), Md5(T1(f, $"D{k:00}")), null));
+        }
+        string man = Path.Combine(card, "aether", OnlineManifest.Name);
+        File.WriteAllText(man, "{}");
+        Assert.Contains("over the 4096", Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, Games([.. entries]))).Message);
+        Assert.False(File.Exists(man));
+        Assert.True(OnlineManifest.Write(card, null, Now, Games([.. entries.Take(5)]))!.Length <= OnlineManifest.Max);
+        Assert.True(File.Exists(man));
+    }
+
+    [Fact]
+    public void A_disc_not_at_the_pin_is_left_out_and_no_discs_removes_the_file()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string man = Path.Combine(card, "aether", OnlineManifest.Name);
+        File.WriteAllText(man, "{}");
+        Assert.Null(OnlineManifest.Write(card, null, Now, Games()));
+        Assert.False(File.Exists(man));
+        string a = Online(card, "A");
+        OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(Online(card, "Mine"), "MINE", 0x12345678, "MY OWN PORT");
+        var notes = new List<string>();
+        var m = JsonDocument.Parse(OnlineManifest.Build(card, Now, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")), null)), "v", "c", notes)!).RootElement;
+        Assert.Equal(["SBBOMB"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
+        Assert.Contains(notes, n => n.Contains("12345678", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_non_ascii_path_is_refused()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string a = Online(card, "Bomberman é");
+        OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        Assert.Contains("ASCII", Assert.Throws<OnlineManifestException>(() => Parsed(card, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")), null)))).Message);
+    }
+
+    [Fact]
+    public void The_aether_build_comes_from_the_cards_autoboot_iso()
+    {
+        using var t = new TempCard();
+        string iso = Path.Combine(t.Dir, "autoboot.iso");
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0junk Aether 0.3 007dafb-dirty 2026-11-30\0"));
+        Assert.Equal("0.3-007dafb", OnlineManifest.BuildOfIso(iso));
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0Aether 0.3 dev\0"));
+        Assert.Equal("0.3-dev", OnlineManifest.BuildOfIso(iso));
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0nothing\0"));
+        Assert.Null(OnlineManifest.BuildOfIso(iso));
+        Assert.StartsWith(VibeMenuCardManager.Core.About.Credits.Version + "-", OnlineManifest.AetherBuildOf(t.Dir));
+    }
+
+    [Fact]
+    public void The_shipped_pin_reads_its_schema()
+    {
+        Assert.Contains(SwitchboardManifest.Embedded.Schema, SwitchboardManifest.Schemas);
+        using var doc = JsonDocument.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")));
+        Assert.Equal(doc.RootElement.GetProperty("schema").GetInt32(), SwitchboardManifest.Embedded.Schema);
+    }
+}

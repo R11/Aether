@@ -904,6 +904,29 @@ public static class CardEditSession
                 undo.Add(() => { try { File.WriteAllBytes(host, prev); } catch (IOException) { } });
                 report.Steps.Add(OnlineIndex.Name + " removed (no online discs)");
             }
+            // the same discs' manifest for switchboard's lab mode (OnlineManifest): a refusal removes an older one
+            // (never a manifest of discs no longer there) and is reported, never failing the save
+            byte[]? man = null;
+            string? manRefused = null;
+            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow); }
+            catch (OnlineManifestException e) { manRefused = e.Message; }
+            if (man != null)
+            {
+                WriteTracked(OnlineManifest.SdPath, man);
+                report.Steps.Add(OnlineManifest.Name);
+            }
+            else
+            {
+                if (!fs.Absent(OnlineManifest.SdPath))
+                {
+                    string host = fs.Host(OnlineManifest.SdPath);
+                    byte[] prev = File.ReadAllBytes(host);
+                    fs.Delete(OnlineManifest.SdPath);
+                    undo.Add(() => { try { File.WriteAllBytes(host, prev); } catch (IOException) { } });
+                    if (manRefused == null) report.Steps.Add(OnlineManifest.Name + " removed (no switchboard discs)");
+                }
+                if (manRefused != null) report.Steps.Add($"{OnlineManifest.Name} not written: {manRefused}");
+            }
 
             // the moves are final: the journal goes last (a failure to remove it undoes the whole save, never leaving
             // a journal that would move a finished organize back)

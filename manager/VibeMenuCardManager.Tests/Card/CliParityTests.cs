@@ -80,6 +80,40 @@ public class CliParityTests
     }
 
     [Fact]
+    public void Online_man_is_byte_identical_to_omsats()
+    {
+        var f = Fixture("online_man.json");
+        var now = DateTime.ParseExact(f.GetProperty("written").GetString()!, "yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture,
+                                      System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+        string commit = f.GetProperty("commit").GetString()!;
+        foreach (var c in f.GetProperty("cases").EnumerateArray())
+        {
+            string name = c.GetProperty("name").GetString()!;
+            using var t = new TempCard();
+            foreach (var file in c.GetProperty("files").EnumerateObject())
+            {
+                string p = Path.Combine(t.Dir, file.Name.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+                if (file.Value.TryGetProperty("text", out var text)) File.WriteAllBytes(p, System.Text.Encoding.ASCII.GetBytes(text.GetString()!));
+                else
+                {
+                    using var z = new System.IO.Compression.ZLibStream(new MemoryStream(Convert.FromBase64String(file.Value.GetProperty("zlib_b64").GetString()!)),
+                                                                        System.IO.Compression.CompressionMode.Decompress);
+                    using var o = File.Create(p);
+                    z.CopyTo(o);
+                }
+            }
+            Directory.CreateDirectory(Path.Combine(t.Dir, "aether"));
+            var manifest = Core.Online.SwitchboardManifest.Parse(c.GetProperty("games_json").GetRawText())!;
+            var want = c.GetProperty("expect");
+            if (want.ValueKind == JsonValueKind.Null)
+                Assert.Throws<OnlineManifestException>(() => OnlineManifest.Build(t.Dir, now, manifest, commit: commit));
+            else
+                Assert.True(want.GetString() == System.Text.Encoding.ASCII.GetString(OnlineManifest.Build(t.Dir, now, manifest, commit: commit)!), name);
+        }
+    }
+
+    [Fact]
     public void A_disc_image_reads_as_the_same_tracks_and_the_made_cue_is_the_same()
     {
         foreach (var c in Fixture("source_images.json").GetProperty("cases").EnumerateArray())

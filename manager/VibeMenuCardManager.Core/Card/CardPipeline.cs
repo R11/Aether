@@ -170,6 +170,10 @@ public static class CardPipeline
             try { online = OnlineIndex.Write(card, confirmedIdentity, p.OnlineGames); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
             { inst.Warnings.Add($"/{CardPaths.Folder}/{OnlineIndex.Name} was not written ({e.Message}): the menu's Online rooms list no games until the next build"); }
+            // the same discs' manifest for switchboard's lab mode (OnlineManifest); a refusal is a warning too
+            try { OnlineManifest.Write(card, confirmedIdentity); }
+            catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
+            { inst.Warnings.Add($"{OnlineManifest.SdPath} was not written: {e.Message}"); }
             string target = ReleaseAssembler.BuildOf(R("autoboot.iso")).Build is string nb ? Update.AppVersion.Parse(nb) ?? About.Credits.Version : About.Credits.Version;
             return new PipelineReport(build, inst, CardMigrations.Run(card, installed, target, migrations), folder, online);
         }
