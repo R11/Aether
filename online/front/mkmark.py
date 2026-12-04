@@ -212,7 +212,7 @@ def main():
     (HERE / "aether_mark.h").write_text("\n".join(h) + "\n", newline="\n")
 
     c = ["/* aether_mark.c - made by mkmark.py from assets/logo/aether_big_master.png, Montserrat and Noto Sans JP",
-         " * (SIL OFL 1.1, see CREDITS.md); do not edit. */", "", '#include "aether_mark.h"', ""]
+         " * (SIL OFL 1.1: its text is LICENSES/OFL-1.1.txt in Aether, aether/OFL.txt in switchboard's copy); do not edit. */", "", '#include "aether_mark.h"', ""]
     total, ents = 0, {}
     for n, im, y in imgs:
         w8, hh, data, ent = quantize(im, y)

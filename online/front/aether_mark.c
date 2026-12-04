@@ -1,5 +1,5 @@
 /* aether_mark.c - made by mkmark.py from assets/logo/aether_big_master.png, Montserrat and Noto Sans JP
- * (SIL OFL 1.1, see CREDITS.md); do not edit. */
+ * (SIL OFL 1.1: its text is LICENSES/OFL-1.1.txt in Aether, aether/OFL.txt in switchboard's copy); do not edit. */
 
 #include "aether_mark.h"
 
