@@ -58,7 +58,6 @@ COLD_OS = frozenset({
     "menu/src/loader.c", "menu/src/pergame.c", "menu/src/gameid.c",
     # the overlays' key handling runs once per key press, never per frame (docs/ledger.md)
     "menu/src/overlay.c",
-    "menu/src/onroom.c",    # Aether Online's room model, ONLINE.BIN's (ON_MENU_KEEP): once a press or a ROOM read
     "menu/src/handoff.c",   # M6 Task 19 reclaim: built once per launch (menu/app/launch.c, already cold)
     "menu/src/sdwrite.c",   # once per save (and the diagnostics stress page), never per frame
     # the slot picker and ACTIVE.TXT (once per launch / picker key / selection change), and the planner's
@@ -654,14 +653,10 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
 ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
-                         "onart.c"})
-# the room model (menu/src/onroom.c, run once a press or a ROOM read, never per frame) lives in the resident menu, -Os
-# (COLD_OS), for ONLINE.BIN's 52 KB: the overlay calls the menu's copy (--just-symbols); the menu keeps what the
-# overlay calls (nm -u of its objects; a new call that is not listed fails ONLINE.BIN's link, it never runs stale)
-ON_MENU_KEEP = ("_om_room_find", "_om_room_host", "_om_room_in_room", "_om_room_init", "_om_room_invite",
-                "_om_room_join", "_om_room_leave", "_om_room_move_seat", "_om_room_players", "_om_room_set_ready",
-                "_om_room_start", "_om_room_take_seat", "_om_room_to_watching", "_om_room_unwait", "_om_room_wait",
-                "_om_room_watch")
+                         "onart.c", "onroom.c"})
+# menu functions only the overlay calls (--just-symbols): the menu keeps them (a new call that is not listed fails
+# ONLINE.BIN's link, it never runs stale)
+ON_MENU_KEEP = ()
 ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
 ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, the menu's text and quads)
 
