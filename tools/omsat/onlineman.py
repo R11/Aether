@@ -14,7 +14,9 @@ One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most
     front               "aether" or "switchboard", the front the discs were built with (below)
     aether_build        <version>-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
                         gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
-    switchboard_commit  the pin (sbvendor.short); games_json_schema: the pinned games.json's schema
+    switchboard_commit  the commit the pinned games.json says its discs were built from (its "switchboard" "commit",
+                        what lab mode's gate compares it with); the pin (sbvendor.short) when it names none.
+                        games_json_schema: the pinned games.json's schema
     written             UTC, yyyy-mm-ddThh:mm:ssZ
     discs               each {"disc","match_id","track01","track01_md5"}, sorted by disc (then track01 path): every
                         disc read_disc reads whose match id the pinned games.json lists (SBLINK included; SBLOBBY has
@@ -22,7 +24,8 @@ One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most
                         on the card now, never games.json's. A disc whose match id is not at the pin is left out.
 
 front: each disc's Track 01 md5 is looked up with sbmanifest.front_of. Discs it does not know (a Track 01 neither front
-made at the pin) go in with their real md5 and do not vote; every known disc must say the same front, else nothing is
+made at the pin) go in with their real md5 and do not vote, nor does a disc both fronts make alike (games.json gives it
+the same md5 twice: SBLINK; a card of only such discs says "switchboard"); every known disc must say the same front, else nothing is
 written. No known disc at all is refused too (any front would be a guess).
 
 Refused (ManifestError, nothing written): fronts that disagree or none known, a path that is not printable ASCII, or a
@@ -231,10 +234,20 @@ def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -
             continue
         tp = _card_path(card, Path(t1))         # refused before anything is cached
         md5 = cache.md5(tp, Path(t1))
-        out.append({"disc": e["disc"], "match_id": mid, "track01": tp, "track01_md5": md5, "_front": sbmanifest.front_of(e, md5)})
+        front = sbmanifest.front_of(e, md5)
+        same = front is not None and (e.get("track01_md5") or "").lower() == (e.get("track01_md5_aether") or "").lower()
+        out.append({"disc": e["disc"], "match_id": mid, "track01": tp, "track01_md5": md5,
+                    "_front": None if same else front, "_either": same})
     # by disc, then Track 01 path (component by component, case-folded: OnlineIndex.ComparePaths)
     out.sort(key=lambda d: (d["disc"], [c.lower() for c in d["track01"].split("/")]))
     return out
+
+
+def built_from(manifest: dict) -> str | None:
+    """The commit games.json says its discs were built from (its own commit is the one after: it cannot name itself)."""
+    sb = manifest.get("switchboard")
+    c = sb.get("commit") if isinstance(sb, dict) else None
+    return c if isinstance(c, str) and re.fullmatch(r"[0-9a-f]{7,40}", c) else None
 
 
 def front_of(found: list[dict]) -> str:
@@ -244,6 +257,8 @@ def front_of(found: list[dict]) -> str:
         ae = ", ".join(d["disc"] for d in found if d["_front"] == "aether")
         raise ManifestError("the discs were built with different fronts (switchboard: %s; aether: %s): make them again "
                             "with one" % (sw, ae))
+    if not known and any(d.get("_either") for d in found):
+        return "switchboard"        # only discs both fronts make alike (SBLINK): either front's md5 is theirs
     if not known:
         raise ManifestError("no disc's Track 01 is one switchboard's games.json at %s lists (%s): make them again at the "
                             "pin" % (sbvendor.short(), ", ".join(d["disc"] for d in found)))
@@ -263,7 +278,7 @@ def build(card: Path, now: datetime | None = None, manifest: dict | None = None,
         "format": FORMAT,
         "front": front_of(found),
         "aether_build": aether or aether_build(card),
-        "switchboard_commit": commit or sbvendor.short(),
+        "switchboard_commit": commit or built_from(manifest) or sbvendor.short(),
         "games_json_schema": manifest["schema"],
         "written": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "discs": [{k: d[k] for k in ("disc", "match_id", "track01", "track01_md5")} for d in found],

@@ -7,14 +7,15 @@
 // One compact JSON object (no spaces, no newline), printable-ASCII paths, at most Max bytes:
 //     {"format":1,"front":..,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
 // front: "aether" or "switchboard", the front the discs were built with; aether_build: <version>-<commit> from the card's
-// /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the pin
-// (SwitchboardManifest.Commit) and games_json_schema its games.json's; written: UTC yyyy-MM-ddTHH:mm:ssZ. discs: each
+// /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
+// the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
+// with; the pin, SwitchboardManifest.Commit, when it names none) and games_json_schema its games.json's; written: UTC yyyy-MM-ddTHH:mm:ssZ. discs: each
 // {"disc","match_id","track01","track01_md5"}, sorted by disc (then track01 path): every AetherOnlineGames disc
 // ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the root; track01_md5 is
 // the md5 of the file on the card now, never games.json's.
 //
 // front: each Track 01 md5 through SwitchboardDisc.FrontOf. A disc it does not know goes in with its real md5 and does
-// not vote; every known disc must say the same front. Refused (OnlineManifestException, nothing written): fronts that
+// not vote, nor does one both fronts make alike (the same md5 twice: SBLINK; only such discs: "switchboard"); every known disc must say the same front. Refused (OnlineManifestException, nothing written): fronts that
 // disagree or none known, a path that is not printable ASCII, a file over Max bytes (the disc forwards only that much,
 // else status 13). A refusal, or no such discs, removes an older file, so the lab never checks discs no longer there.
 // An ONLINE.MAN that differs only in "written" is left as it is (python -m omsat online-man always writes it).
@@ -70,7 +71,7 @@ public static partial class OnlineManifest
     public static string AetherBuildOf(string card) =>
         BuildOfIso(Path.Combine(card, "autoboot.iso")) ?? $"{About.Credits.Version}-{Update.BuildInfo.Running().Commit ?? "dev"}";
 
-    sealed record Found(string Disc, string MatchId, string Track01, string Md5, string? Front, string[] Parts);
+    sealed record Found(string Disc, string MatchId, string Track01, string Md5, string? Front, string[] Parts, bool Either = false);
 
     static string CardPath(string full, string p)
     {
@@ -181,7 +182,10 @@ public static partial class OnlineManifest
             if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;
             string tp = CardPath(full, t1);         // refused before anything is cached
             string md5 = cache.Md5(tp, t1);
-            o.Add(new Found(e.Disc, mid, tp, md5, e.FrontOf(md5), tp.Split('/')));
+            // a disc both fronts make alike (the same md5 twice: SBLINK) does not vote
+            string? front = e.FrontOf(md5);
+            bool either = front != null && string.Equals(e.Track01Md5, e.Track01Md5Aether, StringComparison.OrdinalIgnoreCase);
+            o.Add(new Found(e.Disc, mid, tp, md5, either ? null : front, tp.Split('/'), either));
         }
         // by disc, then Track 01 path (component by component, case-folded), as onlineman.py sorts
         o.Sort((a, b) => string.CompareOrdinal(a.Disc, b.Disc) is int c && c != 0 ? c : OnlineIndex.ComparePaths(a.Parts, b.Parts));
@@ -195,6 +199,7 @@ public static partial class OnlineManifest
             throw new OnlineManifestException(
                 $"the discs were built with different fronts (switchboard: {string.Join(", ", found.Where(d => d.Front == "switchboard").Select(d => d.Disc))}; " +
                 $"aether: {string.Join(", ", found.Where(d => d.Front == "aether").Select(d => d.Disc))}): make them again with one");
+        if (known.Count == 0 && found.Any(d => d.Either)) return "switchboard";     // only discs both fronts make alike
         if (known.Count == 0)
             throw new OnlineManifestException(
                 $"no disc's Track 01 is one switchboard's games.json at {SwitchboardManifest.Commit} lists ({string.Join(", ", found.Select(d => d.Disc))}): make them again at the pin");
@@ -205,7 +210,7 @@ public static partial class OnlineManifest
     static string J(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     /// <summary>The file's bytes; null when the card has no switchboard discs. OnlineManifestException when refused.
-    /// manifest: the pinned games.json (SwitchboardManifest.Embedded); commit: its pin (SwitchboardManifest.Commit); cache: the
+    /// manifest: the pinned games.json (SwitchboardManifest.Embedded); commit: what switchboard_commit says (default: the manifest's BuiltFrom, else SwitchboardManifest.Commit); cache: the
     /// md5s of unchanged Track 01s (none: every one is read).</summary>
     public static byte[]? Build(string card, DateTime nowUtc, SwitchboardManifest? manifest = null, string? aetherBuild = null,
                                 string? commit = null, List<string>? notes = null, Md5Cache? cache = null)
@@ -218,7 +223,7 @@ public static partial class OnlineManifest
         sb.Append("{\"format\":").Append(Format.ToString(CultureInfo.InvariantCulture))
           .Append(",\"front\":").Append(J(FrontOf(found)))
           .Append(",\"aether_build\":").Append(J(aetherBuild ?? AetherBuildOf(full)))
-          .Append(",\"switchboard_commit\":").Append(J(commit ?? SwitchboardManifest.Commit))
+          .Append(",\"switchboard_commit\":").Append(J(commit ?? manifest.BuiltFrom ?? SwitchboardManifest.Commit))
           .Append(",\"games_json_schema\":").Append(manifest.Schema.ToString(CultureInfo.InvariantCulture))
           .Append(",\"written\":").Append(J(nowUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)))
           .Append(",\"discs\":[");

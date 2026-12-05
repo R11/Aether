@@ -35,6 +35,38 @@ public class OnlineManifestTests
         JsonDocument.Parse(OnlineManifest.Build(card, Now, g, "0.3-abc1234", "6218c4e")!).RootElement;
 
     [Fact]
+    public void A_disc_both_fronts_make_alike_does_not_vote()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string link = Online(card, "Link Test"), bomb = Online(card, "Saturn Bomberman");
+        OnlineDiscFixture.Make(link, "SBLINK", 0x4C4E4B54, "LINK TEST");
+        OnlineDiscFixture.Make(bomb, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        string l = Md5(T1(link, "SBLINK")), b = Md5(T1(bomb, "SBBOMB")), z = new string('0', 32);
+        string Front(SwitchboardManifest g) => Parsed(card, g).GetProperty("front").GetString()!;
+        Assert.Equal("aether", Front(Games(("SBLINK", "4C4E4B54", l, l), ("SBBOMB", "885D2558", z, b))));
+        Assert.Equal("switchboard", Front(Games(("SBLINK", "4C4E4B54", l, l), ("SBBOMB", "885D2558", b, z))));
+        Assert.Equal("switchboard", Front(Games(("SBLINK", "4C4E4B54", l, l))));                 // only discs alike in both
+        Assert.Equal("aether", Front(Games(("SBLINK", "4C4E4B54", new string('1', 32), l))));    // differing md5s: it votes
+    }
+
+    [Fact]
+    public void Switchboard_commit_is_the_one_games_json_says_its_discs_were_built_from()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string link = Online(card, "Link Test");
+        OnlineDiscFixture.Make(link, "SBLINK", 0x4C4E4B54, "LINK TEST");
+        string md5 = Md5(T1(link, "SBLINK"));
+        string Commit(string sb) => JsonDocument.Parse(OnlineManifest.Build(card, Now, SwitchboardManifest.Parse(
+            "{\"schema\":2,\"switchboard\":" + sb + ",\"discs\":[{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01_md5\":\"" + md5 + "\"}]}"),
+            "x")!).RootElement.GetProperty("switchboard_commit").GetString()!;
+        Assert.Equal("224742d", Commit("""{"version":"261204","commit":"224742d"}"""));     // lab mode's gate compares the two
+        foreach (var bad in new[] { "{}", """{"commit":null}""", """{"commit":"not hex"}""", "\"224742d\"" })
+            Assert.Equal(SwitchboardManifest.Commit, Commit(bad));                         // none named: the pin
+    }
+
+    [Fact]
     public void Fields_are_in_order_sorted_by_disc_with_the_md5_of_the_file_on_the_card()
     {
         using var t = new TempCard();

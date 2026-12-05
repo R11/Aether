@@ -57,6 +57,36 @@ def test_the_fixture_card_gives_the_same_bytes_as_the_card_manager(tmp_path):
             assert onlineman.build(card, now, c["games_json"], commit=f["commit"]).decode("ascii") == c["expect"], c["name"]
 
 
+def test_switchboard_commit_is_the_one_games_json_says_its_discs_were_built_from(tmp_path):
+    """lab mode's gate compares it with games.json's "switchboard" "commit", which is the commit before the pin."""
+    card = aether_card(tmp_path)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "Link Test", "SBLINK", 0x4C4E4B54, "LINK TEST")
+    g = games(("SBLINK", "4C4E4B54", md5(t1(on / "Link Test", "SBLINK")), None))
+    g["switchboard"] = {"version": "261204", "commit": "224742d"}
+    assert json.loads(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == "224742d"
+    for bad in ({}, {"commit": None}, {"commit": "not hex"}, "224742d"):
+        g["switchboard"] = bad
+        assert json.loads(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == onlineman.sbvendor.short()
+
+
+def test_a_disc_both_fronts_make_alike_does_not_vote(tmp_path):
+    """SBLINK: games.json gives it the same md5 for both fronts, so it sits on an aether-front card too."""
+    card = aether_card(tmp_path)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "Link Test", "SBLINK", 0x4C4E4B54, "LINK TEST")
+    make_disc(on / "Saturn Bomberman", "SBBOMB", 0x885D2558, "SATURN BOMBERMAN")
+    link, bomb = md5(t1(on / "Link Test", "SBLINK")), md5(t1(on / "Saturn Bomberman", "SBBOMB"))
+    g = games(("SBLINK", "4C4E4B54", link, link), ("SBBOMB", "885D2558", "0" * 32, bomb))
+    assert parsed(card, g)["front"] == "aether"
+    g = games(("SBLINK", "4C4E4B54", link, link), ("SBBOMB", "885D2558", bomb, "0" * 32))
+    assert parsed(card, g)["front"] == "switchboard"
+    g = games(("SBLINK", "4C4E4B54", link, link))                    # only discs alike in both: either front
+    assert parsed(card, g)["front"] == "switchboard"
+    g = games(("SBLINK", "4C4E4B54", "1" * 32, link))                # differing md5s: it votes, as any disc
+    assert parsed(card, g)["front"] == "aether"
+
+
 def test_fields_sorting_and_the_md5_of_the_file_on_the_card(tmp_path):
     card = aether_card(tmp_path)
     on = card / "AetherOnlineGames"
