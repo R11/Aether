@@ -12,11 +12,8 @@ namespace VibeMenuCardManager.Tests.Online;
 public class SwitchboardManifestTests
 {
     /// <summary>Aether's own ports, which switchboard does not make (tools/omsat/sbmanifest.py OWN_PORTS).</summary>
-    // switchboard's release lists discs made from retail images only (since its 2b290ce): our four ports from XBAND builds
-    static readonly Dictionary<uint, string> OwnPorts = new()
-    {
-        [0x154E45FB] = "KERIOTOSSE 4P", [0xEA46156B] = "GUNGRIFFON II 2P", [0x1EFA9C56] = "WARCRAFT II 2P", [0x30B82B15] = "THREE DIRTY DWARVES 3P",
-    };
+    // none: the four made from XBAND builds are out until re-ported onto retail discs (OnlineIndex.Withdrawn)
+    static readonly Dictionary<uint, string> OwnPorts = new();
 
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()

@@ -14,7 +14,8 @@ ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line
 else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional third column is what players see (the
 menu's l.display, onglue.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
 when there is none or it equals the title. Every disc gets its line, whole: the menu
-streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
+streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is
+WITHDRAWN gets none: a card that still has one (user data, never removed) loses its line on the next write.
 
     python -m omsat.online_idx <card root> [--dry-run] [--games aether_online_games.json]
 
@@ -51,6 +52,16 @@ RULES = {
     "KERIOTOSSE 4P": (4, 2, 1),   # the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's 2-console
                                   # relay disc) takes the default
 }
+
+# Aether's four lockstep ports made from XBAND builds, out of Aether Online until they are re-ported onto retail discs
+# (Aether Online games are switchboard-made copies of retail images only; R11/switchboard#8). By payload title, which
+# every build of them kept (their match ids changed). Their patches stay in online/games/patches/ for the re-port; take
+# a title out of here when its retail disc is listed again. (OnlineIndex.Withdrawn the same.)
+WITHDRAWN = frozenset({"KERIOTOSSE 4P", "GUNGRIFFON II 2P", "WARCRAFT II 2P", "THREE DIRTY DWARVES 3P"})
+
+
+def withdrawn(title: str) -> bool:
+    return title.strip().upper() in WITHDRAWN
 
 
 def _reader():
@@ -128,6 +139,8 @@ def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
         if not got:
             continue
         match_id, title = got
+        if withdrawn(title):
+            continue
         key = max((k for k in RULES if k in title.upper()), key=len, default=None)
         seats, mn, per = RULES[key] if key else (2, 2, 1)
         folder = cue.parent.relative_to(card).as_posix() + "/"

@@ -11,8 +11,6 @@ from omsat import mkpatches, sbdiscs
 def test_every_aether_game_is_a_switchboard_disc_at_the_pin():
     games = json.loads((sbdiscs.ROOT / "online" / "games" / "aether_online_games.json").read_text(encoding="utf-8"))
     for g in games["games"]:
-        if sbdiscs.sbmanifest.OWN_PORTS.get(g["match_id"].upper()) == g["title"]:
-            continue        # made from an XBAND build: not a switchboard release disc, its patch from an earlier pin
         e = sbdiscs.entry_by_match(g["match_id"])
         assert e is not None and e["method"] == g["mode"], g["title"]
         assert g["build"]["name"] == "%s at switchboard %s" % (e["disc"], sbdiscs.sbvendor.short()), g["title"]

@@ -245,7 +245,7 @@ public class OnlineBucketsUiTests
                 w.MakeOnlinePrompt = async (_, m) =>
                 {
                     Assert.Equal("SATURN BOMBERMAN", Assert.IsType<Core.Online.OnlineGame>(((IEnumerable<object>)m.Games.ItemsSource!).First()).Title);   // makeable first
-                    m.SelectGame("KERIOTOSSE 4P");
+                    m.SelectGame("WINTER HEAT 4P");
                     Assert.False(m.ChooseButton.IsVisible);                            // coming soon
                     m.SelectGame("SATURN BOMBERMAN");
                     await m.CheckImage(jp);

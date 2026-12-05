@@ -226,10 +226,9 @@ public class OnlineGameNamesTests
         Assert.All(names, kv => Assert.NotNull(kv.Value.Title));
         Assert.Equal("81070", names["SATURN BOMBERMAN"].Key);                     // Sega's MK-81070, as GAMES.DB keys it
         Assert.Equal("Saturn Bomberman", names["SATURN BOMBERMAN"].Title);
-        Assert.Equal("Keriotosse!", names["KERIOTOSSE 4P"].Title);
+        Assert.Equal("Winter Heat", names["WINTER HEAT 4P"].Title);
         var shown = OnlineGameNames.OnePerDisc(list.Games);
-        Assert.Single(shown, g => g.Base[0].Product == "T-30306G");
-        Assert.Contains(shown, g => g.Title == "KERIOTOSSE 4P");
+        Assert.Contains(shown, g => g.Title == "WINTER HEAT 4P");
         Assert.Equal(shown.Count, shown.Select(g => g.Base[0].Product).Distinct().Count());
     }
 }

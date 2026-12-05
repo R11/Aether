@@ -32,9 +32,8 @@ public class OnlineGamesTests
         Assert.Equal(("MK-81070", "U", "V1.003"), (b0.Product, b0.Region, b0.Version));
         Assert.Equal("Saturn Bomberman (USA) (1S)", b0.Redump);
         Assert.Equal((143399088L, 0x5019CBB1u), (b0.Track01Size, b0.Track01Crc!.Value));
-        Assert.DoesNotContain(b.Games, g => g.Title == "KERIOTOSSE");                    // 0385057: only the 4-console port is offered
-        var k4 = b.Games.Single(g => g.Title == "KERIOTOSSE 4P");                       // the 4-console port
-        Assert.Equal((4, 2, 1, "lockstep"), (k4.Seats, k4.MinPlayers, k4.PerSaturn, k4.Mode));
+        // the four lockstep ports made from XBAND builds are out until re-ported onto retail discs (OnlineIndex.Withdrawn)
+        Assert.DoesNotContain(b.Games, g => g.Title.StartsWith("KERIOTOSSE", StringComparison.Ordinal) || OnlineIndex.IsWithdrawn(g.Title));
         // every game's match id is the repo file's own (a rebuilt disc gets a new one: read, not pinned here)
         using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Repo.P("online/games/aether_online_games.json"))))
         {
@@ -67,8 +66,7 @@ public class OnlineGamesTests
         // each game's display name, ONLINE.IDX's title only for a disc with no payload title (OnlineIndex.Lines)
         Assert.Equal(new Dictionary<uint, string?>
         {
-            [0x885D2558] = "Saturn Bomberman", [0x154E45FB] = "Keriotosse!", [0xAC673CD7] = "Die Hard Arcade", [0xAF77040D] = "Winter Heat",
-            [0xEA46156B] = "Gungriffon II", [0x1EFA9C56] = "WarCraft II: The Dark Saga", [0x30B82B15] = "Three Dirty Dwarves",
+            [0x885D2558] = "Saturn Bomberman", [0xAC673CD7] = "Die Hard Arcade", [0xAF77040D] = "Winter Heat",
         }, b.Games.ToDictionary(g => g.MatchId, g => g.Name));
     }
 

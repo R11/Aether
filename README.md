@@ -127,12 +127,8 @@ Switch any time: press A on yourself and pick **Watch**, **Join the wait line** 
 | Game | Players |
 |---|---|
 | Saturn Bomberman | 2 to 10 (2 on each Saturn) |
-| Keriotosse 4P | 2 to 4 |
 | Winter Heat 4P | 2 to 4 |
-| Three Dirty Dwarves 3P | 2 to 3 |
 | Die Hard Arcade 2P | 2 |
-| Gungriffon II 2P | 2 |
-| WarCraft II 2P | 2 |
 
 Every Saturn in the room needs the same online version of the game, watchers too. The Gungriffon II (G5), Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
 

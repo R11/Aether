@@ -6,6 +6,11 @@ Card Manager also reads this folder from the feed (`OnlineGames.Feed`, now this 
 downloaded the first time someone makes that disc, checked against its CRC32 and kept. No game data is included or
 downloaded: players use their own disc images.
 
+`patches/` also keeps the patches of Keriotosse 4P, Gungriffon II 2P, WarCraft II 2P and Three Dirty Dwarves 3P, which
+are not listed: they were made from XBAND builds, and Aether Online games are switchboard discs made from retail images.
+They come back when they are re-ported onto retail discs (then take their titles out of `WITHDRAWN` in
+`tools/omsat/online_idx.py` and `OnlineIndex.Withdrawn`, which keep their discs out of `ONLINE.IDX` meanwhile).
+
 The list's `revision` (a UTC timestamp, written by `mkpatches`) decides which copy the Card Manager uses: the newest of
 the built-in, kept and fetched lists. A fetched list older than the one in use is ignored.
 

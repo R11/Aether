@@ -149,8 +149,8 @@ public class OnlineIndexTests
 
     [Fact]
     public void The_most_specific_title_key_wins()
-    {   // the bundled list has KERIOTOSSE (the user's 2-console relay disc) and KERIOTOSSE 4P (the 4-console port); the
-        // XBAND relay discs are two consoles; R11's lockstep discs go by their base game (WINTER HEAT 4P: 4)
+    {   // KERIOTOSSE (the user's 2-console relay disc) takes the default, not KERIOTOSSE 4P's 4; R11's lockstep discs go by
+        // their base game (WINTER HEAT 4P: 4). The four Withdrawn ports (KERIOTOSSE 4P among them) get no line at all
         using var t = new TempCard();
         string card = NewCard(t);
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K2"), "K2", 0x15899F14, "KERIOTOSSE");
@@ -161,12 +161,15 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X2"), "X2", 0x4, "GUNGRIFFON II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X3"), "X3", 0x5, "WARCRAFT II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X4"), "X4", 0x093B70B6, "THREE DIRTY DWARVES 3P");
-        Assert.Equal(["15899F14 2 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n", "59224F10 4 2 1 AetherOnlineGames/K4/\tKERIOTOSSE 4P\n",
+        Assert.Equal(["15899F14 2 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n",
                       "00000001 4 2 1 AetherOnlineGames/W1/\tWINTER HEAT\n", "00000002 4 2 1 AetherOnlineGames/W2/\tWINTER HEAT 4P\n",
-                      "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n", "00000004 2 2 1 AetherOnlineGames/X2/\tGUNGRIFFON II 2P\n",
-                      "00000005 2 2 1 AetherOnlineGames/X3/\tWARCRAFT II 2P\n",
-                      "093B70B6 3 2 1 AetherOnlineGames/X4/\tTHREE DIRTY DWARVES 3P\n"],
+                      "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n"],
                      OnlineIndex.Lines(card));
+        var k4 = OnlineIndex.Rules.Single(x => x.Key == "KERIOTOSSE 4P");                 // kept for the re-port
+        Assert.Equal((4, 2, 1), (k4.Seats, k4.Min, k4.Per));
+        // nor is one "unlisted" (no ONLINE.IDX yet: every other disc is), so a card that keeps their folders never asks for a Save
+        Assert.Equal(["AetherOnlineGames/K2/", "AetherOnlineGames/W1/", "AetherOnlineGames/W2/", "AetherOnlineGames/X1/"],
+                     OnlineIndex.Unlisted(card).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(OnlineIndex.Rules, r => r.Key.Contains("HARD XBAND") || r.Key.Contains("HEAT XBAND") ||
                                                       r.Key == "WARCRAFT II XBAND" || r.Key == "GUNGRIFFON II XBAND");   // R11's lockstep discs replace them
         foreach (var k in new[] { "WARCRAFT II 2P", "GUNGRIFFON II 2P" })
@@ -403,14 +406,14 @@ public class OnlineIndexTests
         File.Delete(Idx(card));
         OnlineIndex.Write(card);
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
-        Assert.Equal(13, py.Count(x => x == (byte)'\n'));
+        Assert.Equal(11, py.Count(x => x == (byte)'\n'));                                 // not SBKERIO4 nor SBTDD (Withdrawn)
         Assert.Contains("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", Encoding.ASCII.GetString(py));   // its own title
         Assert.Contains("AC673CD7 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n", Encoding.ASCII.GetString(py));   // the helper's key, then the shown name
         Assert.Contains("00000012 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n", Encoding.ASCII.GetString(py));
         Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
-        Assert.Contains("093B70B6 3 2 1 AetherOnlineGames/SBTDD/\tTHREE DIRTY DWARVES 3P\n", Encoding.ASCII.GetString(py));
+        Assert.DoesNotContain("SBTDD", Encoding.ASCII.GetString(py));
         Assert.Contains("3FF25F23 4 2 1 AetherOnlineGames/SBWHX/\tWINTER HEAT 4P\n", Encoding.ASCII.GetString(py));
         Assert.Contains("EB1BE3FF 2 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));
-        Assert.Contains("59224F10 4 2 1 AetherOnlineGames/Nested/SBKERIO4/\tKERIOTOSSE 4P\n", Encoding.ASCII.GetString(py));
+        Assert.DoesNotContain("SBKERIO4", Encoding.ASCII.GetString(py));
     }
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "revision": 202612050025,
+  "revision": 202612050055,
   "switchboard": "a139556",
   "games": [
     {
@@ -52,53 +52,6 @@
         "disc_track01_md5": "eac2285096ba52547ae400546004100b",
         "track01_md5": "eac2285096ba52547ae400546004100b"
       }
-    },
-    {
-      "match_id": "154E45FB",
-      "title": "KERIOTOSSE 4P",
-      "name": "Keriotosse!",
-      "title_keys": [
-        "KERIOTOSSE 4P"
-      ],
-      "seats": 4,
-      "min_players": 2,
-      "per_saturn": 1,
-      "mode": "lockstep",
-      "folder": "Keriotosse! 4P (Japan)",
-      "base": [
-        {
-          "product": "T-30306G",
-          "region": "J",
-          "version": "V1.003",
-          "redump": "Keriotosse! (Japan)",
-          "track01": {
-            "size": 86360736,
-            "crc32": "E18A109A",
-            "md5": "dbad4a2f0025e096b9b1033c0fe44d8e",
-            "sha1": "84c8b491e5e8f40431a8abe82357c2532bff13fb"
-          }
-        }
-      ],
-      "build": {
-        "name": "SBKER4 at switchboard 6218c4e",
-        "disc_track01_md5": "f6fd647090fc92ca8af88fc68215d020",
-        "track01_md5": "3eba3b8a4f0fe50c698cb21920f43c1f"
-      },
-      "patches": [
-        {
-          "url": "patches/keriotosse-4p.bps",
-          "patch_crc32": "E1740879",
-          "source": {
-            "crc32": "E18A109A",
-            "size": 86360736
-          },
-          "target": {
-            "crc32": "BC449079",
-            "size": 89510064
-          },
-          "file": "Keriotosse! 4P (Japan) (Track 01).bin"
-        }
-      ]
     },
     {
       "match_id": "AC673CD7",
@@ -192,147 +145,6 @@
             "size": 60051264
           },
           "file": "Winter Heat 4P (USA) (Track 01).bin"
-        }
-      ]
-    },
-    {
-      "match_id": "EA46156B",
-      "title": "GUNGRIFFON II 2P",
-      "name": "Gungriffon II",
-      "title_keys": [
-        "GUNGRIFFON II 2P"
-      ],
-      "seats": 2,
-      "min_players": 2,
-      "per_saturn": 1,
-      "mode": "lockstep",
-      "folder": "Gungriffon II 2P (Japan)",
-      "base": [
-        {
-          "product": "T-4511G",
-          "region": "J",
-          "version": "V1.001",
-          "redump": "Gungriffon II (Japan)",
-          "track01": {
-            "size": 84255696,
-            "crc32": "DEB1D5D9",
-            "md5": "7a99d7ec075940a750a792ff8aaf541a",
-            "sha1": "4a9b2612d5a1642a7adce0228b3b1b9e88d73b82"
-          }
-        }
-      ],
-      "build": {
-        "name": "SBGG2 at switchboard 6218c4e",
-        "disc_track01_md5": "492a249086fe4ace792c5e039c80a996",
-        "track01_md5": "5052be9b454596278ce8445712db9570"
-      },
-      "patches": [
-        {
-          "url": "patches/gungriffon-ii-2p.bps",
-          "patch_crc32": "7FF3CD3C",
-          "source": {
-            "crc32": "DEB1D5D9",
-            "size": 84255696
-          },
-          "target": {
-            "crc32": "60160D66",
-            "size": 88602192
-          },
-          "file": "Gungriffon II 2P (Japan) (Track 01).bin"
-        }
-      ]
-    },
-    {
-      "match_id": "1EFA9C56",
-      "title": "WARCRAFT II 2P",
-      "name": "WarCraft II: The Dark Saga",
-      "title_keys": [
-        "WARCRAFT II 2P"
-      ],
-      "seats": 2,
-      "min_players": 2,
-      "per_saturn": 1,
-      "mode": "lockstep",
-      "folder": "WarCraft II 2P (USA)",
-      "base": [
-        {
-          "product": "T-5023H",
-          "region": "U",
-          "version": "V1.000",
-          "redump": "WarCraft II - The Dark Saga (USA)",
-          "track01": {
-            "size": 617084832,
-            "crc32": "6C5F7FA0",
-            "md5": "634edb3622c00b75f55bbcf8d377420e",
-            "sha1": "7401eed90fa01795266ef68beb306cc31c9747af"
-          }
-        }
-      ],
-      "build": {
-        "name": "SBWC2 at switchboard 6218c4e",
-        "disc_track01_md5": "ba82a357cc890e5b242a24eb9e9a3f7c",
-        "track01_md5": "f77e2ba14279f4f74fa11fa6f9bdc7d0"
-      },
-      "patches": [
-        {
-          "url": "patches/warcraft-ii-2p.bps",
-          "patch_crc32": "36C3458D",
-          "source": {
-            "crc32": "6C5F7FA0",
-            "size": 617084832
-          },
-          "target": {
-            "crc32": "AEB0FFCE",
-            "size": 622179264
-          },
-          "file": "WarCraft II 2P (USA) (Track 01).bin"
-        }
-      ]
-    },
-    {
-      "match_id": "30B82B15",
-      "title": "THREE DIRTY DWARVES 3P",
-      "name": "Three Dirty Dwarves",
-      "title_keys": [
-        "THREE DIRTY DWARVES 3P"
-      ],
-      "seats": 3,
-      "min_players": 2,
-      "per_saturn": 1,
-      "mode": "lockstep",
-      "folder": "Three Dirty Dwarves 3P (USA)",
-      "base": [
-        {
-          "product": "T-30401H",
-          "region": "U",
-          "version": "V1.011",
-          "redump": "Three Dirty Dwarves (USA) (RE)",
-          "track01": {
-            "size": 190095696,
-            "crc32": "A68779B5",
-            "md5": "14aad12cee42a5d1119cf3c8560e7d3a",
-            "sha1": "a70266eb11ecf395764835b2f560ba1247b7a359"
-          }
-        }
-      ],
-      "build": {
-        "name": "SBTDD3 at switchboard 6218c4e",
-        "disc_track01_md5": "23550717b49d458dd8408e2448508b38",
-        "track01_md5": "ccb6200fd8aa9b5da3d59f24ad27ec50"
-      },
-      "patches": [
-        {
-          "url": "patches/three-dirty-dwarves-3p.bps",
-          "patch_crc32": "C12A5A41",
-          "source": {
-            "crc32": "A68779B5",
-            "size": 190095696
-          },
-          "target": {
-            "crc32": "10A7B3F6",
-            "size": 193412016
-          },
-          "file": "Three Dirty Dwarves 3P (USA) (Track 01).bin"
         }
       ]
     }

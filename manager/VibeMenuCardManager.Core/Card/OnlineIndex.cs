@@ -8,6 +8,8 @@
 // the Aether Online games list (Online/OnlineGames.cs: its title keys, then Rules for the keys it does not have; the
 // longest key the title contains, so KERIOTOSSE 4P is not taken for KERIOTOSSE), else 2 / 2 / 1. Every disc gets its
 // line, whole: the menu streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
+// A disc whose title is Withdrawn gets none: a card that still has one (user data, never removed) loses its line on the
+// next Save.
 // Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
 // missing file and an empty one the same: no games). A line's title is the disc's own payload title (read_disc's,
 // games.json's disc_title), since the menu sends it as MY_GAMES and the helper matches by this title (lockstep or relay);
@@ -73,6 +75,16 @@ public static partial class OnlineIndex
         ("KERIOTOSSE 4P", 4, 2, 1),    // the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's
                                        // 2-console relay disc) takes the default
     ];
+
+    /// <summary>Aether's four lockstep ports made from XBAND builds, out of Aether Online until they are re-ported onto
+    /// retail discs (Aether Online games are switchboard-made copies of retail images only; R11/switchboard#8). By payload
+    /// title, which every build of them kept (their match ids changed). Their patches stay in online/games/patches/ for the
+    /// re-port; take a title out of here when its retail disc is listed again (online_idx.py WITHDRAWN the same).</summary>
+    public static readonly IReadOnlySet<string> Withdrawn = new HashSet<string>(StringComparer.Ordinal)
+        { "KERIOTOSSE 4P", "GUNGRIFFON II 2P", "WARCRAFT II 2P", "THREE DIRTY DWARVES 3P" };
+
+    /// <summary>A disc title ONLINE.IDX leaves out (Withdrawn).</summary>
+    public static bool IsWithdrawn(string title) => Withdrawn.Contains(title.Trim().ToUpperInvariant());
 
     const int Sector = 2352, User = 2048, PayloadSize = 216;
     static readonly (string Magic, int Extra)[] Magics = [("FDP2", 0), ("FDP3", 4), ("FDP4", 24)];   // FDP3: a mailbox; FDP4: then the save
@@ -214,7 +226,7 @@ public static partial class OnlineIndex
         var lines = new List<string>();
         foreach (var (cue, _) in cues)
         {
-            if (ReadDisc(cue) is not { } got) continue;
+            if (ReadDisc(cue) is not { } got || IsWithdrawn(got.Title)) continue;
             string dir = Path.GetDirectoryName(cue)!;
             string title = got.Title.ToUpperInvariant();
             var (seats, min, per) = rules.Where(r => title.Contains(r.Key, StringComparison.Ordinal)).OrderByDescending(r => r.Key.Length)
@@ -237,7 +249,7 @@ public static partial class OnlineIndex
 
     /// <summary>The folders ("AetherOnlineGames/&lt;game&gt;/") of the card's online discs that its ONLINE.IDX does not
     /// list: discs copied onto the card by hand (or a file the last save could not write). Read only; the next Save
-    /// changes writes ONLINE.IDX. The same discs as Lines() lists, so a saved card has none.</summary>
+    /// changes writes ONLINE.IDX. The same discs as Lines() lists (a Withdrawn one is not unlisted), so a saved card has none.</summary>
     public static List<string> Unlisted(string card)
     {
         string full = Path.GetFullPath(card);
@@ -255,7 +267,7 @@ public static partial class OnlineIndex
         foreach (var cue in Directory.EnumerateFiles(online, "*.cue", SearchOption.AllDirectories))
         {
             string folder = Path.GetRelativePath(full, Path.GetDirectoryName(cue)!).Replace(Path.DirectorySeparatorChar, '/') + "/";
-            if (listed.Contains(folder) || o.Contains(folder, StringComparer.OrdinalIgnoreCase) || ReadDisc(cue) == null) continue;
+            if (listed.Contains(folder) || o.Contains(folder, StringComparer.OrdinalIgnoreCase) || ReadDisc(cue) is not { } d || IsWithdrawn(d.Title)) continue;
             o.Add(folder);
         }
         return o;

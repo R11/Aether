@@ -113,13 +113,30 @@ def test_the_rules_go_by_the_discs_title(tmp_path):
     assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tSomething Else\n" in got    # DEATH TANK's 7 seats
 
 
-def test_the_shipped_list_names_its_seven_games():
+def test_the_shipped_list_names_its_three_games():
     doc = json.loads(online_idx.GAMES_JSON.read_text(encoding="utf-8"))
     assert {g["match_id"]: g["name"] for g in doc["games"]} == {
-        "885D2558": "Saturn Bomberman", "154E45FB": "Keriotosse!", "AC673CD7": "Die Hard Arcade",
-        "AF77040D": "Winter Heat", "EA46156B": "Gungriffon II", "1EFA9C56": "WarCraft II: The Dark Saga",
-        "30B82B15": "Three Dirty Dwarves"}
+        "885D2558": "Saturn Bomberman", "AC673CD7": "Die Hard Arcade", "AF77040D": "Winter Heat"}
     assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())
+    assert not any(online_idx.withdrawn(g["title"]) for g in doc["games"])
+
+
+def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
+    """The four lockstep ports made from XBAND builds are out until re-ported onto retail discs: a card that still has
+    their folders (any build's match id) keeps them, and ONLINE.IDX lists the other discs only."""
+    card = card_with(tmp_path)
+    before = online_idx.entries(card, games_list(tmp_path, {}))
+    on = card / "AetherOnlineGames"
+    for i, t in enumerate(sorted(online_idx.WITHDRAWN)):
+        make_disc(on / ("Old %d" % i), "OLD%d" % i, 0x59224F10 + i, t)
+    make_disc(on / "Lower", "LOWER", 0x154E45FB, "keriotosse 4p ")
+    make_disc(on / "SBKERIO", "SBKERIO", 0x15899F14, "KERIOTOSSE")          # the 2-console relay disc is not one of them
+    got = online_idx.entries(card, games_list(tmp_path, {}))
+    assert sorted(got) == sorted(before + ["15899F14 2 2 1 AetherOnlineGames/SBKERIO/\tKERIOTOSSE\n"])
+    online_idx.main([str(card)])                                             # writes, and does not fall over
+    written = (card / "aether" / "ONLINE.IDX").read_text(encoding="ascii")
+    assert "Old " not in written and "Lower" not in written and "SBKERIO" in written
+    assert all((on / ("Old %d" % i)).is_dir() for i in range(4))             # the card's folders are left as they are
 
 
 def test_a_disc_keyed_to_another_game_keeps_its_own_title(tmp_path):
