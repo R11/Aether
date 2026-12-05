@@ -11,6 +11,8 @@ from omsat import mkpatches, sbdiscs
 def test_every_aether_game_is_a_switchboard_disc_at_the_pin():
     games = json.loads((sbdiscs.ROOT / "online" / "games" / "aether_online_games.json").read_text(encoding="utf-8"))
     for g in games["games"]:
+        if sbdiscs.sbmanifest.OWN_PORTS.get(g["match_id"].upper()) == g["title"]:
+            continue        # made from an XBAND build: not a switchboard release disc, its patch from an earlier pin
         e = sbdiscs.entry_by_match(g["match_id"])
         assert e is not None and e["method"] == g["mode"], g["title"]
         assert g["build"]["name"] == "%s at switchboard %s" % (e["disc"], sbdiscs.sbvendor.short()), g["title"]
@@ -51,3 +53,10 @@ def test_mkpatches_takes_a_FRONT_aether_disc_only_by_its_published_md5(monkeypat
     md5["v"] = "ab42f98501f67351d09cd8b17352f906"
     with pytest.raises(mkpatches.PatchError, match="not SBDHL's at switchboard"):
         mkpatches.switchboard_disc("x.cue", b"t1")
+
+
+def test_the_kit_builds_with_the_pinned_games_jsons_version_and_commit(tmp_path):
+    """build.sh's git defaults would read this checkout (the kit's copy is inside it): SBLINK would carry Aether's commit."""
+    env = sbdiscs._env(tmp_path, None)
+    sb = sbdiscs.manifest()["switchboard"]
+    assert (env["LOBBY_VERSION"], env["LT_COMMIT"]) == (sb["version"], sb["commit"]) == ("261204", "224742d")

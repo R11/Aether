@@ -1,70 +1,10 @@
 {
-  "schema": 1,
+  "schema": 2,
   "switchboard": {
-    "version": "261203",
-    "commit": "a8453d3"
+    "version": "261204",
+    "commit": "224742d"
   },
   "discs": [
-    {
-      "disc": "SBLB",
-      "match_id": "299ABC16",
-      "name": "Last Bronx (USA)",
-      "disc_title": "LAST BRONX H2H - XBAND GAMEPLAY",
-      "method": "relay",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Last Bronx (USA), XBAND build H9 IP1",
-        "track01_md5": "9deca82a8b8fefdbeb17194be2aab93d"
-      },
-      "track01_md5": "2b1b99c285407593d1d31062dd25b238"
-    },
-    {
-      "disc": "SBTOUGE",
-      "match_id": "ACDC7656",
-      "name": "Touge King The Spirits (Japan)",
-      "disc_title": "TOUGE H2H XBAND H11",
-      "method": "relay",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Touge King The Spirits (Japan), XBAND build H11",
-        "track01_md5": "b837cfc1e395c3e536f2bf5f8fed6e15"
-      },
-      "track01_md5": "a4603bc2a5b81b11e48f44e0ee59f045"
-    },
-    {
-      "disc": "SBHERC",
-      "match_id": "F9E58058",
-      "name": "Herc's Adventures (USA)",
-      "disc_title": "HERC XBAND H6",
-      "method": "relay",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Herc's Adventures (USA), XBAND build H6",
-        "track01_md5": "9b35764647e96c9978ccc3da715d112a"
-      },
-      "track01_md5": "1b9d01e61f46c3a5df0d4976ddb2af3b"
-    },
-    {
-      "disc": "SBKERIO",
-      "match_id": "15899F14",
-      "name": "Keriotosse! (Japan)",
-      "disc_title": "KERIOTOSSE XBAND",
-      "method": "relay",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Keriotosse! (Japan), XBAND build val6 rc r2",
-        "track01_md5": "b64aef883ceef277aa764575357b142b"
-      },
-      "track01_md5": "20999c0f8a22eb618637c72292af07a2"
-    },
     {
       "disc": "SBVON",
       "match_id": "EFE3800B",
@@ -78,7 +18,8 @@
         "image": "Virtual-On for SegaNet (Japan)",
         "track01_md5": "9a7754533f9ff9fe8715b0e57655a04e"
       },
-      "track01_md5": "2afff863a3b8ce18f63439e560fac213"
+      "track01_md5": "ab28145c9a4836c66b1e0dd98ac4bbb0",
+      "track01_md5_aether": "408b642df635d84d389f4ad1dbeba283"
     },
     {
       "disc": "SBDAY",
@@ -93,7 +34,8 @@
         "image": "Daytona USA Circuit Edition (Japan)",
         "track01_md5": "e6809cf3f2feb49d7ca59a2a5ee651e4"
       },
-      "track01_md5": "11061be60f92ac4c980dab7ba48e0c6c"
+      "track01_md5": null,
+      "track01_md5_aether": null
     },
     {
       "disc": "SBPB3",
@@ -108,7 +50,8 @@
         "image": "Puzzle Bobble 3 for SegaNet (Japan)",
         "track01_md5": "bcb5eaa2fa33c83582e711bb05f67b14"
       },
-      "track01_md5": "0e31c7f7f4e3d065634b70c4a07553db"
+      "track01_md5": "24e05a1a240049e89eb2e7ff09c14c4c",
+      "track01_md5_aether": "49ca2f19ddaec33510b89d3ead3f322f"
     },
     {
       "disc": "SBWWS",
@@ -123,7 +66,8 @@
         "image": "Sega Worldwide Soccer 98 (Japan)",
         "track01_md5": "764ac185df0074cf9e38235f1a0d7505"
       },
-      "track01_md5": "ebed500e51ac830653e8fd6db91e3c14"
+      "track01_md5": "0c2a7fa7f9b143eb5a8b039bfbd86994",
+      "track01_md5_aether": "3911cce916f7df25724646e6c9643342"
     },
     {
       "disc": "SBTUSK",
@@ -138,7 +82,8 @@
         "image": "Shadows of the Tusk (Japan)",
         "track01_md5": "f474b0c3418a7516a77ad05ab7ee6ba2"
       },
-      "track01_md5": "01ce8d1d19128d3b4795a5179979dd03"
+      "track01_md5": "243194355b9e3cfabd8728e5c392bccf",
+      "track01_md5_aether": "05fba30dcbdf9faf78ddd1f11635a192"
     },
     {
       "disc": "SBRALJ",
@@ -153,7 +98,8 @@
         "image": "Sega Rally Championship Plus (Japan)",
         "track01_md5": "18ef32c494da9957aea796ce04e2abf5"
       },
-      "track01_md5": "a2b27d7f8ee6fe76f88ab9f7fea4636b"
+      "track01_md5": "cd51a4d6732b75b567116f50ec227fcf",
+      "track01_md5_aether": "3b1367bc0a18ef2eac2c5c22b226248f"
     },
     {
       "disc": "SBVFR",
@@ -168,7 +114,8 @@
         "image": "Virtua Fighter Remix for SegaNet (Japan)",
         "track01_md5": "f205e50169703a8a00adc8d54717f73c"
       },
-      "track01_md5": "2ac6106a3fa6bf5050034a299696501f"
+      "track01_md5": "c1c0036bdfe6cafe47923e6c4bbcfe20",
+      "track01_md5_aether": "d75a5384f08078a2553346440500b282"
     },
     {
       "disc": "SBDEC",
@@ -183,7 +130,8 @@
         "image": "Decathlete for SegaNet (Japan)",
         "track01_md5": "1a0b6e9a5e8214b6b3b390fda106e06a"
       },
-      "track01_md5": "2b92a77c87b23b4b188c3a1a9ed15a1c"
+      "track01_md5": null,
+      "track01_md5_aether": null
     },
     {
       "disc": "SBPUYO",
@@ -198,7 +146,8 @@
         "image": "Puyo Puyo Sun for SegaNet (Japan)",
         "track01_md5": "9e6bf1712a802ead8d2d1d87cbe37a5d"
       },
-      "track01_md5": "80f31711e10390ea5a9f775e74df6194"
+      "track01_md5": "10e569fe765705a836de16504b709fb6",
+      "track01_md5_aether": "a066782e74c746de8d70c63de6cc911b"
     },
     {
       "disc": "SBBOMB",
@@ -213,7 +162,8 @@
         "image": "Saturn Bomberman (USA) (1S), Redump",
         "track01_md5": "b0911243c1b96bdab6ecb5a641e81b4b"
       },
-      "track01_md5": "fd048903d4226c8cab6deea26ac5c51b"
+      "track01_md5": "eac2285096ba52547ae400546004100b",
+      "track01_md5_aether": "f7bf8a78c486f2bf80ba6361538e1ab4"
     },
     {
       "disc": "SBGH",
@@ -228,7 +178,8 @@
         "image": "Guardian Heroes (USA), Redump",
         "track01_md5": "bfd0671f56d4580627f3a607cf1044a8"
       },
-      "track01_md5": "896ad249afc4d9c6caad76001ed5cb5a"
+      "track01_md5": "8c4ab34f057f36902cd76afa74ca5b59",
+      "track01_md5_aether": "7d20b0dc97dc2a1ffc04c3b922b2a2f2"
     },
     {
       "disc": "SBMEGA",
@@ -243,7 +194,8 @@
         "image": "Fighters Megamix (USA) (RE), Redump",
         "track01_md5": "ce4bfcd83a6efdba045d0ced146b9fa4"
       },
-      "track01_md5": "e3a68dd444730b8974a08f8993688567"
+      "track01_md5": "43d63f608adb7dd5532aeb2058af882a",
+      "track01_md5_aether": "0d2d00fc41f354df5f9eef41130ba31b"
     },
     {
       "disc": "SBDHL",
@@ -258,7 +210,8 @@
         "image": "Die Hard Arcade (USA), retail",
         "track01_md5": "cf92e7e4283e4b00a74855d5ec98a35f"
       },
-      "track01_md5": "2fbdd81a8c502d664b18965b49408984"
+      "track01_md5": "f4c0a5ce9e6f6e4c13a7e28d1c9b4558",
+      "track01_md5_aether": "3ee19b5f8c04d1c437c8d59e35b531f9"
     },
     {
       "disc": "SBTANK",
@@ -273,7 +226,8 @@
         "image": "Duke Nukem 3D (USA) (Death Tank Zwei)",
         "track01_md5": "653f4d65c053e2f5b44ab1bd09ceb69a"
       },
-      "track01_md5": "9e44689bb8407225e4d46d6963158317"
+      "track01_md5": "de784cf768b7dc58b4ab6da263547f9c",
+      "track01_md5_aether": "fd53e6e6b208be15cf7f300618bec4e6"
     },
     {
       "disc": "SBWH4",
@@ -288,67 +242,8 @@
         "image": "Winter Heat (USA), retail",
         "track01_md5": "3a10f37b8fec880a0981868242809b28"
       },
-      "track01_md5": "bb16cab98cbbfc0bb480532f93b80d41"
-    },
-    {
-      "disc": "SBGG2",
-      "match_id": "EA46156B",
-      "name": "Gungriffon II 2P (Japan)",
-      "disc_title": "GUNGRIFFON II 2P",
-      "method": "lockstep",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Gungriffon II (Japan), XBAND build G5 (eaudunord)",
-        "track01_md5": "3525980b0686cd79bc37107a49f887ed"
-      },
-      "track01_md5": "492a249086fe4ace792c5e039c80a996"
-    },
-    {
-      "disc": "SBTDD3",
-      "match_id": "30B82B15",
-      "name": "Three Dirty Dwarves 3P (USA)",
-      "disc_title": "THREE DIRTY DWARVES 3P",
-      "method": "lockstep",
-      "seats": 3,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Three Dirty Dwarves (USA), XBAND build val12",
-        "track01_md5": "d90aadb743651196713b5780a5bb7639"
-      },
-      "track01_md5": "23550717b49d458dd8408e2448508b38"
-    },
-    {
-      "disc": "SBKER4",
-      "match_id": "154E45FB",
-      "name": "Keriotosse! 4P (Japan)",
-      "disc_title": "KERIOTOSSE 4P",
-      "method": "lockstep",
-      "seats": 4,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Keriotosse! (Japan), XBAND build K10a",
-        "track01_md5": "d0fc4bbcf3741c69739ef2a160dfa4fd"
-      },
-      "track01_md5": "f6fd647090fc92ca8af88fc68215d020"
-    },
-    {
-      "disc": "SBWC2",
-      "match_id": "1EFA9C56",
-      "name": "WarCraft II 2P (USA)",
-      "disc_title": "WARCRAFT II 2P",
-      "method": "lockstep",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "WarCraft II (USA), XBAND build RC2",
-        "track01_md5": "5c03a0c3748e338d2cadc5173dd3dbe6"
-      },
-      "track01_md5": "ba82a357cc890e5b242a24eb9e9a3f7c"
+      "track01_md5": "c1a436d54883dfd39bad0f000b2ead44",
+      "track01_md5_aether": "66d628c7733e532deec81515f49770ba"
     },
     {
       "disc": "SBLOBBY",
@@ -360,7 +255,8 @@
       "min_players": null,
       "players_per_saturn": null,
       "source": null,
-      "track01_md5": "3bb7ec55945e45b8bb5b2b12383bdf9f"
+      "track01_md5": "635446e770be7a8e999f01b737cefc06",
+      "track01_md5_aether": "635446e770be7a8e999f01b737cefc06"
     },
     {
       "disc": "SBLINK",
@@ -372,7 +268,8 @@
       "min_players": null,
       "players_per_saturn": null,
       "source": null,
-      "track01_md5": "43765ea3e71724a196b51921bd750e54"
+      "track01_md5": "c4012d33df1459138ce5c8fbb6d6de2f",
+      "track01_md5_aether": "c4012d33df1459138ce5c8fbb6d6de2f"
     }
   ]
 }

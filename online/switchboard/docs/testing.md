@@ -10,6 +10,7 @@ python3 -m unittest test_sbhelper test_games test_links test_lobby test_rooms te
 python3 -m unittest test_e2e test_web test_dial      # several helpers and a local matchmaker
 python3 prove_fail.py                                # every helper mutation must be caught (about 40 min)
 ./py37.sh                                            # the suites under Python 3.7 in Docker (the DreamPi's python3)
+cd ../../tools/tests && python3 -m unittest test_sigtools   # the signature and census tools
 ```
 
 Each hook's `patches/<game>/test_hook.py` runs the game in Beetle. It needs the rig below, a `HARNESS=1` build of
@@ -77,6 +78,16 @@ compression, modulation, the CONNECT report) apply by redialling; the default is
 steps the size, then the players, and records where the link breaks. The helper logs the same numbers from its side
 (`sbhelper_linktest.csv` beside its state file) and its companion page shows them and drives the knobs.
 `rig/linktest.py` runs it in the Mac rig behind modelled lines. notes/design.md, *Link test*.
+
+The disc also has lab mode's probes (notes/lab-interface.md: IDENT, LINE, DIAL, FIFO, DECODE, XOR, SEAT, EXIT, END,
+the SD record), idle until a helper's IDENT. `helper/labwire.py` is the helper's codec for them; `test_lab` builds the
+disc's lab code for the host against a fake clock, UART and Satiator. `rig/labdrive.py run OUT` runs them end to end
+in Beetle behind a modelled line with a stand-in helper and the kit's fake Satiator on a copy of an SD folder, then
+reads the record back (OUT/report.json).
+
+`rig/lsreplay.py run OUT` records a lockstep game (default SBBOMB) on one Beetle console and replays the recording
+twice (notes/design.md, *Recorded inputs*), comparing bundle and state-hash digests, a screenshot and work RAM at the
+same held run (OUT/report.json).
 
 Rooms (a host, a game picked in the room, seats, invites, watchers; notes/design.md, *Rooms*) live in the helper and
 show in the panel when the helper has cap 0x200. `rig/roombots.py` runs headless room players (they join, watch, and

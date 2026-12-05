@@ -718,6 +718,10 @@ and the wire are as above whatever the mode (an older lockstep host plays adapti
   the consoles wait as in fixed. The host's report (LS_HEALTH) gives the delay in play, not one waiting for a break.
 A session file takes `"mode": "adaptive" | "fixed" | "breaks"`.
 
+A game that sends no run 30 s after its Saturn's GO is loaded again, once, where the helper can (a MiSTer's
+load_core; a Satiator's LOAD when its switchboard calls back), and the seat's session gives that disc's switchboard
+START again. A seat (never the host's own) with no pad for its first run 90 s into the session (the countdown is not counted), while another seat's is
+in, plays on as an idle pad for the rest of it ("R11 didn't load"), even if its game boots later.
 A seat whose helper is silent 3 s, or that leaves, plays on as an idle pad; a seat that loses its host
 plays on alone; a Saturn that loses its call plays on as the stock game. A switchboard HELLO in the stream (reset,
 disc swap) re-attaches as in relay mode.
@@ -741,6 +745,14 @@ session (one player's press would reset everyone). Instead A+B+C+Start on this c
   lobby place LOAD_HOLD_S (240 s) instead of the 120 s away rule, and peers show it as returning (INFO flags 01, STATE
   where 10).
 
+**A disc booted for a room's start on a Satiator.** WELCOME names a pending start for this disc and a Satiator
+answered: the switchboard shows one wait line ("Waiting for NAME to load", A+B+C+Start), never the room or the lobby.
+When the start is cancelled, lapses or leaves the console out (ROOM: phase idle without a countdown, or no room), when
+it does not start here, or when the call ends, it says LOADING FFFFFFFF, BYE and runs `satret.c` as above.
+A+B+C+Start first sends ROOM_DO END (the host: the start is cancelled for everyone) or LEAVE (anyone else). The
+helper keeps our player's room news from that LOADING until the menu's first ROOM?, then NEWS_S more, so the menu
+can say why ("BOT cancelled the start"); news told in between (a no-show's "NAME didn't load") is kept the same way. A MiSTer or CD console keeps the full room screen.
+
 A disc whose payload names a save (mkdisc.py --save NAME:ADDR:MAX, payload FDP4) shares the host's: its switchboard
 reads NAME from the internal backup RAM block by block (bupraw.c, never writing it) and sends it with SAVE_PUT after
 WELCOME; the lockstep host's helper starts only once its Saturn's has come, and sends it with LS_START and LS_SAVE;
@@ -750,6 +762,17 @@ plays every backup RAM call of the session against that copy (patches/megamix/NO
 
 For benches, a file `<session file>.hold` holding a frame number makes the host bundle nothing from that frame on:
 every console stops at the same run (each waits for that bundle) until the file goes.
+
+*Recorded inputs.* A session file's `"record": "PATH"` makes the host write every bundle it sends to PATH (`%08X` in
+it becomes the session id); `"replay": "PATH"` makes the host send that file's bundles to every seat in place of the
+consoles' pads, frame for frame, still paced by every console reaching each run, and stop at the file's last frame as
+`.hold` does. So a match, menus included, plays again identically, and every console stops at the same run for its
+screenshot. A replay takes no input delay change: the recording carries the delay it played with. The file (lsrec)
+is text: `lsrec 1 seats S width W`, then `FRAME HEX` whenever the bundle differs from the one before (it holds until
+the next line) and at every 600th bundle, then `end N`, the number of bundles. A file with no end line (its helper
+stopped) holds the frames to its last line. `"hashes": "PATH"` writes each state hash the helper's own console sends
+(`RUN HASH`, the low 6 bits of the hook's ls_hash, every 4th run whose packet went up), so two replays compare at the
+runs both sent.
 
 ### The Satiator launch (a game disc's switchboard)
 
@@ -863,6 +886,28 @@ a DreamPi's session ends on the Saturn's hang-up (NO CARRIER) rather than on our
 
 The helper logs both sides' numbers every 4 s (`link test, Saturn's numbers` / `helper's numbers`) and appends them
 to `sbhelper_linktest.csv` beside its state file (8 MB, then one old copy).
+
+**Lab mode (#20's measurement session).** Off unless the helper runs with `--lab` (or `SBHELPER_LAB=1`); then its
+WELCOME says cap 8000 and a link test disc with lab probes (LT_GO v2) is driven through the session S0-S8 over
+notes/lab-interface.md's messages. `helper/lab_mode.py` is the glue (its hooks in sbhelper.py are marked "lab mode
+hook"); `lab_session.py` schedules one console's steps (resends, keepalive, raw and SD windows, retries at the end);
+`lab_gate.py` is S0's version gate; `lab_matrix.py` the plan, the shuffled modem matrix and the answer wrapper's
+control file; `lab_seats.py` S5's ten seats (its docstring defines the line trace format); `lab_stamps.py` the
+per-hop stamps, H1 probes, NTP and L8; `lab_check.py` the per-step completeness check; `lab_bundle.py` one archive
+per DreamPi. Console A (`--lab-role A`) picks the session and both helpers start the steps marked sync together.
+Everything lands in `--lab-dir/S<session>/` as JSON lines. `helper/tests/fake_linktest.py` is the disc's side for the
+tests (and runs as a process against a real helper).
+
+S6 and S7 (`lab_game.py`) play a game from recorded inputs between two link tests, through existing paths only. The
+EXIT step sends the disc back to its front. Console A's helper sends the other the game: disc, recording, stop frame,
+seats, pad width and delay. Each helper answers its front's HELLO with T_LOAD of that disc (a pick of its own, as
+PICK does; a MiSTer's core is reloaded). Each points its lockstep at a session file under the session's folder: the
+host's names the recording (`replay`, *Recorded inputs*), and `.hold` beside it is the stop frame, or the
+recording's end when that comes first. At that frame the host stops every console through the "host switches the
+game" end (LS_RESET), naming the link test disc. The console then gets T_LOAD of SBLINK, and linktest is identified
+again with the same session. The EXIT step is judged then: the game started and stopped at its planned frame.
+Recordings are `<id>.lsrec` in `--lab-recordings`; only the host reads one. A front that is not back within the
+step's budget fails the step, which goes again once at the end; a late front is still sent back to linktest.
 
 ### Asking, picking and the match rule (decision 4)
 

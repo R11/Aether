@@ -35,7 +35,7 @@ public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, str
 public sealed record SwitchboardManifest
 {
     /// <summary>The app's own pin (the fallback; the games list's "switchboard" is the live one).</summary>
-    public const string Commit = "6218c4e";
+    public const string Commit = "a139556";
     public const string Url = "https://raw.githubusercontent.com/R11/switchboard/" + Commit + "/games.json";
     public static string UrlFor(string commit) => "https://raw.githubusercontent.com/R11/switchboard/" + commit + "/games.json";
     static string KeptName(string commit) => $"switchboard_{commit}.json";
@@ -46,6 +46,9 @@ public sealed record SwitchboardManifest
     public required IReadOnlyList<SwitchboardDisc> Discs { get; init; }
     /// <summary>The games.json schema it was read as (1 or 2): ONLINE.MAN's games_json_schema.</summary>
     public int Schema { get; init; } = 1;
+    /// <summary>The commit its discs were built from (games.json's "switchboard" "commit", 7 to 40 hex digits; null: none):
+    /// ONLINE.MAN's switchboard_commit, which lab mode's gate compares with it. The file cannot name its own commit.</summary>
+    public string? BuiltFrom { get; init; }
 
     static readonly Lazy<SwitchboardManifest> EmbeddedOnce = new(() =>
     {
@@ -129,7 +132,9 @@ public sealed record SwitchboardManifest
                 list.Add(new SwitchboardDisc(disc, mid, Str(d, "name") ?? disc, Str(d, "disc_title") ?? "", Str(d, "method") ?? "none", seats, min, per,
                                              Md5(d, "track01_md5"), schema >= 2 ? Md5(d, "track01_md5_aether") : null));
             }
-            return new SwitchboardManifest { Discs = list, Schema = schema };
+            string? built = root.TryGetProperty("switchboard", out var sbk) && sbk.ValueKind == JsonValueKind.Object
+                            && Str(sbk, "commit") is { } c && System.Text.RegularExpressions.Regex.IsMatch(c, "^[0-9a-f]{7,40}$") ? c : null;
+            return new SwitchboardManifest { Discs = list, Schema = schema, BuiltFrom = built };
         }
         catch (JsonException) { return null; }
     }

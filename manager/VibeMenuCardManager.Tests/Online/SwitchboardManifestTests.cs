@@ -12,19 +12,23 @@ namespace VibeMenuCardManager.Tests.Online;
 public class SwitchboardManifestTests
 {
     /// <summary>Aether's own ports, which switchboard does not make (tools/omsat/sbmanifest.py OWN_PORTS).</summary>
-    static readonly Dictionary<uint, string> OwnPorts = new();      // none since 6218c4e: switchboard makes all four
+    // switchboard's release lists discs made from retail images only (since its 2b290ce): our four ports from XBAND builds
+    static readonly Dictionary<uint, string> OwnPorts = new()
+    {
+        [0x154E45FB] = "KERIOTOSSE 4P", [0xEA46156B] = "GUNGRIFFON II 2P", [0x1EFA9C56] = "WARCRAFT II 2P", [0x30B82B15] = "THREE DIRTY DWARVES 3P",
+    };
 
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("6218c4e", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/6218c4e/games.json", SwitchboardManifest.Url);
+        Assert.Equal("a139556", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/a139556/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
-        Assert.Equal(24, m.Discs.Count);                                                  // 25 in the file: SBLOBBY has no match id
-        Assert.Equal(23, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"6218c4e", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Equal(16, m.Discs.Count);                                                  // 17 in the file: SBLOBBY has no match id
+        Assert.Equal(15, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
+        Assert.Contains("\"commit\": \"a139556", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     [Fact]
@@ -41,16 +45,16 @@ public class SwitchboardManifestTests
         var joined = bundled.WithSwitchboard();
         var bm = joined.Games.Single(g => g.Title == "SATURN BOMBERMAN");
         Assert.Equal((10, 2, 2), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // the manifest says 1 a Saturn: kept at two pads
-        Assert.Equal(bundled.Games.Count + 19 - 3, joined.Games.Count);                 // 3 of ours are in the manifest
+        Assert.Equal(bundled.Games.Count + 15 - 3, joined.Games.Count);                 // 3 of ours are in the manifest
         Assert.Equal(bundled.Games.Select(g => g.Title), joined.Games.Take(bundled.Games.Count).Select(g => g.Title));   // ours first, in order
-        var lb = joined.Games.Single(g => g.MatchId == 0x299ABC16);
+        var lb = joined.Games.Single(g => g.MatchId == 0xEFE3800B);
         Assert.True(lb.ComingSoon);
         Assert.Empty(lb.Patches);
         Assert.Empty(lb.TitleKeys);
-        Assert.Equal(("Last Bronx (USA)", "relay", 2, 2, 1), (lb.Name, lb.Mode, lb.Seats, lb.MinPlayers, lb.PerSaturn));
+        Assert.Equal(("Virtual-On for SegaNet (Japan)", "relay", 2, 2, 1), (lb.Name, lb.Mode, lb.Seats, lb.MinPlayers, lb.PerSaturn));
         Assert.DoesNotContain(joined.Games, g => g.Folder is "SBLOBBY" or "SBLINK");
         Assert.Equal(bundled.Rules, joined.Rules);                                       // ONLINE.IDX's seats are as they were
-        Assert.Equal(OnlineGameNames.OnePerDisc(joined.Games).Count, OnlineGameNames.OnePerDisc(bundled.Games).Count + 16);   // all shown
+        Assert.Equal(OnlineGameNames.OnePerDisc(joined.Games).Count, OnlineGameNames.OnePerDisc(bundled.Games).Count + 12);   // all shown
 
         // a manifest whose seats differ wins for an entry that does not keep them; a field kept stays
         string json = """
@@ -72,9 +76,9 @@ public class SwitchboardManifestTests
     {
         using var t = new TempCard();
         string dir = Path.Combine(t.Dir, "appdata");
-        Assert.Equal("6218c4e", OnlineGames.Bundled.Switchboard);
+        Assert.Equal("a139556", OnlineGames.Bundled.Switchboard);
         Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load(null, dir));          // no pin: the app's own
-        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("6218c4e", dir));
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("a139556", dir));
         // the feed's list moves the pin: that commit's games.json is fetched once and kept; it names a new disc
         string moved = """{"schema":1,"discs":[{"disc":"SBNEW","match_id":"0BADF00D","name":"New Disc (USA)","disc_title":"NEW","method":"relay","seats":2,"min_players":2,"players_per_saturn":1}]}""";
         var http = new FakeHttp(r => r.RequestUri!.ToString() == SwitchboardManifest.UrlFor("abcdef1")
@@ -108,8 +112,16 @@ public class SwitchboardManifestTests
         Assert.Equal(("2fbdd81a8c502d664b18965b49408984", null), (d.Track01Md5, d.Track01Md5Aether));   // schema 1 has no aether md5
         Assert.Equal("switchboard", d.FrontOf("2fbdd81a8c502d664b18965b49408984"));
         Assert.Null(d.FrontOf("ab42f98501f67351d09cd8b17352f906"));
-        Assert.All(SwitchboardManifest.Embedded.Discs, x => Assert.Null(x.Track01Md5Aether));      // the pin's file is schema 1
-        Assert.All(SwitchboardManifest.Embedded.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
+        // the pin's file is schema 2: both fronts' md5s for every disc built at its commit; SBDAY and SBDEC were not built
+        var e = SwitchboardManifest.Embedded;
+        Assert.Equal(2, e.Schema);
+        Assert.Equal("224742d", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.All(e.Discs.Where(x => x.Disc is not ("SBDAY" or "SBDEC")), x =>
+        {
+            Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!);
+            Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5Aether!);
+        });
+        Assert.All(e.Discs.Where(x => x.Disc is "SBDAY" or "SBDEC"), x => Assert.Equal((null, null), (x.Track01Md5, x.Track01Md5Aether)));
     }
 
     [Fact]

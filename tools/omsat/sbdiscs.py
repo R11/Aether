@@ -4,8 +4,8 @@ builds, its mkonline.py (the disc) and its mkmanifest.py (the disc's games.json 
     python -m omsat.sbdiscs kit [--work DIR] [--saturn-libs DIR]
         build/switchboard.bin and every patches/*/build/hook.bin at the pin, by switchboard's own build.sh scripts in
         its toolchain image (docker; SB_BUILD_IMAGE, default switchboard-build), in a copy of online/switchboard under
-        DIR (the vendored tree is never written). LOBBY_VERSION is the pinned games.json's switchboard version, so the
-        kit makes the bytes that games.json lists.
+        DIR (the vendored tree is never written). LOBBY_VERSION and LT_COMMIT are the pinned games.json's switchboard
+        version and commit, so the kit makes the bytes that games.json lists (SBLINK carries LT_COMMIT).
     python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--lib DIR] [--work DIR]
         switchboard's mkonline.py DISC SOURCE OUT for each (OUT/online/<DISC>/), then mkmanifest.py's entry for it,
         checked against the pinned games.json: the same match id and the same Track 01 md5, or it is refused. Then
@@ -79,6 +79,7 @@ def _env(work: Path, saturn_libs: str | None) -> dict:
     env = dict(os.environ)
     env.setdefault("SB_BUILD_IMAGE", "switchboard-build")
     env["LOBBY_VERSION"] = manifest()["switchboard"]["version"]
+    env["LT_COMMIT"] = manifest()["switchboard"]["commit"]   # build.sh's git default would be this checkout's commit
     if saturn_libs:
         env["SATURN_LIBS"] = str(Path(saturn_libs).resolve())
     if os.name == "nt":          # build.sh calls python3, which Windows has only as the Store's alias: this Python

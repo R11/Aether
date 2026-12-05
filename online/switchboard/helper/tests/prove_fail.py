@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Break sbhelper.py / sbframe.c / sbc.c one way at a time and check the tests fail each time (about 40 minutes)."""
+"""Break sbhelper.py / sbframe.c / sbc.c / lab mode (linktest/lab*.c, helper/labwire.py) / nlc.c / linktest/lt.c one
+way at a time and check the tests fail each time (about 40 minutes; PROVE_ONLY="lab:,replay:" for the lab ones)."""
 
 import os
 import shutil
@@ -12,6 +13,10 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 PY = os.path.join(REPO, "helper", "sbhelper.py")
 C = os.path.join(REPO, "sbframe.c")
 SBC = os.path.join(REPO, "sbc.c")
+LW = os.path.join(REPO, "helper", "labwire.py")
+NLC = os.path.join(REPO, "nlc.c")
+LTC = os.path.join(REPO, "linktest", "lt.c")
+LAB = {n: os.path.join(REPO, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -31,12 +36,28 @@ MUTATIONS = [
      "\"decide\", \"end\", \"kick\", \"lt_set\")"),
     (PY, "leave: LEAD's leave bit ignored", "        if lead & LS_LEAD_LEAVE and not self.leaving:", "        if False:"),
     (PY, "leave: the leave pad passed on", "            if self.leaving:\n                pad = 0\n", ""),
+    (PY, "leave: acted on the press", "        if f is not None and f.leave_held(self.L.clock()):\n            return\n", ""),
+    (PY, "leave: no cap on the hold", "now - self.leave_t < LS_LEAVE_HOLD_S", "True"),
+    (PY, "leave: a keepalive's pad is a release", "        if current:", "        if True:"),
+    (PY, "leave: the host's stop ends with the leave held",
+     "LS_STOP_S or self.feed is not None and self.feed.leave_held(now):", "LS_STOP_S:"),
+    (PY, "leave: the room's end resets with the leave held",
+     "            if L.ls.sid == sid:\n                L.ls.on_release(why)", "            if L.ls.sid == sid:\n                L.ls.end(why)"),
+    (PY, "leave: the host's end resets with the leave held",
+     'self.on_release("the host switches the game", tell=False)', 'self.end("the host switches the game", tell=False)'),
+    (PY, "leave: the room's game over reloads with the leave held", "L.ls.sid == st[\"sid\"]:\n                L.ls.on_release(why)",
+     "L.ls.sid == st[\"sid\"]:\n                L.ls.end(why)"),
     (PY, "leave: the host leaves alone", "        if self.host and self.relay is not None:\n            log.info(\"lockstep %08X: our player, the host",
      "        if False:\n            log.info(\"lockstep %08X: our player, the host"),
     (PY, "leave: a MiSTer is reset, not reloaded", "        if self.L.leave_to_room() if back else", "        if False if back else"),
     (PY, "leave: not held as returning", "        if back:\n            self.L.set_returning(True)\n", ""),
     (PY, "leave: returning held 120 s", "(LOAD_HOLD_S if self.loading or self.returning else GONE_LEAVE_S)",
      "(LOAD_HOLD_S if self.loading else GONE_LEAVE_S)"),
+    (PY, "leave: the reason is not held for the menu", "            if L:\n                L.rooms.hold_news()\n", ""),
+    (PY, "leave: news told while returning not held", "float(\"inf\") if self.news_held else self.L.clock() + NEWS_S",
+     "self.L.clock() + NEWS_S"),
+    (PY, "leave: the held reason never lapses", "            self.news = self.news[:2] + (self.L.clock() + NEWS_S,) + self.news[3:]",
+     "            pass"),
     (PY, "leave: returning never lapses", "        if self.returning and now >= self.returning_until:\n            self.set_returning(False)\n", ""),
     (PY, "leave: returning not told", "+ bytes([X_RETURNING if self.returning else 0])", "+ bytes([0])"),
     (PY, "leave: an older INFO keeps returning", "p.xflags = body[at + 10] if at + 11 <= len(body) else 0",
@@ -49,6 +70,34 @@ MUTATIONS = [
     (PY, "leave: returning never ends", "                self.links.set_returning(False)\n            start =", "                pass\n            start ="),
     (PY, "leave: LOADING the menu is a pick", "\"it cannot\" if status == LD_FAILED else \"returning\")\n            return self._ok(seq)",
      "\"it cannot\" if status == LD_FAILED else \"returning\")"),
+    (PY, "leave: no-show: never given up on", "            for src in self.relay.check_no_show(self.src):", "            for src in []:"),
+    (PY, "leave: no-show: judged after bundle 0", "        if self.lined_up or self.clock() - self.t_start < LS_NO_SHOW_S:",
+     "        if self.clock() - self.t_start < LS_NO_SHOW_S:"),
+    (PY, "leave: no-show: counted from Start pressed", "        if self.lined_up or self.clock() - self.t_start < LS_NO_SHOW_S:",
+     "        if self.lined_up or self.clock() - self.t_start < LS_NO_SHOW_S - START_COUNT_S:"),
+    (PY, "leave: no-show: a slow load given up", "LS_NO_SHOW_S = 90.0 ", "LS_NO_SHOW_S = 60.0 "),
+    (PY, "leave: no-show: everyone given up on", "        if len(gone) == len(self._played()):\n            return []\n", ""),
+    (PY, "leave: no-show: the host's own console given up on", "        gone = [s for s in gone if s != own]\n", ""),
+    (PY, "leave: no-show: a late game's hashes counted", "    def put_hash(self, src, frame, h):\n        if src in self.dead:\n            return\n",
+     "    def put_hash(self, src, frame, h):\n"),
+    (PY, "leave: boot retry: never", "        how = self.L.retry_boot(self.game)", "        how = None"),
+    (PY, "leave: boot retry: more than once", "        self.boot_retry = now\n        how =", "        how ="),
+    (PY, "leave: boot retry: a game that ran is loaded again", "        if not self.active or self.feed.run >= 0 or self.boot_retry",
+     "        if not self.active or self.boot_retry"),
+    (PY, "leave: boot retry: the switchboard's return ends the session", "                if L.ls and not L.ls.reattach() and L.ls.active:",
+     "                if L.ls and L.ls.active:"),
+    (PY, "leave: boot retry: a dropped call ends the session", "self.links.ls and not self.links.ls.reattach() and self.links.ls.active:",
+     "self.links.ls and self.links.ls.active:"),
+    (PY, "leave: boot retry: no LOAD for a Satiator", "                self.load, L.ls.reload_sent = (reboot, LOAD_PARTNER), True",
+     "                L.ls.reload_sent = True"),
+    (PY, "leave: boot retry: LOAD sent round again", "reboot != self.game and not L.ls.reload_sent:", "reboot != self.game:"),
+    (PY, "leave: boot retry: START to another disc", "if ls and ls.pending and not ls.save_wait and ls.game == self.game:",
+     "if ls and ls.pending and not ls.save_wait:"),
+    (PY, "leave: boot retry: its START waits only LS_PENDING_S", "(self.boot_retry, LS_NO_SHOW_S)", "(self.t0, LS_PENDING_S)"),
+    (PY, "leave: boot retry: its START waits forever", "        if self.pending and now - since >= limit:",
+     "        if self.pending and self.boot_retry is None and now - since >= limit:"),
+    (PY, "leave: boot retry: its wait restarts on each return", "(self.boot_retry, LS_NO_SHOW_S)", "(self.t0, LS_NO_SHOW_S)"),
+    (PY, "leave: boot retry: its LOAD dropped as stale", "        if not again and not ((L is not None", "        if not ((L is not None"),
     (PY, "leave: a MiSTer serving a menu loads the lobby", "        if not (self.client_games is None and self.lobby_disc_here()):",
      "        if not self.lobby_disc_here():"),
     (PY, "crc init", "def crc16(data, crc=0xFFFF):", "def crc16(data, crc=0x0000):"),
@@ -430,7 +479,7 @@ MUTATIONS = [
     (PY, "rooms: seats play on alone when the host ends the room's game",
      '                if self.rcfg is not None and self.rcfg["sid"] == self.sid:\n                    self.end(',
      '                if False:\n                    self.end('),
-    (PY, "rooms: a START never taken stands", "        if self.pending and now - self.t0 >= LS_PENDING_S:",
+    (PY, "rooms: a START never taken stands", "        if self.pending and now - since >= limit:",
      "        if False:"),
     (PY, "rooms: a member who left stays in the start",
      '                r.start["watchers"] = [h for h in r.start["watchers"] if h != hid]\n                self._sync_ls(r.start)',
@@ -593,8 +642,8 @@ MUTATIONS = [
     (PY, "room rules: the line not read from the room", "                    r.line = line\n", "                    pass\n"),
     (PY, "room rules: a guest's wait ignored", "            err = self._wait(r, p.hid, op == RQ_WAIT)", "            err = 0"),
     (PY, "room rules: a player in a game seat waits", "            if self._in_game_seat(r, hid):\n                return E_SEAT", "            if 0:\n                return E_SEAT"),
-    (PY, "room rules: a player leaving ends the game", "        self.L.rooms.game_news(\"%s left - playing on as an idle pad\" % name,",
-     "        self.end(\"left\")\n        self.L.rooms.game_news(\"%s left - playing on as an idle pad\" % name,"),
+    (PY, "room rules: a player leaving ends the game", "        self.L.rooms.game_news(news[0] % name, news[1] % name)",
+     "        self.end(\"left\")\n        self.L.rooms.game_news(news[0] % name, news[1] % name)"),
     (PY, "room rules: the host gone, its game plays on", "                st = r.start if r.phase == PH_PLAYING else None", "                st = None"),
     (PY, "room rules: the host gone ends a relay game it watched", "                if st and st[\"kind\"] != K_LOCKSTEP and old not in st[\"plays\"]:", "                if False:"),
     (PY, "room rules: invites past a full room", "            if len(r.members) + len(r.invites) >= ROOM_MEMBERS:\n                return E_FULL, 0\n", ""),
@@ -688,7 +737,54 @@ MUTATIONS = [
     (PY, "manifest: Winter Heat seats", '("WINTER HEAT 4P", 4,', '("WINTER HEAT 4P", 5,'),
     (PY, "manifest: read_disc's blob cut short", "    return blob\n", "    return blob[:-4]\n"),
     (PY, "notes: the page skips X-Switchboard", "            if headers.get(\"x-switchboard\") != \"1\" or", "            if False and"),
+    # lab mode (notes/lab-interface.md): the disc's side on the host (test_lab), its helper codec, the replay
+    (LAB["labwire"], "lab: CRC-32 table", "0x1DB71064u", "0x1DB71065u"),
+    (LAB["labwire"], "lab: a record's CRC skips its head", "lw_put16(rec, &o, sb_crc16(rec, o));",
+     "lw_put16(rec, &o, sb_crc16(rec + 5, o - 5));"),
+    (LAB["labwire"], "lab: p99 at 98%", "out[3] = v[(n * 99) / 100 < n ? (n * 99) / 100 : n - 1];",
+     "out[3] = v[(n * 98) / 100 < n ? (n * 98) / 100 : n - 1];"),
+    (LAB["labwire"], "lab: span in 1/128 field", "((int32_t)tb - (int32_t)ta) * 4096", "((int32_t)tb - (int32_t)ta) * 2048"),
+    (LAB["lab"], "lab: a repeated seq runs again", "} else if (seq == T.seq && T.phase != PH_IDLE) {", "} else if (0) {"),
+    (LAB["lab"], "lab: steps before IDENT", "            if (b[7] != LAB_P_IDENT) return;\n", ""),
+    (LAB["lab"], "lab: busy taken as ok", "send_ack(seq, b[7], LAB_BUSY, 0, 0);", "send_ack(seq, b[7], LAB_OK, 0, 0);"),
+    (LAB["lab"], "lab: three resends", "#define RESEND_TRIES 10", "#define RESEND_TRIES 3"),
+    (LAB["lab"], "lab: the card without a grant", "    if (R.grant) grant();",
+     "    if (R.grant || T.phase == PH_RESULT) grant();"),
+    (LAB["lab"], "lab: the manifest off by one", "memmove(lab_body + o, lab_man(), lab_card.man_len);",
+     "memmove(lab_body + o, lab_man() + 1, lab_card.man_len);"),
+    (LAB["lab"], "lab: DIAL skips its 00 commands", "        if (D.flags[i] != 2) dial_cmd(i);",
+     "        if (D.flags[i] == 1) dial_cmd(i);"),
+    (LAB["labsd"], "lab: the window's note asks for a window", "    if (type != LAB_R_SDW) s_due = 1;", "    s_due = 1;"),
+    (LAB["labsd"], "lab: the path buffer one short", 'static char s_path[sizeof("/aether/LAB/S0000000.LAB")];',
+     "static char s_path[24];"),
+    (LAB["labprobe"], "lab: FIFO counts no loss", "        if (s_prev) s->lost += lw_fifo_lost(s_prev, b);\n", ""),
+    (LAB["labprobe"], "lab: XOR repairs from the wrong frames", "            if (f != lost)", "            if (f != lost && f)"),
+    (LAB["labprobe"], "lab: a missing piece not named", "        if (k + UNIT > s_blob[i].prefix && !(s_have",
+     "        if (0 && !(s_have"),
+    (LAB["labseat"], "lab: SEAT hash a run late", "    if ((r + 1) % period == 0) {", "    if (r % period == 0) {"),
+    (LAB["labseat"], "lab: DECODE's CRC a seat short", "crc = lw_crc32(crc, row, 2 * p[1]);",
+     "crc = lw_crc32(crc, row, 2 * p[1] - 2);"),
+    (LW, "labwire: a torn record read", "        if o + 7 + n > len(data) or sb.crc16(data[o:o + 5 + n]) != struct.unpack_from(\">H\", data, o + 5 + n)[0]:",
+     "        if o + 7 + n > len(data):"),
+    (LW, "labwire: p99 at 98%", "return s[0], s[n // 2], at(90), at(99), s[-1]", "return s[0], s[n // 2], at(90), at(98), s[-1]"),
+    (LW, "labwire: SEAT body misread", "        o += 21\n", "        o += 20\n"),
+    (LW, "labwire: SEAT params out of order", "    return struct.pack(\">BBBBBHIHBIH\", wire, seats, seat,",
+     "    return struct.pack(\">BBBBBHIHBIH\", wire, seat, seats,"),
+    (NLC, "nlc text: *NL lines not kept", "            if (text && text_max > 1) keep(text, text_max, &at, line);",
+     "            if (text && text_max > 1 && strncmp(line, \"*NL\", 3)) keep(text, text_max, &at, line);"),
+    (LTC, "lt: B5-B7 before lab mode", "    if (!lab) return 0;\n", ""),
+    (PY, "replay: a repeat not recorded", "                if self.record:\n                    self.record.add(self.next, self.bundles[self.next - 1])\n", ""),
+    (PY, "replay: no hold at the end", "                    self.hold = self.next       # the recording ends: every console stops at the same run\n",
+     "                    pass\n"),
+    (PY, "replay: not paced by the consoles", "                if self.missing():\n                    break\n                self.pads.pop(self.pnext, None)",
+     "                self.pads.pop(self.pnext, None)"),
+    (PY, "replay: no checkpoint lines", "        if row != self.prev or not self.n % LS_DIGEST_EVERY:", "        if row != self.prev:"),
+    (PY, "replay: a state hash logged against the next run", 'self.hash_log.write("%d %02x\\n" % (r, v))',
+     'self.hash_log.write("%d %02x\\n" % (r + 1, v))'),
 ]
+
+LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
+LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 
 
 def main():
@@ -707,9 +803,9 @@ def main():
             with open(dst, "w") as f:
                 f.write(src.replace(old, new))
             env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-            env[{PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}[path]] = dst
+            env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
-                    C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}[path]
+                    C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("ls:"):
@@ -728,6 +824,12 @@ def main():
                 mods = ["test_leave"]
             elif what.startswith("notes:"):
                 mods = ["test_notes"]
+            elif what.startswith("replay:"):
+                mods = ["test_replay"]
+            elif what.startswith("nlc text:"):
+                mods = ["test_dial"]
+            elif what.startswith("lt:"):
+                mods = ["test_linktest.CCodec"]
             elif what.startswith("manifest:"):
                 mods = ["test_manifest", "test_games"]
             elif "idle" in what:

@@ -79,7 +79,9 @@ def manifest_for(games: dict) -> dict:
         return taken(json.loads(r.read()))
 
 # Aether's own lockstep ports: Aether's discs, not switchboard's, so not in its manifest (match id -> title)
-OWN_PORTS: dict[str, str] = {}   # none since 03609c2: switchboard makes all four of Aether's ports
+# switchboard's release lists only discs made from retail images (its 2b290ce): our four ports, made from XBAND builds
+OWN_PORTS: dict[str, str] = {"154E45FB": "KERIOTOSSE 4P", "EA46156B": "GUNGRIFFON II 2P", "1EFA9C56": "WARCRAFT II 2P",
+                             "30B82B15": "THREE DIRTY DWARVES 3P"}
 
 FIELDS = (("seats", "seats"), ("min_players", "min_players"), ("per_saturn", "players_per_saturn"))
 

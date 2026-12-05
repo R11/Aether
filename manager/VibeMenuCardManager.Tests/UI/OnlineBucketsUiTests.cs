@@ -318,9 +318,9 @@ public class OnlineBucketsUiTests
             Assert.True(m.CheckNewButton.IsVisible);
             // switchboard's discs with no Aether patch yet: listed, coming soon, after the ones that can be made
             var shown = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).ToList();
-            var lb = shown.Single(g => g.MatchId == 0x299ABC16);
+            var lb = shown.Single(g => g.MatchId == 0xEFE3800B);
             Assert.True(lb.ComingSoon && lb.Patches.Count == 0);
-            Assert.Equal("Last Bronx (USA)", w.OnlineName(lb));
+            Assert.Equal("Virtual-On for SegaNet (Japan)", w.OnlineName(lb));
             Assert.True(shown.IndexOf(lb) > shown.FindLastIndex(g => g.Patches.Count > 0));
             m.SelectGame(lb.Title);
             Assert.False(m.ChooseButton.IsVisible);
