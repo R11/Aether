@@ -1,10 +1,10 @@
 {
   "repo": "R11/switchboard",
-  "commit": "a139556ef233c142e4608a5330f7bf175a247959",
-  "tree": "9fb9a1ce12e79bfa530582c5bdd0d64a0429aa9a",
+  "commit": "1142fd46ca2a1b38719f7e795ab170b8e52c8707",
+  "tree": "5c738ffd6f12b7b22ead16c0c371c56cb95a3b3e",
   "helper": {
     "version": 7,
-    "sha256": "8c2cc91b3295380e5e11f898651e5388723c36dbbd0f020e958a009bb68ccff6",
-    "url": "https://raw.githubusercontent.com/R11/switchboard/a139556ef233c142e4608a5330f7bf175a247959/helper/sbhelper.py"
+    "sha256": "4e3dca64c8916a8d641a98252d76db2d7ce166faaf806eacf358ab646f65e752",
+    "url": "https://raw.githubusercontent.com/R11/switchboard/1142fd46ca2a1b38719f7e795ab170b8e52c8707/helper/sbhelper.py"
   }
 }

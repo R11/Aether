@@ -187,6 +187,7 @@ class Lab:
         self.tx_bytes = 0
         self.stopped = None
         self.gate = lab_gate.Gate(self)
+        self.gate.start_prefetch()
         self.stamps = lab_stamps.Stamps(self)
         self.seats = lab_seats.SeatRunner(self)
         self.fifo = lab_seats.FifoRunner(self)
@@ -283,6 +284,7 @@ class Lab:
         if self.session is not None:
             self.session.call_closed(why)
         self.raw_ctl = None
+        self.games.call_closed()
 
     def line_down(self):
         """Server: the far end closed the call (a DreamPi's modem hung up)."""
@@ -376,7 +378,10 @@ class Lab:
         waiting = (self.sid is not None and not self.peer_state.get("hello")) or \
             (self.gate.mine and not (self.peer_state.get("gate") or {}).get("have_yours"))
         if waiting and not self.stopped and self.helper.links:
-            due.append(max(0.0, getattr(self, "peer_sent_t", -1e9) + PEER_RESEND_S - self.clock()))
+            # with no lab peer linked there is nothing to resend: a look each PEER_RESEND_S (it spun the loop: a
+            # whole core while one console ran alone, rehearsal 2's O1 beside LinkTest's own, #33)
+            due.append(PEER_RESEND_S if self.peer() is None else
+                       max(0.0, getattr(self, "peer_sent_t", -1e9) + PEER_RESEND_S - self.clock()))
         return min(due) if due else None
 
     def tick(self):
@@ -573,6 +578,7 @@ class Lab:
                     md5=self.helper_md5, commit=self.commit(), lab=lw.LAB_VER)
 
     def _step_done(self, run):
+        self.checker.unchecked(run)
         self.log.write("results", step=run.step.name, sstep=run.step.sstep, probe=lw.PROBES[run.step.probe],
                        seq=run.seq, attempt=run.attempt, outcome=run.outcome, why=run.why,
                        params=lab_session._jsonable(run.params), result=lab_session._jsonable(run.result),
@@ -611,7 +617,20 @@ class Lab:
             flags = [] if h1.get("valid") is not False else [h1["why"]]
             self.log.put_json("summary.json", dict(session="%07X" % self.sid, console=self.label,
                                                    steps=self.session.summary(), stopped=self.stopped,
-                                                   counts=self.log.counts, h1=h1, valid=not flags, flags=flags))
+                                                   counts=self.log.counts, h1=h1, valid=not flags, flags=flags,
+                                                   before_end=self._before_end()))
+
+    def _before_end(self):
+        """The summary screen's two counts, of the steps before END, and what each counts (rehearsal 2, O4)."""
+        hist = self.session.history
+        at = next((i for i, r in enumerate(hist) if r.step.probe == lw.P_END), len(hist))
+        end = hist[at].result if at < len(hist) else None
+        return dict(helper=dict(attempts=at, passed=sum(1 for r in hist[:at] if r.outcome == lab_session.DONE)),
+                    disc=dict(ran=end["steps"], status_ok=end["ok"]) if end else None,
+                    what=dict(helper="every attempt before END, sent or not (check.jsonl's entries before END), and "
+                                     "those done: the checker passed them",
+                              disc="the steps the disc ran before END (an attempt it refused, or one never sent, is "
+                                   "not one), and those whose RESULT was status 0"))
 
 
 def _md5_file(path):
@@ -681,6 +700,11 @@ def options_from_args(a, here, state):
     games = os.path.join(here, "games.json")
     if not os.path.exists(games) and os.path.exists(os.path.join(os.path.dirname(here), "games.json")):
         games = os.path.join(os.path.dirname(here), "games.json")
+    if a.lab_plan not in (None, "full", "short"):
+        try:                        # a plan file's mistake stops the helper now, not at the session's start
+            lab_matrix.plan(None, a.lab_plan, 1)
+        except (OSError, ValueError) as e:
+            raise SystemExit("--lab-plan: %s" % e)
     return Options(role=a.lab_role, dir=root, plan=a.lab_plan,
                    games_json=a.lab_games_json or games, commit=a.lab_commit,
                    ctl=a.lab_ctl, wrapper_out=a.lab_wrapper_out, peer=a.lab_peer,

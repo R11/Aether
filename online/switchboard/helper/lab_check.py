@@ -1,6 +1,8 @@
 """The per-step completeness check (#20 data plan item 6, data list R1): after every step, every record and field it
 should have made is there and in range. A step that fails it repeats once at once and once more at the end (the
-scheduler does that); every check, passed or not, goes to check.jsonl.
+scheduler does that); every check, passed or not, goes to check.jsonl, and so does every attempt the checker never
+saw (no RESULT, a bad status, unsent, skipped; an EXIT, which its game judges: checked false, ok its outcome done),
+so check.jsonl has one entry per attempt and its ok entries are the attempts done (rehearsal 2, O4).
 
 What each probe must give (the disc's result, section 9's layouts as labwire decodes them, and the helper's own):
   every step  the common block: end after start, ticks per field x16 in a video range (0 only with irq 0, or END,
@@ -18,6 +20,9 @@ What each probe must give (the disc's result, section 9's layouts as labwire dec
   END         the totals
 """
 
+END_BODY = 18                       # END's body (section 9): steps, ok, unacked u16, written u32, windows, errors u16,
+                                    # waiting u32; the END record is its 7 bytes of framing and this
+WINDOW_MOST = 8 * 2048              # a window writes at most 8 commands of 2 KB
 TPF16_RANGE = (50000, 80000)        # ticks per field x16: NTSC ~59,660, PAL ~71,590 at phi/128
 SEAT_RUN_SHARE = 0.5                # a SEAT window applies at least this share of its fields as runs
 
@@ -32,9 +37,35 @@ class Checker:
             problems = self._check(run)
         except (KeyError, TypeError, ValueError, IndexError) as e:
             problems = ["the checker could not read the result: %r" % e]
+        run.checked = True
         self.lab.log.write("check", step=run.step.name, seq=run.seq, attempt=run.attempt, ok=not problems,
-                           problems=problems)
+                           problems=problems, checked=True)
         return problems
+
+    def unchecked(self, run):
+        """An attempt over without the checker (no RESULT, a bad status, unsent, skipped; an EXIT, judged by its
+        game): its entry too, so check.jsonl has one per attempt and its ok ones are the outcomes done (rehearsal 2,
+        O4)."""
+        if getattr(run, "checked", False):
+            return
+        done = run.outcome == "done"
+        self.lab.log.write("check", step=run.step.name, seq=run.seq, attempt=run.attempt, ok=done,
+                           problems=[] if done else [run.why or run.outcome], checked=False, outcome=run.outcome)
+
+    @staticmethod
+    def _end_window(run, r):
+        """Rehearsal 2, O3: END's "bytes still waiting" is what was buffered when END's body was made (the last
+        window's SDW record, END's own STEP record, a stale RESULT); END's own window writes it, with the END record
+        and END's RESULT records. Its SDDONE must say exactly that many bytes, or some never reached the card."""
+        sd = [x for x in run.helper.get("sddone", []) if not x.get("inside")]
+        if not sd or "pending" not in r:
+            return []                       # no Satiator, or no window: nothing written to hold it to
+        want = r["pending"] + 7 + END_BODY + sum(8 + len(p) for p in (run.whole or {}).get("raw_parts", []))
+        got = sd[-1].get("bytes")
+        if want > WINDOW_MOST or got == want:
+            return []                       # more than one window's worth: later windows (its SDREQs) write the rest
+        return ["END's window wrote %s B, not the %d B it had to: %d B waiting at END, the END record (%d B) and its "
+                "RESULT" % (got, want, r["pending"], 7 + END_BODY)]
 
     def _check(self, run):
         import labwire as lw
@@ -147,4 +178,5 @@ class Checker:
         elif probe == lw.P_END:
             if not r:
                 p.append("END carried no totals")
+            p += self._end_window(run, r)
         return p
