@@ -101,6 +101,10 @@ COLD_OS = frozenset({
     # (the hint layout and texts, at a key map change; per frame only om_box_w, one subtraction) and the NBG0 text
     # pages (a fatal error, the slot picker, the controller warning; om_itoa, om_tv_is_pal once)
     "menu/src/layout.c", "menu/ui/text.c",
+    # room for the #20 lab's link test row (2026-12-05; measured -O2 -> -Os, 84 B together): the theme's BG.BIN header
+    # (a theme load), the slave's stop and the pad check (once a launch), the boot steps' timing (boot; per frame only
+    # the om_boot_diag getter)
+    "menu/src/bgfmt.c", "menu/src/slaveoff.c", "menu/src/padkind.c", "menu/app/boottime.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",

@@ -24,8 +24,9 @@ typedef struct {
     uint8_t ch_ok, ch_on, ch_n;                /* 2026-11-25: the game's CHEATS.PAK record, counted (cheats.h
                                                  * om_cheats_count): ch_ok 1 = read (ch_n 0: no cheats), 0 = unknown */
     uint8_t aonline;                           /* 2026-12-02 (user rule): an Aether Online Games disc (browse.h
-                                                 * om_browse_in_aether): row 0 reads "Aether Online" (its OM_OV_LAUNCH
-                                                 * goes online, folders.c), there is no "Launch" */
+                                                 * om_browse_room_only): row 0 reads "Aether Online" (its OM_OV_LAUNCH
+                                                 * goes online, folders.c), there is no "Launch"; R11's link test
+                                                 * disc (SB-LINK, a tool) keeps its "Launch" */
 } om_ovgame;
 /* The game's name after "Launch Options", rasterized once when the panel opens: with marquee, whole (a marquee when
  * wider than the room left of the panel's edge), else cut with a fade there */

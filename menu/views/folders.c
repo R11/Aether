@@ -1188,6 +1188,8 @@ static void tool_loaded(void *ctx, char *msg, uint32_t cap)
     om_audio_save_state();
 }
 
+static uint8_t s_ret_link;                 /* this launch is the link test disc's from AetherOnlineGames (#20 lab) */
+static OM_COLD void online_ret(void);
 static OM_COLD void recent_written(void *ctx, char *msg, uint32_t cap)
 {   /* spec §7.1/§7.6: RECENT.TXT at the loading screen's commit point -- LAUNCHER.BIN has loaded and
      * passed its CRC, no cancel is possible any more, and High WRAM (this list, the
@@ -1200,6 +1202,7 @@ static OM_COLD void recent_written(void *ctx, char *msg, uint32_t cap)
     if ((w = om_persist_save_list(&s_ps.recent, &c->lib, OM_PATH_RECENT)) != 0)
         om_msg_rc(msg, cap, "RECENT.TXT: ", om_strerror(w), w);
     om_audio_save_state();                                 /* the music's resume point (MUSICPOS.TXT) */
+    if (s_ret_link) online_ret();                          /* past every cancel: the boot after it goes online */
 }
 
 /* the loader and the per-game options of this launch (menu/src/loader.h): the game id from its IP (Task
@@ -1545,7 +1548,8 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     memcpy(s_pg_key, e.key, sizeof s_pg_key - 1);
     s_pg_key[sizeof s_pg_key - 1] = 0;
     s_pg_chflags = 0;                                  /* pg_cheat_line sets it from this game's record */
-    s_ovg.aonline = (uint8_t)om_browse_in_aether(&s_b, it->idx);   /* row 0 "Aether Online": a room starts it */
+    s_ovg.aonline = (uint8_t)om_browse_room_only(&s_b, it->idx, ip ? ip->product : NULL);   /* row 0 "Aether
+                                                    * Online": a room starts it (the link test disc: Launch) */
     /* the panel's static Pad row, whatever pad is connected -- unknown (NULL) if this key has no compat row */
     {
         const char *note = NULL;
@@ -2185,12 +2189,16 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
 {
     uint16_t row = s_go_row != 0xFFFFu ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
-    if (s_go_row == 0xFFFFu && om_browse_in_aether(&s_b, row)) {   /* an Aether Online disc starts only from a room
-                                                                     * (the user's rule): Aether Online instead */
+    s_ret_link = (uint8_t)(s_go_row == 0xFFFFu && om_browse_in_aether(&s_b, row));
+    if (s_ret_link && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
+                                                            * user's rule): Aether Online instead (its panel's row 0,
+                                                            * pg_open_selected: om_browse_room_only) */
         s_launch_pick = 0xFFFFu;
         online_row(bufs, OM_ON_KEY_ROW);
         return;
     }
+    /* left set: the link test disc in AetherOnlineGames (#20 lab), launched from its own Launch row, comes back online
+     * as a room's game does (ONLINE.INI ret=1, written at the commit point: recent_written) for its helper's T_LOAD */
     /* the disc to start (2026-11-27): the panel's Disc row's choice for this row, else the row's own image */
     uint16_t idx = s_launch_pick < c->lib.count && om_discset_row(&c->lib, s_launch_pick) == row
                    ? s_launch_pick : row;

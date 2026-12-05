@@ -387,6 +387,17 @@ int main(void)
         CHECK_INT(om_browse_in_aether(&b2, aog), 1); CHECK_INT(om_browse_in_aether(&b2, retail), 0);
         CHECK_INT(om_browse_in_aether(&b2, patched), 0); CHECK_INT(om_browse_in_aether(&b2, coup), 0);
         CHECK_INT(om_browse_in_aether(&b2, 0xFFFF), 0);
+        /* #20 lab (2026-12-05): R11's link test disc (IP.BIN product SB-LINK) is a tool, not a room game: a plain
+         * Launch row even in AetherOnlineGames; every other disc there stays room-only, and outside it nothing is */
+        CHECK_INT(om_browse_room_only(&b2, aog, "MK-81022"), 1);
+        CHECK_INT(om_browse_room_only(&b2, aog, NULL), 1);                         /* an unreadable header: a room's */
+        CHECK_INT(om_browse_room_only(&b2, aog, OM_LINKTEST_PRODUCT), 0);
+        CHECK_INT(om_browse_room_only(&b2, aog, "SB-LINKX"), 1);                    /* the product exactly */
+        CHECK_INT(om_browse_room_only(&b2, aog, "SB-LOBBY"), 1);
+        CHECK_INT(om_browse_room_only(&b2, retail, "MK-81022"), 0);
+        CHECK_INT(om_browse_room_only(&b2, coup, OM_LINKTEST_PRODUCT), 0);          /* outside: plain, as before */
+        CHECK_INT(om_browse_room_only(&b2, 0xFFFF, NULL), 0);
+        CHECK_STR(OM_LINKTEST_PRODUCT, "SB-LINK");                                 /* switchboard build.sh --product */
         om_browse_back(&b2);
         om_browse_move(&b2, -20); om_browse_move(&b2, 1 + OM_VR_AZ);
         CHECK_INT(om_browse_selected(&b2)->kind, OM_IT_VROOT); CHECK_INT(om_browse_selected(&b2)->idx, OM_VR_AZ);

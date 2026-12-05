@@ -107,6 +107,7 @@ Online, you land in the **lobby**: rooms on the left, each with its game's cover
 - **Play, watch or wait your turn.** See [below](#play-watch-or-wait-your-turn).
 - **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone and brings everyone back to the room.
 - **Back to the room.** When a room's game ends, every Saturn goes back to Aether, calls again and returns to the room. B stays offline instead.
+- **The link test.** The games in AetherOnlineGames start from a room, except R11's link test disc (SBLINK), which has a plain Launch; when it exits, Aether calls again as after a room's game.
 - **Live seat swaps from your phone.** The helper serves a companion page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the exact link). The host can see the room and swap players in and out of seats, even while a game runs.
 
 <img src="docs/images/online-lobby.webp" width="400" alt="The lobby, with room covers"> <img src="docs/images/online-join.webp" width="400" alt="Play, Watch or Cancel">

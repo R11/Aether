@@ -3,6 +3,7 @@
 #ifndef OM_BROWSE_H
 #define OM_BROWSE_H
 #include <stdint.h>
+#include <string.h>
 #include "gamesdb.h"
 #include "libidx.h"
 #include "libsort.h"
@@ -74,4 +75,12 @@ int om_browse_open_bucket(om_browse *b, uint32_t k);
 /* 1 when LIBRARY.IDX entry `entry` is inside AetherOnlineGames (any depth): an Aether Online disc, started only by a
  * room (the user's rule, 2026-12-02): the library's A opens Aether Online for it instead of launching */
 int om_browse_in_aether(const om_browse *b, uint16_t entry);
+/* 2026-12-05 (#20 lab): the exception, R11's link test disc (switchboard build.sh --product SB-LINK, match id
+ * 4C4E4B54) is a tool, not a room game: in AetherOnlineGames it keeps a plain Launch. product: the disc's IP.BIN
+ * product (trimmed, sysid.h), NULL when its header did not read. 1 = started only by a room */
+#define OM_LINKTEST_PRODUCT "SB-LINK"
+static inline int om_browse_room_only(const om_browse *b, uint16_t entry, const char *product)
+{   /* inline: its one caller (folders.c pg_open_selected), HWRAM's 64 KB floor */
+    return om_browse_in_aether(b, entry) && !(product && !strcmp(product, OM_LINKTEST_PRODUCT));
+}
 #endif
