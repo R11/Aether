@@ -2196,8 +2196,8 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     int room = s_go_row != 0xFFFFu;                       /* the room's game (the helper's LOAD) */
     uint16_t row = room ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
-    s_ret_link = (uint8_t)(s_go_row == 0xFFFFu && om_browse_in_aether(&s_b, row));
-    if (s_ret_link && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
+    s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
+    if (s_ret_link && !room && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
                                                             * user's rule): Aether Online instead (its panel's row 0,
                                                             * pg_open_selected: om_browse_room_only) */
         s_launch_pick = 0xFFFFu;
@@ -2247,8 +2247,8 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     /* the hand-off flag mirrors launch_opts' own om_igr_want result (g.opts.igr) -- not a second,
      * independently-fed om_igr_want call -- so this and the per-game options byte cannot disagree. */
     g.flags = g.opts.igr ? 0u : OM_HO_NO_IGR;
-    {   /* after the loader choice, before anything is written (no SD write has happened yet; the
-         * audio events above are not writes). B: back goes no further. */
+    if (!room) {   /* after the loader choice, before anything is written (no SD write has happened yet; the
+                    * audio events above are not writes). B: back goes no further. A room's game asks nothing. */
         const char *note = NULL;
         uint8_t flags = 0;
         gdb_compat_note(c, e.key, rbits, &note, &flags);
@@ -2258,7 +2258,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
             return;
         }
     }
-    if (s_slot_ask && !slot_pick(g.opts.gid, &g.opts.slot)) {   /* Slot "Ask"; nothing written yet */
+    if (s_slot_ask && !room && !slot_pick(g.opts.gid, &g.opts.slot)) {   /* Slot "Ask"; nothing written yet */
         om_audio_event(OM_AEV_MUSIC_RESUME);
         om_folders_status("Launch canceled");
         return;
@@ -2802,8 +2802,8 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
 }
 
 /* A room's game launches (OM_ON_F_GO): ONLINE.INI's ret=1 (byte 25), its other choices kept, so the boot after the
- * game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). Written before the launch's LOADING
- * (no SD command between a helper request and its reply). A launch that fails leaves it: the next boot is online. */
+ * game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). Written at the commit point
+ * (recent_written): the link is let go by then, and a canceled launch leaves none. */
 static OM_COLD void online_ret(void)
 {
     char b[32] = "at_start=0\npop_all=0\nret=1\n", o[32];
@@ -2911,7 +2911,6 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if ((om_online_flags() & OM_ON_F_ON) && (om_online_tick(s_frame) & OM_ON_F_GO)) {   /* the link's poll, every
                                                                     * frame; the room's game started: launch it */
             s_go_row = om_online_keep.idx;
-            online_ret();                                          /* after the game: back to the room */
             launch_selected(c, t, area, bufs);
         }
         {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game; a room's
