@@ -512,6 +512,7 @@ static int load_one(const om_idx_line *l, void *ctx)
 }
 static void load_check(void)
 {
+    if (!s_u.sess.in_room) s_g.load.game = 0;            /* left (B in the count, removed): never launched */
     if (s_go || !s_g.load.game || s_u.count) return;     /* the start's countdown first (onglue.c, OM_DL_COUNT) */
     idx_scan(load_one, 0);
     if (s_go) return;

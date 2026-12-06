@@ -532,6 +532,8 @@ int main(void)
         CHECK_INT(n3, 6); CHECK_INT(it3[0].kind, OM_IT_HEAD); CHECK_INT(b3.cur, 1);   /* the heading first, never the cursor */
         CHECK_INT(om_browse_off(&b3, 1), 1); CHECK_INT(om_browse_enter(&b3), 4);
         om_browse_move(&b3, -1); CHECK_INT(b3.cur, 1);
+        om_browse_step(&b3, -1, 1); CHECK_INT(b3.cur, 5);                     /* a fresh Up wraps past the heading */
+        om_browse_step(&b3, 1, 1); CHECK_INT(b3.cur, 1);                      /* and Down back round to row 1 */
         om_browse_init(&b3, &t, &l, &s, &db, &favs, &recent);                  /* no AetherOnlineGames folder */
         CHECK_INT(om_browse_open_fill(&b3, om_onpick_fill), 0);
         CHECK_INT(b3.loc.kind, OM_LOC_CARD);

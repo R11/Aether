@@ -351,6 +351,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     g->page = next;
     g->next_poll = frame + (next ? 1u : OM_GLUE_POLL);    /* the rest of the players' pages next frame */
     if (r == 3) {                                          /* LOAD: the room's game, to be mounted (plan Task 7) */
+        if (!u->sess.in_room) return;                      /* sent until the helper has our LEAVE: not ours now */
         g->load = load;
 #if OM_ON_COUNTDOWN
         if (g->ms_known || g->cd) {                        /* the helper's count is over: the load began. Live test
@@ -619,7 +620,7 @@ const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out
             else { if (n++) strcat(out, ", "); strcat(out, nm); }
         }
     if (n > 0) strcat(out, n > 1 ? " don't have this game" : " doesn't have this game");
-    else strcpy(out, "Not everyone here has this game");
+    else strcpy(out, k < 0 || k >= g->nnot ? "Not available online" : "Not everyone here has this game");
     return out;
 }
 

@@ -395,7 +395,7 @@ void om_browse_move(om_browse *b, int delta)
 
 void om_browse_step(om_browse *b, int dir, int wrap)
 {   /* one row; a fresh press (wrap) past either end goes round to the other */
-    if (wrap && b->n && (dir < 0 ? b->cur == 0 : b->cur + 1 >= b->n))
+    if (wrap && b->n && (dir < 0 ? b->cur <= (b->view[0].kind == OM_IT_HEAD) : b->cur + 1 >= b->n))
         dir = dir < 0 ? (int)b->n : -(int)b->n;
     om_browse_move(b, dir);
 }

@@ -893,6 +893,9 @@ static void countdown(void)
     frames(1);
     CHECK_INT(s_dos ? s_do[s_dos - 1][0] : 0, SB_RO_LEAVE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0); CHECK_INT(g.cd_end, 0);
+    s_load = 1;                                                    /* the helper's LOAD, before it has our LEAVE */
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(g.cd, 0); CHECK_INT(u.count, 0);   /* RED before: launched from the lobby */
     frames((int)g_fps * 6);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);            /* never shown again in the lobby */
     s_in_room = 0; s_phase = SB_PH_IDLE; s_room_gen++;
@@ -1056,7 +1059,8 @@ static void change_game(void)
         char t[64];
         CHECK_STR(om_glue_missing(&g, &u, 0, t, sizeof t), "RUDGER, MAYU don't have this game");
         CHECK_STR(om_glue_missing(&g, &u, 1, t, sizeof t), "Not everyone here has this game");
-        CHECK_STR(om_glue_missing(&g, &u, -1, t, sizeof t), "Not everyone here has this game");
+        CHECK_STR(om_glue_missing(&g, &u, -1, t, sizeof t), "Not available online");   /* not in the helper's list */
+        CHECK_STR(om_glue_missing(&g, &u, 2, t, sizeof t), "Not available online");
         CHECK_STR(om_glue_missing(&g, &u, 0, t, 32), "Not everyone here has this game");   /* no room for the names */
     }
     n0 = s_dos;
