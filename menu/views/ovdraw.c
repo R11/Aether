@@ -77,7 +77,7 @@ void om_ovdraw_style(const om_style *s)
     s_gtitle.lut_ok = 0;
 }
 
-void om_ovdraw_alloc(void (*alloc)(om_ut *t, int cap, int h))
+__attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_alloc(void (*alloc)(om_ut *t, int cap, int h))
 {
     int i, hs = om_uf_height(&om_face_small);
     for (i = 0; i < 4; i++) alloc(&s_title[i], i == 3 ? 104 : 56, om_uf_height(&om_face_title));   /* 98, 53 px */
@@ -96,7 +96,7 @@ void om_ovdraw_alloc(void (*alloc)(om_ut *t, int cap, int h))
     }
 }
 
-void om_ovdraw_prewarm(void)
+__attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_prewarm(void)
 {
     static const char L[5] = { 'J', 'T', 'U', 'E', 'B' };
     int i;
