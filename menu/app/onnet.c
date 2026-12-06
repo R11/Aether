@@ -504,6 +504,7 @@ static int load_one(const om_idx_line *l, void *ctx)
     (void)ctx;
     if (l->id != s_g.load.game || (i = lib_dir(l->dir)) == 0xFFFFu) return 0;
     om_online_keep.idx = i;
+    om_online_keep.cwx = l->cwx;
     s_go = 1;
     return 1;
 }

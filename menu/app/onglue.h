@@ -35,7 +35,7 @@ void om_nh_hangup(void);
 int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
 
 /* the card's online games: /aether/ONLINE.IDX (tools/omsat/online_idx.py, Card Manager's OnlineIndex), a line a disc,
- * "<match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>[\t<display name>]\n" (the title is what
+ * "<match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>[\t<display name>[\t<loader>]]\n" (the title is what
  * the helper matches and MY_GAMES sends; the display name, 2026-12-03, what players see -- the title when absent), streamed (no cap on its lines: the
  * overlay keeps only what each use needs). rd(off, dst, len): len bytes at off into a 4-aligned dst (om_sd_read_seq),
  * 0 or < 0. A line is a disc when its id and seats are not 0 and it has the tab; OM_IDX_LINE bytes at most (a card
@@ -50,6 +50,7 @@ typedef struct {
     const char *dir, *title, *display;      /* in the scan's buffer: until each() returns */
     uint32_t next;                          /* the next line's offset (a scan from there goes on) */
     uint16_t k;                             /* the disc's number (0 first, the lines that are no disc not counted) */
+    uint8_t cwx;                            /* a fourth column "CWX": a room launch boots it with CWX, else JHL */
 } om_idx_line;
 /* each disc from offset off (number k there) to the end, or until each() returns non-zero: 0, < 0 a read failed */
 int om_idx_scan(om_idx_read_fn rd, uint32_t size, uint32_t off, uint16_t k,

@@ -1252,7 +1252,7 @@ static PG_COLD const om_sysid *game_gid(const om_card *c, const om_lib_entry *e,
     }
 }
 
-static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_entry *e, om_load_game *g)
+static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_entry *e, om_load_game *g, int room)
 {
     const om_sysid *ip;
     char *ini = (char *)OM_CT(OM_LW_STAGE);
@@ -1290,12 +1290,17 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
         s_slot_ask = 0;
     ch = om_loader_pick(per, s_ps.set.loader, om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e->key, area),
                                                                  OM_LIB_SET(e->flags) != 0), OM_CWX_AVAILABLE);
+    if (room) {                                            /* a room's game: ONLINE.IDX's loader, no cheats, no reset */
+        ch.loader = om_online_keep.cwx ? OM_LDR_CWX : OM_LDR_JHL;
+        ch.why = OM_LWHY_ROOM;
+        ch.bad = 0;
+    }
     g->opts.loader = ch.loader;
     /* om_igr_want's inputs, fetched once here (never again at the OM_HO_NO_IGR site below: the caller
      * mirrors this result instead of re-deriving it, so the two cannot drift) */
-    g->opts.igr = (uint8_t)om_igr_want(s_ps.set.igr, per_igr, cflags);
+    g->opts.igr = (uint8_t)(!room && om_igr_want(s_ps.set.igr, per_igr, cflags));
     /* the Cheats row over SETTINGS.INI cheats=; LAUNCHER.BIN reads the game's CHEATS.PAK row (ckey) */
-    g->opts.cheats = (uint8_t)(per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats));   /* om_ch_want */
+    g->opts.cheats = (uint8_t)(!room && (per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats)));   /* om_ch_want */
     /* 0.2: under JHL, where the game's IP has room for the in-game reset or the cheats but not both, LAUNCHER.BIN gives
      * the cheats the room and says so (jhboot.c); Launch Options says it beforehand (cheatpak.h om_cp_notice) */
     memcpy(g->opts.ckey, e->key, sizeof g->opts.ckey - 1);
@@ -2188,7 +2193,8 @@ static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key);
 
 static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, const om_card_bufs *bufs)
 {
-    uint16_t row = s_go_row != 0xFFFFu ? s_go_row : om_browse_selected(&s_b)->idx;
+    int room = s_go_row != 0xFFFFu;                       /* the room's game (the helper's LOAD) */
+    uint16_t row = room ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
     s_ret_link = (uint8_t)(s_go_row == 0xFFFFu && om_browse_in_aether(&s_b, row));
     if (s_ret_link && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
@@ -2236,7 +2242,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     /* the card-scan work area is free once the card has loaded (main.c); nothing the launch needs lives there: the
      * hand-off block and LAUNCHER.BIN go to LWRAM (s_lb), RECENT.TXT is written from s_ps and the path pool */
     om_art_invalidate();                                   /* an in-flight art job closes its file: one SD file at a time */
-    launch_opts(c, idx, &e, &g);                       /* after the art job, which stages in OM_LW_STAGE */
+    launch_opts(c, idx, &e, &g, room);                 /* after the art job, which stages in OM_LW_STAGE */
     hand_look(&g.opts);
     /* the hand-off flag mirrors launch_opts' own om_igr_want result (g.opts.igr) -- not a second,
      * independently-fed om_igr_want call -- so this and the per-game options byte cannot disagree. */

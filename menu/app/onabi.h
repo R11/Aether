@@ -60,6 +60,7 @@ typedef struct {
 typedef struct {
     uint32_t game;                          /* the game LOADING named (0: none) */
     uint8_t up;                             /* a call was left up for the game */
+    uint8_t cwx;                            /* OM_ON_F_GO: the room's game boots with CWX (ONLINE.IDX), else JHL */
     uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch */
 } om_on_keep;
 extern om_on_keep om_online_keep;

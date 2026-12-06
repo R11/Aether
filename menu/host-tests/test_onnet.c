@@ -642,6 +642,8 @@ static void idx_file(void)
         o += sprintf(o, "%08X %d 2 %d %s\t%s", 0x10000u + (unsigned)i, i == 7 ? 10 : 2, i == 7 ? 2 : 1, s_dir[i],
                      s_title[i]);
         if (i % 4 == 1) o += sprintf(o, "\tGame %02d shown", i);     /* 2026-12-03: the display name, a third column */
+        if (i % 5 == 1 || i % 5 == 3)                              /* a fourth: the room's loader (an empty display) */
+            o += sprintf(o, "%s%s", i % 4 == 1 ? "\t" : "\t\t", i % 5 == 1 ? "CWX" : "JHL");
         if (i % 4 == 2) o += sprintf(o, "\r");                       /* a CR before the newline: not in the title */
         *o++ = '\n';
         if (i == 5) o += sprintf(o, "00000000 2 2 1 AetherOnlineGames/NOID/\tNO ID\n");
@@ -664,6 +666,7 @@ static int each_line(const om_idx_line *l, void *ctx)
     sprintf(d, "Game %02d shown", i);
     if (i < 0 || i >= IDX_N || l->k != s_nseen || strcmp(l->dir, s_dir[i]) || strcmp(l->title, s_title[i])) s_bad_line++;
     else if (strcmp(l->display, i % 4 == 1 ? d : s_title[i])) s_bad_line++;   /* the third column, else the title */
+    else if (l->cwx != (i % 5 == 1)) s_bad_line++;                 /* CWX only when it says so */
     else s_seen[i]++;
     if (i == 7 && (l->g.seats != 10 || l->g.min_players != 2 || l->g.per_saturn != 2)) s_bad_line++;
     if (i == 8 && (l->g.seats != 2 || l->g.min_players != 2 || l->g.per_saturn != 1)) s_bad_line++;

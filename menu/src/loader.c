@@ -30,6 +30,7 @@ const char *om_loader_why(const om_loader_choice *c)
     case OM_LWHY_DB:     return c->loader == OM_LDR_CWX ? "CWX (database)" : "JHL (database)";
     case OM_LWHY_NOCWX:  return "JHL (CWX not available)";
     case OM_LWHY_SET:    return "JHL (multi-disc)";
+    case OM_LWHY_ROOM:   return c->loader == OM_LDR_CWX ? "CWX (online)" : "JHL (online)";
     default:             return "CWX (auto)";
     }
 }
