@@ -12,12 +12,14 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onnet.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN };
-/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); NAME_OK: "Use GARY?" (Yes / Edit), A in the name editor; COUNT: the
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN };
+/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
  * room's start counting down; REJOIN: a redial found us in a room */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
-#define OM_ONUI_BLANK ' '                  /* the name editor's empty place: trailing ones are dropped, inner ones refused */
+/* the name keyboard (OM_SC_NAME): om_onui_keys' rows 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7 keys), then < > Delete Done */
+extern const char om_onui_keys[];
+enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
 #define OM_ONUI_SET_ROWS 6                 /* Online settings: at start, name, invites, connection test, terms, Disconnect */
 
 /* what the highlighted row is (the view, ondraw.c om_ondraw_hl, sets it before each press and draw): the Lobby's and
@@ -44,11 +46,9 @@ typedef struct om_onui {
                                             * our room (0: none) */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
-    char edit[OM_NAME_MAX + 1];            /* the name editor (OM_SC_NAME): Up / Down change the letter at cur through
-                                            * A-Z 0-9 _ and a blank, Left / Right move; Right past the end adds a blank,
-                                            * Left off a trailing blank drops it; A asks "Use GARY?" (OM_DL_NAME_OK) when
-                                            * om_name_valid, its Yes takes it, its Edit (or B) returns here */
-    uint8_t cur;
+    char edit[OM_NAME_MAX + 1];            /* the name keyboard (OM_SC_NAME): the name typed, the cursor (cur: letters
+                                            * before it), the key highlighted (key: om_onui_keys' index or OM_KEY_*) */
+    uint8_t cur, key;
     om_onhl hl;                            /* the highlighted row (the view's) */
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */

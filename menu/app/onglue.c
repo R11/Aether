@@ -543,9 +543,12 @@ static void hello(om_glue *g, om_onui *u)
     g->page = 0;
     if (u->me[0] && !sbc_set_name(u->me)) {               /* taken: the name step, then its dialog */
         if (g->again) { fail(g, u, OM_STEP_LOBBY); return; }
+        strcpy(name, u->me);
         u->me[0] = 0;
         g->st = OM_GS_NAME;
         emit(u, OM_LE_STEP_OK, OM_STEP_LOBBY, 0);
+        strcpy(u->edit, name);                             /* the keyboard starts from the taken name */
+        u->cur = (uint8_t)strlen(name);
         emit(u, OM_LE_NAME_TAKEN, 0, 0);
         return;
     }

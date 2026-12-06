@@ -23,8 +23,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     if (u->dl == OM_DL_HELP) return bar(out, 0, "RClose\0BClose\0");
     if (OM_ON_COUNTDOWN && u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "BLeave room\0");
     if (u->dl != OM_DL_NONE)
-        return bar(out, 0, u->dl == OM_DL_NAME_OK ? "AOK\0BEdit\0" :   /* "Use GARY?" */
-                           u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
+        return bar(out, 0, u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
                            u->dl == OM_DL_REJOIN ? "AOK\0BCancel\0" : "AOK\0");
     switch (u->sc) {
     case OM_SC_LIBRARY:
@@ -75,8 +74,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_CONNECT:
         if (u->ret) return bar(out, 0, "BStay offline\0");   /* back from a room's game */
         return bar(out, 0, u->sess.st != OM_SS_OFF ? "BCancel\0" : "ATry again\0BBack\0");   /* a step failed */
-    case OM_SC_NAME:                                       /* then "Use GARY?" (Yes / Edit); F1.b7 */
-        return bar(out, 0, u->sess.st == OM_SS_ONLINE ? "ADone\0BCancel\0" : "ADone\0BBack\0");
+    case OM_SC_NAME: return bar(out, 0, "AType\0BDelete\0CCancel\0SDone\0");   /* the keyboard */
     default:
         return bar(out, 0, "APick\0BBack\0");
     }

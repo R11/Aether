@@ -189,39 +189,64 @@ void om_onui_host(om_onui *u, uint8_t game)
     else host_now(u);
 }
 
-static const char k_cycle[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";   /* Up goes right, Down left, wrapping */
+const char om_onui_keys[] = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ_";
+static const uint8_t k_row0[5] = { 0, 10, 20, 30, OM_KEY_LT };   /* each key row's first key */
 
-/* the editor's name as entered, its trailing blanks dropped (into nm when given): 1 when om_name_valid */
-static int name_of(const om_onui *u, char *nm)
-{
-    char t[OM_NAME_MAX + 1];
-    uint8_t n = (uint8_t)strlen(u->edit);
-    strcpy(t, u->edit);
-    while (n && t[n - 1] == OM_ONUI_BLANK) t[--n] = 0;
-    if (nm) strcpy(nm, t);
-    return om_name_valid(t);
+static void name_open(om_onui *u, const char *name)
+{   /* from name, the cursor after it, on A */
+    copy_name(u->edit, name);
+    u->cur = (uint8_t)strlen(u->edit);
+    u->key = 10;
+    u->sc = OM_SC_NAME;
+    u->sel = 0;
+}
+
+static void name_cancel(om_onui *u)
+{   /* renaming: back to Online settings; the first time: the call hung up */
+    if (u->sess.st == OM_SS_ONLINE) to(u, OM_SC_SETTINGS, 1);
+    else { offline(u); request(u, OM_LA_DISCONNECT, 0, 0); }
+}
+
+static void key_move(om_onui *u, uint16_t pk)
+{   /* the D-pad over the rows (no wrap); < > under 1 2, Delete under 3-6, Done under 7-0 */
+    uint8_t r = 0, c, n;
+    while (r < 4 && u->key >= k_row0[r + 1]) r++;
+    c = (uint8_t)(u->key - k_row0[r]);
+    n = (uint8_t)((r < 4 ? k_row0[r + 1] : OM_KEY_N) - k_row0[r]);
+    if (r == 4) c = (uint8_t)(c < 2 ? c : c == 2 ? 2 : 6);   /* as a column of the rows above */
+    if ((pk & OM_PK_LEFT) && u->key > k_row0[r]) u->key--;
+    else if ((pk & OM_PK_RIGHT) && u->key + 1u < k_row0[r] + n) u->key++;
+    else if ((pk & OM_PK_UP) && r) {
+        r--;
+        n = (uint8_t)(k_row0[r + 1] - k_row0[r]);
+        u->key = (uint8_t)(k_row0[r] + (c < n ? c : n - 1u));
+    } else if ((pk & OM_PK_DOWN) && r < 4)
+        u->key = (uint8_t)(r < 3 ? k_row0[r + 1] + (c < (r < 2 ? 10 : 7) ? c : 6) : OM_KEY_LT + (c < 2 ? c : c < 6 ? 2 : 3));
 }
 
 static void press_name(om_onui *u, uint16_t pk)
 {
-    uint8_t n = (uint8_t)strlen(u->edit), i;
-    if (!n) { u->edit[0] = 'A'; u->edit[1] = 0; u->cur = 0; n = 1; }
-    if (u->cur >= n) u->cur = (uint8_t)(n - 1);
-    if (pk & (OM_PK_UP | OM_PK_DOWN)) {
-        const char *p = strchr(k_cycle, u->edit[u->cur]);
-        i = p ? (uint8_t)(p - k_cycle) : 0;
-        i = (uint8_t)((i + ((pk & OM_PK_UP) ? 1u : sizeof k_cycle - 2u)) % (sizeof k_cycle - 1u));
-        u->edit[u->cur] = k_cycle[i];
-    } else if (pk & OM_PK_RIGHT) {
-        if (u->cur + 1u < n) u->cur++;
-        else if (n < OM_NAME_MAX) { u->edit[n] = OM_ONUI_BLANK; u->edit[n + 1] = 0; u->cur++; }
-    } else if (pk & OM_PK_LEFT) {
+    uint8_t n = (uint8_t)strlen(u->edit), k = u->key;
+    if (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)) { key_move(u, pk); return; }
+    if (pk & OM_PK_C) { name_cancel(u); return; }
+    if ((pk & OM_PK_B) && !n) { name_cancel(u); return; }
+    if (pk & OM_PK_B) k = OM_KEY_DEL;                      /* the letter before the cursor */
+    else if (pk & OM_PK_ST) k = OM_KEY_DONE;
+    else if (!(pk & OM_PK_A)) return;
+    if (k < OM_KEY_LT) {                                   /* a letter at the cursor */
+        if (n >= OM_NAME_MAX) return;
+        memmove(u->edit + u->cur + 1, u->edit + u->cur, (size_t)(n - u->cur + 1u));
+        u->edit[u->cur++] = om_onui_keys[k];
+    } else if (k == OM_KEY_LT) { if (u->cur) u->cur--; }
+    else if (k == OM_KEY_GT) { if (u->cur < n) u->cur++; }
+    else if (k == OM_KEY_DEL) {
         if (!u->cur) return;
-        if (u->cur == n - 1u && u->edit[u->cur] == OM_ONUI_BLANK) u->edit[u->cur] = 0;
+        memmove(u->edit + u->cur - 1, u->edit + u->cur, (size_t)(n - u->cur + 1u));
         u->cur--;
-    } else if ((pk & OM_PK_A) && name_of(u, 0)) {          /* "Use GARY?" first (hardware test 1, 2026-12-02: A took a
-                                                            * one-letter "G" at once); its Edit is the dialog's B */
-        dialog(u, OM_DL_NAME_OK, "", "");
+    } else if (om_name_valid(u->edit)) {                   /* Done (dimmed while the name is not valid) */
+        strcpy(u->me, u->edit);
+        request(u, OM_LA_NAME, 0, 0);
+        if (u->sess.st == OM_SS_ONLINE) to(u, OM_SC_SETTINGS, 1);   /* F1.b7: a new name, from Online settings */
     }
 }
 
@@ -285,11 +310,6 @@ static void press_dialog(om_onui *u, uint16_t pk)
     case OM_DL_INVITE:
         accept_invite(u);
         request(u, OM_LA_ANSWER, 0, 1);
-        break;
-    case OM_DL_NAME_OK:                                    /* Yes: the name as entered */
-        name_of(u, u->me);
-        request(u, OM_LA_NAME, 0, 0);
-        if (u->sess.st == OM_SS_ONLINE) to(u, OM_SC_SETTINGS, 1);   /* F1.b7: a new name, from Online settings */
         break;
     case OM_DL_REJOIN:                                     /* Rejoin: the room */
         to(u, OM_SC_ROOM, 0);
@@ -488,9 +508,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else if ((pk & OM_PK_A) && u->sess.st == OM_SS_OFF) connect(u);   /* a step failed: Try again */
         return;
     case OM_SC_NAME:
-        if ((pk & OM_PK_B) && u->sess.st == OM_SS_ONLINE) to(u, OM_SC_SETTINGS, 1);   /* F1.b7 Cancel */
-        else if (pk & OM_PK_B) { offline(u); request(u, OM_LA_DISCONNECT, 0, 0); }
-        else press_name(u, pk);
+        press_name(u, pk);
         return;
     case OM_SC_LOBBY:
         if (pk & OM_PK_B) to_library(u);
@@ -532,11 +550,8 @@ void om_onui_press(om_onui *u, uint16_t pk)
         if (pk & OM_PK_B) to(u, OM_SC_LOBBY, 0);
         else if (!(pk & OM_PK_A)) return;
         else if (u->sel == 0) u->at_start ^= 1;
-        else if (u->sel == 1 && om_sess_can_rename(&u->sess)) {      /* F1.b7: the editor, from the name */
-            strcpy(u->edit, u->me[0] ? u->me : "A");
-            u->cur = (uint8_t)(strlen(u->edit) - 1u);
-            to(u, OM_SC_NAME, 0);
-        } else if (u->sel == 2) u->pop_all ^= 1;
+        else if (u->sel == 1 && om_sess_can_rename(&u->sess)) name_open(u, u->me);   /* F1.b7: from the name */
+        else if (u->sel == 2) u->pop_all ^= 1;
         else if (u->sel == 3) dialog(u, OM_DL_CONNTEST, "Connection test", "");
         else if (u->sel == 4) to(u, OM_SC_TERMS, 0);
         else if (u->sel == 5) dialog(u, OM_DL_DISCONNECT, "Disconnect?", "");
@@ -561,9 +576,7 @@ static void step_ok(om_onui *u, uint8_t step)
     if (u->sess.st != OM_SS_CONNECTING) return;
     if (step == OM_STEP_LOBBY && !u->me[0]) {
         u->check_step = OM_STEP_NAME;
-        u->sc = OM_SC_NAME;
-        strcpy(u->edit, "A");
-        u->cur = 0;
+        name_open(u, "");
         return;
     }
     if (step == OM_STEP_LOBBY || step == OM_STEP_NAME) {

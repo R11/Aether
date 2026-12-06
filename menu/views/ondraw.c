@@ -131,7 +131,7 @@ static int tx_face(int k, int face, const char *s, int x, int base, int track)
                        om_marquee_period(t->w, clip), 0, ZZ(ZO_TXT) + 1, ZZ(ZO_TXT));
         return t->w;
     }
-    if (track) om_ut_text_tracked(t, face, s, 8);
+    if (track) om_ut_text_tracked(t, face, s, track > 1 ? track : 8);
     else om_ut_text(t, face, s, clip <= 0 || clip > t->cap ? t->cap : clip);
     om_ut_colors(t, s_fg, s_bg, s_vis);
     if (al == 1) x = x + 1 - t->w;
@@ -281,48 +281,6 @@ static void hintbar(const om_onui *u)
 }
 
 /* --- connecting, the name -------------------------------------------------------------------------------------- */
-enum { CK_TODO, CK_BUSY, CK_DONE, CK_FAIL };
-static const char *const k_key[4] = { "MODEM", "PC", "LOBBY", "NAME" };
-static const char *const k_ckl[4][4] = {   /* [state][step] */
-    { "", "Waiting for the modem", "Join the lobby", "Pick a name" },
-    { "Looking for the modem" ELL, "Calling your DreamPi or PC" ELL, "Joining the lobby" ELL, "Pick a name" },
-    { "Modem found", "Your PC answered", "In the lobby", "" },
-    { "No modem in the cartridge slot", "No answer", "Couldn't join the lobby", "" } };
-
-static void checklist(const om_onui *u, int top, int named)
-{   /* rows of 26 px: the state's mark (a tick, a ring, a stop), the step's caption, its line */
-    int i, at = u->check_step, failed = u->sess.st == OM_SS_OFF, last = named ? 2 : 3;
-    if (u->sc == OM_SC_NAME) last = 2, at = 3;
-    else if (failed) last = at ? (at > 2 ? 2 : at) : 1;
-    for (i = 0; i <= last; i++) {
-        int st = i < at ? CK_DONE : i > at ? CK_TODO : failed ? CK_FAIL : CK_BUSY, y = top + 26 * i, cx = 55, cy = y + 7;
-        uint16_t bg = bgat(160, y + 12), k = st == CK_FAIL ? c[C_RED] : c[C_GRN];
-        if (st == CK_BUSY || st == CK_FAIL) {
-            bg = mix(bg, st == CK_BUSY ? c[C_ACC] : k, st == CK_BUSY ? 64 : 36);
-            pill(50, y, 270, y + 25, bg, ZO_PANEL);
-        }
-        if (st >= CK_DONE) {
-            pill(cx, cy, cx + 11, cy + 11, k, ZO_DECO);
-            if (st == CK_DONE) {
-                om_v1_line(cx + 3, cy + 6, cx + 5, cy + 8, RGB(0x06301B), 0, ZZ(ZO_TXT));
-                om_v1_line(cx + 5, cy + 8, cx + 9, cy + 3, RGB(0x06301B), 0, ZZ(ZO_TXT));
-            } else {
-                rect(cx + 5, cy + 2, cx + 6, cy + 6, RGB(0x3A0C06), ZO_TXT);
-                rect(cx + 5, cy + 8, cx + 6, cy + 9, RGB(0x3A0C06), ZO_TXT);
-            }
-        } else {
-            uint16_t e = mix(bg, c[C_ACC2], st == CK_BUSY ? 60 : 120);
-            rect(cx, cy, cx + 11, cy + 11, e, ZO_DECO);
-            rect(cx + 1, cy + 1, cx + 10, cy + 10, bg, ZO_DECO - 1);
-            if (st == CK_BUSY) rect(cx, cy, cx + 11, cy + 1, c[C_ACC2], ZO_TXT);
-        }
-        pen(0, bg);
-        caption(k_key[i], 72, y + 11);
-        pen(st == CK_TODO ? c[C_DIM] : c[C_TXT], bg);
-        tx(K_W, k_ckl[st][i], 72, y + 23);
-    }
-}
-
 static void title(const char *t)
 {
     pen(c[C_TXT], bgat(60, 50));
@@ -344,40 +302,56 @@ static void dialing(const om_onui *u)
     om_istl_online_draw(f ? "NOT CONNECTED" : "GETTING YOU ONLINE", line, (uint32_t)(f ? at : at + 1) * 1024u);
 }
 
-static void connecting(const om_onui *u)
+/* the name keyboard (OM_SC_NAME): the name in its box with the cursor, then one text slot a key row (letter-spaced, the
+ * highlighted key ringed: no fill under a glyph's blend) and the < > Delete Done caps */
+#define KEY_TR 96                                       /* the key rows' letter spacing (track8): about 19 px a key */
+static int key_x(const char *row, int c)
+{   /* the pen x of key c in a row drawn from x 68 (the spacing comes before every key but the first) */
+    char p[11];
+    memcpy(p, row, (size_t)c); p[c] = 0;
+    return c ? 68 + om_uf_width_tracked(&om_face_small, p, KEY_TR) + KEY_TR / 8 : 68;
+}
+static void naming(const om_onui *u)
 {
-    static const char *const k_ft[3] = { "No modem found", "Your DreamPi or PC didn't answer", "Couldn't join the lobby" };
-    static const char *const k_fl[2] = { "Check the modem is in the cartridge slot.", "Is your DreamPi or PC tunnel running?" };
-    int named = u->me[0] != 0 && u->sc != OM_SC_NAME, f = u->sess.st == OM_SS_OFF, at = u->check_step > 2 ? 2 : u->check_step;
-    int ren = u->sess.st == OM_SS_ONLINE;               /* F1.b7: a new name from Online settings, no checklist */
-    crumb(ren ? "Settings " ARR " Online" : named ? "Online" : "Online" DOT "first time", 0);
-    if (u->sc == OM_SC_NAME) {                          /* F1.4: the name in its box, the cursor under its letter */
-        char e[OM_NAME_MAX + 1], p[OM_NAME_MAX + 1];
-        int w, cx, cw;
-        uint16_t nb = mix(bgat(80, 160), BLACK, 170);
-        if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
-        if (!ren) checklist(u, 73, 0);
-        strcpy(e, u->edit);
-        memcpy(p, e, u->cur); p[u->cur] = 0;
-        w = om_uf_width_tracked(&om_face_title, e, 16);
-        cx = 57 + om_uf_width_tracked(&om_face_title, p, 16);
-        p[0] = e[u->cur]; p[1] = 0;
-        cw = p[0] == ' ' ? 7 : om_uf_width(&om_face_title, p);
-        box(50, 153, 64 + (w > cx - 57 + cw ? w : cx - 57 + cw), 174, nb, c[C_ACC2]);
-        if (s_next[K_T] < NT) {
-            om_ut *t = &s_t[s_next[K_T]++];
-            om_ut_text_tracked(t, OM_FACE_TITLE, e, 16);
-            om_ut_colors(t, c[C_TXT], nb, s_vis);
-            om_ut_draw_base(t, 57, 169, 0, ZZ(ZO_TXT));
-        }
-        rect(cx, 170, cx + cw - 1, 171, c[C_ACC2], ZO_DECO);
-        return;
+    static const char *const k_cap[4] = { "<", ">", "Delete", "Done" };
+    static const uint8_t k_c0[5] = { 0, 1, 2, 6, 10 };   /* each cap's columns */
+    int ren = u->sess.st == OM_SS_ONLINE, r, x;
+    uint16_t nb = mix(bgat(80, 160), BLACK, 170);
+    char p[OM_NAME_MAX + 1];
+    crumb(ren ? "Settings " ARR " Online" : "Online" DOT "first time", 0);
+    if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
+    box(50, 64, 270, 87, nb, c[C_ACC2]);
+    if (s_next[K_T] < NT) {
+        om_ut *t = &s_t[s_next[K_T]++];
+        om_ut_text_tracked(t, OM_FACE_TITLE, u->edit, 16);
+        om_ut_colors(t, c[C_TXT], nb, s_vis);
+        om_ut_draw_base(t, 57, 82, 0, ZZ(ZO_TXT));
     }
-    if (!u->dl) title(f ? k_ft[at] : "Getting you online");
-    checklist(u, 67, named);
-    if (f && at < 2) {                                  /* F1.b1, F1.b2: what to check */
-        pen(c[C_PALE], bgat(160, 150));
-        tx(K_W, k_fl[at], 50, 67 + 26 * 2 + 18);
+    memcpy(p, u->edit, u->cur); p[u->cur] = 0;
+    x = 57 + om_uf_width_tracked(&om_face_title, p, 16);
+    rect(x, 68, x + 1, 84, c[C_ACC2], ZO_DECO);
+    box(50, 91, 270, 191, nb, c[C_EDGE]);
+    for (r = 0; r < 4; r++) {                           /* 1-0, A-J, K-T, U-Z _ */
+        int k0 = r * 10, n = r < 3 ? 10 : 7, base = 108 + 18 * r;
+        char row[11];
+        memcpy(row, om_onui_keys + k0, (size_t)n); row[n] = 0;
+        if (u->key >= k0 && u->key < k0 + n) {          /* the ring: its edge, then the panel's fill inside */
+            char g[2] = { row[u->key - k0], 0 };
+            x = key_x(row, u->key - k0);
+            rect(x - 5, base - 12, x + om_uf_width(&om_face_small, g) + 4, base + 4, c[C_ACC2], ZO_DECO);
+            rect(x - 4, base - 11, x + om_uf_width(&om_face_small, g) + 3, base + 3, nb, ZO_DECO);
+        }
+        pen(c[C_TXT], nb);
+        tx_face(K_W, OM_FACE_SMALL, row, 68, base, KEY_TR);
+    }
+    for (r = 0; r < 4; r++) {                           /* the caps under the columns they answer for */
+        int x0 = key_x(om_onui_keys, k_c0[r]) - 5, x1 = key_x(om_onui_keys, k_c0[r + 1]) - 9, on = u->key == OM_KEY_LT + r;
+        uint16_t f = on ? c[C_ACC] : nb;
+        pill(x0, 168, x1, 186, on ? f : mix(nb, c[C_ACC2], 90), ZO_BAR);
+        if (!on) pill(x0 + 1, 169, x1 - 1, 185, nb, ZO_DECO);
+        pen(r == 3 && !om_name_valid(u->edit) ? c[C_DIM] : c[C_TXT], f);   /* Done: only a name it takes */
+        s_al = 2;
+        tx(K_M, k_cap[r], (x0 + x1) / 2, 181);
     }
 }
 
@@ -857,12 +831,6 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         break;
     case OM_DL_NAME_TAKEN: cat(cat(t, u->me[0] ? u->me : u->edit), " is taken"); ti = t; b[0] = "Pick another"; break;
-    case OM_DL_NAME_OK:                                 /* A in the name editor: the name as entered (onui.c name_of) */
-        for (i = (int)(cat(cat(t, "Use "), u->edit) - t); i > 4 && t[i - 1] == OM_ONUI_BLANK; i--)
-            ;
-        cat(t + i, "?");
-        ti = t; b[0] = "Yes"; b[1] = "Edit";
-        break;
 #if OM_ON_COUNTDOWN
     case OM_DL_COUNT: {                                 /* the room's start: the game, its seconds, who plays (every seat,
                                                          * "P1 FARKUS · P2 R11-EMU", two lines when one is full;
@@ -1135,7 +1103,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
                                                          * news) over its screen, as the help bubble */
     switch (u->sc) {
     case OM_SC_CONNECT: dialing(u); break;
-    case OM_SC_NAME: connecting(u); break;
+    case OM_SC_NAME: naming(u); break;
     case OM_SC_LOBBY: lobby(u, l); break;
     case OM_SC_PLAYERS: {
         char k[16];

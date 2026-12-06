@@ -291,6 +291,7 @@ static void failures(void)
     reset("GARY"); s_taken = 1;                                    /* the name is taken: the name step */
     go_online();
     CHECK_INT(u.sc, OM_SC_NAME); CHECK_INT(u.dl, OM_DL_NAME_TAKEN); CHECK_INT(g.st, OM_GS_NAME);
+    CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 4);                /* the keyboard starts from the taken name */
     om_onui_press(&u, OM_PK_A);
     s_taken = 0;
     strcpy(u.me, "GARY2");

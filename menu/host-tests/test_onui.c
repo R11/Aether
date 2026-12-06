@@ -256,9 +256,20 @@ static void actions(void)
 
 static void presses(om_onui *u, uint16_t pk, int n) { while (n--) om_onui_press(u, pk); }
 
-/* Task 6: the name editor (Up / Down letter, Left / Right move, A asks "Use GARY?": Yes takes it, Edit goes back to it),
- * Try again after a failed step, and A on the
- * room settings' "Open the room" row */
+/* the name keyboard (approved 2026-12-06): the D-pad over 1-0 / A-J / K-T / U-Z _ / < > Delete Done, A types at the
+ * cursor or does the key's job, B deletes before the cursor (on an empty name: cancel), C cancels, Start is Done; Done
+ * does nothing on an empty name. Then Try again after a failed step */
+static void key_to(om_onui *u, char ch)
+{   /* the highlighted key onto ch: down the rows from 1, then along */
+    const char *at = strchr(om_onui_keys, ch);
+    int k = (int)(at - om_onui_keys), r = k / 10, c = k % 10, i;
+    presses(u, OM_PK_UP, 5); presses(u, OM_PK_LEFT, 10);
+    for (i = 0; i < r; i++) om_onui_press(u, OM_PK_DOWN);
+    for (i = 0; i < c; i++) om_onui_press(u, OM_PK_RIGHT);
+    CHECK_INT(u->key, k);
+}
+static void type(om_onui *u, const char *s) { while (*s) { key_to(u, *s++); om_onui_press(u, OM_PK_A); } }
+
 static void editor(void)
 {
     om_onui u;
@@ -266,40 +277,51 @@ static void editor(void)
     om_onui_init(&u, "");
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
-    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "A"); CHECK_INT(u.cur, 0);
+    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, ""); CHECK_INT(u.cur, 0);
+    CHECK_INT(u.key, 10); CHECK_INT(om_onui_keys[u.key], 'A');     /* the first time: empty, on A */
     u.act.kind = OM_LA_NONE;
-    presses(&u, OM_PK_UP, 6);                                     /* A -> G */
-    om_onui_press(&u, OM_PK_RIGHT); CHECK_STR(u.edit, "G "); CHECK_INT(u.cur, 1);
-    om_onui_press(&u, OM_PK_UP); CHECK_STR(u.edit, "GA");         /* the blank, then A */
-    om_onui_press(&u, OM_PK_RIGHT); presses(&u, OM_PK_UP, 18); CHECK_STR(u.edit, "GAR");
-    om_onui_press(&u, OM_PK_RIGHT); presses(&u, OM_PK_DOWN, 13); CHECK_STR(u.edit, "GARY");   /* down: _, 9..0, Z, Y */
-    om_onui_press(&u, OM_PK_RIGHT); CHECK_STR(u.edit, "GARY "); CHECK_INT(u.cur, 4);
-    om_onui_press(&u, OM_PK_LEFT); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);   /* a trailing blank dropped */
-    om_onui_press(&u, OM_PK_LEFT); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 2);   /* a letter stays */
-    CHECK_INT(u.act.kind, OM_LA_NONE);
-    om_onui_press(&u, OM_PK_ST); CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 2);   /* Start:
-                                                                   * nothing (the old way back: A, with a confirm step) */
-    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_RIGHT); CHECK_STR(u.edit, "GARY ");   /* a trailing blank */
-    om_onui_press(&u, OM_PK_A);                                   /* A: "Use GARY?" (hardware test 1: A took a
-                                                                   * one-letter "G" at once) */
-    CHECK_INT(u.dl, OM_DL_NAME_OK); CHECK_INT(u.dl_sel, 0); CHECK_STR(u.me, ""); CHECK_INT(u.act.kind, OM_LA_NONE);
-    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);  /* Edit: back to the editor as it was */
-    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "GARY "); CHECK_INT(u.cur, 4);
-    CHECK_STR(u.me, ""); CHECK_INT(u.act.kind, OM_LA_NONE);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);      /* B: Edit too */
-    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.me, "");
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);      /* Yes: the name as entered, the blank dropped */
-    CHECK_INT(u.dl, OM_DL_NONE);
-    CHECK_STR(u.me, "GARY"); CHECK_INT(u.act.kind, OM_LA_NAME);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);       /* A types A; Start is Done */
+    CHECK_STR(u.me, "A"); act_is(&u, OM_LA_NAME, 0, 0);
+    u.me[0] = 0; u.edit[0] = 0; u.cur = 0;
+    type(&u, "GRY");
+    CHECK_STR(u.edit, "GRY"); CHECK_INT(u.cur, 3);
+    presses(&u, OM_PK_DOWN, 4); CHECK_INT(u.key, OM_KEY_DEL);      /* from Y (col 4 of U-_): Delete, and no further */
+    presses(&u, OM_PK_LEFT, 3); CHECK_INT(u.key, OM_KEY_LT);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.cur, 2);               /* < moves the cursor */
+    om_onui_press(&u, OM_PK_UP); CHECK_INT(u.key, 30);             /* < goes up to U */
+    key_to(&u, 'A'); om_onui_press(&u, OM_PK_A);
+    CHECK_STR(u.edit, "GRAY"); CHECK_INT(u.cur, 3);                /* typed at the cursor */
+    om_onui_press(&u, OM_PK_B); CHECK_STR(u.edit, "GRY"); CHECK_INT(u.cur, 2);   /* B: the letter before it */
+    om_onui_press(&u, OM_PK_B); CHECK_STR(u.edit, "GY"); CHECK_INT(u.cur, 1);
+    key_to(&u, 'A'); om_onui_press(&u, OM_PK_A); key_to(&u, 'R'); om_onui_press(&u, OM_PK_A);
+    CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);
+    presses(&u, OM_PK_DOWN, 5); presses(&u, OM_PK_LEFT, 3); om_onui_press(&u, OM_PK_RIGHT);   /* > */
+    CHECK_INT(u.key, OM_KEY_GT); presses(&u, OM_PK_A, 3); CHECK_INT(u.cur, 4);   /* stops at the end */
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);    /* Delete */
+    CHECK_STR(u.edit, "GAR"); CHECK_INT(u.cur, 3);
+    om_onui_press(&u, OM_PK_UP); CHECK_INT(u.key, 32);             /* Delete goes up to W */
+    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.key, OM_KEY_DONE);
+    om_onui_press(&u, OM_PK_UP); CHECK_INT(u.key, 36);             /* Done goes up to _ */
+    key_to(&u, 'Y'); om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_STR(u.me, "");        /* typing sends nothing */
+    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);   /* Done */
+    CHECK_STR(u.me, "GARY"); act_is(&u, OM_LA_NAME, 0, 0); CHECK_INT(u.sc, OM_SC_NAME);   /* the lobby's answer next */
     ev(&u, OM_LE_STEP_OK, OM_STEP_NAME);
     CHECK_INT(u.sc, OM_SC_LOBBY);
-    om_onui_init(&u, "");                                         /* a blank first place: A refuses it */
+    om_onui_init(&u, "");                                         /* empty: Done does nothing, B cancels, 12 at most */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     u.act.kind = OM_LA_NONE;
-    om_onui_press(&u, OM_PK_DOWN); CHECK_STR(u.edit, " ");
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(u.me, ""); CHECK_INT(u.act.kind, OM_LA_NONE);
-    presses(&u, OM_PK_RIGHT, 20); CHECK_INT((int)strlen(u.edit), 12);   /* 12 places at most */
+    om_onui_press(&u, OM_PK_ST); CHECK_STR(u.me, ""); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sc, OM_SC_NAME);
+    presses(&u, OM_PK_A, 20); CHECK_INT((int)strlen(u.edit), 12); CHECK_INT(u.cur, 12);
+    presses(&u, OM_PK_B, 12); CHECK_STR(u.edit, ""); CHECK_INT(u.sc, OM_SC_NAME);
+    om_onui_press(&u, OM_PK_B);                                    /* B on an empty name: cancel, the call hung up */
+    CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF); act_is(&u, OM_LA_DISCONNECT, 0, 0);
+    om_onui_init(&u, "");                                         /* C cancels with a name typed too */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_C);
+    CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF);
     om_onui_init(&u, "GARY");                                     /* a failed step: A tries again */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_FAIL, OM_STEP_MODEM);
@@ -501,13 +523,15 @@ static void screens(void)
     u.sel = 3; om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_CONNTEST);   /* Connection test: its dialog */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_NONE);
     u.sel = 1; om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 3);
-    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_A);   /* GARYA, */
-    CHECK_INT(u.dl, OM_DL_NAME_OK); om_onui_press(&u, OM_PK_A);   /* Yes */
+    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 4);   /* renaming: from the name, at its end */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);       /* GARYA, Done */
     CHECK_STR(u.me, "GARYA"); act_is(&u, OM_LA_NAME, 0, 0);
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 1); CHECK_INT(u.sess.st, OM_SS_ONLINE);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);      /* Cancel: back, still online */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_C);   /* C: back, still online */
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.act.kind, OM_LA_NONE);
+    CHECK_STR(u.me, "GARYA");
+    om_onui_press(&u, OM_PK_A); presses(&u, OM_PK_B, 6);           /* B to empty, then once more: back too */
+    CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_STR(u.me, "GARYA");
     u.sel = 4; om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_TERMS);
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 4);
     u.sel = 5; om_onui_press(&u, OM_PK_A);
