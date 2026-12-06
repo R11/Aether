@@ -239,6 +239,7 @@ void ss_main(void)
         om_disc_file blg = { "BIGLOGO.BIN", (uint8_t *)OM_CT(OM_LW_BIGLOGO), OM_LW_BIGLOGO_MAX, 0, 0 };   /* HWF-12 */
         om_audio_boot((uint8_t *)&s_work, (uint32_t)sizeof s_work, &blg);   /* SOUND.BIN (the chant) */
         om_istl_set_logo((const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len, blg.rc);
+        om_logo_footer(blg.rc ? NULL : (const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len);
         /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only (Task 13d's toggle) */
         om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
         om_bootplay_fail_line(line);                          /* named, non-fatal: the menu boots without the intro */

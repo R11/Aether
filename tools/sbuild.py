@@ -804,8 +804,8 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     check_uifont_size(out / "src_uifont_data.o")
     # placeholder.bin retired (51,200 B of HWRAM .data and VDP1 VRAM); the view vector-draws NO ART
     objs.append(embed_blob(out, APP / "assets" / "logo.bin", "om_logo"))       # Ruling M3-R12; tools/omsat/gen_logo.py
-    # the interstitial's big logo left HWRAM -- BIGLOGO.BIN on the menu disc (audio.c reads it into LWRAM)
-    objs.append(embed_blob(out, APP / "assets" / "footlogo.bin", "om_footlogo"))  # M6 Task 7; tools/omsat/gen_logo.py
+    # the interstitial's big logo and the loading footer's logo left HWRAM -- BIGLOGO.BIN on the menu disc (audio.c
+    # reads it into LWRAM)
     # the virtual root folders' tiles left HWRAM -- the card file /aether/VRTILES.BIN (card.c, LWRAM)
     if fake:
         objs.append(embed_blob(out, FAKECARD_BIN, "om_fakecard"))

@@ -22,7 +22,8 @@ The menu (menu/ui/logo.c, menu/src/logoblend.c) blends an edge pixel's color wit
 
 footlogo.bin (720 B): 24 x 15 RGB555 big-endian words, already blended with the loading screen's backdrop (the mean
 of LOADBG.BIN under the footer over all its frames, logoclean.loading_mean: a flat dark scrim, within one RGB555 step),
-bit 15 set on every visible pixel, 0x0000 transparent. The menu uploads it as is (menu/ui/logo.c).
+bit 15 set on every visible pixel, 0x0000 transparent. The menu uploads it as is (menu/ui/logo.c) from BIGLOGO.BIN,
+which carries a copy (rerun gen_biglogo.py after this); the launcher embeds this file (menu/launcher/lgfx.c).
 
 The omsat-build image has no Pillow, so the outputs are committed and tests check they are in step with the PNG.
 `python -m omsat.gen_logo` writes both. v1_pixels keeps the pre-Task 7 rule (1-bit, alpha >= 128, the original

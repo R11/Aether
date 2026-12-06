@@ -47,3 +47,12 @@ int om_biglogo_blend(const uint8_t *b, uint32_t tlen, uint8_t *scratch, uint32_t
     memset(scratch, 0, npix);                                  /* the scratch is handed back zeroed */
     return rc;
 }
+
+const uint8_t *om_biglogo_foot(const uint8_t *file, uint32_t len)
+{
+    uint32_t off, size;
+    if (!file || len < OM_HEADER_SIZE || memcmp(file, OM_BIGLOGO_MAGIC, 8)) return NULL;
+    off = om_be32(file + 0x18);
+    size = om_be32(file + 0x1C);
+    return size == OM_BIGLOGO_FOOT && off <= len && len - off >= size ? file + off : NULL;
+}
