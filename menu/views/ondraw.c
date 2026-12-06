@@ -716,14 +716,14 @@ static void me_chip(const om_onui *u)
 static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
-    const char *ch[8] = { "ROOM", 0, "INPUT DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
+    const char *ch[8] = { "ROOM", 0, "DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
     char t[24], in[8];
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, n[3] = { 0, 0, 0 }, y, g, k0, i;
     int cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch = 79 / (rows ? rows : 1), cw, s, wr[3];
     uint8_t xs;
     int xm = om_onui_room_at(u, u->sel, &xs), sel = xs == 0xFFu ? xm : -1;
     num(cat(num(in, om_room_in_room(r)), " / "), OM_ROOM_SLOTS);   /* the helper's cap (ROOM_MEMBERS 16) */
-    ch[1] = r->priv ? "Invite only" : "Public";
+    ch[1] = r->priv ? "Private" : "Public";
     ch[5] = in;
     cat(cat(t, om_room_host(r)), "'s room");
     crumb("Online " ARR " ", t);

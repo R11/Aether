@@ -268,6 +268,22 @@ int main(void)
         u.dl = OM_DL_NONE;
         CHECK_INT(bad, 0);
     }
+    {   /* the room's head chips (ROOM, DELAY, IN ROOM), public or private, every delay mode: inside the panels' right
+         * gutter (308; "Invite only" and "INPUT DELAY" ran to 333, off the screen) */
+        int pv, dm, i, worst;
+        for (pv = 0; pv < 2; pv++)
+            for (dm = 0; dm < OM_DM_COUNT; dm++) {
+                worst = 0;
+                room_case(10, 3, 3);
+                u.room.priv = (uint8_t)pv; u.room.dmode = (uint8_t)dm;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                s_nb = 0;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                for (i = 0; i < s_nb; i++)
+                    if (s_b[i].y0 == 65 && !s_b[i].txt && s_b[i].x1 > worst) worst = s_b[i].x1;
+                CHECK(worst <= 308);
+            }
+    }
     {   /* the name keyboard (2026-12-06): every key highlighted in turn, the widest name: every box below the title
          * inside the screen's 50..270 and above the bar, no text cut, the ring around its key's glyph only */
         int k, i, out = 0, cut = 0, rings = 0;
