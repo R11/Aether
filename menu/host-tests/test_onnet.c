@@ -867,8 +867,9 @@ static void stay_offline(void)
     CHECK_INT(u.ret, 0); CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE);
 }
 
-/* the room's start counts down (OM_DL_COUNT, OM_GLUE_COUNT_S): shown when its phase is LOADING, the seconds follow
- * the start's end, the host's B cancels it (ROOM_DO 12 cancel), a guest's B does nothing, and it ends by itself */
+/* the room's start counts down (OM_DL_COUNT, OM_GLUE_COUNT_S): shown when its phase is LOADING, on the room over any
+ * screen or dialog, the seconds follow the start's end, the host's B cancels it (ROOM_DO 12 cancel), a guest's B leaves
+ * the room (ROOM_DO 3), and it ends by itself */
 static void countdown(void)
 {
     reset("GARY");
@@ -881,21 +882,35 @@ static void countdown(void)
     CHECK_INT(u.dl, OM_DL_COUNT); CHECK(u.count >= 4 && u.count <= OM_GLUE_COUNT_S);
     frames((int)g_fps * 2);
     CHECK(u.count >= 2 && u.count <= 3);                           /* two seconds on */
-    om_onui_press(&u, OM_PK_B);                                    /* a guest: nothing */
+    om_onui_press(&u, OM_PK_A);                                    /* a guest's A: nothing */
     frames(1);
     CHECK_INT(u.dl, OM_DL_COUNT);
     frames((int)g_fps * 4);
     CHECK_INT(u.count, 0); CHECK_INT(u.dl, OM_DL_NONE);            /* over: on to the launch */
     s_phase = SB_PH_IDLE; s_room_gen++;                            /* the start over */
     frames(120);
-    s_phase = SB_PH_LOADING; s_room_gen++;                         /* a new start, and we host it */
+    u.sc = OM_SC_PLAYERS; u.dl = OM_DL_LEAVE_ROOM;                 /* a new start over another screen and a dialog: */
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.sc, OM_SC_ROOM);     /* the count, on the room */
+    om_onui_press(&u, OM_PK_B);                                    /* a guest's B: out of the room, as Leave's */
+    frames(1);
+    CHECK_INT(s_dos ? s_do[s_dos - 1][0] : 0, SB_RO_LEAVE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0); CHECK_INT(g.cd_end, 0);
+    frames((int)g_fps * 6);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);            /* never shown again in the lobby */
+    s_in_room = 0; s_phase = SB_PH_IDLE; s_room_gen++;
+    frames(120);
+    s_in_room = 1; s_room_gen++;                                   /* back in, a new start, and we host it */
+    frames(120);
+    s_phase = SB_PH_LOADING; s_room_gen++;
     frames(91);
     CHECK_INT(u.dl, OM_DL_COUNT);
     u.is_host = 1;
     om_onui_press(&u, OM_PK_B);
     frames(1);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DECIDE); CHECK_INT(s_do[s_dos - 1][1], SB_DEC_CANCEL);
+    CHECK(s_dos > 0 && s_do[s_dos - 1][0] == SB_RO_DECIDE && s_do[s_dos - 1][1] == SB_DEC_CANCEL);
     s_phase = SB_PH_IDLE;
 }
 

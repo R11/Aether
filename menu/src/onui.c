@@ -204,8 +204,10 @@ static void room_act(om_onui *u, uint8_t ra);
 static void press_dialog(om_onui *u, uint16_t pk)
 {
     uint8_t dl = u->dl;
-    if (dl == OM_DL_COUNT) {                               /* the start: only its host's B (cancel); a guest waits */
+    if (dl == OM_DL_COUNT) {                               /* the start: B, the host's cancels it; a guest's leaves the
+                                                            * room, as Leave the room's A */
         if ((pk & OM_PK_B) && u->is_host) { om_onui_count(u, 0); request(u, OM_LA_CANCEL, 0, 0); }
+        else if (pk & OM_PK_B) { u->dl = OM_DL_LEAVE_ROOM; u->dl_sel = 0; press_dialog(u, OM_PK_A); }
         return;
     }
     if (dl == OM_DL_HELP) {
@@ -654,7 +656,11 @@ void om_onui_returned(om_onui *u, int back, const char *news)
 void om_onui_count(om_onui *u, uint8_t n)
 {
     u->count = n;
-    if (n && (u->dl == OM_DL_NONE || u->dl == OM_DL_HELP || u->dl == OM_DL_ROOM_ACT)) dialog(u, OM_DL_COUNT, "", "");
+    if (n && u->dl != OM_DL_COUNT && u->sess.in_room) {   /* over whatever is open, on the room: never a launch unseen */
+        if (u->sc != OM_SC_ROOM) to(u, OM_SC_ROOM, 0);
+        u->mv = 0;
+        dialog(u, OM_DL_COUNT, "", "");
+    }
     if (!n && u->dl == OM_DL_COUNT) u->dl = OM_DL_NONE;
 }
 

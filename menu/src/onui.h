@@ -98,7 +98,8 @@ void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (ad
 void om_onui_press(om_onui *u, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
-/* the room's start: n seconds left (OM_DL_COUNT over the screen; its host's B cancels it), 0: over or cancelled.
+/* the room's start: n seconds left (OM_DL_COUNT on the room, over any screen or dialog; its host's B cancels it, a
+ * guest's leaves the room), 0: over or cancelled.
  * OM_ON_COUNTDOWN 0 builds it out (onglue.c, ondraw.c, onhint.c): ONLINE.BIN until its 52 KB has the room */
 #ifndef OM_ON_COUNTDOWN
 #define OM_ON_COUNTDOWN 1

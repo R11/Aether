@@ -451,7 +451,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
     case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
-    case OM_LA_LEAVE: sbc_room_do(SB_RO_LEAVE, 0, 0); break;
+    case OM_LA_LEAVE: sbc_room_do(SB_RO_LEAVE, 0, 0); count_off(g, u); break;   /* a start counting: not ours now */
     case OM_LA_JOIN: sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u); break;   /* a: the room's handle; b 1: as a watcher
                                                             * (RO_JOIN's b: never a seat first, audit 2026-12-03) */
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
