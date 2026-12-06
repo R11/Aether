@@ -56,6 +56,7 @@ static void offline(om_onui *u)
 {
     om_sess_disconnect(&u->sess);
     u->is_host = 0;
+    u->host = 0;
     to_library(u);
 }
 
@@ -171,6 +172,23 @@ static void connect(om_onui *u)
     u->sc = OM_SC_CONNECT;
 }
 
+static void host_now(om_onui *u)
+{
+    uint8_t game = (uint8_t)(u->host - 1u);
+    u->host = 0;
+    u->inv_after = 0;
+    create_room(u, game);
+}
+
+void om_onui_host(om_onui *u, uint8_t game)
+{
+    u->host = (uint8_t)(game + 1u);
+    if (u->sess.st == OM_SS_OFF) connect(u);
+    else if (u->sess.st != OM_SS_ONLINE) return;           /* the room once the lobby answers (step_ok) */
+    else if (u->sess.in_room) dialog(u, OM_DL_LEAVE_ROOM, "Leave your room?", "");
+    else host_now(u);
+}
+
 static const char k_cycle[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";   /* Up goes right, Down left, wrapping */
 
 /* the editor's name as entered, its trailing blanks dropped (into nm when given): 1 when om_name_valid */
@@ -248,6 +266,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
             request(u, OM_LA_ANSWER, 0, 0);
         }
         u->dl = OM_DL_NONE;
+        if (dl == OM_DL_LEAVE_ROOM) u->host = 0;          /* Stay: no new room either */
         if (dl == OM_DL_REJOIN) { u->dl = OM_DL_LEAVE_ROOM; u->dl_sel = 0; press_dialog(u, OM_PK_A); }   /* Leave it */
         return;
     }
@@ -282,6 +301,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
         u->is_host = 0;
         u->sc = OM_SC_LOBBY;
         u->sel = 0;
+        if (u->host) host_now(u);                          /* Host online: the helper's CREATE leaves the old room */
         break;
     default:
         break;
@@ -550,6 +570,7 @@ static void step_ok(om_onui *u, uint8_t step)
         om_sess_connected(&u->sess);
         u->sc = OM_SC_LOBBY;
         u->sel = 0;
+        if (u->host) host_now(u);
         return;
     }
     u->check_step = (uint8_t)(step + 1);

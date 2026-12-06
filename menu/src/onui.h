@@ -40,6 +40,8 @@ typedef struct om_onui {
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
     uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
+    uint8_t host;                          /* Host online: card row + 1 of the room to open once online and out of
+                                            * our room (0: none) */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];            /* the name editor (OM_SC_NAME): Up / Down change the letter at cur through
@@ -95,6 +97,9 @@ const char *om_onui_dmode_term(uint8_t dmode);
 const char *om_onui_term(const om_onui *u);
 
 void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (adds the name step) */
+/* Launch Options' Aether Online: a room of ours for card row game -- offline, the call first (no "Go online?"; the name
+ * step the first time); in a room, "Leave your room?" first */
+void om_onui_host(om_onui *u, uint8_t game);
 void om_onui_press(om_onui *u, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */

@@ -10,7 +10,8 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  7u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM */
+#define OM_ON_VERSION  8u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
+                                    * 8: KEY_HOST */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -34,6 +35,8 @@
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 #define OM_ON_KEY_PICK 0x0002u              /* press: A on a game while OM_ON_F_PICK (om_online_keep.idx, bit 1 free) */
 #define OM_ON_KEY_AUTO 0x0004u              /* press: at boot, Online settings' "Go online at start" (bit 2 free) */
+#define OM_ON_KEY_HOST (OM_ON_KEY_PICK | OM_ON_KEY_ROW)   /* press: Launch Options' Aether Online row: a room of ours
+                                             * for the game at om_online_keep.idx (online first when offline) */
 #define OM_ON_KEY_BACK (OM_ON_KEY_AUTO | OM_ON_KEY_ROW)   /* press: at boot after a room's game (ONLINE.INI ret=1):
                                              * online at once, on our room (never sent otherwise: ROW is not AUTO's) */
 

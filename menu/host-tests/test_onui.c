@@ -321,6 +321,40 @@ static void editor(void)
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_NONE);
 }
 
+/* Host online (Launch Options' Aether Online): offline, the call with no "Go online?", the name step the first time,
+ * then the room with its game; in the lobby at once; in a room, "Leave your room?" first (Stay: nothing) */
+static void host_online(void)
+{
+    om_onui u;
+    om_onui_set_card(k_card, 2);
+    om_onui_init(&u, "");
+    om_onui_host(&u, 1);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CONNECT); act_is(&u, OM_LA_CONNECT, 0, 0);
+    ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
+    CHECK_INT(u.sc, OM_SC_NAME); CHECK_INT(u.act.kind, OM_LA_NONE);   /* first time: the name, then the room */
+    strcpy(u.me, "GARY");
+    ev(&u, OM_LE_STEP_OK, OM_STEP_NAME);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1); CHECK_INT(u.nogame, 0); CHECK_INT(u.host, 0);
+    CHECK_INT(u.room.g.seats, 2);                                   /* Sega Rally's rules */
+    act_is(&u, OM_LA_CREATE, 0, 1);
+    u.sc = OM_SC_LIBRARY;
+    om_onui_host(&u, 0);                                           /* in a room: asked first */
+    CHECK_INT(u.dl, OM_DL_LEAVE_ROOM); CHECK_INT(u.dl_sel, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A);                                    /* Stay */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.host, 0); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sc, OM_SC_LIBRARY);
+    om_onui_host(&u, 0);
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);     /* Leave */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.room.g.seats, 10); act_is(&u, OM_LA_CREATE, 0, 0);
+    u.sess.in_room = 0; u.sc = OM_SC_LIBRARY;                      /* online, in no room: at once */
+    om_onui_host(&u, 1);
+    CHECK_INT(u.sc, OM_SC_ROOM); act_is(&u, OM_LA_CREATE, 0, 1);
+    om_onui_init(&u, "GARY");                                      /* offline, named: a failed call, then B */
+    om_onui_host(&u, 0);
+    ev(&u, OM_LE_STEP_FAIL, OM_STEP_PC);
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.host, 0);
+}
+
 static void online(om_onui *u)
 {
     om_onui_set_card(k_card, 2);
@@ -544,6 +578,7 @@ static void no_ready(void)
 
 int main(void)
 {
+    host_online();
     no_ready();
     own_row();
     screens();

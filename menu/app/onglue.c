@@ -430,6 +430,11 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (g->st == OM_GS_NAME) { g->st = OM_GS_ONLINE; emit(u, OM_LE_STEP_OK, OM_STEP_NAME, 0); }
         break;
     case OM_LA_CREATE:
+        if (g->first) {                                    /* a room made before the call's first room read: ours, not
+                                                            * one the helper held (no "Rejoin") */
+            g->first = g->back = 0;
+            if (g->have & 1) invites(g, u);
+        }
         if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
             if (g->ids && a.b < g->n_ids) sbc_room_do(SB_RO_GAME, 0, g->ids[a.b]);   /* none: the host picks it */
             if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */

@@ -1154,8 +1154,42 @@ static void sd_hold(void)
     CHECK_INT(om_glue_sd_hold(&g), 0);                             /* offline: never held */
 }
 
+/* Host online (Launch Options' Aether Online): offline it dials with no "Go online?", then CREATE and GAME; the call's
+ * first ROOM read is the new room, never a "Rejoin"; in a room, "Leave your room?" then CREATE (the helper leaves) */
+static void host_online(void)
+{
+    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 }, { 0 } } };
+    static const uint32_t ids[] = { 0x12345678u };
+    int n0;
+    reset("GARY");
+    om_onui_set_card(card, 1);
+    om_glue_set_games(&g, ids, 1);
+    n0 = s_dos;
+    om_onui_host(&u, 0);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    s_in_room = 1; s_room_gen++;                                   /* the helper has us in the room once it exists */
+    frames(20);
+    CHECK_INT(s_dos, n0 + 2);
+    CHECK_INT(s_do[n0][0], SB_RO_CREATE); CHECK_INT(s_do[n0][1], 0);
+    CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME); CHECK_INT(s_do[n0 + 1][2], 0x12); CHECK_INT(s_do[n0 + 1][5], 0x78);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.nogame, 0);
+    CHECK_INT(u.dl, OM_DL_NONE);                                   /* RED before: "Rejoin GARY's room?" */
+    n0 = s_dos;
+    u.sc = OM_SC_LIBRARY;                                          /* back in the library, still in the room */
+    om_onui_host(&u, 0);
+    CHECK_INT(u.dl, OM_DL_LEAVE_ROOM); CHECK_STR(u.dl_title, "Leave your room?");
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);     /* Leave */
+    frames(1);
+    CHECK_INT(s_dos, n0 + 2);                                      /* no LEAVE: CREATE leaves the old room */
+    CHECK_INT(s_do[n0][0], SB_RO_CREATE); CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
+
 int main(void)
 {
+    host_online();
     sd_hold();
     invites_said();
     change_game();
