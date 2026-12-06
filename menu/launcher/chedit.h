@@ -1,6 +1,4 @@
-/* menu/launcher/chedit.h -- the cheat editor (M6 Task 28, ruling C-EDIT: it runs in LAUNCHER.BIN, whose LWRAM has
- * room for the whole CHEATS.PAK; the menu, 1.3 KB above its HWRAM floor, only hands off). Launch Options > Cheats
- * hands off with OM_HO_CHEATS; lcheat.c draws this model on the launcher's text screen and saves.
+/* menu/launcher/chedit.h -- the cheat editor's model, run by the Cheats popup (POPUP.BIN, pop/pcheat.c, pdraw.c).
  *
  * The model (pure, host-tested by test_chedit.c), on one game's record (cheatpak.h om_ch_file):
  *  - LIST: one row per cheat, its name and On / Off. Only an explicit A changes `on` (Kai's cursor bug designed out).

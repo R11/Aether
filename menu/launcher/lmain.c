@@ -210,7 +210,7 @@ static int rl_mode(void) { return s_mode(s_api); }
 static const char s_empty[4] __attribute__((aligned(4))) = "", s_root[4] __attribute__((aligned(4))) = "/";
 static int rl_emu_off(void) { return s_emulate(s_empty); }    /* 4-aligned, as buffer_xfer wants */
 static int rl_chdir(void) { return s_chdir(s_root); }
-static om_handoff s_menu;                                     /* the menu disc's block: exit A's and a tool's way back */
+static om_handoff s_menu;                                     /* the menu disc's block: exit A's way back */
 static int rl_run(const char *image)
 {
     om_launch_opts o;
@@ -228,57 +228,6 @@ static void rl_say(const char *what, int rc)
     say(rc ? line : what, rc ? 2 : 0);
     if (rc)
         for (f = 0; f < 90; f++) om_lgap();                   /* ~1.5 s to read it before the reset */
-}
-
-/* 2026-11-25 (hardware: B in the cheat editor reset the console and the user sat through the whole boot): a tool's
- * way back (lseq.h om_go_home) -- exit A's sequence (relaunch.c: bounded, each step checked, SYSRES on any failure)
- * minus the CD stop (no play was started: the tools ran in API mode), and the menu disc run by om_run_return. The
- * L1 harness (OM_HO_TEST_NO_SATIATOR) skips the Satiator calls and boots the disc in the drive. */
-static const om_handoff *s_home;
-static void home_cd(void) { }
-static int home_ok(void) { return 0; }
-static int home_exists(const char *path) { (void)path; return 1; }
-static int home_run(const char *image)
-{
-    om_launch_opts o;
-    memset(&o, 0, sizeof o);
-    o.loader = OM_LDR_JHL;                                    /* the menu disc: the BIOS boot, as exit A */
-    o.igr = 0;                                                /* the menu has its own A+B+C+Start */
-    om_handoff_fill2(&s_menu, "/", image, s_home->area_code, s_home->flags & OM_HO_TEST_NO_SATIATOR, &o);
-    return om_run_return(&s_menu, s_rl_err);                    /* returns only on failure */
-}
-static void home_say(const char *what, int rc)
-{   /* the page already says "Returning to Aether": only a failure, ~1.5 s, before the reset -- on the eye's page while
-     * it is up, else on the text screen (after step 9 .lui is gone), as exit A's rl_say */
-    char line[41];
-    int f;
-    if (!rc) return;
-    if (!(om_lg_on && om_lui_ok)) text_screen();
-    om_msg_rc(line, sizeof line, what, "", rc);
-    say(line, 2);
-    for (f = 0; f < 90; f++) om_lgap();
-}
-static int home_sysres(void)
-{
-    (void)om_smpc_pad();                                      /* straight after a pad read: SYSRES's window */
-    return om_smpc_sysres();
-}
-
-int om_go_home(const om_handoff *h, om_lerr *e)
-{
-    static const om_relaunch_ops live = { home_cd, rl_mode, rl_emu_off, rl_chdir, file_exists, home_run, home_sysres,
-                                          home_say };
-    static const om_relaunch_ops test = { home_cd, home_ok, home_ok, home_ok, home_exists, home_run, home_sysres,
-                                          home_say };
-    int rc;
-    if (om_ret_arm((om_retblk *)OM_CT(OM_LW_RETURN)))        /* no block (an older menu): an ordinary start */
-        om_ret_copy16((volatile void *)OM_SND_RETURN, (const volatile void *)OM_CT(OM_LW_RETURN));   /* past the BIOS */
-    s_home = h;
-    s_rl_err = e;
-    s_area = h->area_code;
-    rc = om_relaunch((h->flags & OM_HO_TEST_NO_SATIATOR) ? &test : &live);   /* returns only if SYSRES failed */
-    e->step = 9; e->rc = rc; e->what = "RESET FAILED -- POWER OFF AND ON"; e->detail = "";
-    return rc ? rc : -1;
 }
 
 void om_fail_screen(const om_lerr *first)

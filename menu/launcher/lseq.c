@@ -30,7 +30,7 @@
  * harness's OM_HO_TEST_BRAM runs the same listing with its emulator round trip.
  *
  * after the save swap, still in API mode, the game's CHEATS.PAK record becomes Kai's
- * plan (lcheat.h, chkai.h), shown on row 13 and armed by the CWX boot; OM_HO_CHEATS runs the cheat editor instead.
+ * plan (lcheat.h, chkai.h), shown on row 13 and armed by the CWX boot. OM_HO_CHEATS / OM_HO_SAVEMGR are refused.
  *
  * after step 3, still in API mode, the per-game-save swap (pgsrun.h) -- the journal resumed first, then this
  * launch's plan; its status line is row 14. A failure stops the launch at step 3 with the op and the reason; nothing
@@ -62,7 +62,6 @@
 #include "lgfx.h"
 #include "yield.h"
 #include "lscreen.h"
-#include "lsaves.h"
 #include "lorb.h"
 #include "lorbpage.h"
 #ifdef OM_L1_HARNESS
@@ -78,7 +77,6 @@ static volatile int s_step;
 static om_chk_plan s_chk;                                         /* this launch's cheats */
 static char s_desc[12] = "out.desc";                              /* step 6's file (ldesc.h: out<cur>.desc for a set) */
 static char s_dir[256];                                           /* ...and its folder (ldesc.h), re-entered after the swap */
-static uint8_t s_ret;                                             /* om_run_return: the menu disc, back from a tool */
 
 static const char *al(const char *s)
 {
@@ -212,7 +210,7 @@ static void step(int n, const char *what)
 {
     s_step = n;
     if (om_lg_on) {
-        om_ls_line(0, s_ret ? "Returning to Aether" : k_say[n < 10 ? n : 9], om_lg_c.txt);
+        om_ls_line(0, k_say[n < 10 ? n : 9], om_lg_c.txt);
         pace();
         return;
     }
@@ -474,14 +472,6 @@ static void screens_on(const om_handoff *h, int cwx)
 {
     static char t[64];
     if (!om_lui_ok) return;
-    if (s_ret) {                                  /* back from a tool: its screens stay up, a page of their own */
-        if (om_lg_on) {
-            om_ls_page("RETURNING TO", "Aether", 0);
-            om_ls_status("Keep the power on", om_lg_c.dim);
-        }
-        step(1, "s_mode(s_api)");
-        return;
-    }
     title_of(h->image, t, sizeof t);
     om_lg_start(h, 1);
     om_ls_page("NOW LOADING", t, 0);
@@ -531,22 +521,14 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     om_l1g_pre();
 #endif
     slave_off();
-    if (h->flags & OM_HO_SAVEMGR) {                                /* Manage saves */
-#ifndef OM_L1_HARNESS
-        if (!test)
-#endif
-            return om_run_saves(h, e);                             /* L1 harness: its demo, no SD */
-    }
+    if (h->flags & OM_HO_SAVEMGR)                                  /* POPUP.BIN's now; an older menu asked */
+        return fail(e, 0, OM_E_FIELD, "Manage saves runs in the menu now", "copy Aether's files again");
     if (h->flags & OM_HO_TIDY)                                     /* gone in 0.1: an older menu asked for it */
         return fail(e, 0, OM_E_FIELD, "Tidy saves is not in this version", "copy Aether's files again");
     if (h->flags & OM_HO_IMPORT)                                   /* 0.2: Manage saves' popup; an older menu asked */
         return fail(e, 0, OM_E_FIELD, "Import runs in Manage saves now", "copy Aether's files again");
-    if (h->flags & OM_HO_CHEATS) {                                 /* the cheat editor */
-#ifndef OM_L1_HARNESS
-        if (!test)
-#endif
-            return om_run_cheats(h, e);                            /* L1 harness: its scripted demo, no SD */
-    }
+    if (h->flags & OM_HO_CHEATS)                                   /* POPUP.BIN's now; an older menu asked */
+        return fail(e, 0, OM_E_FIELD, "Cheats run in the menu now", "copy Aether's files again");
     if (!region)
         return fail(e, 0, area, "Unknown SMPC area code", "see HWF-15");
 #ifdef OM_L1_HARNESS
@@ -557,7 +539,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
 #endif
     if (!test) {
         step(1, "s_mode(s_api)");
-        if (!s_ret && z_held()) {                                            /* the BRAM listing */
+        if (z_held()) {                                            /* the BRAM listing */
             if (!om_txt_ready) om_txt_init();                      /* on the text screen, before the page */
             om_bram_selftest(0);
         }
@@ -576,12 +558,12 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
                 notice(l, 0, 15);
             }
         }
-        if (!s_ret && (rc = save_swap(h, e)) != 0)                   /* the menu disc: no swap, no cheats */
+        if ((rc = save_swap(h, e)) != 0)
             return rc;
-        if (om_lui_ok && !s_ret) om_lch_load(h, &s_chk, 20, 13);                  /* never stops the launch */
+        if (om_lui_ok) om_lch_load(h, &s_chk, 20, 13);                  /* never stops the launch */
     }
 #ifdef OM_L1_HARNESS
-    else if (!s_ret && !memcmp((const void *)OM_LG_FILE, "OMSATLBG", 8)) {   /* the harness put LOADBG.BIN in RAM */
+    else if (!memcmp((const void *)OM_LG_FILE, "OMSATLBG", 8)) {   /* the harness put LOADBG.BIN in RAM */
         static const char *const st[3] = { "ARCHIVE", "VERIFY", "LOAD" };
         om_pgs_prog p;
         uint32_t f;
@@ -599,7 +581,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         om_ls_line(2, "", 0);
         om_ls_bar(0, 0);
     }
-    if (test && !s_ret) {                  /* M6 Task 27b, emulator tier: Kai's whole path with one 0x01 code (l1_lbtest);
+    if (test) {                  /* M6 Task 27b, emulator tier: Kai's whole path with one 0x01 code (l1_lbtest);
                                             * 0.2: the JHL boot (B) arms it through the in-game-reset hook; never the
                                             * menu disc */
         om_ch_file *f = (om_ch_file *)malloc(sizeof *f);          /* heap: the launcher's .bss is its floor */
@@ -694,12 +676,3 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     return fail(e, 9, rc, "Boot failed!", cwx ? om_cwx_boot_strerror(rc) : om_boot_strerror(rc));
 }
 
-int om_run_return(const om_handoff *menu, om_lerr *e)
-{
-    int rc;
-    s_ret = 1;
-    memset(&s_chk, 0, sizeof s_chk);                              /* no cheats armed for the menu disc */
-    rc = om_run_launch(menu, e);                                  /* returns only on failure */
-    s_ret = 0;
-    return rc;
-}

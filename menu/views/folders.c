@@ -1829,6 +1829,7 @@ static OM_COLD void ret_place(void)
         om_browse_reveal(&s_b, r->entry);            /* the game in its card folder instead */
 }
 
+typedef char om_ret_loc_size[sizeof(om_loc) == sizeof(om_ret_loc) ? 1 : -1];   /* ret_reopen copies them */
 static uint8_t s_ret_wait;              /* > 0: a tool's return waits for the game's cover before its panel */
 static OM_COLD void ret_reopen(om_card *c, const om_card_bufs *bufs)
 {   /* once the start-up screen has handed over (its toasts and the art job are the menu's by then) */
@@ -1859,10 +1860,6 @@ static OM_COLD void ret_reopen(om_card *c, const om_card_bufs *bufs)
     }
 }
 
-/* The hand-offs that boot no game, when a popup cannot open. mode 2: Launch Options > Cheats (OM_HO_CHEATS, the
- * game's key): LAUNCHER.BIN runs the cheat editor and saves CHEATS.PAK, then resets. 3: Launch Options > Manage saves
- * (OM_HO_SAVEMGR with the game's id): that game's saves; 4: Settings > Manage / Import Saves (no id): every save. 2 and
- * 3 pass the game's shown name as the image ("x/<name>"). */
 /* the launcher's screens continue the loading screen's look: the cover on screen now (VDP1 VRAM, intact until its
  * step 5) and the theme's colors */
 static OM_COLD void hand_look(om_launch_opts *o)
@@ -1881,87 +1878,10 @@ static OM_COLD void hand_look(om_launch_opts *o)
 
 static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *bufs, om_load_game *g);
 
-/* 2026-11-25 (hardware: B in the cheat editor reset the console, the user sat through the whole boot): the return
- * block (handoff.h om_retblk) -- written here, unarmed, just before a tool's hand-off: the list's place (the browse
- * stack, the cursor) and the panel open on its row. The tool arms it on its way back; main.c takes it at the next
- * start, which skips the intro, and ret_reopen puts the list and the panel back. */
-typedef char om_ret_loc_size[sizeof(om_loc) == sizeof(om_ret_loc) ? 1 : -1];
-typedef char om_ret_locs_fit[sizeof s_b.stack / sizeof s_b.stack[0] < OM_RET_LOCS ? 1 : -1];
-static OM_COLD void ret_write(void)
-{
-    om_retblk *r = (om_retblk *)OM_CT(OM_LW_RETURN);
-    uint32_t k;
-    memset(r, 0, sizeof *r);
-    r->ov_kind = s_ov.kind;
-    r->ov_page = s_ov.page;
-    r->ov_row = s_ov.row;
-    r->ov_top = s_ov.top;
-    r->depth = s_b.depth;
-    for (k = 0; k < s_b.depth; k++) memcpy(&r->loc[k], &s_b.stack[k], sizeof r->loc[k]);
-    memcpy(&r->loc[s_b.depth], &s_b.loc, sizeof r->loc[0]);
-    r->cur = s_b.cur;
-    r->top = s_b.top;
-    r->entry = s_ov.kind == OM_OV_GAME ? s_pg_idx : 0xFFFFu;
-    if (s_ov.kind == OM_OV_GAME) memcpy(r->key, s_pg_key, sizeof r->key - 1);
-    om_ret_seal(r);
-}
-
-/* 2026-11-25 (hardware: a black page with "STARTING..." before the cheat editor): a tool's hand-off runs the loading
- * screen as a launch does -- the menu fades out, the eye comes up with the tool's name, the game's title and cover,
- * LAUNCHER.BIN is read under it, and the tool continues the eye's last frame. No NBG0 text. */
-static OM_COLD void import_request(om_card *c, const om_tree *t, Uint8 area, const om_card_bufs *bufs, int mode)
-{
-    static om_load_game g;
-    static char path[OM_PG_TITLE_MAX + 4];                 /* g.path: read by the loading screen */
-    static const char *const k_label[5] = { "", "", "CHEATS", "MANAGE SAVES", "MANAGE SAVES" };
-    if (om_card_old_folder && mode != 2) {                 /* the Aether rename: saves live in two folders until the
-                                                            * Card Manager moves /vibemenu; cheats (mode 2) touch none */
-        om_folders_status(OM_OLD_FOLDER_MSG);
-        return;
-    }
-    if (mode == 2 || mode == 3) {                          /* the panel saved first if changed, as Launch does; with
-                                                            * no key the Cheats row only says so */
-        om_loading_preload_pause();
-        s_pg_preload = 0;
-        if (s_ov.dirty) pg_save();
-        if (mode == 2 && !s_pg_key[0]) return;
-    } else if (s_ov.dirty)
-        save_settings();
-    memset(&g, 0, sizeof g);
-    om_art_invalidate();                                   /* an in-flight art job closes its file */
-    g.opts.loader = OM_LDR_CWX;                            /* a valid block; these boot no game */
-    hand_look(&g.opts);
-    if (mode == 2 || mode == 3) {
-        uint32_t tex;
-        int w, h, tall;
-        char *q;
-        g.art = !om_art_loading() && om_art_hero(&tex, &w, &h, &tall);
-        g.square = g.art ? !tall : placeholder_square(c);
-        strcpy(path, "x/");
-        strcat(path, s_pg.title[0] ? s_pg.title : s_pg_key);
-        for (q = path + 2; *q; q++) if (*q == '/') *q = '-';
-        strncpy(g.title, path + 2, sizeof g.title - 1);
-        if (mode == 2) strcpy(g.opts.ckey, s_pg_key);
-        else strcpy(g.opts.gid, s_pg_id);
-    } else {
-        g.opts.art = 0; g.opts.art_w = g.opts.art_h = 0;   /* Settings: no game, no cover */
-        strcpy(path, "aether/SAVES");
-        strcpy(g.title, "All saves");
-    }
-    g.label = k_label[mode];
-    g.path = path;
-    g.area = area;
-    g.flags = mode == 2 ? OM_HO_CHEATS : OM_HO_SAVEMGR;
-    ret_write();                                           /* where to come back to */
-    om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* as a launch: the music fades with the menu */
-    load_run(c, t, bufs, &g);
-}
-
 /* 2026-11-25 (user-approved mockup, popups.html): Cheats and Manage saves open as large popups over the dimmed list
- * (popup.h, POPUP.BIN in LWRAM) instead of handing off. mode as import_request's (2 Cheats, 3 a game's saves, 4 every
- * save), or 5: Settings > About (2026-11-27, no hand-off: a failed open is only named). The card-scan work area (the
- * panel's LOADBG read-ahead dropped) and the art job's decode canvas are lent while it is open. 1: handled (open, or
- * refused here as import_request would); 0: no popup -- hand off instead. */
+ * (popup.h, POPUP.BIN in LWRAM). mode 2 Cheats, 3 a game's saves, 4 every save, 5 Settings > About, 6 Aether Online.
+ * The card-scan work area (the panel's LOADBG read-ahead dropped) and the art job's decode canvas are lent while it is
+ * open. 1: handled (open, or refused with a notice); 0: it did not open (named in a notice). */
 static OM_COLD void pop_closed(const om_card_bufs *bufs, int saved);
 static void idle_rearm(void);
 static void frame_draw(const om_card *c, const om_tree *t);
@@ -2025,9 +1945,13 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     }
     if ((rc = om_pop_open(&r, (uint8_t *)bufs->work, why, sizeof why)) == 0) return 1;
     pop_closed(bufs, 0);
-    {   /* named, then the launcher's tool runs as before */
+    {   /* Cheats and Manage saves have no other home (LAUNCHER.BIN refuses OM_HO_CHEATS / OM_HO_SAVEMGR) */
         char msg[OM_TOAST_MSG];
-        om_msg_rc(msg, sizeof msg, why[0] ? why : "Popup", "", rc);
+        if (mode >= 2 && mode <= 4 && (rc == OM_POP_E_NONE || rc == OM_POP_E_BUILD))
+            strcpy(msg, mode == 2 ? "Cheats need POPUP.BIN: copy Aether's files again"
+                                  : "Manage saves needs POPUP.BIN: copy Aether's files again");
+        else
+            om_msg_rc(msg, sizeof msg, why[0] ? why : "Popup", "", rc);
         om_folders_status(msg);
     }
     return 0;
@@ -3020,8 +2944,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (f & OM_OV_CLOSED) f = pg_after_key(kind, f);
             if (f & (OM_OV_SAVEMGR | OM_OV_CHEATS)) {   /* saved, then handed off */
                 int mode = (f & OM_OV_CHEATS) ? 2 : kind == OM_OV_GAME ? 3 : 4;
-                if (!pop_try(c, bufs, mode))               /* the popup, else the launcher's tool (hand-off) */
-                    import_request(c, t, area, bufs, mode);
+                pop_try(c, bufs, mode);
                 f &= ~(OM_OV_SAVEMGR | OM_OV_CHEATS);
             }
             if (f & OM_OV_LAUNCH) {                                /* the panel's Launch row (user decision
