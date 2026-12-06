@@ -38,7 +38,7 @@ extern volatile uint8_t om_lg_used;     /* they were: VDP2 is theirs, a text scr
 extern volatile uint8_t om_lg_disp;     /* LWRAM: the NBG1 bitmap shown, 0 = B0, 1 = B1 */
 
 /* text faces (menu/src/uifont.h) */
-enum { OM_LGF_ITEM, OM_LGF_SEL, OM_LGF_SMALL, OM_LGF_TITLE, OM_LGF_BRAND, OM_LGF_LABEL, OM_LGF_HERO };
+enum { OM_LGF_ITEM, OM_LGF_SEL, OM_LGF_SMALL, OM_LGF_TITLE, OM_LGF_LABEL, OM_LGF_HERO };
 #define OM_LG_RIGHT  1                  /* om_lg_text: right-aligned at x */
 #define OM_LG_FADE   2                  /* cut at maxw with a fade (never an ellipsis) */
 #define OM_LG_SOLID  4                  /* the text's box written whole (empty pixels transparent): no clear first */

@@ -95,11 +95,11 @@ FACES = (                       # (C name, px, weight) -- mockup roles, task-13a
     ("sel", 11, 600),
     ("small", 9, 400),
     ("title", 12, 600),
-    ("brand", 13, 600),
     ("label", 9, 600),          # the loading screen's "NOW LOADING" (letter-spaced) and its footer wordmark
     ("hero", 17, 600),          # the loading screen's game title (mockup 17 px SemiBold)
     ("label8", 8, 600),         # the start-up interstitial's "LOADING YOUR LIBRARY" (letter-spaced)
-)   # brand2 (13 Regular) and btn (8 SemiBold) were unused -- the badges are pre-rendered icons
+)   # brand (13 SemiBold), brand2 (13 Regular) and btn (8 SemiBold) were unused -- the header and loading footer
+#     draw the wordmark icons (WORDMARKS), the badges are pre-rendered icons
 # a face whose font ascent + descent would exceed the 20-row raster (menu/ui/uitext.c RAS_MAX_H) keeps only
 # its ink's extent: hero's Noto metrics are 20 + 5 rows, its ink 14 + 5.
 TIGHT = {"hero"}

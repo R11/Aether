@@ -64,8 +64,6 @@ int main(void)
     CHECK(om_uf_width(&om_face_item, "W") > om_uf_width(&om_face_item, "i"));
     CHECK(om_uf_width(&om_face_item, "iiii") < om_uf_width(&om_face_item, "WWWW"));
     CHECK_INT(om_uf_width(&om_face_item, ""), 0);
-    w = om_uf_width(&om_face_brand, "VibeMenu");                   /* the actual wordmark text */
-    CHECK(w >= 60 && w <= 80);                                     /* mockup (Segoe 13 SemiBold): ~66 px */
     CHECK(om_uf_width(&om_face_sel, "Panzer Dragoon Saga") >= om_uf_width(&om_face_item, "Panzer Dragoon Saga"));
 
     /* draw: ink appears inside the buffer, max-combine, clipping at every edge never writes outside */

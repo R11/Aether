@@ -4,7 +4,7 @@
 const om_face *om_face_get(int id)
 {
     static const om_face *const k[OM_FACE_COUNT] = { &om_face_item, &om_face_sel, &om_face_small, &om_face_title,
-                                                     &om_face_brand, &om_face_label, &om_face_hero,
+                                                     &om_face_label, &om_face_hero,
                                                      &om_face_label8 };
     return id >= 0 && id < OM_FACE_COUNT ? k[id] : &om_face_item;
 }

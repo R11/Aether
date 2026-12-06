@@ -29,5 +29,4 @@ def test_committed_atlas_shape_and_size():
 def test_measure_is_proportional():
     m = uifont.load_metrics()
     assert uifont.measure(m["item"], "W") > uifont.measure(m["item"], "i")
-    assert 60 <= uifont.measure(m["brand"], "VibeMenu") <= 80
     assert uifont.measure(m["small"], "") == 0
