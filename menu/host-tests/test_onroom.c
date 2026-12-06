@@ -134,11 +134,7 @@ static void game_phase(void)
     om_room_join(&r, "GARY", 0);
     om_room_join(&r, "NINA", 1);
     CHECK_INT(om_room_can_start(&r, "ORIN"), OM_RR_NOT_HOST);
-    CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_WAIT);       /* nobody Ready yet */
-    om_room_set_ready(&r, "ORIN", 1);
-    om_room_set_ready(&r, "MAYU", 1);
-    om_room_set_ready(&r, "GARY", 1);
-    CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_OK);         /* the host needs no Ready; watchers don't count */
+    CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_OK);         /* no Ready (2026-12-06): the host just starts */
     CHECK_INT(om_room_start(&r, "RUDGER"), OM_RR_OK);
     CHECK_INT(r.phase, OM_PH_PLAYING);
     CHECK_INT(r.m[om_room_find(&r, "ORIN")].st, OM_ST_PLAYING);
@@ -195,10 +191,7 @@ static void rotation(void)
     CHECK_INT(r.m[om_room_find(&r, "ANNA")].role, OM_RM_WATCHER);
     CHECK_INT(om_room_unwait(&r, "ANNA"), OM_RR_OK);               /* stops waiting, keeps watching */
     CHECK_INT(r.m[om_room_find(&r, "ANNA")].queue, 0);
-    om_room_set_ready(&r, "CARL", 1);
-    CHECK_INT(om_room_start(&r, "ANNA"), OM_RR_WAIT);              /* host isn't playing: BEN isn't Ready yet */
-    om_room_set_ready(&r, "BEN", 1);
-    om_room_start(&r, "ANNA");
+    CHECK_INT(om_room_start(&r, "ANNA"), OM_RR_OK);                /* host isn't playing: BEN and CARL play, no Ready */
     om_room_end(&r, "ANNA");
     CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "BEN")]), 1);   /* nobody waiting: the same players stay */
     CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "CARL")]), 2);

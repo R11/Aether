@@ -44,11 +44,8 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         uint8_t seat;
         int m = om_onui_room_at(u, u->sel, &seat), me = m >= 0 && !strcmp(u->room.m[m].name, u->me);
         const om_member *x = m >= 0 ? &u->room.m[m] : 0;
-        int i = om_room_find(&u->room, u->me);
         if (u->mv) return bar(out, 0, "AMove here\0BCancel\0");
         if (u->is_host) n = bar(out, 0, "+SStart\0");
-        else if (i >= 0 && u->room.m[i].role == OM_RM_PLAYER)   /* in a seat: Y Ready / Not ready (onui.c press_room) */
-            n = bar(out, n, u->room.m[i].st == OM_ST_READY ? "YNot ready\0" : "YReady\0");
         if (!x && seat != 0xFFu) {                         /* "A Take seat P3" */
             char *o;
             strcpy(t, "ATake seat P");
@@ -61,6 +58,8 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, x->queue ? "AWatch instead\0" : "AJoin the line\0");
         else if (x && !me && !u->is_host)
             n = bar(out, n, "APlayer card\0");
+        else if (me && !u->is_host)                        /* a guest's own seat: Watch, its one action */
+            n = bar(out, n, "AWatch\0");
         else if (x)
             n = bar(out, n, !me && x->role == OM_RM_PLAYER ? "AMove\xE2\x80\xA6\0" : "AChoose\0");
         return bar(out, n, u->is_host ? "XInvite\0RHelp\0BLeave\0" : "RHelp\0BLeave\0");

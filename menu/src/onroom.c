@@ -280,12 +280,9 @@ int om_room_leave(om_room *r, const char *name)
 
 int om_room_can_start(const om_room *r, const char *actor)
 {
-    uint8_t i;
     if (!is_host(r, actor)) return OM_RR_NOT_HOST;
     if (r->phase != OM_PH_ROOM) return OM_RR_BUSY;
     if (om_room_players(r) < r->g.min_players) return OM_RR_WAIT;
-    for (i = 0; i < r->n; i++)
-        if (i != r->host && r->m[i].role == OM_RM_PLAYER && r->m[i].st != OM_ST_READY) return OM_RR_WAIT;
     return OM_RR_OK;
 }
 

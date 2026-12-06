@@ -327,7 +327,7 @@ int om_onui_room_nth(const om_room *r, uint8_t k)
 
 const char *om_onui_ra_name(uint8_t ra)
 {
-    static const char *const k[] = { "Take this seat", "Ready", "Not ready", "Watch", "Join the wait line",
+    static const char *const k[] = { "Take this seat", "Watch", "Join the wait line",
                                      "Watch instead", "Move to a seat", "Move to watching", "Remove from room",
                                      "Player card", "Make private", "Make public", "Change game\xE2\x80\xA6" };
     return ra < sizeof k / sizeof k[0] ? k[ra] : "";
@@ -350,7 +350,6 @@ static void room_acts(om_onui *u)
     me = x && !strcmp(x->name, u->me);
     if (!x) { if (seat != 0xFFu) u->acts[n++] = OM_RA_TAKE; }
     else if (me && x->role == OM_RM_PLAYER) {
-        if (!u->is_host) u->acts[n++] = x->st == OM_ST_READY ? OM_RA_UNREADY : OM_RA_READY;
         u->acts[n++] = OM_RA_WATCH;
         if (u->is_host) { u->acts[n++] = OM_RA_GAME; u->acts[n++] = u->room.priv ? OM_RA_PUBLIC : OM_RA_PRIVATE; }
     } else if (me) u->acts[n++] = x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
@@ -376,10 +375,6 @@ static void room_act(om_onui *u, uint8_t ra)
     case OM_RA_TAKE:
         if (om_room_take_seat(&u->room, u->me, u->act_seat + 1u) == OM_RR_OK)   /* the model's seats from 1 */
             request(u, OM_LA_SEAT, u->act_seat, 0);                              /* the helper's from 0 */
-        break;
-    case OM_RA_READY: case OM_RA_UNREADY:                  /* shown at once; the helper's ROOM then carries it */
-        om_room_set_ready(&u->room, u->me, ra == OM_RA_READY);
-        request(u, OM_LA_READY, ra == OM_RA_READY, 0);
         break;
     case OM_RA_WATCH:
         if (om_room_watch(&u->room, u->me) == OM_RR_OK) request(u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
@@ -419,13 +414,6 @@ static void press_room(om_onui *u, uint16_t pk)
     if ((pk & OM_PK_B) && u->mv) { u->mv = 0; return; }   /* the move canceled */
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_A) { room_acts(u); return; }
-    if ((pk & OM_PK_Y) && !u->is_host) {                   /* Ready in one press, in a seat (hardware 2026-12-02: it
-                                                            * hid behind A on our own seat); A's list keeps it too */
-        int i = om_room_find(&u->room, u->me);
-        if (i >= 0 && u->room.m[i].role == OM_RM_PLAYER) room_act(u, u->room.m[i].st == OM_ST_READY ? OM_RA_UNREADY
-                                                                                                      : OM_RA_READY);
-        return;
-    }
     if (!u->is_host) return;
     if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
     else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }

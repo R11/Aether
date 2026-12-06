@@ -818,7 +818,8 @@ static void lobby_self_and_ready(void)
     CHECK_INT(u.room.m[om_room_find(&u.room, "MAYU")].st, OM_ST_NOT_READY);
 }
 
-/* ROOM_DO 19 / 20 (the helper's Ready, eeaa35f's successor): Y sends it, and every member's Ready is the ROOM's */
+/* the helper's Ready (ROOM_DO 19 / 20, eeaa35f's successor): every member's is the ROOM's (a switchboard player's still
+ * shows); Aether sends none since 2026-12-06 */
 static void ready_op(void)
 {
     int i;
@@ -832,12 +833,6 @@ static void ready_op(void)
     s_mayu_ready = 0; s_room_gen++;
     frames(120);
     CHECK_INT(u.room.m[om_room_find(&u.room, "MAYU")].st, OM_ST_NOT_READY);
-    u.act.kind = OM_LA_READY; u.act.a = 1;
-    frames(1);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_READY);
-    u.act.kind = OM_LA_READY; u.act.a = 0;
-    frames(1);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_UNREADY);
     u.act.kind = OM_LA_PRIVATE; u.act.a = 1;               /* the host's Make private: ROOM_DO 7, a 1 */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_PRIVATE); CHECK_INT(s_do[s_dos - 1][1], 1);

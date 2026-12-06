@@ -3,6 +3,7 @@
 #include "onui.h"
 #include "onlink.h"
 #include "onlink_fake.h"
+#include "onhint.h"
 
 static void ev(om_onui *u, uint8_t kind, uint8_t step)
 {
@@ -496,29 +497,42 @@ static void own_row(void)
     CHECK_INT(u.sc, OM_SC_PLAYER);
 }
 
-/* hardware 2026-12-02: Ready is Y in the room (in a seat, not the host), one press each way; A's list keeps it */
-static void ready_key(void)
+/* 2026-12-06 (the user's call): no Ready. Y in a seat sends nothing, A on our seat offers no Ready, the bar has none;
+ * the host's Start needs only the game's players */
+static void no_ready(void)
 {
     static const om_game_rules g4 = { 4, 2, 1 };
     om_onui u;
-    int i;
+    om_hint h[7];
+    int i, k, n;
     om_onui_init(&u, "GARY");
     u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
     om_room_init(&u.room, "RUDGER", &g4, 0);
     om_room_join(&u.room, "GARY", 0);
     i = om_room_find(&u.room, "GARY");
-    CHECK_INT(u.room.m[i].role, OM_RM_PLAYER); CHECK_INT(u.room.m[i].st, OM_ST_NOT_READY);
-    om_onui_press(&u, OM_PK_Y); CHECK_INT(u.room.m[i].st, OM_ST_READY); CHECK_INT(u.dl, OM_DL_NONE);
-    CHECK_INT(u.act.kind, OM_LA_READY); CHECK_INT(u.act.a, 1);    /* to the helper: ROOM_DO 19 */
-    u.act.kind = OM_LA_NONE;
-    om_onui_press(&u, OM_PK_Y); CHECK_INT(u.room.m[i].st, OM_ST_NOT_READY);
-    u.is_host = 1;                                                /* the host starts instead */
-    om_onui_press(&u, OM_PK_Y); CHECK_INT(u.room.m[i].st, OM_ST_NOT_READY);
+    CHECK_INT(u.room.m[i].role, OM_RM_PLAYER);
+    om_onui_press(&u, OM_PK_Y);
+    CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.room.m[i].st, OM_ST_NOT_READY); CHECK_INT(u.dl, OM_DL_NONE);
+    u.sel = 1;                                                    /* our seat, P2: Watch only (one action: done at once) */
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.act.kind, OM_LA_SEAT); CHECK_INT(u.act.a, OM_LA_SEAT_NONE);
+    om_onui_init(&u, "GARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
+    om_room_init(&u.room, "RUDGER", &g4, 0);
+    om_room_join(&u.room, "GARY", 0);
+    u.sel = 1;
+    n = om_hints(&u, h);
+    for (k = 0; k < n; k++) CHECK(strcmp(h[k].label, "Ready") && strcmp(h[k].label, "Not ready"));
+    om_room_init(&u.room, "GARY", &g4, 0);                        /* we host: Start with a guest not ready */
+    om_room_join(&u.room, "ORIN", 0);
+    u.is_host = 1;
+    om_onui_press(&u, OM_PK_ST);
+    CHECK_INT(u.act.kind, OM_LA_START); CHECK_INT(u.room.phase, OM_PH_PLAYING);
 }
 
 int main(void)
 {
-    ready_key();
+    no_ready();
     own_row();
     screens();
     editor();
