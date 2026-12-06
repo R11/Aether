@@ -270,6 +270,7 @@ static void link_drop(void) { }
 static void link_exit(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); om_art_want_lib = 0; om_art_want_near[0] = om_art_want_near[1] = 0; }
 static void link_back(void) { }
+static int sd_free(void) { return 1; }
 static void terms_tick(void) { if (om_terms_want() >= 0) om_terms_load(0, 0, 0); }   /* no TERMS.TXT here */
 /* the fake card's ONLINE.IDX (bf2e68e: Saturn Bomberman, Guardian Heroes): a disc's line by its folder, or a script's
  * title found in its folder's name (the line's title is in capitals: "SATURN BOMBERMAN") */
@@ -731,6 +732,7 @@ static void link_shutdown(void)
 }
 static void link_back(void) { om_glue_back(&s_g, &s_u, g_frames); }   /* back from a room's game: on our room, after
                                                                        * B Stay offline's few seconds */
+static int sd_free(void) { return om_glue_quiet(&s_g); }   /* no helper reply due: the card may be used */
 /* the terms' lines (onterms.h): the window the terms list or a help bubble asked for, from /aether/TERMS.TXT, on a
  * quiet frame (between POLLs, or offline); four lines, one read of the small file's start up to them */
 static int t_rd(uint32_t off, void *dst, uint32_t len) { return om_sd_read_seq(s_fd, &s_at, off, dst, len) < 0 ? -1 : 0; }
@@ -793,7 +795,9 @@ static uint32_t exit_hook(uint32_t f)
     return f;
 }
 
-/* Online settings' choices: "at_start=1\npop_all=0\n" (folders.c reads byte 9 at boot) */
+/* Online settings' choices: "at_start=1\npop_all=0\n" (folders.c reads byte 9 at boot); a change is written on the
+ * first frame no helper reply is due (prefs_due), as the card's other uses */
+static uint8_t s_prefs;
 static void prefs_save(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
@@ -801,6 +805,10 @@ static void prefs_save(void)
     t[9] = (char)('0' + s_u.at_start);
     t[19] = (char)('0' + s_u.pop_all);
     om_sd_replace("/aether/ONLINE.INI", t, 21);
+}
+static void prefs_due(void)
+{
+    if (s_prefs && sd_free()) { s_prefs = 0; prefs_save(); }
 }
 static void prefs_load(void)
 {
@@ -831,6 +839,7 @@ static uint32_t n_tick(uint32_t frame)
     (void)frame;
     g_frames = om_v2_vblanks();
     link_tick();
+    prefs_due();
     announce();
     return exit_hook(flags());
 }
@@ -897,9 +906,10 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
         uint8_t at = s_u.at_start, pop = s_u.pop_all;
         om_onui_press(&s_u, pk);
-        if (at != s_u.at_start || pop != s_u.pop_all) prefs_save();
+        if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 1;
     }
     link_pressed(st0);
+    prefs_due();
     if (pk & OM_PK_B) sfx = OM_ON_F_BACK;
     else if (pk & (OM_PK_A | OM_PK_ST)) sfx = OM_ON_F_OK;
     if (s_u.xband) { s_u.xband = 0; sfx |= OM_ON_F_XBAND; }   /* the library's XBAND & NetLink folder, once */
@@ -953,6 +963,7 @@ static void n_shutdown(void)
     char me[OM_NAME_MAX + 1];
     strcpy(me, s_u.me);
     link_shutdown();
+    prefs_due();                                           /* hung up: a change still waiting is written first */
     om_onui_init(&s_u, me);
     prefs_load();
     exit_hook(0);
