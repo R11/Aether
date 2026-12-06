@@ -116,7 +116,7 @@ def test_the_rules_go_by_the_discs_title(tmp_path):
 def test_the_shipped_list_names_its_three_games():
     doc = json.loads(online_idx.GAMES_JSON.read_text(encoding="utf-8"))
     assert {g["match_id"]: g["name"] for g in doc["games"]} == {
-        "885D2558": "Saturn Bomberman", "AC673CD7": "Die Hard Arcade", "AF77040D": "Winter Heat"}
+        "885D2558": "Saturn Bomberman", "AC673CD7": "Die Hard Arcade", "32EDF8AD": "Winter Heat"}
     assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())
     assert not any(online_idx.withdrawn(g["title"]) for g in doc["games"])
 

@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "revision": 202612050159,
-  "switchboard": "1142fd4",
+  "revision": 202612062203,
+  "switchboard": "fed0781",
   "games": [
     {
       "match_id": "885D2558",
@@ -35,22 +35,22 @@
       "patches": [
         {
           "url": "patches/saturn-bomberman.bps",
-          "patch_crc32": "4336F004",
+          "patch_crc32": "44FB6AC8",
           "source": {
             "crc32": "5019CBB1",
             "size": 143399088
           },
           "target": {
-            "crc32": "F93F97F5",
+            "crc32": "71C55251",
             "size": 143399088
           },
           "file": "Saturn Bomberman (USA) (Track 01).bin"
         }
       ],
       "build": {
-        "name": "SBBOMB at switchboard 1142fd4",
-        "disc_track01_md5": "eac2285096ba52547ae400546004100b",
-        "track01_md5": "eac2285096ba52547ae400546004100b"
+        "name": "SBBOMB at switchboard fed0781",
+        "disc_track01_md5": "decff893d80822d5f9d85eb509d0d405",
+        "track01_md5": "decff893d80822d5f9d85eb509d0d405"
       }
     },
     {
@@ -81,20 +81,20 @@
         }
       ],
       "build": {
-        "name": "SBDHL at switchboard 1142fd4",
-        "disc_track01_md5": "f4c0a5ce9e6f6e4c13a7e28d1c9b4558",
-        "track01_md5": "8bdafa87bdfdb329ace384e9f633575d"
+        "name": "SBDHL at switchboard fed0781",
+        "disc_track01_md5": "4ba5756164abb5ec76b5134e475f79e9",
+        "track01_md5": "621c41984e44ef496a1f751f1a61ff56"
       },
       "patches": [
         {
           "url": "patches/die-hard-arcade-2p.bps",
-          "patch_crc32": "B698B681",
+          "patch_crc32": "8D5A85FD",
           "source": {
             "crc32": "838D0A5E",
             "size": 66081792
           },
           "target": {
-            "crc32": "7E10EDA0",
+            "crc32": "1C03B5A3",
             "size": 68685456
           },
           "file": "Die Hard Arcade 2P (USA) (Track 01).bin"
@@ -102,7 +102,7 @@
       ]
     },
     {
-      "match_id": "AF77040D",
+      "match_id": "32EDF8AD",
       "title": "WINTER HEAT 4P",
       "name": "Winter Heat",
       "title_keys": [
@@ -128,20 +128,20 @@
         }
       ],
       "build": {
-        "name": "SBWH4 at switchboard 1142fd4",
-        "disc_track01_md5": "c1a436d54883dfd39bad0f000b2ead44",
-        "track01_md5": "3bea34133aded7aec99983d488010ee2"
+        "name": "SBWH4 at switchboard fed0781",
+        "disc_track01_md5": "b5ced7392a8b96ebf12dbfbe439d81cc",
+        "track01_md5": "ba1f212a764e27068544a26141fce762"
       },
       "patches": [
         {
           "url": "patches/winter-heat-4p.bps",
-          "patch_crc32": "F1318F6F",
+          "patch_crc32": "1843C9C8",
           "source": {
             "crc32": "5414BE52",
             "size": 57442896
           },
           "target": {
-            "crc32": "C4A603B3",
+            "crc32": "D207FC74",
             "size": 60051264
           },
           "file": "Winter Heat 4P (USA) (Track 01).bin"

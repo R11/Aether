@@ -18,14 +18,14 @@ public class SwitchboardManifestTests
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("1142fd4", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/1142fd4/games.json", SwitchboardManifest.Url);
+        Assert.Equal("fed0781", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/fed0781/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(16, m.Discs.Count);                                                  // 17 in the file: SBLOBBY has no match id
         Assert.Equal(15, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"1142fd4", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Contains("\"commit\": \"fed0781", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     [Fact]
@@ -73,9 +73,9 @@ public class SwitchboardManifestTests
     {
         using var t = new TempCard();
         string dir = Path.Combine(t.Dir, "appdata");
-        Assert.Equal("1142fd4", OnlineGames.Bundled.Switchboard);
+        Assert.Equal("fed0781", OnlineGames.Bundled.Switchboard);
         Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load(null, dir));          // no pin: the app's own
-        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("1142fd4", dir));
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("fed0781", dir));
         // the feed's list moves the pin: that commit's games.json is fetched once and kept; it names a new disc
         string moved = """{"schema":1,"discs":[{"disc":"SBNEW","match_id":"0BADF00D","name":"New Disc (USA)","disc_title":"NEW","method":"relay","seats":2,"min_players":2,"players_per_saturn":1}]}""";
         var http = new FakeHttp(r => r.RequestUri!.ToString() == SwitchboardManifest.UrlFor("abcdef1")
@@ -109,16 +109,15 @@ public class SwitchboardManifestTests
         Assert.Equal(("2fbdd81a8c502d664b18965b49408984", null), (d.Track01Md5, d.Track01Md5Aether));   // schema 1 has no aether md5
         Assert.Equal("switchboard", d.FrontOf("2fbdd81a8c502d664b18965b49408984"));
         Assert.Null(d.FrontOf("ab42f98501f67351d09cd8b17352f906"));
-        // the pin's file is schema 2: both fronts' md5s for every disc built at its commit; SBDAY and SBDEC were not built
+        // the pin's file is schema 2: both fronts' md5s for every disc, all built at its commit (SBDAY and SBDEC too)
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("3036a73", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
-        Assert.All(e.Discs.Where(x => x.Disc is not ("SBDAY" or "SBDEC")), x =>
+        Assert.Equal("83273bf", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.All(e.Discs, x =>
         {
             Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!);
             Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5Aether!);
         });
-        Assert.All(e.Discs.Where(x => x.Disc is "SBDAY" or "SBDEC"), x => Assert.Equal((null, null), (x.Track01Md5, x.Track01Md5Aether)));
     }
 
     [Fact]

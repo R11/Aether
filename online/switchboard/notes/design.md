@@ -462,6 +462,7 @@ member's disc changes.
   past the game's count) are moved into the game's seats that are open or held by a member without it, when there
   are enough of those for all of them (otherwise the host's panel offers "Seat X in Pn"). A newcomer with the game
   takes the first open seat the game uses, one without it the first seat past them.
+  At the start each of them is told "You don't have <game>" and the room "<name> doesn't have <game>".
 - **News.** What just happened in the room, as one line the host sends with it ("R11 left - BOT6 is host now",
   "R11 ended the game - back to the room", "R11 removed BOT3 from the room", "MACEMU to P2: has the game"); each
   member's helper keeps it 30 s for its Saturn (ROOM tail) and page. A member that sees the host change with no news
@@ -522,7 +523,8 @@ link to. Flags 01 private, 02 playing, 04 ours, 08 we host it, 10 it invited us.
 
 ROOM head: `handle u8 (0: not in a room), flags u8, game u32, seats u8, my seat u8 (FF watching), host idx u8,
 note u8` (a host's refusal of our last request, 10 s). Rows: seated in seat order, then watchers, then invites:
-`idx u8, seat u8 (FF watching, FE invited), flags u8, request u8 (seat asked for, FF none), name len+bytes`. Member
+`idx u8, seat u8 (FF watching, FE invited), flags u8, request u8 (seat asked for, FF none), name len+bytes`; a
+caps 4000 client (Aether's menu, which has no seats past the game's) reads a seat past them as FF, head and rows. Member
 flags 01 no game, 02 host, 04 asks for a seat, 08 watching by choice, 10 link lost, 20 its screen shows no rooms,
 40 in the start and not loaded yet, 80 in the start and loaded. After the first page's rows: `phase u8 (0 idle,
 1 loading, 2 the host decides, 3 playing), seats the game uses u8, news seq u8 (0: none), news len+bytes, next host
@@ -613,8 +615,8 @@ drop them. Every datagram but HELLO then carries a counter u32 and ends with an 
 | DATA | seq u32, payloads (upstream layout) |
 | HANGUP | relay id u32, drop count u16, cause u8 (1: the link went silent): our game's call dropped, drop yours |
 | LS_START (11) | session u32, game u32, seats u8, delay u8, your source u8 (0-based: a seat's is its port, a watcher's past the seats), pad u8, then save length u16 (FFFF: no shared save) and its CRC-32: host to each seat and watcher, every 0.5 s until it answers (a seat expecting a save answers once it has it) |
-| LS_IN (12) | session u32, source u8, have u32 (bundles held below this frame), first u32, n u8, n pads, then stalls u16, drops u16, rx errors u16, k u8, k x {run u32, hash u8}, then flags u8 (01: a v2 hook, 02: then its waits, wait run, LEAD's fewest and first run, 04: then its Saturn's latest run u32) and the delay its round trip asks for u8: seat to host on every new pad and every 50 ms |
-| LS_BUNDLE (13) | session u32, first u32, n u8, seats u8, n x seats pads, then the host's next pad frame u32 (behind the bundles by the delay it added): host to each seat, the newest 8 on each new frame, up to 32 from what the seat holds every 50 ms |
+| LS_IN (12) | session u32, source u8, have u32 (bundles held below this frame), first u32, n u8, n pads, then stalls u16, drops u16, rx errors u16, k u8, k x {run u32, hash u8}, then flags u8 (01: a v2 hook, 02: then its waits, wait run, LEAD's fewest and first run, 04: then its Saturn's latest run u32) and the delay its round trip or loop asks for u8: seat to host on every new pad and every 50 ms |
+| LS_BUNDLE (13) | session u32, first u32, n u8, seats u8, n x seats pads, then the host's next pad frame u32 (behind the bundles by the delay it added), then n x the seat's lead u16 (ms its pad for that row's pad frame came in before the last played one; FFFF: not known): host to each seat, the newest 8 on each new frame, up to 32 from what the seat holds every 50 ms |
 | LS_END (14) | session u32, reason u8: a seat leaves (the host plays it as an idle pad), or the host ends it (seats play on alone); reason 2: a switch, then the next game u32 (a hook that can reset its console is told to; FFFFFFFF: back to the room) |
 | ROOM (15) | rid u32, ver u32, host id 8, flags u8 (01 private, 02 playing, 20 closed), game u32, title len+bytes, n u8, n x {id 8, pad u8} (zero id: open), m u8, m x {id 8, flags u8, pads u8, name len+bytes}, k u8, k x invited id 8, r u8, r x {id 8, seat u8}, start stamp u32 (0: none) then sid u32, game u32, kind u8 (1 relay, 2 lockstep), delay u8, pad u8, lockstep host id 8, s u8, s x id 8 per seat (zero: idle), w u8, w x watcher id 8; then phase u8, seconds to the host's question u16, seconds to the lapse u16 (FFFF none), go u8 (01: start without the missing): the host to every linked version 7 helper |
 | ROOM_REQ (16) | rid u32, op u8 (1 join, 2 leave, 3 take seat, 4 watch, 5 request seat, 6 decline invite), arg u8: a member to the host, sent three times |
@@ -662,6 +664,9 @@ with no session record (the library goes in as on the disc) and leaves both word
  Saturn -> helper, once per game frame (run n): A5 | n & FF | pad | info | chk       pad: R L D U St A C B (pad 1)
  helper -> Saturn, frame g's bundle:            A5 | g & FF | mask | changed pads | chk   (mask: seats 1-8, then 9-12)
  info: 80 a repeat while waiting for bundle n, 40 aux valid, aux (6 bits) by n % 4: state hash, stalls, drops, rx errors
+   a hook in parts (Winter Heat): the state hash at n % 4 == 0 is part (n >> 2) & 3 of its check, the game's hash,
+   fields per frame, its field count, the CD status (a hint: it may differ in a game that has not split); a wait's
+   packets (info without 40) carry 01
  chk: c = 5A; for each byte b after A5: c = rol8(c) ^ b
  pad 2: every pad is two bytes, high first (Guardian Heroes: R L D U St A C B | R X Y Z L 0 0 0, active high)
  v2 hook (Bomberman, Guardian Heroes, Megamix): its packets start A6 instead of A5; it sends run n only when its pad
@@ -691,20 +696,42 @@ pieces a window apart. A packet that ends in A9 is followed by 00: the hooks tak
 a packet as RESET's second byte, so a skipped packet ending in A9 would cost the next packet its sync. A repeat for a
 bundle resends from there once it was sent 0.4 s ago and 2.5 measured round trips ago (a modem line holds bundles
 longer than 0.4 s; a late one is not lost), or at once when the Saturn's rx error count rose. Each helper times its
-Saturn's waits (bundle sent to the wait's end) and asks the host for round trip x frames/s + 3 frames of delay (+4 while
-a v2 or v3 hook sends an unchanged pad only every 5th run); the host raises the session's delay to the largest new ask
-(one made since it last looked), within what every console's hook holds (A5: 6, v2: 30), by bundling the last frame
-again (a wait 10 s after the one before restarts the round trip from the lower of the two, so a slow spell's does not
-outlive it). A helper asks its v3 hook for every run once its round trip has been at most 0.3 s, and for every 5th run
+Saturn's waits from the bundle's send to the wait's end: the modem's round trip, which paces the line and its
+go-backs (a wait on a bundle sent before a load or a go-back measures nothing; a wait 10 s after the one before restarts
+the round trip from the lower of the two, so a slow spell's does not outlive it; a wait past 1.5 x the round trip is a
+spike and leaves it until waits that slow have gone on for 1 s: a spike's waits come one after another, and once the
+delay covers the line they are its only waits, so smoothed in they took the round trip, the ask and its floor to the
+spike for good). It also times every bundle's loop
+outside the modem: its Saturn's pad reaching it to the bundle that plays that pad coming back from the host (to the
+host, the host's gather, back), less its lead on that frame: how long before the last played pad in its own pad came in
+at the host. LS_BUNDLE's trailer says which pad frame each bundle plays and the seat's lead (the host's own seat reads
+both from its relay). A console ahead of the session waits at the host for the others, and no delay covers that. A pad
+that came in before a load or a go-back gives no loop. On each wait it asks the host for (the 95th percentile of its
+last 600 bundles' loops + the round trip) x frames/s + 3 frames of delay (+4 while a v2 or v3 hook sends an unchanged
+pad only every 5th run). Every bundle counts, not only those it waited on: a wait happens only on a bundle later than
+the delay covers, so a loop timed on waits alone is the delay or more, and the delay would climb to the limit. With an
+older host (no leads) it asks for its round trip as before. The host raises the session's delay to the largest new ask
+(one made since it last looked) of a console a port plays (a watcher never delays or affects the players: its asks,
+waits, LEAD and hook queue move nothing), within what every console's hook holds (A5: 6, v2: 30), by bundling the last
+frame again. A helper asks its v3 hook for every run once its round trip has been at most 0.3 s, and for every 5th run
 for the rest of the session once it rose past 0.6 s doing so (a line that cannot carry a packet a run). Until a hook
 answers with A4 the helper sends A8 every 0.5 s eight times, then every 5 s (an A8 lost to the FIFO while the game boots
 must not leave a v3 hook on every 5th run; an older v2 hook ignores A8). Each helper keeps
 the fewest bundles its hook held over the last 300 runs; when every console's covers only runs from 32 past the last
-change, the host lowers the delay by that fewest - 2 (one bundle spare), down to 2, by leaving out pad frames equal to
-the bundle before them, so no press or release is lost and every console gets the same bundles. A console that waits
-on a run from a lowering on puts the lowering back at once, and the next waits 10 s longer (doubling up to 80 s; back
-to 10 once a lowering is not put back). With a seat's
-helper older than this (no LEAD) the host never lowers.
+change, the host lowers the delay by that fewest - 2 (one bundle spare), by leaving out pad frames equal to the bundle
+before them, so no press or release is lost and every console gets the same bundles. It never lowers below 2, nor below
+any console's ask for 1800 runs (30 s) after the wait that measured it: LEAD's fewest over a quiet 300 runs is no
+measure of a jittery line's tail, and the ask is (#20: a 106 ms line, asking 10, was lowered to 7 and stalled 8 times a
+second there). An ask is remeasured only on a wait, so after 30 s with none it lapses and LEAD alone brings the delay
+down after a slow spell. A console that waits on a run from a lowering on puts the lowering back at once, and the next
+waits 10 s longer (doubling up to 80 s; back to 10 once a lowering is not put back). A console that stalls on more than
+2% of the last 300 runs while another stalls on at most 2% is faster than the session (its clock outruns the others'):
+its waits and LEAD do not move the delay, it asks for its loop without the margin, and that is its floor. Never a
+console whose pad the host waited on (the last one in) on half the runs it stalled on or more: its stalls are its own
+line's (a faster console's pads come in early). Its own stalls are the measure, not a fixed share of runs: a line that
+stalls on 3% of runs and is last in on those is past 2% and under any such share (#34). One counted faster stays so until
+the host waits on it on as many runs as it stalls on: at its floor it is late on its loop's tail, and must not flip to
+setting the pace (+3 frames) and back. When no console stalls on 2% or less, every one counts. With a seat's helper older than this (no LEAD) the host never lowers.
 
 The room's host picks how the delay moves (ROOM_DO 16, the page's Input delay); every member's copy of the room
 carries it and the game's lockstep host acts on it, from the moment it changes, in the bundles alone, so seats, hooks
@@ -762,17 +789,6 @@ plays every backup RAM call of the session against that copy (patches/megamix/NO
 
 For benches, a file `<session file>.hold` holding a frame number makes the host bundle nothing from that frame on:
 every console stops at the same run (each waits for that bundle) until the file goes.
-
-*Recorded inputs.* A session file's `"record": "PATH"` makes the host write every bundle it sends to PATH (`%08X` in
-it becomes the session id); `"replay": "PATH"` makes the host send that file's bundles to every seat in place of the
-consoles' pads, frame for frame, still paced by every console reaching each run, and stop at the file's last frame as
-`.hold` does. So a match, menus included, plays again identically, and every console stops at the same run for its
-screenshot. A replay takes no input delay change: the recording carries the delay it played with. The file (lsrec)
-is text: `lsrec 1 seats S width W`, then `FRAME HEX` whenever the bundle differs from the one before (it holds until
-the next line) and at every 600th bundle, then `end N`, the number of bundles. A file with no end line (its helper
-stopped) holds the frames to its last line. `"hashes": "PATH"` writes each state hash the helper's own console sends
-(`RUN HASH`, the low 6 bits of the hook's ls_hash, every 4th run whose packet went up), so two replays compare at the
-runs both sent.
 
 ### The Satiator launch (a game disc's switchboard)
 
@@ -886,28 +902,6 @@ a DreamPi's session ends on the Saturn's hang-up (NO CARRIER) rather than on our
 
 The helper logs both sides' numbers every 4 s (`link test, Saturn's numbers` / `helper's numbers`) and appends them
 to `sbhelper_linktest.csv` beside its state file (8 MB, then one old copy).
-
-**Lab mode (#20's measurement session).** Off unless the helper runs with `--lab` (or `SBHELPER_LAB=1`); then its
-WELCOME says cap 8000 and a link test disc with lab probes (LT_GO v2) is driven through the session S0-S8 over
-notes/lab-interface.md's messages. `helper/lab_mode.py` is the glue (its hooks in sbhelper.py are marked "lab mode
-hook"); `lab_session.py` schedules one console's steps (resends, keepalive, raw and SD windows, retries at the end);
-`lab_gate.py` is S0's version gate; `lab_matrix.py` the plan, the shuffled modem matrix and the answer wrapper's
-control file; `lab_seats.py` S5's ten seats (its docstring defines the line trace format); `lab_stamps.py` the
-per-hop stamps, H1 probes, NTP and L8; `lab_check.py` the per-step completeness check; `lab_bundle.py` one archive
-per DreamPi. Console A (`--lab-role A`) picks the session and both helpers start the steps marked sync together.
-Everything lands in `--lab-dir/S<session>/` as JSON lines. `helper/tests/fake_linktest.py` is the disc's side for the
-tests (and runs as a process against a real helper).
-
-S6 and S7 (`lab_game.py`) play a game from recorded inputs between two link tests, through existing paths only. The
-EXIT step sends the disc back to its front. Console A's helper sends the other the game: disc, recording, stop frame,
-seats, pad width and delay. Each helper answers its front's HELLO with T_LOAD of that disc (a pick of its own, as
-PICK does; a MiSTer's core is reloaded). Each points its lockstep at a session file under the session's folder: the
-host's names the recording (`replay`, *Recorded inputs*), and `.hold` beside it is the stop frame, or the
-recording's end when that comes first. At that frame the host stops every console through the "host switches the
-game" end (LS_RESET), naming the link test disc. The console then gets T_LOAD of SBLINK, and linktest is identified
-again with the same session. The EXIT step is judged then: the game started and stopped at its planned frame.
-Recordings are `<id>.lsrec` in `--lab-recordings`; only the host reads one. A front that is not back within the
-step's budget fails the step, which goes again once at the end; a late front is still sent back to linktest.
 
 ### Asking, picking and the match rule (decision 4)
 

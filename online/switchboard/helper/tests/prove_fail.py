@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Break sbhelper.py / sbframe.c / sbc.c / lab mode (linktest/lab*.c, helper/labwire.py) / nlc.c / linktest/lt.c one
-way at a time and check the tests fail each time (about 40 minutes; PROVE_ONLY="lab:,replay:" for the lab ones)."""
+"""Break sbhelper.py / sbframe.c / sbc.c one way at a time and check the tests fail each time (about 40 minutes)."""
 
 import os
 import shutil
@@ -13,10 +12,6 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 PY = os.path.join(REPO, "helper", "sbhelper.py")
 C = os.path.join(REPO, "sbframe.c")
 SBC = os.path.join(REPO, "sbc.c")
-LW = os.path.join(REPO, "helper", "labwire.py")
-NLC = os.path.join(REPO, "nlc.c")
-LTC = os.path.join(REPO, "linktest", "lt.c")
-LAB = {n: os.path.join(REPO, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -339,7 +334,21 @@ MUTATIONS = [
     (PY, "ls: pad width not checked at START", " or \\\n                width != self.cfg[\"pad\"]:", ":"),
     (PY, "ls: lost seat waits forever", "now - self.heard[s] >= LS_LOST_S]", "False]"),
     (PY, "ls: silent seat given up at once", "now - self.heard[s] >= LS_LOST_S]", "now - self.heard[s] >= 0]"),
-    (PY, "ls: desync not counted", "        if len(set(row.values())) > 1 and not row.get(\"bad\"):", "        if False:"),
+    (PY, "ls: desync not counted", "        if len(set(vals)) > 1 and not row.get(\"bad\"):", "        if False:"),
+    (PY, "ls: a hook's parts never learned", "            if info & LS_CAP_PARTS and not info & LS_VALID:\n                self.parts = True",
+     "            if info & LS_CAP_PARTS and not info & LS_VALID:\n                pass"),
+    (PY, "ls: a check's value taken for parts", "            if info & LS_CAP_PARTS and not info & LS_VALID:",
+     "            if info & LS_CAP_PARTS:"),
+    (PY, "ls: the host never checks in parts", "            self.relay.parts = self.relay.parts or f.parts", "            pass"),
+    (PY, "ls: parts by the wrong runs", "        part = LS_PARTS[frame >> 2 & 3] if self.parts else None",
+     "        part = LS_PARTS[frame & 3] if self.parts else None"),
+    (PY, "ls: a CD hint counted as a desync", "            if part in LS_HINTS:\n                self.hints += 1", "            if False:\n                self.hints += 1"),
+    (PY, "ls: a part's first difference not kept", "                self.part_first[part] = (frame, self.part_ok.get(part))",
+     "                pass"),
+    (PY, "ls: a part's last equal check not kept", "            self.part_ok[part] = max(frame, self.part_ok.get(part, -1))", "            pass"),
+    (PY, "ls: equal with a console missing", "part not in self.part_first and len(vals) >= max(2, len(self.consoles)):",
+     "part not in self.part_first and len(vals) >= 2:"),
+    (PY, "ls: the parts not reported", "        if not self.parts:\n            return \"\"\n", "        return \"\"\n"),
     (PY, "ls: frames below the delay wait for pads", "        if self.next < self.delay:\n            return []\n", ""),
     (PY, "ls: HELLO does not re-attach", "        if any(t == T_HELLO for t, _, _ in frames):", "        if False:"),
     (PY, "ls: lost packets not filled", "                out += [(q + self.delay, self.pad) for q in range(self.run + 1, r)]", "                pass"),
@@ -369,6 +378,30 @@ MUTATIONS = [
      "        return self.rtt <= LS_FAST_RTT and not self.slow_line"),
     (PY, "ls: a slow spell's round trip outlives it", "                self.rtt = min(self.rtt, x)     #",
      "                pass  #"),
+    (PY, "ls: the loop is timed from the bundle back, not the pad in", "self.loops.append(max(0.0, self.clock() - pad - lead))",
+     "self.loops.append(0.0)"),
+    (PY, "ls: a pad in before a load is a loop", "                if pad is not None and (self.load_t is None or pad > self.load_t):",
+     "                if pad is not None:"),
+    (PY, "ls: the ask is the modem's round trip alone", "            ask = max(self.loop or 0.0, self.rtt)",
+     "            ask = self.rtt"),
+    (PY, "ls: the ask is the latest bundle's loop", "                self.loop = q[min(len(q) - 1, int(LS_LOOP_Q * len(q)))] + self.rtt",
+     "                self.loop = self.loops[-1] + self.rtt"),
+    (PY, "ls: the ask is the longest loop", "                self.loop = q[min(len(q) - 1, int(LS_LOOP_Q * len(q)))] + self.rtt",
+     "                self.loop = q[-1] + self.rtt"),
+    (PY, "ls: a loop keeps the seat's lead", "self.clock() - pad - lead))", "self.clock() - pad))"),
+    (PY, "ls: the lead is on the first pad in", "            last = max([arr[s] for s in self._played()",
+     "            last = min([arr[s] for s in self._played()"),
+    (PY, "ls: the host sends no lead", "struct.pack(\">H\", 0xFFFF if lead(f) is None else min(",
+     "struct.pack(\">H\", 0xFFFF if True else min("),
+    (PY, "ls: a repeat plays no pad frame", "                self.pframes[self.next] = self.pframes.get(self.next - 1)",
+     "                pass"),
+    (PY, "ls: a seat's pad frames ignore the delay the host added", "None if shift is None else first + i - shift",
+     "None if shift is None else first + i"),
+    (PY, "ls: a seat's pad frame taken from every copy", "lead is not None and frame not in self.pframe:",
+     "lead is not None:"),
+    (PY, "ls: an older host's bundle starts a loop", "            if pframe is not None and lead is not None and",
+     "            if pframe is not None and"),
+    (PY, "ls: a watcher's ask moves the delay", "s not in r.dead and s in played]", "s not in r.dead]"),
     (PY, "ls: the backoff never resets", "                self.backoff = LS_LOWER_BACKOFF_S[0]\n", "                pass\n"),
     (PY, "ls: a full line stays every run", "            if self.every and not self.slow_line and self.slow_n >= LS_SLOW_SAMPLES:",
      "            if False:"),
@@ -611,6 +644,14 @@ MUTATIONS = [
     (PY, "ls: delay mode: a frozen delay still moves", "        if self.fixed is not None:\n            for s in consoles:",
      "        if False:\n            for s in consoles:"),
     (PY, "ls: delay mode: a frozen wait raises it later", "                self.asked[s] = links[s][\"waits\"]   #", "                pass   #"),
+    (PY, "ls: game delay: the room's mode moves it", "        if self.game_fixed is not None:\n            return self._hold_game_delay()\n", ""),
+    (PY, "ls: game delay: the start is not at it", "    return seats, kind, pad, ROOM_FIXED_DELAY.get(key, delay)", "    return seats, kind, pad, delay"),
+    (PY, "ls: game delay: every game has one", "    return ROOM_FIXED_DELAY.get(g[0]) if g else None", "    return 10 if g else None"),
+    (PY, "ls: game delay: a start that disagrees stands", "        if have != self.game_fixed:", "        if False:"),
+    (PY, "ls: game delay: never clamped to a hook's queue", "            if self.game_fixed > cap:", "            if False:"),
+    (PY, "ls: game delay: clamped before every queue is known", "all(links[s][\"queue\"] >= LS_QUEUE2 for s in consoles) or", "True or"),
+    (PY, "rooms: game delay: the room's start never sets it", "        if fixed is not None:\n            self.game_fixed = fixed",
+     "        if False:\n            self.game_fixed = fixed"),
     (PY, "ls: delay mode: the start's mode, not the room's now", "                return r.dmode\n", "                return self.rcfg.get(\"dmode\", DM_ADAPTIVE)\n"),
     (PY, "ls: a packet ending in A9 not padded", "    return pkt + b\"\\x00\" if pkt[-1] == LS_RESET else pkt", "    return pkt"),
     (PY, "ls: the parser ignores a stray A9", "6 if b in (LS_SPAN, LS_RATE) else 9 if b == LS_RESET else 0", "6 if b in (LS_SPAN, LS_RATE) else 0"),
@@ -667,6 +708,8 @@ MUTATIONS = [
     (PY, "ls: transport: a slot read for P1's START", "self.have >= self.delay and b and self.width != LS_TRANSPORT and", "self.have >= self.delay and b and"),
     (PY, "ls: transport: our own slot sent back", "own = self.seat * self.width if self.width == LS_TRANSPORT and self.seat < self.seats else None", "own = None"),
     (PY, "ls: transport: a watcher loses a slot", "and self.seat < self.seats else None", "else None"),
+    (PY, "ls: a solo seat takes the host's bundles", "        if self.solo:                   # our Saturn plays its own rows",
+     "        if False:                   # our Saturn plays its own rows"),
     (PY, "room rules: countdown: none", "        return self._start(r, START_COUNT_S > 0)", "        return self._start(r)"),
     (PY, "room rules: countdown: only for a pings host", "        return self._start(r, START_COUNT_S > 0)", "        return self._start(r, self.L.pings_client and START_COUNT_S > 0)"),
     (PY, "room rules: countdown: not in STATE's seconds", "            return max(0, int(r.count_end - self.L.clock() + 0.999))", "            return None"),
@@ -694,11 +737,20 @@ MUTATIONS = [
     (PY, 'room rules: ready: taken while it starts', '        if self._busy(r):\n            return self._busy(r)\n        if yes == (hid in r.ready):', '        if yes == (hid in r.ready):'),
     (PY, 'ls: delay: a slow line on one sample', 'self.slow_line and self.slow_n >= LS_SLOW_SAMPLES:', 'self.slow_line and self.slow_n >= 1:'),
     (PY, 'ls: delay: a slow line stays slow', 'elif self.slow_line and self.fast_n >= LS_FAST_SAMPLES:', 'elif False:'),
+    (PY, 'ls: delay: a spike moves the round trip', '            if spike:\n                pass\n', '            if False:\n                pass\n'),
+    (PY, 'ls: delay: a spell never moves the round trip', 'self.spike, spike = (first, now), now - first < LS_SPIKE_S', 'self.spike, spike = (first, now), True'),
     (PY, 'ls: delay: a wait over a load is a round trip', 'if sent is not None and self.load_t is not None and sent <= self.load_t:', 'if False:'),
     (PY, 'ls: delay: a go-back marks no load', 'self.load_t = now           # a go-back', 'pass  # a go-back'),
     (PY, 'ls: delay: a keepalive marks no load', 'self.load_t = now               # an old run', 'pass  # an old run'),
-    (PY, 'ls: delay: a faster console moves the delay', 'judged = [s for s in consoles if s not in fast] if pace and fast else consoles', 'judged = consoles'),
+    (PY, 'ls: delay: a faster console moves the delay', 'judged = [s for s in consoles if s not in fast]', 'judged = consoles'),
     (PY, 'ls: delay: no floor under a lowering', 'k = min(min(held) - 1 - LS_LOWER_SPARE, have - floor)', 'k = min(min(held) - 1 - LS_LOWER_SPARE, have - LS_DELAY_MIN)'),
+    (PY, 'ls: delay: a console the host waits on counts as faster', '(last[s] is None or last[s] < (LS_PACE_LAST_KEEP if s in was else LS_PACE_LAST) * share[s])', 'True'),
+    (PY, 'ls: delay: last-in against a fixed share of runs', 'last[s] < (LS_PACE_LAST_KEEP if s in was else LS_PACE_LAST) * share[s]', 'last[s] <= 0.05'),
+    (PY, 'ls: delay: no hysteresis on a faster console', '(LS_PACE_LAST_KEEP if s in was else LS_PACE_LAST)', 'LS_PACE_LAST'),
+    (PY, 'ls: delay: faster with nobody setting the pace', 'fast = [s for s in consoles if pace and share[s]', 'fast = [s for s in consoles if share[s]'),
+    (PY, "ls: delay: only a faster console's ask is a floor", 'for s in consoles if self.need_hist[s]])', 'for s in consoles if self.need_hist[s] and s not in judged])'),
+    (PY, 'ls: delay: every floor less the margin', '- LS_DELAY_MARGIN * (s not in judged)', '- LS_DELAY_MARGIN'),
+    (PY, 'ls: delay: an ask is a floor for ever', ' and r.next - links[s]["wait_run"] < LS_FLOOR_RUNS:', ':'),
     (PY, 'ls: delay: a lowering that held is put back', 'self.lowered = None         # a whole window', 'pass  # a whole window'),
     (PY, 'room rules: drain: never reads before the silence', '        if quiet():\n            self.L.drain_saturn()', '        if quiet():\n            pass'),
     (PY, 'room rules: drain: the server reads nothing', '            if not ready:\n                return\n            self._read()', '            if not ready:\n                return\n            return'),
@@ -737,60 +789,18 @@ MUTATIONS = [
     (PY, "manifest: Winter Heat seats", '("WINTER HEAT 4P", 4,', '("WINTER HEAT 4P", 5,'),
     (PY, "manifest: read_disc's blob cut short", "    return blob\n", "    return blob[:-4]\n"),
     (PY, "notes: the page skips X-Switchboard", "            if headers.get(\"x-switchboard\") != \"1\" or", "            if False and"),
-    # lab mode (notes/lab-interface.md): the disc's side on the host (test_lab), its helper codec, the replay
-    (LAB["labwire"], "lab: CRC-32 table", "0x1DB71064u", "0x1DB71065u"),
-    (LAB["labwire"], "lab: a record's CRC skips its head", "lw_put16(rec, &o, sb_crc16(rec, o));",
-     "lw_put16(rec, &o, sb_crc16(rec + 5, o - 5));"),
-    (LAB["labwire"], "lab: p99 at 98%", "out[3] = v[(n * 99) / 100 < n ? (n * 99) / 100 : n - 1];",
-     "out[3] = v[(n * 98) / 100 < n ? (n * 98) / 100 : n - 1];"),
-    (LAB["labwire"], "lab: span in 1/128 field", "((int32_t)tb - (int32_t)ta) * 4096", "((int32_t)tb - (int32_t)ta) * 2048"),
-    (LAB["lab"], "lab: a repeated seq runs again", "} else if (seq == T.seq && T.phase != PH_IDLE) {", "} else if (0) {"),
-    (LAB["lab"], "lab: steps before IDENT", "            if (b[7] != LAB_P_IDENT) return;\n", ""),
-    (LAB["lab"], "lab: busy taken as ok", "send_ack(seq, b[7], LAB_BUSY, 0, 0);", "send_ack(seq, b[7], LAB_OK, 0, 0);"),
-    (LAB["lab"], "lab: three resends", "#define RESEND_TRIES 10", "#define RESEND_TRIES 3"),
-    (LAB["lab"], "lab: the card without a grant", "    if (R.grant) grant();",
-     "    if (R.grant || T.phase == PH_RESULT) grant();"),
-    (LAB["lab"], "lab: the manifest off by one", "memmove(lab_body + o, lab_man(), lab_card.man_len);",
-     "memmove(lab_body + o, lab_man() + 1, lab_card.man_len);"),
-    (LAB["lab"], "lab: DIAL skips its 00 commands", "        if (D.flags[i] != 2) dial_cmd(i);",
-     "        if (D.flags[i] == 1) dial_cmd(i);"),
-    (LAB["labsd"], "lab: the window's note asks for a window", "    if (type != LAB_R_SDW) s_due = 1;", "    s_due = 1;"),
-    (LAB["labsd"], "lab: the path buffer one short", 'static char s_path[sizeof("/aether/LAB/S0000000.LAB")];',
-     "static char s_path[24];"),
-    (LAB["labprobe"], "lab: FIFO counts no loss", "        if (s_prev) s->lost += lw_fifo_lost(s_prev, b);\n", ""),
-    (LAB["labprobe"], "lab: XOR repairs from the wrong frames", "            if (f != lost)", "            if (f != lost && f)"),
-    (LAB["labprobe"], "lab: a missing piece not named", "        if (k + UNIT > s_blob[i].prefix && !(s_have",
-     "        if (0 && !(s_have"),
-    (LAB["labseat"], "lab: SEAT hash a run late", "    if ((r + 1) % period == 0) {", "    if (r % period == 0) {"),
-    (LAB["labseat"], "lab: DECODE's CRC a seat short", "crc = lw_crc32(crc, row, 2 * p[1]);",
-     "crc = lw_crc32(crc, row, 2 * p[1] - 2);"),
-    (LW, "labwire: a torn record read", "        if o + 7 + n > len(data) or sb.crc16(data[o:o + 5 + n]) != struct.unpack_from(\">H\", data, o + 5 + n)[0]:",
-     "        if o + 7 + n > len(data):"),
-    (LW, "labwire: p99 at 98%", "return s[0], s[n // 2], at(90), at(99), s[-1]", "return s[0], s[n // 2], at(90), at(98), s[-1]"),
-    (LW, "labwire: SEAT body misread", "        o += 21\n", "        o += 20\n"),
-    (LW, "labwire: SEAT params out of order", "    return struct.pack(\">BBBBBHIHBIH\", wire, seats, seat,",
-     "    return struct.pack(\">BBBBBHIHBIH\", wire, seat, seats,"),
-    (NLC, "nlc text: *NL lines not kept", "            if (text && text_max > 1) keep(text, text_max, &at, line);",
-     "            if (text && text_max > 1 && strncmp(line, \"*NL\", 3)) keep(text, text_max, &at, line);"),
-    (LTC, "lt: B5-B7 before lab mode", "    if (!lab) return 0;\n", ""),
-    (PY, "replay: a repeat not recorded", "                if self.record:\n                    self.record.add(self.next, self.bundles[self.next - 1])\n", ""),
-    (PY, "replay: no hold at the end", "                    self.hold = self.next       # the recording ends: every console stops at the same run\n",
-     "                    pass\n"),
-    (PY, "replay: not paced by the consoles", "                if self.missing():\n                    break\n                self.pads.pop(self.pnext, None)",
-     "                self.pads.pop(self.pnext, None)"),
-    (PY, "replay: no checkpoint lines", "        if row != self.prev or not self.n % LS_DIGEST_EVERY:", "        if row != self.prev:"),
-    (PY, "replay: a state hash logged against the next run", 'self.hash_log.write("%d %02x\\n" % (r, v))',
-     'self.hash_log.write("%d %02x\\n" % (r + 1, v))'),
     (PY, "lt: an unchanged peer list wakes every step",
      "max(self.peers_at + LT_PEERS_MIN_S, self.peers_wake)", "self.peers_at + LT_PEERS_MIN_S"),
     (PY, "lt: a stale peer's flag waits for the resend", "min([self.peers_at + LT_PEERS_S] + stale)",
      "self.peers_at + LT_PEERS_S"),
     (PY, "lt: a peer list change waits for the wake", "        if now >= self.peers_at + LT_PEERS_MIN_S:\n            body",
      "        if now >= max(self.peers_at + LT_PEERS_MIN_S, self.peers_wake):\n            body"),
+    (PY, "room rules: the host's countdown cancel leaves its own news", '        self._tell("Start cancelled")', "        pass"),
+    (PY, "room rules: Aether reads a seat past the game's", "return SEAT_NONE if self.L.pings_client and", "return seat if self.L.pings_client and"),
+    (PY, "room rules: a start says nothing of who lacks the game", "        if lack:\n", "        if False:\n"),
+    (PY, "room rules: a member without the game not told at the start", "                self._tell(\"You don't have %s\"",
+     "                str(\"You don't have %s\""),
 ]
-
-LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
-LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 
 
 def main():
@@ -809,9 +819,9 @@ def main():
             with open(dst, "w") as f:
                 f.write(src.replace(old, new))
             env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-            env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
+            env[{PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}[path]] = dst
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
-                    C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
+                    C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}[path]
             if what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("ls:"):
@@ -832,12 +842,6 @@ def main():
                 mods = ["test_leave"]
             elif what.startswith("notes:"):
                 mods = ["test_notes"]
-            elif what.startswith("replay:"):
-                mods = ["test_replay"]
-            elif what.startswith("nlc text:"):
-                mods = ["test_dial"]
-            elif what.startswith("lt:"):
-                mods = ["test_linktest.CCodec"]
             elif what.startswith("manifest:"):
                 mods = ["test_manifest", "test_games"]
             elif "idle" in what:
