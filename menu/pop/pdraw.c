@@ -133,10 +133,9 @@ static void ring(uint32_t frame, int clip_x0)
         if (i) om_v1_line(px, py, x, y, c | 0x8000u, OM_V1_CLIP, Z_PRING);
         px = x; py = y;
     }
-    {   /* 2026-12-02: from the V-blank count, a tenth of a table step each (it was the frames drawn, in 24 steps a
-         * turn: a jump every 10 frames, and slower whenever frames were held, as during the import) */
+    (void)frame;
+    if (s_fps) {   /* from the V-blank count, a tenth of a table step each: smooth, and never slowed by held frames */
         uint32_t p = om_v2_vblanks() % 240u, j;
-        (void)frame;
         for (j = 0; j < 3; j++) {
             uint32_t q = (p / 10u + 24u - j) % 24u, f = p % 10u, qs = (q + 18u) % 24u;   /* sin = cos(t - 90) */
             int cs = c16[q] + (c16[(q + 1u) % 24u] - c16[q]) * (int)f / 10;
@@ -1145,11 +1144,13 @@ static void orbit(int cx, int cy, int rx, int ry, int tilt, uint16_t c, uint16_t
         if (i) om_v1_line(px, py, x, y, c | 0x8000u, pmod, z);
         px = x; py = y;
     }
-    if (s_fps) {                                          /* the comet: once round every 4 s, a fading tail */
+    if (s_fps) {                                          /* the comet: once round every 4 s, a fading tail (ring()'s) */
         uint32_t p = om_v2_vblanks() % 240u, j;
         for (j = 0; j < 3; j++) {
-            uint32_t q = (p / 10u + 24u - j) % 24u, qs = (q + 18u) % 24u;
-            int ex = rx * c16[q] / 1024, ey = ry * c16[qs] / 1024;
+            uint32_t q = (p / 10u + 24u - j) % 24u, f = p % 10u, qs = (q + 18u) % 24u;
+            int cs = c16[q] + (c16[(q + 1u) % 24u] - c16[q]) * (int)f / 10;
+            int sn = c16[qs] + (c16[(qs + 1u) % 24u] - c16[qs]) * (int)f / 10;
+            int ex = rx * cs / 1024, ey = ry * sn / 1024;
             int x = cx + (ex * kc + ey * ks) / 1024, y = cy + (ey * kc - ex * ks) / 1024;
             om_v1_quad(x - (j == 0), y - (j == 0), x, y, mix(bg, head, j == 0 ? 255u : j == 1 ? 140u : 70u) | 0x8000u, 0,
                        pmod, z);
