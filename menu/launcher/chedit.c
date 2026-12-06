@@ -8,12 +8,21 @@ const uint8_t om_ced_types[4] = { 0x00, 0x01, 0x03, 0x0D };
 static const char k_wheel[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.!%&'()/:+?";
 #define WHEEL (sizeof k_wheel - 1u)
 
+/* the view's window of vis rows over n, keeping sel in it and no blank rows after the last */
+static uint16_t window(const om_ced *e, uint16_t sel, uint16_t top, uint16_t n)
+{
+    uint16_t vis = e->vpage ? e->vpage : (uint16_t)OM_CE_VIS;
+    if (sel < top) top = sel;
+    if (sel >= top + vis) top = (uint16_t)(sel - vis + 1u);
+    if (top + vis > n) top = n > vis ? (uint16_t)(n - vis) : 0;
+    return top;
+}
+
 static void clamp_list(om_ced *e)
 {
     uint16_t n = e->f->ncheats;
     if (e->row >= n) e->row = n ? (uint16_t)(n - 1u) : 0;
-    if (e->row < e->top) e->top = e->row;
-    if (e->row >= e->top + OM_CE_VIS) e->top = (uint16_t)(e->row - OM_CE_VIS + 1u);
+    e->top = window(e, e->row, e->top, n);
 }
 
 /* the checklist page's window over cheat e->cheat's variants */
@@ -21,16 +30,14 @@ static void clamp_vars(om_ced *e)
 {
     uint16_t n = e->f->cheat[e->cheat].nvar;
     if (e->crow >= n) e->crow = n ? (uint16_t)(n - 1u) : 0;
-    if (e->crow < e->ctop) e->ctop = e->crow;
-    if (e->crow >= e->ctop + OM_CE_VIS) e->ctop = (uint16_t)(e->crow - OM_CE_VIS + 1u);
+    e->ctop = window(e, e->crow, e->ctop, n);
 }
 
 static void clamp_codes(om_ced *e)
 {
     uint16_t n = e->f->cheat[e->cheat].count;
     if (e->crow >= n) e->crow = n ? (uint16_t)(n - 1u) : 0;
-    if (e->crow < e->ctop) e->ctop = e->crow;
-    if (e->crow >= e->ctop + OM_CE_VIS) e->ctop = (uint16_t)(e->crow - OM_CE_VIS + 1u);
+    e->ctop = window(e, e->crow, e->ctop, n);
 }
 
 void om_ced_open(om_ced *e, om_ch_file *f, int file_state)

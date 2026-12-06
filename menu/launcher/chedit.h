@@ -47,7 +47,7 @@ enum { OM_CEM_NONE, OM_CEM_FULL, OM_CEM_BAD, OM_CEM_READONLY, OM_CEM_KAI, OM_CEM
 typedef struct {
     om_ch_file *f;
     uint8_t page, ro, dirty, armed, msg, why, field, is_new, npos;
-    uint8_t vpage;                 /* the view's rows (the triggers' page in the checklist); 0: OM_CE_VIS */
+    uint8_t vpage;                 /* the view's rows: top / ctop's window and a page's step; 0: OM_CE_VIS */
     uint16_t row, top, crow, ctop, cheat, code, cap;
     uint32_t addr; uint16_t val; uint8_t cmd;
     char name[OM_CH_MAX_NAME + 1];

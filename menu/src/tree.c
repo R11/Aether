@@ -93,10 +93,3 @@ int om_tree_back(om_tree *t)
     return 1;
 }
 
-void om_scrollbar(uint32_t n, uint32_t top, uint32_t rows, uint32_t track, uint32_t *pos, uint32_t *len)
-{
-    if (n <= rows) { *pos = 0; *len = track; return; }
-    *len = track * rows / n;
-    if (*len < 1) *len = 1;
-    *pos = (track - *len) * top / (n - rows);
-}

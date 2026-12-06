@@ -349,17 +349,19 @@ static void toggle(int x, int y, int on)
     else quad(x + 1, y + 1, x + 5, y + 5, mix(S.ov_eff, S.txt, 200), Z_PICON);
 }
 
+static void thumb(const om_pbox *lb, uint32_t top, uint32_t n, uint32_t rows)
+{   /* a list's scroll thumb at its right edge, when it scrolls */
+    int hh = lb->y1 - lb->y0 + 1;
+    if (n <= rows) return;
+    quad(lb->x1 - 1, lb->y0 + hh * (int)top / (int)n, lb->x1, lb->y0 + hh * (int)(top + rows) / (int)n - 1, S.dim, Z_PBAR);
+}
+
 static void cheat_list(om_pop_state *g, uint16_t vis)
 {
     const om_ced *e = &g->pc.ed;
     const om_ch_file *f = e->f;
     const om_pbox *lb = B(PB_LIST_C);
-    uint32_t top, i, vis_rows = OM_PD_CHEAT_ROWS;
-    static uint32_t s_top;
-    if (e->row < s_top) s_top = e->row;
-    if (e->row >= s_top + vis_rows) s_top = e->row - vis_rows + 1u;
-    if (s_top + vis_rows > f->ncheats) s_top = f->ncheats > vis_rows ? f->ncheats - vis_rows : 0;
-    top = s_top;
+    uint32_t top = e->top, i, vis_rows = OM_PD_CHEAT_ROWS;   /* the model's window (pcheat.c: ed.vpage) */
     if (!f->ncheats)
         note_line(e->ro ? "CHEATS.PAK does not read" : "No cheats yet: X adds one", lb, S.dim, vis);
     for (i = top; i < f->ncheats && i < top + vis_rows; i++) {
@@ -383,10 +385,7 @@ static void cheat_list(om_pop_state *g, uint16_t vis)
             om_ut_draw(&s_star, lb->x1 - 11, y + (OM_PD_ROW_H - s_star.h) / 2, 0, Z_PTXT);
         }
     }
-    if (f->ncheats > vis_rows) {                                  /* the scroll thumb */
-        int hh = lb->y1 - lb->y0 + 1, ty = lb->y0 + hh * (int)top / f->ncheats, th = hh * (int)vis_rows / f->ncheats;
-        quad(lb->x1 - 1, ty, lb->x1, ty + th - 1, S.dim, Z_PBAR);
-    }
+    thumb(lb, top, f->ncheats, vis_rows);
 }
 
 /* a family's checklist: "[x] NAME" and its amount at the right ("x 50", the highlighted "< x 50 >", "-" not ticked) */
@@ -397,12 +396,7 @@ static void cheat_vars(om_pop_state *g, uint16_t vis)
     const om_pbox *lb = B(PB_LIST_C);
     side sd = { B(PB_SIDE_C), B(PB_SIDE_C)->y0 + 2, 0, vis };
     char nm[OM_CED_ROW], am[OM_CED_ROW];
-    static uint32_t s_vtop;                            /* the rows shown, kept across frames (as cheat_list's) */
-    uint32_t i, top;
-    if (e->crow < s_vtop) s_vtop = e->crow;
-    if (e->crow >= s_vtop + OM_PD_CHEAT_ROWS) s_vtop = e->crow - OM_PD_CHEAT_ROWS + 1u;
-    if (s_vtop + OM_PD_CHEAT_ROWS > c->nvar) s_vtop = c->nvar > OM_PD_CHEAT_ROWS ? c->nvar - OM_PD_CHEAT_ROWS : 0;
-    top = s_vtop;
+    uint32_t i, top = e->ctop;
     for (i = top; i < c->nvar && i < top + OM_PD_CHEAT_ROWS; i++) {
         int r = (int)(i - top), y = lb->y0 + r * OM_PD_ROW_H, sel = i == e->crow;
         uint16_t bg = row_bar(lb->x0, lb->x1, y, sel);
@@ -410,10 +404,7 @@ static void cheat_vars(om_pop_state *g, uint16_t vis)
         row_name(r, nm, lb->x0 + 6, lb->x1 - 50, sbase(y), sel, sel ? S.txt : S.row, bg, vis);
         text(&s_rval[r], OM_FACE_SMALL, am, 0, am[0] == '-' ? S.dim : S.txt, bg, vis, lb->x1 - 4, sbase(y), 1);
     }
-    if (c->nvar > OM_PD_CHEAT_ROWS) {                              /* the scroll thumb */
-        int hh = lb->y1 - lb->y0 + 1, ty = lb->y0 + hh * (int)top / c->nvar, th = hh * (int)OM_PD_CHEAT_ROWS / c->nvar;
-        quad(lb->x1 - 1, ty, lb->x1, ty + th - 1, S.dim, Z_PBAR);
-    }
+    thumb(lb, top, c->nvar, OM_PD_CHEAT_ROWS);
     divider(sd.b);
     om_ced_vars_head(e, nm, sizeof nm, am, sizeof am);
     side_line(&sd, "CHOICES", S.acc2, 1);
@@ -494,8 +485,6 @@ static void cheat_codes(om_pop_state *g, uint16_t vis)
     const om_pbox *lb = B(PB_LIST_C);
     side sd = { B(PB_SIDE_C), B(PB_SIDE_C)->y0 + 2, 0, vis };
     uint32_t i, top = e->ctop;
-    if (e->crow < top) top = e->crow;
-    if (e->crow >= top + OM_PD_CHEAT_ROWS) top = e->crow - OM_PD_CHEAT_ROWS + 1u;
     for (i = top; i < c->count && i < top + OM_PD_CHEAT_ROWS; i++) {
         int r = (int)(i - top), y = lb->y0 + r * OM_PD_ROW_H, sel = i == e->crow;
         char ct[24];
@@ -503,6 +492,7 @@ static void cheat_codes(om_pop_state *g, uint16_t vis)
         code_text(&e->f->code[c->first + i], ct);
         row_name(r, ct, lb->x0 + 8, lb->x1 - 4, sbase(y), sel, sel ? S.txt : S.row, bg, vis);
     }
+    thumb(lb, top, c->count, OM_PD_CHEAT_ROWS);
     divider(sd.b);
     side_line(&sd, "CODES", S.acc2, 1);
     side_wrap(&sd, c->name, S.txt);
@@ -669,6 +659,7 @@ static void save_rows(om_pop_state *g, uint16_t vis)
         om_ut_draw_base(&s_rval[i], lb->x1 - 4 - s_rval[i].w, sbase(y), 0, Z_PTXT);
         row_name(i, nm, lb->x0 + 19, lb->x1 - 8 - s_rval[i].w, sbase(y), sel, fg, bg, vis);
     }
+    thumb(lb, p->top, p->nrow, OM_PD_SAVE_ROWS);
     if (!p->nrow) {
         const char *why = p->list_rc ? (om_sv_unformatted(p->v, p->tab) ? "Not formatted, so no saves: A formats it"
                                          : om_sv_why(p->list_rc)) : p->tab == OM_SV_SD && p->sdlev ? "This set is empty"
@@ -772,6 +763,7 @@ static void games_page(om_pop_state *g, uint16_t vis)
         row_name(i, om_ps_folder_name(p, (uint16_t)(p->gtop + i - 1u)), lb->x0 + 19, lb->x1 - 6,
                  sbase(y), sel, sel ? S.txt : S.row, bg, vis);
     }
+    thumb(lb, p->gtop, p->nfold + 1u, OM_PD_SAVE_ROWS);
     if (!p->nfold && p->gtop + 1u < OM_PD_SAVE_ROWS)
         text(&s_row[1], OM_FACE_SMALL, "No saves on the card yet", lb->x1 - lb->x0 - 10, S.dim, S.ov_eff, vis,
              lb->x0 + 6, sbase(lb->y0 + OM_PD_ROW_H + 1), 0);
@@ -863,6 +855,7 @@ static void import_pick(om_pop_state *g, uint16_t vis)
                      sel ? S.txt : x->on ? S.row : S.dim, bg, vis);
         }
     }
+    if (p->in) thumb(lb, p->itop, p->in + 1u, OM_PD_SAVE_ROWS);
     if (!p->in && !om_ps_pending(p))
         note_line(p->msgk == OM_PSM_ERR ? "The card did not answer" : "No Kai or Rings saves on the card", lb, S.dim,
                   vis);

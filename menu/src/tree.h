@@ -30,5 +30,4 @@ void om_tree_page(om_tree *t, int dir);
 int om_tree_enter(om_tree *t);
 int om_tree_back(om_tree *t);
 const char *om_tree_folder_name(const char *path);
-void om_scrollbar(uint32_t n, uint32_t top, uint32_t rows, uint32_t track, uint32_t *pos, uint32_t *len);
 #endif

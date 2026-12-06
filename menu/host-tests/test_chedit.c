@@ -307,6 +307,16 @@ static void readonly_and_full(void)
     for (i = 0; i < 20; i++) key(OM_CK_D);
     CHECK_INT(e.row, 20);
     CHECK(e.top <= e.row && e.row < e.top + OM_CE_VIS);    /* the window follows */
+    e.vpage = 10;                                           /* the popup's 10 rows: its window (pdraw.c reads top) */
+    key(OM_CK_D);
+    CHECK_INT(e.row, 21); CHECK_INT(e.top, 12);
+    key(OM_CK_U | OM_CK_REP);
+    for (i = 0; i < 9; i++) key(OM_CK_U);
+    CHECK_INT(e.row, 11); CHECK_INT(e.top, 11);
+    for (i = 0; i < 11; i++) key(OM_CK_U);
+    CHECK_INT(e.row, 0); CHECK_INT(e.top, 0);
+    key(OM_CK_U);                                           /* the first row's Up wraps: the last window, full */
+    CHECK_INT(e.row, OM_CH_MAX_CHEATS - 1); CHECK_INT(e.top, OM_CH_MAX_CHEATS - 10);
 }
 
 /* the list wraps on a fresh press (the last row's Down goes to the top, the first row's Up to the bottom); a held

@@ -360,6 +360,11 @@ uint8_t om_ondraw_lobby_players(const om_odlobby *l) { return (uint8_t)(l->nr + 
 typedef char od_flags_agree[OM_ODR_PRIVATE == OM_HLF_PRIVATE && OM_ODR_PLAYING == OM_HLF_PLAYING &&
                             OM_ODP_ROOM == OM_HLP_ROOM && OM_ODP_PLAYING == OM_HLP_PLAYING ? 1 : -1];
 static int top_of(int sel, int vis) { return sel >= vis ? sel - vis + 1 : 0; }
+static void sbar(int x1, int y0, int y1, int top, int n, int vis)
+{   /* a list's scroll thumb at its right edge when it scrolls, as the popups' (pdraw.c thumb) */
+    int hh = y1 - y0 + 1;
+    if (n > vis) rect(x1 - 1, y0 + hh * top / n, x1, y0 + hh * (top + vis) / n - 1, c[C_DIM], ZO_BAR - 1);
+}
 static const om_odpeer *lobby_peer(const om_odlobby *l, int j)
 {   /* the Lobby's j-th player not in a room */
     uint8_t i;
@@ -423,6 +428,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         s_clip = 136;
         tx(K_W, t, 36, y + 22);
     }
+    sbar(176, 63, 63 + 26 * 4 - 2, top, l->nr + 1, 4);
     top = ps >= 0 && ps < nf ? top_of(ps, 6) : 0;
     for (i = j = 0; i < l->np; i++) {
         const om_odpeer *p = &l->p[i];
@@ -437,6 +443,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         tx(K_M, p->name, 212, y + 12);
         j++;
     }
+    sbar(306, 63, 63 + 17 * 6 - 2, top, nf, 6);
     {   /* the classic link (F11) */
         uint16_t lf = u->sel == ncl ? mix(c[C_BOX], c[C_ACC], 150) : c[C_BOX];
         box(12, 175, 308, 194, lf, u->sel == ncl ? c[C_ACC2] : c[C_EDGE]);
@@ -506,7 +513,7 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
 {   /* rows of 22 px with a second line, 16 px without: the bar, an avatar, the words, a tag or a value */
     char t[48];
     om_odrow r;
-    int i, top = top_of(u->sel, vis), y = y0;
+    int i, n = 0, top = top_of(u->sel, vis), y = y0;
     for (i = top; i < top + vis && list_row(u, l, i, &r, t); i++) {
         int sel = u->sel == i, h = r.b ? 20 : 14, ax = r.kind ? x0 + 21 : x0 + 6;
         uint16_t bg = sel ? selbar(x0, y, x1, y + h) : s_lbg ? s_lbg : bgat(x0 + 40, y + 8);
@@ -524,6 +531,9 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
         if (r.val) { pen(c[C_TXT], bg); s_al = 1; tx(K_S, r.val, x1 - 5, y + 11); }
         y += h + 2;
     }
+    if (i == top + vis)                                 /* the window is full: count the rows past it */
+        for (n = i; n < 32 && list_row(u, l, n, &r, t); n++) {}
+    sbar(x1, y0, y - 2, top, i == top + vis ? n : i, vis);
 }
 
 
@@ -1030,6 +1040,7 @@ static void terms(const om_onui *u)
         s_mq = i == u->sel;                             /* the highlighted term's line scrolls when cut */
         tx(K_W, k->line, 22, y + 28);
     }
+    sbar(305, 48, 48 + 37 * 4 - 3, top, om_term_count(), 4);
 }
 
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame)
