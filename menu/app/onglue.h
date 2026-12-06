@@ -23,6 +23,7 @@
 #define OM_GLUE_MISSES 3u                   /* unanswered POLLs in a row: the link is lost */
 #define OM_GLUE_COUNT_S 5u                  /* the room's start counts down this long before its game launches (a
                                              * local count: the helper sends no start deadline yet) */
+#define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
 #define OM_GLUE_BACK_HOLD_S 3u              /* back from a room's game: B Stay offline before the modem, s */
 
 /* the modem (onnet.c): 0 found and its UART set up, 1 found with a call up (DCD: a disc left it, R11's integrating-a-
@@ -74,7 +75,8 @@ typedef struct {
     uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
     uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
-    char news[SB_NEWS_MAX + 1];             /* our room's last news line */
+    char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
+    uint8_t nseq;                           /* and its number (sb_room_t news_seq: a new one is shown) */
     uint32_t hold;
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
     uint8_t cd;                             /* a start counted (until the room's start is over) */

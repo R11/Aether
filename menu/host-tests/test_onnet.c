@@ -47,7 +47,8 @@ static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_st
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
-static const char *s_news = "";                                    /* ROOM's news line */                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
+static const char *s_news = "";                                    /* ROOM's news line */
+static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
 static int s_hello_n, s_name_n;
 static uint32_t s_poll_at[512];
@@ -145,7 +146,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
             r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "GARY");
             r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "MAYU");
-            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? 1 : 0);   /* phase, used, news seq, */
+            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? s_news_seq : 0);   /* phase, used, news seq, */
             k += lenstr(r + k, s_news);                                                   /* news */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;                    /* next host, delay mode */
             r[k++] = 3; r[k++] = 0; r[k++] = 1; r[k++] = 0;            /* each row's place in the wait line */
@@ -565,6 +566,43 @@ static void back_to_room(void)
     go_online();
     frames(120);
     CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(g.back, 0);
+}
+
+/* the room's news while we are in it (host changed, start cancelled, someone left): on the room's head for
+ * OM_GLUE_NEWS_S, each new one (news_seq) once, never a dialog; back from a game with a dialog open: on the head */
+static void room_news(void)
+{
+    reset("GARY");
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;                                                    /* on the room at once */
+    go_online();
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.news_n, 0); CHECK_INT(u.dl, OM_DL_NONE);
+    s_news = "R11 left - BOT6 is host now"; s_news_seq = 2; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK(u.news_n > 0); CHECK_STR(u.news, "R11 left - BOT6 is host now");
+    frames((int)(g_fps * OM_GLUE_NEWS_S));
+    CHECK_INT(u.news_n, 0);                                        /* gone after its seconds */
+    s_room_gen++;                                                  /* the same news again: not shown again */
+    frames(91);
+    CHECK_INT(u.news_n, 0);
+    s_news = "R11 left - BOT6 is host now"; s_news_seq = 3; s_room_gen++;   /* the same words, a new event: shown */
+    frames(91);
+    CHECK(u.news_n > 0);
+    u.dl = OM_DL_HELP;                                             /* over a dialog: the head, the dialog kept */
+    s_news = "Cancelled by the host"; s_news_seq = 4; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_HELP); CHECK_STR(u.news, "Cancelled by the host");
+    u.dl = OM_DL_NONE;
+    reset("GARY");                                                 /* back from a game with a dialog open: not lost */
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* go_online's presses, a dialog open before its reads */
+    u.dl = OM_DL_HELP;
+    frames(140);
+    CHECK_INT(u.dl, OM_DL_HELP); CHECK(u.news_n > 0); CHECK_STR(u.news, "Cancelled by the host");
+    u.dl = OM_DL_NONE;
+    s_news = ""; s_news_seq = 1; s_in_room = 0; s_room_gen++;
 }
 
 static void translate(void)
@@ -1115,5 +1153,6 @@ int main(void)
     prelaunch();
     reattach();
     back_to_room();
+    room_news();
     return th_done("test_onnet");
 }

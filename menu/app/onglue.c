@@ -302,11 +302,14 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
                                                             * note the helper keeps 10 s: only a new one): out of the
                                                             * ghost room (audit B1) */
         emit(u, OM_LE_LEFT, s->note, 0);
+    int fresh = !g->first && s->handle && s->news_seq && s->news_seq != g->nseq;   /* the call's first: returned's */
+    g->nseq = s->news_seq;
     g->note = s->note;
     g->rhandle = s->handle;
     g->rgame = s->game;
     memcpy(g->news, s->news, sizeof g->news);
     if (!s->handle) return;
+    if (fresh) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));
     om_glue_room_of(s, &u->room);
     for (k = 0; k < u->room.n && k < OM_ROOM_SLOTS; k++)
         for (g->ridx[k] = 0xFFu, i = 0; i < s->n && i < SB_ROOM_ROWS; i++)
@@ -383,6 +386,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
                                                             * (or a start that ended: the disc's return, R11's #8)
                                                             * -- the room and its news; a redial in a held room --
                                                             * Rejoin / Leave it */
+        if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
         om_onui_returned(u, g->back, g->news);
         g->first = g->back = 0;
         if (g->have & 1) invites(g, u);                    /* the ROOMS held back while first */
@@ -545,6 +549,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
 {
     int r;
     if (u->act.kind != OM_LA_NONE) act(g, u, frame);
+    if (u->news_n) u->news_n--;
 #if OM_ON_COUNTDOWN
     if (g->cd_end) {                                       /* the start's seconds, from its end (frames) */
         int32_t left = (int32_t)(g->cd_end - frame);

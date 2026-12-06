@@ -634,6 +634,12 @@ void om_onui_event(om_onui *u, const om_lev *e)
     }
 }
 
+void om_onui_news(om_onui *u, const char *news, uint16_t frames)
+{
+    u->news = news;
+    u->news_n = news && *news ? frames : 0;
+}
+
 void om_onui_returned(om_onui *u, int back, const char *news)
 {
     if (u->dl != OM_DL_NONE) return;

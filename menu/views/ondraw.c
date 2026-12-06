@@ -778,6 +778,11 @@ static void room(const om_onui *u, const om_odlobby *l)
         s_clip = 150;
         cat(cat(t, "Pick a seat for "), r->m[u->mv - 1].name);
         tx(K_W, t, 50, 93);
+    } else if (u->news_n && u->news) {                      /* the room's news (onglue.c our_room), for a few seconds */
+        pen(c[C_AMB], bgat(80, 88));
+        s_clip = 185;
+        s_mq = 1;
+        tx(K_W, u->news, 50, 93);
     } else
         me_chip(u);
     for (i = 0; i < r->n; i++)

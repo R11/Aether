@@ -67,6 +67,8 @@ typedef struct om_onui {
     uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
     uint8_t xband;                         /* A on the Lobby's "Classic NetLink / XBAND games": the library's XBAND &
                                             * NetLink folder opens (onnet.c OM_ON_F_XBAND, then cleared) */
+    const char *news;                      /* the room's news on its head (ondraw.c) while news_n frames are left */
+    uint16_t news_n;
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
@@ -106,4 +108,7 @@ void om_onui_count(om_onui *u, uint8_t n);
  * room's news (the helper's reason a start ended: "Cancelled by the host") as a notice; a plain redial that finds us
  * in a room the helper held -- "Rejoin <room>?" (Rejoin / Leave it), never dropped in silently */
 void om_onui_returned(om_onui *u, int back, const char *news);
+/* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
+ * frames frames (the glue counts them down), never a dialog */
+void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 #endif
