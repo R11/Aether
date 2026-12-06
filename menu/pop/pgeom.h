@@ -19,8 +19,10 @@ extern const om_pbox om_pd_box[PB_N];
 #define OM_PD_TRACK8 8                     /* the spaced label's letter spacing (1/8 px) */
 #define OM_PD_SIDE_PAD 9                   /* a side line: 4 px in, 5 px before the edge */
 
-/* a footer: hints from the left (a badge icon or none, its label), one right-aligned */
-typedef struct { const om_icon *ic; const char *label; } om_pd_hint;
+/* a footer: hints from the left (a key's badge or none, its label), one right-aligned. OK and Back are the user's
+ * buttons (Settings > Controls), X Y Z physical, as the popups' keys (folders.c phys_ok_back) */
+enum { OM_PDK_NONE, OM_PDK_OK, OM_PDK_BACK, OM_PDK_X, OM_PDK_Y, OM_PDK_Z };
+typedef struct { uint8_t key; const char *label; } om_pd_hint;
 typedef struct { const om_pd_hint *left; uint8_t n; om_pd_hint right; } om_pd_footer;
 enum { PF_CHEAT_LIST, PF_CHEAT_LIST_SAVE, PF_CHEAT_CODES, PF_CHEAT_NAME, PF_CHEAT_CODE, PF_CHEAT_VARS, PF_SAVE_LIST, PF_SAVE_LIST_B,
        PF_SAVE_SETS, PF_SAVE_SETS_B, PF_SAVE_ACT, PF_SAVE_GAMES, PF_ABOUT, PF_IMP_PICK, PF_IMP_NONE, PF_IMP_RUN,

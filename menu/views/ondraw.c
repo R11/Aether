@@ -9,6 +9,7 @@
 #include "ondraw.h"
 #include "onhint.h"
 #include "onterms.h"
+#include "remap.h"
 #include "uifont.h"
 #include "uitext.h"
 #include "uiline.h"
@@ -235,8 +236,12 @@ static void crumb(const char *a, const char *b)
     tx(K_W, t, 12, 45);
 }
 
-static const om_icon *const k_ico[8] = { &om_icon_badge_a, &om_icon_badge_b, &om_icon_badge_c, &om_icon_badge_x,
-                                         &om_icon_badge_y, &om_icon_badge_z, &om_icon_badge_r, &om_icon_badge_st };
+static const om_icon *const k_ico[6] = { &om_icon_badge_c, &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z,
+                                         &om_icon_badge_r, &om_icon_badge_st };
+static const om_icon *bico(uint8_t key)
+{   /* OK and Back: the user's buttons (folders.c phys_ok_back) */
+    return key == OM_HK_OK ? om_act_badge(OM_ACT_OK) : key == OM_HK_BACK ? om_act_badge(OM_ACT_BACK) : k_ico[key - OM_HK_C];
+}
 static void hintbar(const om_onui *u)
 {   /* the boards' bar: a dark band, each key's badge (Start green, Disconnect red) and its word; the words are one
      * texture, spaced so each badge sits in the blanks before its word */
@@ -245,12 +250,12 @@ static void hintbar(const om_onui *u)
     uint8_t n = om_hints(u, h), i, k, sp = (uint8_t)sw(" ");
     int tot = 0, gap;
     uint16_t band = mix(bgat(160, 213), BLACK, 190);
-    for (i = 0; i < n; i++) tot += k_ico[h[i].key]->w + 4 + sw(h[i].label);
+    for (i = 0; i < n; i++) tot += bico(h[i].key)->w + 4 + sw(h[i].label);
     gap = n > 1 ? (296 - tot - n * (sp - 1)) / (n - 1) : 0;   /* each item's blanks round up by up to sp - 1 */
     gap = gap > 16 ? 16 : gap < 4 ? 4 : gap;
     rect(0, 199, 319, 217, band, ZO_PANEL);   /* inside the menu's FOOTER (layout.h, ends at 215): 223 bled off */
     for (i = 0; i < n; i++) {
-        const om_icon *ic = k_ico[h[i].key];
+        const om_icon *ic = bico(h[i].key);
         uint8_t tone = h[i].tone;
         for (k = (uint8_t)((ic->w + 4 + (i ? gap : 0) + sp - 1) / sp); k; k--) *o++ = ' ';
         *o = 0;

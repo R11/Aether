@@ -24,6 +24,8 @@ extern const om_icon om_icon_folder, om_icon_star, om_icon_globe, om_icon_badge_
     om_icon_wordmark, om_icon_wordmark_s,   /* "AETHER" in Montserrat (uifont.py WORDMARKS): header; loading footer */
     om_icon_wordmark_online;                /* "ONLINE" in wordmark_s's style: the header's second line while online */
 extern const uint32_t om_uifont_bytes;
+/* the badge of the button the user's pad map gives action act (remap.h OM_ACT_*); folders.c, the menu's */
+const om_icon *om_act_badge(uint8_t act);
 
 /* Region flags (addendum 6): 16x8 4 bpp, the 12x8 flag in columns 4..15 (RGB codes). In
  * IP.BIN area-code order J T U B K A E L. rgb[i] is LUT entry i + 1. */

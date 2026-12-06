@@ -2258,10 +2258,11 @@ static uint16_t keys_of(Uint16 p, uint16_t a)
     return k;
 }
 
-static const om_icon *badge_of(uint8_t btn)
+OM_COLD const om_icon *om_act_badge(uint8_t act)
 {
     static const om_icon *const k[OM_BTN_COUNT] = { &om_icon_badge_a, &om_icon_badge_b, &om_icon_badge_c,
         &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z, &om_icon_badge_l, &om_icon_badge_r };
+    uint8_t btn = s_ps.set.pad.btn[act];
     return btn < OM_BTN_COUNT ? k[btn] : &om_icon_badge_a;
 }
 
@@ -2269,7 +2270,7 @@ static OM_COLD void pad_map_changed(void)
 {   /* the footer badges, the overlay hints, the auto-repeat (paging) and the launch hold-back follow the map */
     int i;
     for (i = 0; i < OM_NHINTS; i++)
-        om_ut_icon(&s_badge[i], om_ui_hint_act[i] < OM_ACT_COUNT ? badge_of(s_ps.set.pad.btn[om_ui_hint_act[i]])
+        om_ut_icon(&s_badge[i], om_ui_hint_act[i] < OM_ACT_COUNT ? om_act_badge(om_ui_hint_act[i])
                                                                   : &om_icon_badge_st);
     om_ovdraw_hints(&s_ps.set.pad);
     om_pad_set_repeat((Uint16)(PER_DGT_KU | PER_DGT_KD | om_remap_mask(&s_ps.set.pad, OM_ACT_PGUP, k_btn_mask) |
@@ -2438,8 +2439,6 @@ static void alloc_or_fatal(om_ut *t, int cap, int h)
 
 static OM_COLD void alloc_slots(void)
 {
-    static const om_icon *const k_badge[OM_NHINTS] = { &om_icon_badge_a, &om_icon_badge_b, &om_icon_badge_x,
-                                                       &om_icon_badge_y, &om_icon_badge_z, &om_icon_badge_st };
     int i, hi = om_uf_height(&om_face_item), hs = om_uf_height(&om_face_small), ht = om_uf_height(&om_face_title);
     om_ut_reset_pool();
     for (i = 0; i < NSLOT; i++) {                                  /* plain rows: box width (fade-cut) */
@@ -2465,8 +2464,7 @@ static OM_COLD void alloc_slots(void)
     alloc_or_fatal(&s_rc, 72, hs);
     for (i = 0; i < OM_NHINTS; i++) {
         alloc_or_fatal(&s_hint[i], 48, hs);
-        alloc_or_fatal(&s_badge[i], 24, 11);
-        om_ut_icon(&s_badge[i], k_badge[i]);
+        alloc_or_fatal(&s_badge[i], 24, 11);              /* their icons: pad_map_changed, before any frame */
     }
     alloc_or_fatal(&s_pill_w, 24, hs);                             /* 2026-11-27: the set rows' "N discs" pill */
     om_ut_text(&s_pill_w, OM_FACE_SMALL, "discs", 0);

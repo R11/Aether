@@ -7,6 +7,7 @@
 #include "marquee.h"
 #include "omlayout.h"
 #include "pdraw.h"
+#include "remap.h"
 #include "uifont.h"
 #include "uiline.h"
 #include "uitext.h"
@@ -199,6 +200,13 @@ static void header(const om_pop_state *g, const char *label, const char *title, 
 }
 
 
+static const om_icon *badge(uint8_t key)
+{
+    static const om_icon *const k[3] = { &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z };
+    return key == OM_PDK_OK ? om_act_badge(OM_ACT_OK) : key == OM_PDK_BACK ? om_act_badge(OM_ACT_BACK)
+         : key ? k[key - OM_PDK_X] : 0;
+}
+
 static void footer(int which, uint16_t vis)
 {   /* badges and their labels from the left; the last one right-aligned */
     const om_pbox *f = B(PB_FOOT);
@@ -208,19 +216,19 @@ static void footer(int which, uint16_t vis)
     int nl = ft->n;
     for (i = 0; i < nl + 1 && k < NFOOT; i++, k++) {
         const om_pd_hint *h = i < nl ? &ft->left[i] : &ft->right;
+        const om_icon *ic = badge(h->key);
         om_ut *b = &s_badge[k], *l = &s_foot[k];
-        if (!h) break;
         om_ut_text(l, OM_FACE_SMALL, h->label, 0);
-        if (h->ic) {
-            if (b->key != (uint32_t)(uintptr_t)h->ic) { b->h = h->ic->h; om_ut_icon(b, h->ic); b->key = (uint32_t)(uintptr_t)h->ic; }
+        if (ic) {
+            if (b->key != (uint32_t)(uintptr_t)ic) { b->h = ic->h; om_ut_icon(b, ic); b->key = (uint32_t)(uintptr_t)ic; }
             om_ut_badge_colors(b, bg, mix(bg, S.txt, 210), bg);
         }
         if (i == nl) {                                            /* the right one */
             rx = f->x1 - 4 - l->w;
-            if (h->ic) rx -= b->w + 3;
+            if (ic) rx -= b->w + 3;
             x = rx;
         }
-        if (h->ic) { om_ut_draw(b, x, f->y0 + 2, 0, Z_PTXT); x += b->w + 3; }
+        if (ic) { om_ut_draw(b, x, f->y0 + 2, 0, Z_PTXT); x += b->w + 3; }
         om_ut_colors(l, S.row, bg, vis);
         om_ut_draw_base(l, x, base, 0, Z_PTXT);
         x += l->w + 9;
