@@ -104,6 +104,7 @@ COLD_OS = frozenset({
     # (a theme load), the slave's stop and the pad check (once a launch), the boot steps' timing (boot; per frame only
     # the om_boot_diag getter)
     "menu/src/bgfmt.c", "menu/src/slaveoff.c", "menu/src/padkind.c", "menu/app/boottime.c",
+    "menu/app/bootline.c",  # the diagnostics' boot animation lines: DIAG.BIN's (POP_ARCHIVE_OK), once a visit
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
@@ -643,7 +644,8 @@ POP_DUP_OK = frozenset({"_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_s
 POP_ARCHIVE_OK = frozenset({"app_cheats.o", "satiator_satiator.o", "src_bupfile.o", "src_cheatpak.o", "src_impscan.o",
                             "src_pgsplan.o", "src_savegen.o", "src_sdwrite.o", "app_setupw.o", "src_setupid.o",
                             "src_biosid.o", "src_fwver.o",    # the diagnostics' BIOS and firmware lines (const tables)
-                            "src_cheatfile.o"})   # 0.2: the Cheats popup's card file (one static path buffer)
+                            "src_cheatfile.o",    # 0.2: the Cheats popup's card file (one static path buffer)
+                            "app_bootline.o"})    # the diagnostics' boot animation lines (reads g_bootplay only)
 # the fake card's libsatiator (menu/app/fake/fakesat.c) does keep state (the card, the working folder): one copy
 POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink",
                  "_s_get_bootloader_version")

@@ -241,7 +241,7 @@ void ss_main(void)
         om_istl_set_logo((const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len, blg.rc);
         /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only (Task 13d's toggle) */
         om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
-        om_bootplay_line(line, 0);                       /* named, non-fatal: the menu boots without the intro */
+        om_bootplay_fail_line(line);                          /* named, non-fatal: the menu boots without the intro */
         if (line[0]) {
             logline(line);
             strcpy(s_intro_msg, line);                   /* and a toast in the menu (no boot text on screen) */

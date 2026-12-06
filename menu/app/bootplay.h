@@ -58,4 +58,6 @@ int om_bootplay(uint8_t *arena, uint32_t len, int counter);
  * stream restarts; 4 (empty when the stream had no trouble) "[RST <why><sector>V<vblank> E<io err>/<cdc>] DRP<dropped>
  * RSY<re-syncs>[F<first frame>] [CL] [CRC OK|BAD]", why = C count error, T take error, S stall, I sector-info error. */
 void om_bootplay_line(char out[41], int which);
+/* line 0 alone, resident (main.c); om_bootplay_line (bootline.c) is linked into DIAG.BIN */
+void om_bootplay_fail_line(char out[41]);
 #endif
