@@ -203,15 +203,6 @@ int main(void)
     om_ondraw(&u, &l, &sty, 256, f++);
     CHECK_INT(s_nsc, 0);
 
-    s_hit_tall = 4; s_hit_sq = 6;                                    /* the Rooms list: rows of 22 px from y 48 */
-    u.sc = OM_SC_ROOMS; u.sel = 1;
-    s_nsc = s_thumbs = 0;
-    om_ondraw(&u, &l, &sty, 256, f++);
-    CHECK_INT(s_thumbs, 3);                                          /* every room row with a game on the card */
-    CHECK_INT(s_nsc, 2);
-    CHECK(inside(0, 15, 64 + 2, 26, 64 + 18));                       /* row 1 (y 64, after Create's 16 px) */
-    CHECK(inside(1, 15, 64 + 44 + 2, 26, 64 + 44 + 18));             /* row 3 */
-    s_hit_tall = s_hit_sq = 0xFFFF;
 
     /* the room's wait line and watchers (user request 2026-12-03): NEXT UP numbered in the line's order, WATCHING,
      * INVITED, and our own place by the seats' caption */

@@ -339,16 +339,19 @@ static void rooms(void)
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE);
     s_in_room = 0; s_room_gen++;
     frames(120);
-    u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Rooms, Create,
-                                                                   * the game: its settings */
-    u.sel = 1; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Input delay: at breaks */
-    om_onui_press(&u, OM_PK_ST);
+    u.sel = 0; u.hl.kind = OM_HL_CREATE; om_onui_press(&u, OM_PK_A);   /* New room: CREATE alone, no game */
     frames(1);
-    CHECK(s_dos >= 3);
-    CHECK_INT(s_do[s_dos - 3][0], SB_RO_CREATE); CHECK_INT(s_do[s_dos - 3][1], 0);
-    CHECK_INT(s_do[s_dos - 2][0], SB_RO_GAME);
-    CHECK_INT(s_do[s_dos - 2][2], 0x12); CHECK_INT(s_do[s_dos - 2][5], 0x78);   /* the game's id */
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);   /* ROOM_DO 16 */
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_CREATE); CHECK_INT(s_do[s_dos - 1][1], 0);
+    CHECK_INT(u.nogame, 1);
+    u.act.kind = OM_LA_CREATE; u.act.b = 0;                       /* a card row's game (Host online): CREATE, GAME */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 2][0], SB_RO_CREATE);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
+    CHECK_INT(s_do[s_dos - 1][2], 0x12); CHECK_INT(s_do[s_dos - 1][5], 0x78);   /* the game's id */
+    u.nogame = 0;                                                  /* (this fake helper sends no ROOM for it) */
+    u.act.kind = OM_LA_DELAY; u.act.a = OM_DM_BREAKS;              /* the host's Input delay: ROOM_DO 16 */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);
     u.sel = 1; om_onui_press(&u, OM_PK_A);                         /* P2 open: A Take seat P2: SEAT 1, us */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], 1); CHECK_INT(s_do[s_dos - 1][5], 0);
@@ -1011,7 +1014,7 @@ static void left_and_refused(void)
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You're no longer in the room");
     om_onui_press(&u, OM_PK_A);
     s_note = SB_E_PRIVATE;                                         /* a JOIN, refused by the host */
-    u.sel = 1; u.hl.kind = OM_HL_ROOM; u.hl.id = 5; strcpy(u.hl.name, "RUDGER"); u.sc = OM_SC_ROOMS;
+    u.sel = 1; u.hl.kind = OM_HL_ROOM; u.hl.id = 5; strcpy(u.hl.name, "RUDGER"); u.sc = OM_SC_LOBBY;
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);        /* Play */
     CHECK_INT(u.sess.in_room, 1);
     s_room_gen++;

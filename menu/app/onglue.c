@@ -309,6 +309,7 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
     g->rgame = s->game;
     memcpy(g->news, s->news, sizeof g->news);
     if (!s->handle) return;
+    u->nogame = !s->game;
     if (fresh) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));
     om_glue_room_of(s, &u->room);
     for (k = 0; k < u->room.n && k < OM_ROOM_SLOTS; k++)
@@ -430,8 +431,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     case OM_LA_CREATE:
         if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
-            sbc_room_do(SB_RO_GAME, 0, g->ids && a.b < g->n_ids ? g->ids[a.b] : a.b);
-            if (u->dmode != OM_DM_ADAPTIVE) sbc_room_do(SB_RO_DELAY, u->dmode, 0);   /* the room's input delay */
+            if (g->ids && a.b < g->n_ids) sbc_room_do(SB_RO_GAME, 0, g->ids[a.b]);   /* none: the host picks it */
             if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
         }
         u->inv_after = 0;
@@ -469,6 +469,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_CANCEL: sbc_room_do(SB_RO_DECIDE, SB_DEC_CANCEL, 0); count_off(g, u); break;
 #endif
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
+    case OM_LA_DELAY: sbc_room_do(SB_RO_DELAY, a.a, 0); break;
     case OM_LA_GAMES: {                                    /* in a room the helper's GAMES are the room's: HERE ours,
                                                             * PLAYABLE every member's */
         sb_games_t gs;

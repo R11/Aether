@@ -25,8 +25,8 @@
 #define OM_ON_F_GO     256u                 /* the room's game started (the helper's LOAD): launch library entry
                                              * om_online_keep.idx, with the call kept */
 #define OM_ON_F_CHIP   512u                 /* online in the library: the status chip over the menu's header */
-#define OM_ON_F_PICK   1024u                /* New room's game: the library picks it (its online folder revealed at
-                                             * om_online_keep.idx); A sends OM_ON_KEY_PICK, B goes to Online */
+#define OM_ON_F_PICK   1024u                /* a room's game: the library picks it (always with OM_ON_F_ROOM); A
+                                             * sends OM_ON_KEY_PICK, B goes back to the room */
 #define OM_ON_F_XBAND  2048u                /* A on the Lobby's "Classic NetLink / XBAND games": the library opens
                                              * its XBAND & NetLink folder (om_browse_open_bucket(OM_BK_XBAND)), once */
 #define OM_ON_F_ROOM   4096u                /* with PICK: a room's Change game, om_online_fill's list (browse.h

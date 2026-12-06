@@ -99,7 +99,7 @@ With a NetLink modem and a DreamPi, the **Aether Online** row at the top of the 
 
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
-Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. Create a room or join one. A on a room offers **Play**, **Watch** or **Cancel**; X joins it to watch. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
+Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. **New room** opens a room of your own at once; pick its game in the room (A on your seat, or Y), then Start. A on a room offers **Play**, **Watch** or **Cancel**. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
 
 - **The room screen.** The seats, a numbered **NEXT UP** line and **WATCHING**, each with its count. Everyone shows signal bars and a ping, and long lists and names scroll.
 - **Seats and Ready.** Take an open seat with A, then press Y when you're ready. The host picks the game, can move players between seats, and presses Start.

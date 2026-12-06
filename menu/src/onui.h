@@ -8,9 +8,8 @@
 #include "onsess.h"
 #include "onlink.h"
 
-enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOMS,
-       OM_SC_PICK_GAME, OM_SC_ROOM_SETTINGS, OM_SC_ROOM, OM_SC_SETTINGS,
-       OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's, in the library as PICK_GAME (onnet.c) */
+enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOM,
+       OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onnet.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
        OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN };
@@ -39,7 +38,8 @@ typedef struct om_onui {
     uint8_t is_host;
     const char *dl_title, *dl_line;        /* the open dialog's words (constants) */
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
-    uint8_t game;                          /* the card row picked for a new room */
+    uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
+    uint8_t nogame;                        /* our room has no game yet: Start waits for one */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];            /* the name editor (OM_SC_NAME): Up / Down change the letter at cur through
@@ -51,8 +51,6 @@ typedef struct om_onui {
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
-    uint8_t dmode;                         /* a new room's input delay (OM_DM_*), its settings' A on the row cycles it */
-    uint8_t priv;                          /* a new room is private (by invite only): its settings' row 0, A toggles */
     uint8_t inv_after;                     /* the player card's "Invite to a new room": their peer idx + 1, invited once the
                                             * room is made (onglue.c OM_LA_CREATE); 0 none */
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
@@ -73,8 +71,10 @@ typedef struct om_onui {
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
 enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
-       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME };   /* PRIVATE / PUBLIC, GAME (Change
-                                                                              * game...): the host's, on its own place */
+       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME, OM_RA_PICK, OM_RA_DELAY };
+/* PRIVATE / PUBLIC, GAME (Change game...), PICK (Pick a game..., a room with none), DELAY (cycles the input delay): the
+ * host's, on its own place */
+#define OM_ONUI_NOGAME 0xFFu
 uint8_t om_onui_room_rows(const om_onui *u);
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
 int om_onui_room_nth(const om_room *r, uint8_t k);   /* the k-th member after the seats (-1: none) */

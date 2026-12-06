@@ -268,6 +268,21 @@ int main(void)
         u.dl = OM_DL_NONE;
         CHECK_INT(bad, 0);
     }
+    {   /* the host's button bar, on its own seat and an open one, with and without a game (the rig, 2026-12-06: "B Leave"
+         * was cut once "Y Pick game" left the bar room to spread): never cut at its right edge */
+        int k, i, bars = 0, cut = 0;
+        for (k = 0; k < 4; k++) {
+            room_case(10, 0, 0);
+            u.room.m[9].role = OM_RM_WATCHER;              /* P10 open: "A Take seat P10", the longest */
+            strcpy(u.me, k_s[0]); u.is_host = 1; u.nogame = (uint8_t)(k & 1); u.sel = (uint8_t)(k & 2 ? 9 : 0);
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < s_nstr; i++)                   /* the bar: its words after a badge's blanks */
+                if (s_str[i][0] == ' ' && strstr(s_str[i], "Start")) { bars++; cut += s_cut[i]; }
+        }
+        CHECK_INT(bars, 4); CHECK_INT(cut, 0);
+    }
     {   /* 2026-12-03 (the demo): the room's news after a return, up to the helper's 40 characters (NEWS_MAX), was cut
          * ("...back to the r") and drawn alone; now on two lines of the panel when wide, whole, over the room */
         static const char *const news[] = { "WWWWWWWWWWWW ended the game - back to the", "The start was cancelled: not everyone lo",

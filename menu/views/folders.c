@@ -2914,13 +2914,10 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             s_go_row = om_online_keep.idx;
             launch_selected(c, t, area, bufs);
         }
-        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game; a room's
-             * Change game (OM_ON_F_ROOM): ONLINE.BIN's list of it (om_online_fill) */
+        {   /* a room's game is picked here (OM_ON_F_PICK): ONLINE.BIN's list of them (om_online_fill) */
             static uint8_t pick;
             uint32_t of = om_online_flags();
-            if ((of & OM_ON_F_PICK) && !pick &&
-                ((of & OM_ON_F_ROOM) ? om_browse_open_fill(&s_b, om_online_fill)
-                                     : om_browse_reveal(&s_b, om_online_keep.idx)))
+            if ((of & OM_ON_F_PICK) && !pick && om_browse_open_fill(&s_b, om_online_fill))
                 list_changed(1);
             if (!(of & OM_ON_F_PICK) && pick && om_browse_close_fill(&s_b)) list_changed(-1);
             pick = (of & OM_ON_F_PICK) != 0;
@@ -3075,12 +3072,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (a & ACT(OM_ACT_PGUP)) om_browse_page(&s_b, -1);   /* through the map */
             if (a & ACT(OM_ACT_PGDN)) om_browse_page(&s_b, 1);
             if (s_b.cur != cur0) om_sfx(held_n > OM_PAD_REPEAT_DELAY ? OM_SFX_SCROLL_HELD : OM_SFX_SCROLL);
-            if ((a & ACT(OM_ACT_BACK)) && (om_online_flags() & OM_ON_F_PICK))   /* the picker: back to Online's Rooms */
+            if ((a & ACT(OM_ACT_BACK)) && (om_online_flags() & OM_ON_F_PICK))   /* the picker: back to the room */
                 online_sfx(om_online_press(PER_DGT_TB, 0));
             else if ((a & ACT(OM_ACT_BACK)) && om_browse_back(&s_b)) { list_changed(-1); om_sfx(OM_SFX_BACK); }
             if (a & ACT(OM_ACT_OK)) {
                 int r = om_browse_enter(&s_b);
-                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game, or the room's: this one */
+                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* the room's game: this one */
                     om_online_keep.idx = om_browse_selected(&s_b)->idx;
                     online_sfx(om_online_press(OM_ON_KEY_PICK, 0));
                 } else if (r == 4) {                                   /* Change game: not everyone has it (ONLINE.BIN

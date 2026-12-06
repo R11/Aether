@@ -2,8 +2,8 @@
  * (online.c) uses, over the screens' state machine (menu/src/onui.c). Built only into the overlay (tools/sbuild.py
  * ONLINE_APP), never into the menu. The fake-card build has no modem: its link is a script of events (onlink_fake).
  * The screens are drawn by menu/views/ondraw.c from om_onui and what the link knows of the lobby (om_odlobby).
- * The card's online games: the real build streams /aether/ONLINE.IDX (any number of discs; New room's game is picked
- * in the library, onui's card is that one game); the fake build has five (om_onui_set_card).
+ * The card's online games: the real build streams /aether/ONLINE.IDX (any number of discs; a room's game is picked
+ * in the library); the fake build has five (om_onui_set_card).
  * BSD-3-Clause. */
 #include <stdbool.h>
 #include <stdint.h>
@@ -70,7 +70,6 @@ static uint8_t s_room_ok;                   /* Change game's list is read (OM_ON
 extern om_card g_card;
 #define IDX_PATH "/aether/ONLINE.IDX"
 static uint32_t s_isize;                    /* the file's size at n_init (0: none) */
-static uint16_t s_first = 0xFFFFu;          /* the first disc's library entry (the picker opens there) */
 static int s_fd = -1;
 static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
 
@@ -114,26 +113,20 @@ static uint16_t lib_dir(const char *dir)
     }
     return 0xFFFFu;
 }
-/* the room head's cover (ondraw.c cover, art.c's job): our room's game's library entry, or New room's pick; the Lobby's
- * and Rooms' rows (ondraw.c thumb): the selected room's game's and its neighbours' (onart.c, a game resolved a frame);
- * art reads the card only while no reply is due (om_art_hold) */
-static uint16_t s_win_lib = 0xFFFFu, s_cov_lib = 0xFFFFu;
+/* the room head's cover (ondraw.c cover, art.c's job): our room's game's library entry; the Lobby's rows (ondraw.c
+ * thumb): the selected room's game's and its neighbours' (onart.c, a game resolved a frame); art reads the card only
+ * while no reply is due (om_art_hold) */
+static uint16_t s_cov_lib = 0xFFFFu;
 static om_onart s_oa;                       /* the listed rooms' games -> library entries */
 static void cover_set(uint8_t hold)
 {
     om_art_hold = hold;
-    om_onart_cover(&s_oa, &s_u, s_cov_lib, s_win_lib, &om_art_want_lib, om_art_want_near);
+    om_onart_cover(&s_oa, &s_u, s_cov_lib, &om_art_want_lib, om_art_want_near);
 }
 static void rows_lib(void)
 {   /* each listed room's cover (s_l.r[].lib) */
     uint8_t i;
     for (i = 0; i < s_l.nr; i++) s_l.r[i].lib = om_onart_row(&s_oa, i);
-}
-static int first_one(const om_idx_line *l, void *ctx)
-{
-    (void)ctx;
-    if (s_first == 0xFFFFu) s_first = lib_dir(l->dir);
-    return s_first != 0xFFFFu;
 }
 
 #ifdef OMSAT_FAKECARD
@@ -273,41 +266,19 @@ static void link_shutdown(void) { om_lfake_init(&s_fk); om_art_want_lib = 0; om_
 static void link_back(void) { }
 static int sd_free(void) { return 1; }
 static void terms_tick(void) { if (om_terms_want() >= 0) om_terms_load(0, 0, 0); }   /* no TERMS.TXT here */
-/* the fake card's ONLINE.IDX (bf2e68e: Saturn Bomberman, Guardian Heroes): a disc's line by its folder, or a script's
- * title found in its folder's name (the line's title is in capitals: "SATURN BOMBERMAN") */
-static const char *s_fk_want;               /* the title looked for (a script game's, "Bomberman"), else a folder */
-static uint16_t s_fk_at_lib, s_fk_hit;
+/* the fake card's ONLINE.IDX (bf2e68e: Saturn Bomberman, Guardian Heroes): a script's title found in a disc's folder
+ * name (the line's title is in capitals: "SATURN BOMBERMAN") */
+static const char *s_fk_want;               /* the title looked for (a script game's, "Bomberman") */
+static uint16_t s_fk_hit;
 static int fk_one(const om_idx_line *l, void *ctx)
 {
-    om_lib_entry e;
     (void)ctx;
-    if (s_fk_want) { if (!strstr(l->dir, s_fk_want)) return 0; s_fk_hit = lib_dir(l->dir); return s_fk_hit != 0xFFFFu; }
-    om_libidx_entry(&g_card.lib, s_fk_at_lib, &e);
-    if (!strstr(e.path, l->dir)) return 0;
-    for (s_fk_hit = 0; s_fk_hit < sizeof k_card / sizeof k_card[0] && !strstr(l->dir, k_card[s_fk_hit].title); s_fk_hit++)
-        ;
-    return 1;
+    if (!strstr(l->dir, s_fk_want)) return 0;
+    s_fk_hit = lib_dir(l->dir);
+    return s_fk_hit != 0xFFFFu;
 }
-static void games_load(void)
-{
-    s_first = 0xFFFFu;
-    if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
-    idx_scan(first_one, 0);
-}
-static void link_pressed(uint8_t st0);
-static uint32_t picked(void)
-{   /* the entry A was on, if a disc's folder holds it: the script's game of that name (k_card), its cover */
-    s_fk_want = 0;
-    s_fk_at_lib = om_online_keep.idx;
-    s_fk_hit = 0xFFFFu;
-    if (s_fk_at_lib < g_card.lib.count) idx_scan(fk_one, 0);
-    if (s_fk_hit >= sizeof k_card / sizeof k_card[0]) return OM_ON_F_BACK;
-    s_win_lib = s_fk_at_lib;
-    s_u.sel = (uint8_t)s_fk_hit;
-    om_onui_press(&s_u, OM_PK_A);
-    link_pressed(0);
-    return OM_ON_F_OK;
-}
+static void games_load(void) { if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0; }
+static uint32_t picked(void) { return OM_ON_F_BACK; }   /* no Change game list on the fake link */
 static uint16_t fk_lib(uint32_t id, void *ctx)
 {   /* a listed room's game (the fake link's ids: its row + 1) to its library entry, by its title */
     (void)ctx;
@@ -463,16 +434,12 @@ void om_nh_hangup(void)
 
 /* the card's online games: /aether/ONLINE.IDX (tools/omsat/online_idx.py, Card Manager's OnlineIndex), a line a disc
  * (onglue.h om_idx_scan), streamed: no cap on the discs, their folders or titles. Kept of it only what each use needs:
- * the count and the first disc's library entry (read at n_init, offline), MY_GAMES' cursor (om_idx_at), New room's
- * picked game, the titles of the rooms the lobby lists. The card is read only while no reply is due (om_glue_quiet:
- * offline, or online between POLLs; the UART is polled, a byte arriving during a read would be lost), so the helper's
- * LOAD, a pick and the rooms' titles wait for the next quiet frame */
+ * the count (read at n_init, offline), MY_GAMES' cursor (om_idx_at), the titles of the rooms the lobby lists. The card
+ * is read only while no reply is due (om_glue_quiet: offline, or online between POLLs; the UART is polled, a byte
+ * arriving during a read would be lost), so the helper's LOAD, Change game's list and the rooms' titles wait for the
+ * next quiet frame */
 static uint8_t s_ngames;                    /* its discs (MY_GAMES' count is a byte: 255 at most) */
 static om_idx_cur s_mgc;                    /* MY_GAMES' discs by number */
-static om_ongame s_win;                     /* New room's game: the one picked (onui's card row 0) */
-static uint32_t s_win_id;
-static char s_win_t[OM_IDX_TITLE];
-static uint16_t s_pickq = 0xFFFFu;          /* a pick waiting for a quiet frame (its library entry) */
 #define RT_POOL 192u                        /* the titles, back to back (8 of 23 B on average; one past it shows "") */
 static uint32_t s_rt_id[SB_MAX_ROOMS];      /* the listed rooms' games (and ours, and the players'), */
 static uint8_t s_rt_at[SB_MAX_ROOMS];       /* each title's place in s_rt_pool (RT_POOL: none, or not on this card) */
@@ -480,7 +447,7 @@ static char s_rt_pool[RT_POOL + 1u];
 static uint8_t s_nrt, s_rt_miss, s_rt_used;
 static int count_one(const om_idx_line *l, void *ctx)
 {
-    (void)first_one(l, ctx);
+    (void)l; (void)ctx;
     if (s_ngames < 255u) s_ngames++;
     return 0;
 }
@@ -491,9 +458,7 @@ static const char *my_at(int i, uint32_t *id)
 }
 static void games_load(void)
 {
-    om_onui_set_card(0, 0);                 /* New room's game: none until one is picked */
     s_ngames = 0;
-    s_first = 0xFFFFu;
     if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
     if (idx_scan(count_one, 0) < 0) s_ngames = 0;
     om_idx_cur_init(&s_mgc, idx_rd, s_isize);
@@ -526,34 +491,7 @@ static void load_check(void)
         om_onui_event(&s_u, &e);
     }
 }
-/* New room's game, picked in the library (OM_ON_F_PICK): the entry A was on, if a disc's folder holds it, as onui's
- * card row 0 (its id the row's for CREATE) */
-static int pick_one(const om_idx_line *l, void *ctx)
-{
-    om_lib_entry e;
-    om_libidx_entry(&g_card.lib, *(const uint16_t *)ctx, &e);
-    if (!strstr(e.path, l->dir)) return 0;
-    s_win_id = l->id;
-    strncpy(s_win_t, l->display, sizeof s_win_t - 1u);   /* shown; the helper gets the id */
-    s_win.title = s_win_t;
-    s_win.versions = 1;
-    s_win.g = l->g;
-    return 1;
-}
 static void link_pressed(uint8_t st0);
-static uint32_t pick_now(uint16_t at)
-{
-    s_win_id = 0;
-    if (at < g_card.lib.count) idx_scan(pick_one, &at);
-    if (!s_win_id || s_u.sc != OM_SC_PICK_GAME) return OM_ON_F_BACK;   /* not an online game: nothing */
-    s_win_lib = at;
-    om_onui_set_card(&s_win, 1);
-    om_glue_set_games(&s_g, &s_win_id, 1);
-    s_u.sel = 0;
-    om_onui_press(&s_u, OM_PK_A);
-    link_pressed(0);
-    return OM_ON_F_OK;
-}
 /* Change game's list (OM_ON_F_ROOM): the link's rows (s_g.gid, row 0 the room's own) as library entries (onpick.c) */
 static uint16_t s_rlib[OM_GLUE_GAMES], s_nlib[OM_GLUE_GAMES];   /* s_nlib: s_g.nid's, the games not everyone has */
 static int room_one(const om_idx_line *l, void *ctx)
@@ -590,13 +528,7 @@ static uint32_t room_pick(uint16_t at)
     link_pressed(0);
     return OM_ON_F_OK;
 }
-static uint32_t picked(void)
-{
-    if (s_u.sc == OM_SC_CHANGE_GAME) return room_pick(om_online_keep.idx);
-    if (om_glue_quiet(&s_g)) return pick_now(om_online_keep.idx);
-    s_pickq = om_online_keep.idx;                          /* a reply is due: at the next quiet frame */
-    return OM_ON_F_OK;
-}
+static uint32_t picked(void) { return room_pick(om_online_keep.idx); }
 /* the listed rooms' game titles: when a room's game is not among them, all read again in one pass */
 static int title_one(const om_idx_line *l, void *ctx)
 {
@@ -654,7 +586,7 @@ static void lobby_of(void)
         const sb_room_entry_t *e = &s_g.rooms.room[i];
         om_odroom *r = &s_l.r[s_l.nr++];
         r->host = e->host_name;                            /* sbc's, NUL-ended (12 at most) */
-        r->game = title_of(e->game, 1);
+        r->game = e->game ? title_of(e->game, 1) : "No game yet";   /* a new room: its host is picking */
         r->n = e->members;
         r->handle = e->handle;
         r->seats = e->seats;
@@ -705,7 +637,6 @@ static void link_tick(void)
     s_players = om_glue_players(&s_g);
     if (s_u.sc != OM_SC_CHANGE_GAME) s_room_ok = 0;
     if (om_glue_quiet(&s_g)) {                             /* the card's reads: between POLLs only */
-        if (s_pickq != 0xFFFFu) { uint16_t at = s_pickq; s_pickq = 0xFFFFu; (void)pick_now(at); }
         if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok) room_list();
         if (s_rt_miss) titles();
         load_check();
@@ -785,15 +716,12 @@ static void announce(void)
     s_seen = s_u.badge;
 }
 
-static uint8_t s_pick;                      /* the picker's library entry is set (om_online_keep.idx) */
 static uint32_t flags(void)
-{   /* New room's game is picked in the library (OM_ON_F_PICK): no Online screen over it, the chip on its header */
-    int room = s_u.sc == OM_SC_CHANGE_GAME && s_room_ok && s_u.dl == OM_DL_NONE;
-    int pick = (s_u.sc == OM_SC_PICK_GAME && s_u.dl == OM_DL_NONE) || room, lib = s_u.sc == OM_SC_LIBRARY || pick;
-    if (pick && !room && !s_pick) om_online_keep.idx = s_first;   /* the online folder, at its first game */
-    s_pick = (uint8_t)pick;
+{   /* a room's game is picked in the library (OM_ON_F_PICK | OM_ON_F_ROOM): no Online screen over it, the chip on its
+     * header */
+    int room = s_u.sc == OM_SC_CHANGE_GAME && s_room_ok && s_u.dl == OM_DL_NONE, lib = s_u.sc == OM_SC_LIBRARY || room;
     return (!lib || s_u.dl != OM_DL_NONE ? OM_ON_F_SCREEN : 0) | (!lib ? OM_ON_F_BODY : 0) |
-           (s_u.sc == OM_SC_CONNECT ? OM_ON_F_ISTL : 0) | (pick ? OM_ON_F_PICK : 0) | (room ? OM_ON_F_ROOM : 0) |
+           (s_u.sc == OM_SC_CONNECT ? OM_ON_F_ISTL : 0) | (room ? OM_ON_F_PICK | OM_ON_F_ROOM : 0) |
            (s_u.sess.st != OM_SS_OFF ? OM_ON_F_ON : 0) | (s_go == 1 ? OM_ON_F_GO : 0) |
            (s_u.sess.st != OM_SS_OFF && lib && s_u.dl == OM_DL_NONE ? OM_ON_F_CHIP : 0);
 }
@@ -915,8 +843,6 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
         }
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_RIGHT) && s_u.sel < p0 && p0 + 1u < n) s_u.sel = p0;   /* players */
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_LEFT) && s_u.sel >= p0) s_u.sel = 0;                   /* rooms */
-        if (s_u.sc == OM_SC_PICK_GAME && (pk & OM_PK_LEFT) && s_u.sel) s_u.sel--;                       /* tiles */
-        if (s_u.sc == OM_SC_PICK_GAME && (pk & OM_PK_RIGHT) && s_u.sel + 1u < n) s_u.sel++;
         if (s_u.sel != s0) sfx = OM_ON_F_MOVE;
         om_ondraw_hl(&s_u, &s_l);                           /* what A, X or R acts on */
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))

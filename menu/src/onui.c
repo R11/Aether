@@ -67,7 +67,18 @@ static void enter_room(om_onui *u, int host)
     u->sel = 0;
 }
 
-static const om_game_rules k_dflt2 = { 2, 2, 1 };
+static const om_game_rules k_dflt2 = { 2, 2, 1 }, k_nogame = { OM_SEATS_MAX, 2, 1 };   /* the helper's seats */
+/* a new room of ours, public, at once: game is a card row, or OM_ONUI_NOGAME (the host picks one in the room) */
+static void create_room(om_onui *u, uint8_t game)
+{
+    u->game = game;
+    u->nogame = game >= s_ncard;
+    om_room_init(&u->room, u->me, u->nogame ? &k_nogame : &s_card[game].g, 0);
+    enter_room(u, 1);
+    if (u->inv_after) om_room_invite(&u->room, u->me, u->sent);
+    request(u, OM_LA_CREATE, 0, game);
+}
+
 static void cat3(char *o, const char *a, const char *b, const char *c)
 {   /* into a 48-byte note: a, b, c, cut at its end */
     char *e = o + 47;
@@ -144,13 +155,10 @@ const char *om_onui_term(const om_onui *u)
         return i >= 0 && u->room.m[i].role == OM_RM_WATCHER ? "Watching" :
                i >= 0 && u->room.m[i].st == OM_ST_READY ? "Ready" : "Seat";
     case OM_SC_LOBBY:
-    case OM_SC_ROOMS:
         return u->hl.kind == OM_HL_PEER ? "Lobby" : u->hl.kind == OM_HL_CLASSIC ? "Classic games" :
                u->hl.kind == OM_HL_ROOM && (u->hl.flags & OM_HLF_PRIVATE) ? "Private" : "Room";
     case OM_SC_PLAYERS: return "Lobby";
     case OM_SC_PLAYER: return "Ping";
-    case OM_SC_PICK_GAME: return "Online version";
-    case OM_SC_ROOM_SETTINGS: return u->sel == 0 ? "Private" : u->sel == 1 ? om_onui_dmode_term(u->dmode) : "Room";
     default: return 0;
     }
 }
@@ -329,7 +337,8 @@ const char *om_onui_ra_name(uint8_t ra)
 {
     static const char *const k[] = { "Take this seat", "Watch", "Join the wait line",
                                      "Watch instead", "Move to a seat", "Move to watching", "Remove from room",
-                                     "Player card", "Make private", "Make public", "Change game\xE2\x80\xA6" };
+                                     "Player card", "Make private", "Make public", "Change game\xE2\x80\xA6",
+                                     "Pick a game\xE2\x80\xA6", "Input delay" };
     return ra < sizeof k / sizeof k[0] ? k[ra] : "";
 }
 
@@ -350,8 +359,13 @@ static void room_acts(om_onui *u)
     me = x && !strcmp(x->name, u->me);
     if (!x) { if (seat != 0xFFu) u->acts[n++] = OM_RA_TAKE; }
     else if (me && x->role == OM_RM_PLAYER) {
+        if (u->is_host && u->nogame) u->acts[n++] = OM_RA_PICK;
         u->acts[n++] = OM_RA_WATCH;
-        if (u->is_host) { u->acts[n++] = OM_RA_GAME; u->acts[n++] = u->room.priv ? OM_RA_PUBLIC : OM_RA_PRIVATE; }
+        if (u->is_host) {
+            if (!u->nogame) u->acts[n++] = OM_RA_GAME;
+            u->acts[n++] = u->room.priv ? OM_RA_PUBLIC : OM_RA_PRIVATE;
+            u->acts[n++] = OM_RA_DELAY;
+        }
     } else if (me) u->acts[n++] = x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
     else {
         if (u->is_host && x->role == OM_RM_PLAYER) { u->acts[n++] = OM_RA_MOVE; u->acts[n++] = OM_RA_BENCH; }
@@ -393,7 +407,12 @@ static void room_act(om_onui *u, uint8_t ra)
         break;
     case OM_RA_KICK: request(u, OM_LA_KICK, 0, m); break;   /* the helper's room update removes them (no local
                                                             * removal first: it would shift m[] under the request) */
-    case OM_RA_GAME: request(u, OM_LA_GAMES, 0, 0); break;   /* its list comes as OM_LE_GAMES */
+    case OM_RA_GAME: case OM_RA_PICK: request(u, OM_LA_GAMES, 0, 0); break;   /* its list comes as OM_LE_GAMES */
+    case OM_RA_DELAY:                                      /* the next mode, the popup kept open on it */
+        u->room.dmode = (uint8_t)((u->room.dmode + 1u) % OM_DM_COUNT);
+        request(u, OM_LA_DELAY, u->room.dmode, 0);
+        u->dl = OM_DL_ROOM_ACT;
+        break;
     case OM_RA_PRIVATE: case OM_RA_PUBLIC:                 /* shown at once; the helper's ROOM then carries it */
         u->room.priv = ra == OM_RA_PRIVATE;
         request(u, OM_LA_PRIVATE, u->room.priv, 0);
@@ -417,6 +436,7 @@ static void press_room(om_onui *u, uint16_t pk)
     if (!u->is_host) return;
     if (pk & OM_PK_Y) { u->act_seat = u->sel; request(u, OM_LA_GAMES, 0, 0); }   /* Change game (A's list has it too) */
     else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
+    else if ((pk & OM_PK_ST) && u->nogame) dialog(u, OM_DL_CANT_JOIN, "Pick a game first", "");
     else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }
 }
 
@@ -462,13 +482,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else if (u->hl.kind == OM_HL_CLASSIC) { to_library(u); u->xband = 1; }   /* the library's XBAND & NetLink
                                                             * folder (onnet.c OM_ON_F_XBAND; the Classic list is gone) */
         else if (u->hl.kind == OM_HL_ROOM) dialog(u, OM_DL_JOINQ, "", "");   /* Play, Watch or Cancel */
-        else to(u, OM_SC_ROOMS, u->sel);                             /* Create: the Rooms list (F3.1, F5.1) */
-        return;
-    case OM_SC_ROOMS:
-        if (pk & OM_PK_B) to(u, OM_SC_LOBBY, u->sel);
-        else if ((pk & OM_PK_A) && u->sel == 0) { u->inv_after = 0; to(u, OM_SC_PICK_GAME, 0); }
-        else if ((pk & OM_PK_A) && u->hl.kind == OM_HL_ROOM) dialog(u, OM_DL_JOINQ, "", "");   /* Play, Watch, Cancel */
-        else if ((pk & OM_PK_X) && u->hl.kind == OM_HL_ROOM) join(u, 1);                       /* a quick Watch */
+        else { u->inv_after = 0; create_room(u, OM_ONUI_NOGAME); }   /* New room: open now, its game picked inside */
         return;
     case OM_SC_PLAYERS:
         if (pk & OM_PK_B) to(u, u->sess.in_room ? OM_SC_ROOM : OM_SC_LOBBY, 0);
@@ -481,11 +495,10 @@ void om_onui_press(om_onui *u, uint16_t pk)
         uint8_t r[3], n = om_onui_card_rows(u, r);
         if (pk & OM_PK_B) to(u, u->back, 0);
         else if (!(pk & OM_PK_A) || u->sel >= n) return;
-        else if (r[u->sel] == OM_PR_NEW) {                         /* F2.4: the game, then the room, then the invite
-                                                                     * (audit B6: it was never sent) */
+        else if (r[u->sel] == OM_PR_NEW) {                         /* the room, then the invite (audit B6) */
             u->inv_after = (uint8_t)(u->card.id + 1u);
             strcpy(u->sent, u->card.name);
-            to(u, OM_SC_PICK_GAME, 0);
+            create_room(u, OM_ONUI_NOGAME);
         } else if (r[u->sel] == OM_PR_ASK) {                       /* their room: joined (B6: it opened the list) */
             om_room_init(&u->room, u->card.name, s_ncard ? &s_card[0].g : &k_dflt2, 0);
             om_room_join(&u->room, u->me, 0);
@@ -510,26 +523,6 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     case OM_SC_TERMS:
         if (pk & OM_PK_B) to(u, OM_SC_SETTINGS, 4);
-        return;
-    case OM_SC_PICK_GAME:
-        if (pk & OM_PK_B) { u->inv_after = 0; to(u, OM_SC_ROOMS, 0); }   /* no room: no invite (B6) */
-        else if ((pk & OM_PK_A) && u->sel < s_ncard) {
-            u->game = u->sel;
-            u->sc = OM_SC_ROOM_SETTINGS;                   /* one online version a game (ONLINE.IDX) */
-            u->sel = 0;
-        }
-        return;
-    case OM_SC_ROOM_SETTINGS:
-        if (pk & OM_PK_B) { u->sc = OM_SC_PICK_GAME; u->sel = u->game; }
-        else if ((pk & OM_PK_A) && u->sel == 0) u->priv ^= 1;                                         /* Private */
-        else if ((pk & OM_PK_A) && u->sel == 1) u->dmode = (uint8_t)((u->dmode + 1u) % OM_DM_COUNT);   /* Input delay */
-        else if ((pk & OM_PK_ST) || ((pk & OM_PK_A) && u->sel == 2)) {   /* row 2: "Open the room" */
-            om_room_init(&u->room, u->me, &s_card[u->game].g, u->priv);
-            u->room.dmode = u->dmode;
-            enter_room(u, 1);
-            if (u->inv_after) om_room_invite(&u->room, u->me, u->sent);
-            request(u, OM_LA_CREATE, u->priv, u->game);
-        }
         return;
     case OM_SC_ROOM:
         press_room(u, pk);
