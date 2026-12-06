@@ -13,6 +13,7 @@
 #include "v1.h"
 #include "vdp2theme.h"
 #include "version.h"
+#include "chedit.h"
 
 #define B(i) (&om_pd_box[i])
 
@@ -43,21 +44,8 @@ static int about_open(om_pop_state *g);
 #define POOL0 OM_VRAM_SAVER
 #define POOL1 OM_VRAM_VERTAG_L              /* the saver / boot range ends where the version tag's LUT starts */
 
-static int alloc(om_ut *t, int cap, int h)
-{   /* uitext.c om_ut_alloc's layout (pgeom.c om_pd_slot_bytes), from this range */
-    uint32_t bytes = om_pd_slot_bytes(cap, h);
-    cap = (cap + 7) & ~7;
-    if (s_pool + bytes > POOL1) return OM_E_FULL;
-    memset(t, 0, sizeof *t);
-    t->lut = s_pool;
-    t->blut = cap >= 128 ? s_pool + bytes - 96u : 0;
-    t->tex = s_pool + 32u;
-    s_pool += bytes;
-    t->cap = (uint16_t)cap;
-    t->h = (uint16_t)h;
-    t->w8 = 8;
-    return 0;
-}
+static uint32_t s_end;
+static void swap(void) { om_ut_pool_swap(&s_pool, &s_end); }
 
 static int slot(void *ctx, int id, int i, int cap, int h)
 {   /* om_pd_slots' slot -> ours */
@@ -68,7 +56,7 @@ static int slot(void *ctx, int id, int i, int cap, int h)
              : id == PS_SMQ ? &s_smq[i] : id == PS_FOOT ? &s_foot[i] : id == PS_BADGE ? &s_badge[i]
              : id == PS_AROW ? &s_arow[i] : one[id];
     (void)ctx;
-    return alloc(t, cap, h);
+    return om_ut_alloc(t, cap, h);
 }
 
 int om_pd_open(om_pop_state *g)
@@ -78,7 +66,10 @@ int om_pd_open(om_pop_state *g)
     s_mq_row = -1;
     s_fps = g->req.fps;
     if (g->kind == OM_POP_ABOUT) return about_open(g);
-    if (om_pd_slots(0, slot, 0)) return OM_E_FULL;
+    s_end = POOL1;
+    swap();
+    if (om_pd_slots(0, slot, 0)) return swap(), OM_E_FULL;
+    swap();
     om_ut_icon(&s_star, &om_icon_star);
     return 0;
 }
@@ -123,13 +114,6 @@ static void mq_line(om_ut *t, uint32_t k[2], int face, const char *s, int x, int
         om_ut_draw_base(t, x, base, 0, Z_PTXT);
 }
 
-static void put_u(char **o, uint32_t v)
-{
-    char d[12];
-    int k = 0;
-    do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (k) *(*o)++ = d[--k];
-}
 
 /* --- frame, header, footer ------------------------------------------------------------------------------------- */
 static void ring(uint32_t frame, int clip_x0)
@@ -449,10 +433,10 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
         side_wrap(&sd, c->name, S.txt);
         if (c->nvar) {                                  /* version 3: a family -- how many ticked, A opens it */
             o = l;
-            put_u(&o, om_ch_nticked(f, e->row));
+            om_ced_put_u(&o, om_ch_nticked(f, e->row));
             strcpy(o, " of ");
             o += 4;
-            put_u(&o, c->nvar);
+            om_ced_put_u(&o, c->nvar);
             strcpy(o, " ticked. A: the checklist");
             side_wrap(&sd, l, S.dim);
         }
@@ -461,7 +445,7 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
             o = l;
             strcpy(o, (c->flags & OM_CH_USER) ? "Added by you \xC2\xB7 " : "Built in \xC2\xB7 ");
             o += strlen(o);
-            put_u(&o, c->count);
+            om_ced_put_u(&o, c->count);
             strcpy(o, c->count == 1 ? " code" : " codes");
             side_line(&sd, l, S.dim, 0);
             for (k = 0; k < c->count && k < 3u; k++) {
@@ -477,14 +461,14 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
                 sd.y += OM_PD_ROW_H;
             }
             if (c->count > k) {
-                o = l; *o++ = '+'; put_u(&o, c->count - k); strcpy(o, " more");
+                o = l; *o++ = '+'; om_ced_put_u(&o, c->count - k); strcpy(o, " more");
                 side_line(&sd, l, S.dim, 0);
             }
             o = l;
             strcpy(o, (c->flags & OM_CH_REQ) ? "On with any cheat: uses " : (c->flags & OM_CH_ON) ? "On: uses "
                                                                                           : "Turning it on uses ");
             o += strlen(o);
-            put_u(&o, c->count);
+            om_ced_put_u(&o, c->count);
             strcpy(o, c->count == 1 ? " slot." : " slots.");
             side_wrap(&sd, l, S.dim);
         }
@@ -590,7 +574,7 @@ static void draw_cheats(om_pop_state *g, uint16_t vis, uint32_t frame)
     const om_ced *e = &g->pc.ed;
     char m[32], *o = m;
     uint32_t act = om_ced_active(e);
-    put_u(&o, om_ced_left(e));
+    om_ced_put_u(&o, om_ced_left(e));
     strcpy(o, " codes left");
     panel();
     header(g, "CHEATS", 0, m, act, e->cap, GREEN, vis, frame);
@@ -669,7 +653,7 @@ static void save_rows(om_pop_state *g, uint16_t vis)
             }
             if (st->loaded) strcpy(val, "loaded");
             else if (st->alt) strcpy(val, "alt");
-            else { char *o = val; put_u(&o, st->n); strcpy(o, st->n == 1 ? " save" : " saves"); }
+            else { char *o = val; om_ced_put_u(&o, st->n); strcpy(o, st->n == 1 ? " save" : " saves"); }
         }
         save_icon(lb->x0 + 6, y + 2, st != 0, bg);
         om_ut_text(&s_rval[i], OM_FACE_SMALL, val, 0);
@@ -786,7 +770,7 @@ static void games_page(om_pop_state *g, uint16_t vis)
     divider(sd.b);
     side_line(&sd, "GAMES", S.acc2, 1);
     o = l;
-    put_u(&o, p->nfold);
+    om_ced_put_u(&o, p->nfold);
     strcpy(o, p->nfold == 1 ? " folder of saves" : " folders of saves");
     side_line(&sd, l, S.txt, 0);
     if (!p->grow) {
@@ -803,10 +787,10 @@ static void put_of(char **o, const char *what, uint32_t a, uint32_t b)
 {   /* "<what> a of b" */
     strcpy(*o, what);
     *o += strlen(*o);
-    put_u(o, a);
+    om_ced_put_u(o, a);
     strcpy(*o, " of ");
     *o += 4;
-    put_u(o, b);
+    om_ced_put_u(o, b);
     **o = 0;
 }
 static void meter_bar(int x0, int x1, int y, uint32_t done, uint32_t total)
@@ -854,7 +838,7 @@ static void import_pick(om_pop_state *g, uint16_t vis)
         uint16_t bg = row_bar(lb->x0, lb->x1, y, sel);
         o = v;
         if (!r) {                                                  /* row 0: the import itself */
-            put_u(&o, p->ipicked);
+            om_ced_put_u(&o, p->ipicked);
             strcpy(o, p->ipicked == 1 ? " game" : " games");
             row_val(i, v, S.acc2, bg, lb->x1 - 4, y, vis);
             row_name(i, "Import the ticked games", lb->x0 + 19, lb->x1 - 8 - s_rval[i].w, sbase(y), sel,
@@ -864,7 +848,7 @@ static void import_pick(om_pop_state *g, uint16_t vis)
         {
             const om_isc_row *x = &p->iw->rows[r - 1u];
             toggle(lb->x0 + 3, y + 4, x->on);
-            put_u(&o, x->n);
+            om_ced_put_u(&o, x->n);
             strcpy(o, x->n == 1 ? " save" : " saves");
             row_val(i, v, S.dim, bg, lb->x1 - 4, y, vis);
             row_name(i, p->iw->u.scan.title[r - 1u], lb->x0 + 22, lb->x1 - 8 - s_rval[i].w, sbase(y), sel,
@@ -882,7 +866,7 @@ static void import_pick(om_pop_state *g, uint16_t vis)
     strcpy(o, " games ticked");
     side_line(&sd, t, S.txt, 0);
     o = t;
-    put_u(&o, p->isaves);
+    om_ced_put_u(&o, p->isaves);
     strcpy(o, p->isaves == 1 ? " save to copy" : " saves to copy");
     side_line(&sd, t, S.dim, 0);
     side_wrap(&sd, "Copies only: their folders stay as they are.", S.dim);
@@ -909,10 +893,10 @@ static void import_run(om_pop_state *g, uint16_t vis)
     meter_bar(x0, x1, y + OM_PD_ROW_H + 1, sd_done, p->isaves);
     y += 2 * OM_PD_ROW_H;
     o = v;
-    put_u(&o, q->file_done / 1024u);
+    om_ced_put_u(&o, q->file_done / 1024u);
     strcpy(o, " / ");
     o += 3;
-    put_u(&o, (q->file_total + 1023u) / 1024u);
+    om_ced_put_u(&o, (q->file_total + 1023u) / 1024u);
     strcpy(o, " KB");
     row_val(2, q->file_total ? v : "", S.dim, S.ov_eff, x1, y, vis);
     strcpy(t, "Now ");
@@ -939,7 +923,7 @@ static void import_done(om_pop_state *g, uint16_t vis)
     for (i = 0; i < OM_PD_IMP_N && i < OM_PD_SAVE_ROWS; i++) {
         int y = lb->y0 + (int)i * OM_PD_ROW_H;
         o = v;
-        put_u(&o, n[i]);
+        om_ced_put_u(&o, n[i]);
         *o = 0;
         row_val((int)i, v, n[i] ? S.txt : S.dim, S.ov_eff, lb->x1 - 6, y, vis);
         row_name((int)i, om_pd_imp_lab[i], lb->x0 + 6, lb->x1 - 14 - s_rval[i].w, sbase(y), 0, n[i] ? S.row : S.dim,
@@ -956,7 +940,7 @@ static void import_done(om_pop_state *g, uint16_t vis)
         strcpy(o, "Card error, rc ");
         o += strlen(o);
         if (r->rc < 0) *o++ = '-';
-        put_u(&o, (uint32_t)(r->rc < 0 ? -r->rc : r->rc));
+        om_ced_put_u(&o, (uint32_t)(r->rc < 0 ? -r->rc : r->rc));
         *o = 0;
         side_line(&sd, t, S.txt, 0);
         side_wrap(&sd, "Run it again: nothing is copied twice.", S.dim);
@@ -1031,9 +1015,9 @@ static void draw_saves(om_pop_state *g, uint16_t vis, uint32_t frame)
         }
         used = u0;
         total = t0;
-        if (total) { put_u(&o, used); strcpy(o, " / "); o += 3; put_u(&o, total); strcpy(o, " blocks"); }
+        if (total) { om_ced_put_u(&o, used); strcpy(o, " / "); o += 3; om_ced_put_u(&o, total); strcpy(o, " blocks"); }
     } else if (p->page != OM_PS_GAMES && p->tab == OM_SV_SD) {
-        put_u(&o, p->sdlev ? p->nrow : p->nsets);
+        om_ced_put_u(&o, p->sdlev ? p->nrow : p->nsets);
         strcpy(o, p->sdlev ? (p->nrow == 1 ? " save" : " saves") : (p->nsets == 1 ? " save set" : " save sets"));
     }
     panel();
@@ -1070,7 +1054,11 @@ static int about_w(int kind, const char *s, int len)
 
 static int about_open(om_pop_state *g)
 {   /* its own slots, the logo (LUT and texture, written once), the credits wrapped to the list */
-    int e = om_pd_slots(1, slot, 0);
+    int e;
+    s_end = POOL1;
+    swap();
+    e = om_pd_slots(1, slot, 0);
+    swap();
     if (e || s_pool + 32u + LOGO_BYTES > POOL1) return OM_E_FULL;
     s_logo = s_pool;
     s_pool += 32u + ((LOGO_BYTES + 31u) & ~31u);
@@ -1121,7 +1109,10 @@ int om_pd_online_open(const om_pop_req *r, om_pon *o)
     s_pool = POOL0;
     s_mq_row = -1;
     s_fps = r->fps;
-    if (om_pd_slots_online(slot, 0)) return OM_E_FULL;
+    s_end = POOL1;
+    swap();
+    if (om_pd_slots_online(slot, 0)) return swap(), OM_E_FULL;
+    swap();
     s_pool = (s_pool + 31u) & ~31u;
     if (s_pool + OM_PO_NT * OM_PO_ART_BYTES > POOL1) return OM_E_FULL;
     for (t = 0; t < OM_PO_NT; t++) o->tex[t] = s_pool + t * OM_PO_ART_BYTES;

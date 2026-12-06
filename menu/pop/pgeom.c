@@ -2,6 +2,7 @@
 #include <string.h>
 #include "pabout.h"
 #include "pgeom.h"
+#include "chedit.h"
 
 const om_pbox om_pd_box[PB_N] = {
     [PB_PANEL]   = {  12,  12, 307, 211 },
@@ -72,13 +73,6 @@ int om_pd_footer_w(const om_pd_footer *f)
     return w;
 }
 
-static void put_u(char **o, uint32_t v)
-{
-    char d[12];
-    int k = 0;
-    do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (k) *(*o)++ = d[--k];
-}
 
 static int leap(uint32_t y) { return y % 4u == 0 && (y % 100u || y % 400u == 0); }
 
@@ -101,8 +95,8 @@ void om_pd_bup_date(uint32_t m, char out[12])
 void om_pd_size(const om_sv_item *x, char out[12])
 {
     char *o = out;
-    if (x->d.blocks) { put_u(&o, x->d.blocks); strcpy(o, " blk"); }
-    else { put_u(&o, (x->d.datasize + 1023u) / 1024u); strcpy(o, " KB"); }
+    if (x->d.blocks) { om_ced_put_u(&o, x->d.blocks); strcpy(o, " blk"); }
+    else { om_ced_put_u(&o, (x->d.datasize + 1023u) / 1024u); strcpy(o, " KB"); }
 }
 
 uint32_t om_pd_slot_bytes(int cap, int h)

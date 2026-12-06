@@ -43,4 +43,5 @@ void om_ondraw_hl(om_onui *u, const om_odlobby *l);
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame);
 /* hardware test: the modem step's failure code (onnet.c sets it), shown after "No modem found"; "" none */
 extern char om_ondraw_why[40];
+char *om_od_num(char *o, uint32_t v);                 /* v in decimal at o, terminated; returns the end */
 #endif

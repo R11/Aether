@@ -56,6 +56,19 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
                     int zclip, int z)
 { (void)t; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; add(x0, base - 8, x1, base + 1, z, 1); }
 void om_ut_budget_us(int32_t us) { (void)us; }
+/* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
+static uint32_t s_upool, s_uend;
+void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }
+int om_ut_alloc(om_ut *t, int cap, int h)
+{
+    uint32_t c = ((uint32_t)cap + 7u) & ~7u, bytes = 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
+    if (s_upool + bytes > s_uend) return -9;
+    memset(t, 0, sizeof *t);
+    t->lut = s_upool; t->tex = s_upool + 32u; t->blut = c >= 128u ? s_upool + bytes - 96u : 0;
+    t->cap = (uint16_t)c; t->h = (uint16_t)h; t->w8 = 8;
+    s_upool += bytes;
+    return 0;
+}
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
 { (void)color; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, 0); }
 void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }

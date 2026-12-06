@@ -77,4 +77,5 @@ void om_ced_vars_head(const om_ced *e, char *head, uint32_t hcap, char *corner, 
 void om_ced_code_text(const om_ced *e, char out[18]);
 extern const uint8_t om_ced_types[4];   /* 0x00, 0x01, 0x03, 0x0D */
 
+void om_ced_put_u(char **o, uint32_t v);
 #endif

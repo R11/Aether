@@ -69,16 +69,18 @@ EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c
 CFLAGS_test_psave := -I../pop -DOM_SV_POPUP
 EXTRA_test_pcheat := $(SDW) ../app/sd.c ../app/cheats.c ../pop/pcheat.c ../launcher/chedit.c ../launcher/chkai.c fake_satiator.c
 CFLAGS_test_pcheat := -I../pop
-EXTRA_test_popgeom := $(EXTRA_test_psave) ../pop/pgeom.c
+# pgeom.c writes its numbers with chedit.c's om_ced_put_u (one decimal writer in POPUP.BIN)
+PGEOM := ../pop/pgeom.c ../launcher/chedit.c ../launcher/chkai.c
+EXTRA_test_popgeom := $(EXTRA_test_psave) $(PGEOM)
 CFLAGS_test_popgeom := -I../pop -DOM_SV_POPUP
 # the popups' text slots in their VDP1 range, and every name at its widest against them (pgeom.c om_pd_slots)
 EXTRA_test_popslots := $(EXTRA_test_popgeom)
 CFLAGS_test_popslots := -I../pop -DOM_SV_POPUP
 # Settings > About as a popup (2026-11-27): its layout, the credits wrapped and scrolled, and CREDITS.md row by row
-EXTRA_test_pabout := ../pop/pabout.c ../pop/pgeom.c
+EXTRA_test_pabout := ../pop/pabout.c $(PGEOM)
 CFLAGS_test_pabout := -I../pop
 # 2026-12-02: the Aether Online popup (A on the library's Aether Online row): its model, layout and VDP1 share
-EXTRA_test_ponline := ../pop/ponline.c ../pop/pgeom.c
+EXTRA_test_ponline := ../pop/ponline.c $(PGEOM)
 CFLAGS_test_ponline := -I../pop
 # 2026-12-03: its folder art -- the shipped logos baked into DIAG.BIN (tools/omsat/pontiles.py), else read from ART.PAK
 EXTRA_test_ponbake := ../pop/pon.c ../pop/ponline.c $(GEN)/pontiles.c
@@ -130,7 +132,7 @@ CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unuse
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model
-EXTRA_test_chipvram := ../pop/pgeom.c ../views/ondraw.c
+EXTRA_test_chipvram := $(PGEOM) ../views/ondraw.c
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
 # 2026-12-03 (the room's wait line, "carefully check spacing"): the real ondraw.c's room layouts and the Lobby's
 # classic row, every quad and text box recorded

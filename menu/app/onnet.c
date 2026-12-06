@@ -967,23 +967,14 @@ static void n_draw(const om_style *st, uint16_t vis, uint32_t frame)
     om_ondraw(&s_u, &s_l, st, vis, frame);
 }
 
-static char *put_u(char *o, uint32_t v)
-{
-    char t[10];
-    int n = 0;
-    do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (n) *o++ = t[--n];
-    *o = 0;
-    return o;
-}
 
 static const char *n_badge(void)
 {
     if (s_u.sess.st == OM_SS_OFF) return "OFF";
-    if (s_u.badge) { strcpy(put_u(s_badge, s_u.badge), " INVITE"); return s_badge; }
+    if (s_u.badge) { strcpy(om_od_num(s_badge, s_u.badge), " INVITE"); return s_badge; }
     if (s_u.sess.st != OM_SS_ONLINE) return "CONNECTING";
     strcpy(s_badge, "ONLINE \xC2\xB7 ");
-    put_u(s_badge + strlen(s_badge), s_players);
+    om_od_num(s_badge + strlen(s_badge), s_players);
     return s_badge;
 }
 
