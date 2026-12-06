@@ -290,8 +290,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
         return;
     }
     if (dl == OM_DL_JOINQ) {                               /* A on a room: Play, Watch or Cancel */
-        if ((pk & OM_PK_UP) && u->dl_sel) u->dl_sel--;
-        else if ((pk & OM_PK_DOWN) && u->dl_sel < 2) u->dl_sel++;
+        if (pk & (OM_PK_UP | OM_PK_DOWN)) u->dl_sel = om_onui_step(u->dl_sel, 3, pk);
         else if (pk & (OM_PK_A | OM_PK_B)) {
             u->dl = OM_DL_NONE;
             if ((pk & OM_PK_A) && u->dl_sel < 2) join(u, u->dl_sel);
@@ -299,8 +298,7 @@ static void press_dialog(om_onui *u, uint16_t pk)
         return;
     }
     if (dl == OM_DL_ROOM_ACT) {                            /* a room place's actions: Up / Down, A takes one */
-        if ((pk & OM_PK_UP) && u->dl_sel) u->dl_sel--;
-        else if ((pk & OM_PK_DOWN) && u->dl_sel + 1u < u->n_acts) u->dl_sel++;
+        if (pk & (OM_PK_UP | OM_PK_DOWN)) u->dl_sel = om_onui_step(u->dl_sel, u->n_acts, pk);
         else if (pk & (OM_PK_A | OM_PK_B)) {
             u->dl = OM_DL_NONE;
             if (pk & OM_PK_A) room_act(u, u->acts[u->dl_sel]);
@@ -505,6 +503,14 @@ static void press_room(om_onui *u, uint16_t pk)
     else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
     else if ((pk & OM_PK_ST) && u->nogame) dialog(u, OM_DL_CANT_JOIN, "Pick a game first", "");
     else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }
+}
+
+uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t pk)
+{
+    if (!n) return 0;
+    if (pk & OM_PK_UP) return sel ? (uint8_t)(sel - 1u) : (pk & OM_PK_REP) ? 0 : (uint8_t)(n - 1u);
+    if (pk & OM_PK_DOWN) return sel + 1u < n ? (uint8_t)(sel + 1u) : (pk & OM_PK_REP) ? sel : 0;
+    return sel;
 }
 
 void om_onui_press(om_onui *u, uint16_t pk)

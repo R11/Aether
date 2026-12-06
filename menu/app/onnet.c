@@ -898,7 +898,6 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     uint16_t pk = 0;
     uint8_t st0 = s_u.sess.st, i;
     uint32_t sfx = 0;
-    (void)rep;
 #ifndef OMSAT_FAKECARD
     if (press && !(press & OM_ON_KEY_AUTO)) s_g.touched = 1;   /* a person pressed something: not idle (POLL) */
 #endif
@@ -922,6 +921,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     } else
         for (i = 0; i < sizeof k_keys / sizeof k_keys[0]; i++)
             if (press & k_keys[i].pad) pk |= k_keys[i].pk;
+    if (press & rep & (PER_DGT_KU | PER_DGT_KD)) pk |= OM_PK_REP;
     if (!(press & OM_ON_KEY_ROW) && s_u.dl == OM_DL_NONE && s_u.sc != OM_SC_NAME && s_u.sc != OM_SC_LIBRARY) {
         uint8_t n = om_ondraw_rows(&s_u, &s_l), p0 = om_ondraw_lobby_players(&s_l), s0 = s_u.sel;
         if (s_u.sc == OM_SC_ROOM) {                         /* the room: its seats two to a row, then the names */
@@ -937,8 +937,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
             }
             s_u.sel = x;
         } else {
-            if ((pk & OM_PK_UP) && s_u.sel) s_u.sel--;      /* the screen's rows (ondraw.c) */
-            if ((pk & OM_PK_DOWN) && s_u.sel + 1u < n) s_u.sel++;
+            s_u.sel = om_onui_step(s_u.sel, n, pk);         /* the screen's rows (ondraw.c) */
         }
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_RIGHT) && s_u.sel < p0 && p0 + 1u < n) s_u.sel = p0;   /* players */
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_LEFT) && s_u.sel >= p0) s_u.sel = 0;                   /* rooms */
