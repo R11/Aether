@@ -1947,11 +1947,11 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     pop_closed(bufs, 0);
     {   /* Cheats and Manage saves have no other home (LAUNCHER.BIN refuses OM_HO_CHEATS / OM_HO_SAVEMGR) */
         char msg[OM_TOAST_MSG];
+        const char *w = why[0] ? why : "Popup";
         if (mode >= 2 && mode <= 4 && (rc == OM_POP_E_NONE || rc == OM_POP_E_BUILD))
-            strcpy(msg, mode == 2 ? "Cheats need POPUP.BIN: copy Aether's files again"
-                                  : "Manage saves needs POPUP.BIN: copy Aether's files again");
-        else
-            om_msg_rc(msg, sizeof msg, why[0] ? why : "Popup", "", rc);
+            w = mode == 2 ? "Cheats need POPUP.BIN: copy Aether's files again"
+                          : "Manage saves needs POPUP.BIN: copy Aether's files again";
+        om_msg_rc(msg, sizeof msg, w, "", rc);              /* an error's toast: red, kept until a key */
         om_folders_status(msg);
     }
     return 0;
