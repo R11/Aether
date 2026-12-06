@@ -58,7 +58,7 @@ typedef struct om_onui {
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
-    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the link's list (OM_LE_GAMES); A picks row sel, 0 the
+    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onnet.c); A picks row sel, 0 the
                                             * room's own game */
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */

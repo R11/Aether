@@ -1051,9 +1051,11 @@ static void change_game(void)
     s_in_room = 1; s_room_gen++;
     frames(120);
     CHECK_INT(g.rgame, 0x12345678u);                                 /* the room plays Sega Rally */
-    u.sc = OM_SC_ROOM; u.is_host = 1;
+    u.sc = OM_SC_CHANGE_GAME; u.is_host = 1;                       /* onnet.c asks GAMES with the list shown */
     u.act.kind = OM_LA_GAMES;
+    n0 = g.games_gen;
     frames(1);
+    CHECK_INT(g.games_gen, n0 + 1);
     CHECK_INT(g.ngames, 3);                                        /* not Winter Heat: not everyone has it */
     CHECK_INT(g.gid[0], 0x12345678u); CHECK_INT(g.gid[1], 0xAAAA0001u); CHECK_INT(g.gid[2], 0xAAAA0003u);
     CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3); CHECK_INT(u.dl, OM_DL_NONE);
@@ -1074,7 +1076,7 @@ static void change_game(void)
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
     CHECK_INT(s_do[s_dos - 1][2], 0xAA); CHECK_INT(s_do[s_dos - 1][5], 0x03);   /* Bomberman's id */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
-    u.act.kind = OM_LA_GAMES;
+    u.sc = OM_SC_CHANGE_GAME; u.act.kind = OM_LA_GAMES;
     frames(1);
     n0 = s_dos;
     u.sel = 0; om_onui_press(&u, OM_PK_A);                          /* the room's own: nothing sent */

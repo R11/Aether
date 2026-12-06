@@ -10,8 +10,8 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  8u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
-                                    * 8: KEY_HOST */
+#define OM_ON_VERSION  9u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
+                                    * 8: KEY_HOST; 9: RESORT */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -32,6 +32,8 @@
                                              * its XBAND & NetLink folder (om_browse_open_bucket(OM_BK_XBAND)), once */
 #define OM_ON_F_ROOM   4096u                /* with PICK: a room's Change game, om_online_fill's list (browse.h
                                              * om_browse_open_fill); A on a row it takes sends OM_ON_KEY_PICK */
+#define OM_ON_F_RESORT 8192u                /* with ROOM: its rows changed (the helper's answer); the menu rebuilds
+                                             * the list, the cursor kept on its game (a tick's, once) */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 #define OM_ON_KEY_PICK 0x0002u              /* press: A on a game while OM_ON_F_PICK (om_online_keep.idx, bit 1 free) */
 #define OM_ON_KEY_AUTO 0x0004u              /* press: at boot, Online settings' "Go online at start" (bit 2 free) */

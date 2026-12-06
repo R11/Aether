@@ -492,6 +492,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
                     g->nid[g->nnot++] = gs.game[i].id;
                 }
         }
+        g->games_gen++;
         emit(u, OM_LE_GAMES, g->ngames, 0);
         break;
     }

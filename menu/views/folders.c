@@ -2920,6 +2920,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             uint32_t of = om_online_flags();
             if ((of & OM_ON_F_PICK) && !pick && om_browse_open_fill(&s_b, om_online_fill))
                 list_changed(1);
+            else if ((of & OM_ON_F_RESORT) && pick) { om_browse_refresh(&s_b); rows_invalidate(); s_content_serial++; }
             if (!(of & OM_ON_F_PICK) && pick && om_browse_close_fill(&s_b)) list_changed(-1);
             pick = (of & OM_ON_F_PICK) != 0;
         }

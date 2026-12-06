@@ -86,8 +86,11 @@ static void rooms(void)
     u.dl_sel = 3; om_onui_press(&u, OM_PK_A);                      /* Input delay: the next mode, the popup stays */
     CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_INT(u.room.dmode, OM_DM_FIXED);
     CHECK_INT(u.act.kind, OM_LA_DELAY); CHECK_INT(u.act.a, OM_DM_FIXED);
-    u.dl_sel = 0; om_onui_press(&u, OM_PK_A);                      /* Pick a game...: the room's list */
-    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_GAMES);
+    memset(&u.act, 0, sizeof u.act);
+    u.dl_sel = 0; om_onui_press(&u, OM_PK_A);                      /* Pick a game...: the list at once, and alone in */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME);   /* the room nothing asked of the helper */
+    CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_ROOM);
     u.nogame = 0;                                                  /* the helper's ROOM now has a game */
     om_onui_press(&u, OM_PK_ST);
     CHECK_INT(u.act.kind, OM_LA_START);
@@ -487,26 +490,28 @@ static void screens(void)
         for (k = 0; k < u.n_acts; k++) if (u.acts[k] == OM_RA_GAME) found = k;
         CHECK(found >= 0); CHECK_STR(om_onui_ra_name(OM_RA_GAME), "Change game\xE2\x80\xA6");
         u.dl_sel = (uint8_t)found; memset(&u.act, 0, sizeof u.act);
-        om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_GAMES, 0, 0);
+        om_onui_press(&u, OM_PK_A);                                  /* the list at once; the helper asked (others in) */
+        CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 0);
+        act_is(&u, om_room_in_room(&u.room) > 1 ? OM_LA_GAMES : OM_LA_NONE, 0, 0);
+        u.sel = 1; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* an A before the list is made: nothing */
+        CHECK_INT(u.sc, OM_SC_ROOM);
         memset(&ge, 0, sizeof ge); ge.kind = OM_LE_GAMES; ge.step = 3;
-        u.sel = 1;                                                   /* the cursor moved on meanwhile */
-        om_onui_event(&u, &ge);
+        om_onui_event(&u, &ge); CHECK_INT(u.n_games, 0);           /* not on Change game: kept for nothing */
+        u.sc = OM_SC_CHANGE_GAME; ge.step = 0; u.n_games = 5;
+        om_onui_event(&u, &ge); CHECK_INT(u.n_games, 5);           /* none read: the card's list stays */
+        ge.step = 3; om_onui_event(&u, &ge);
         CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3);
-        om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);    /* an A before the list is read: nothing sent */
-        CHECK_INT(u.sc, OM_SC_ROOM); om_onui_event(&u, &ge);
         u.sel = 2; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_SETGAME, 0, 2);   /* the last of three */
         CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, 0);           /* back on our place */
-        om_onui_event(&u, &ge);
+        u.sc = OM_SC_CHANGE_GAME;
         u.sel = 0; memset(&u.act, 0, sizeof u.act);
         om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);   /* the room's own */
-        om_onui_event(&u, &ge);
+        u.sc = OM_SC_CHANGE_GAME;
         u.sel = 3; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* past the list: nothing */
-        om_onui_event(&u, &ge);
+        u.sc = OM_SC_CHANGE_GAME;
         u.sel = 1; om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);
-        ge.step = 0; om_onui_event(&u, &ge);                         /* not read: said so */
-        CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.sc, OM_SC_ROOM); om_onui_press(&u, OM_PK_A);
-        ge.step = 2; u.dl = OM_DL_HELP; om_onui_event(&u, &ge);      /* over a dialog: not opened */
-        CHECK_INT(u.sc, OM_SC_ROOM); u.dl = OM_DL_NONE;
+        ge.step = 2; om_onui_event(&u, &ge);                         /* on the room: never opens the list */
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
         u.sc = OM_SC_CHANGE_GAME; u.sess.in_room = 1;                /* removed while choosing: the Lobby */
         memset(&ge, 0, sizeof ge); ge.kind = OM_LE_LEFT; om_onui_event(&u, &ge);
         CHECK_INT(u.sc, OM_SC_LOBBY); om_onui_press(&u, OM_PK_A);
@@ -594,8 +599,8 @@ static void no_ready(void)
     CHECK_INT(u.act.kind, OM_LA_START); CHECK_INT(u.room.phase, OM_PH_PLAYING);
     u.act.kind = OM_LA_NONE; u.room.phase = OM_PH_ROOM; u.sel = 2;  /* the host's Y: Change game, back on this row */
     om_onui_press(&u, OM_PK_Y);
-    CHECK_INT(u.act.kind, OM_LA_GAMES); CHECK_INT(u.act_seat, 2);
-    u.act.kind = OM_LA_NONE; u.is_host = 0;                       /* a guest's Y: nothing */
+    CHECK_INT(u.act.kind, OM_LA_GAMES); CHECK_INT(u.act_seat, 2); CHECK_INT(u.sc, OM_SC_CHANGE_GAME);
+    u.act.kind = OM_LA_NONE; u.is_host = 0; u.sc = OM_SC_ROOM;    /* a guest's Y: nothing */
     om_onui_press(&u, OM_PK_Y);
     CHECK_INT(u.act.kind, OM_LA_NONE);
 }

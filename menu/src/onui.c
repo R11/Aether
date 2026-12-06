@@ -252,6 +252,13 @@ static void press_name(om_onui *u, uint16_t pk)
 
 static void room_act(om_onui *u, uint8_t ra);
 
+static void games_open(om_onui *u)
+{   /* the list at once from the card (onnet.c); who has what is asked of the helper only with others in the room */
+    u->n_games = 0;
+    to(u, OM_SC_CHANGE_GAME, 0);
+    if (om_room_in_room(&u->room) > 1) request(u, OM_LA_GAMES, 0, 0);
+}
+
 static void press_dialog(om_onui *u, uint16_t pk)
 {
     uint8_t dl = u->dl;
@@ -447,7 +454,7 @@ static void room_act(om_onui *u, uint8_t ra)
         break;
     case OM_RA_KICK: request(u, OM_LA_KICK, 0, m); break;   /* the helper's room update removes them (no local
                                                             * removal first: it would shift m[] under the request) */
-    case OM_RA_GAME: case OM_RA_PICK: request(u, OM_LA_GAMES, 0, 0); break;   /* its list comes as OM_LE_GAMES */
+    case OM_RA_GAME: case OM_RA_PICK: games_open(u); break;
     case OM_RA_DELAY:                                      /* the next mode, the popup kept open on it */
         u->room.dmode = (uint8_t)((u->room.dmode + 1u) % OM_DM_COUNT);
         request(u, OM_LA_DELAY, u->room.dmode, 0);
@@ -474,7 +481,7 @@ static void press_room(om_onui *u, uint16_t pk)
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_A) { room_acts(u); return; }
     if (!u->is_host) return;
-    if (pk & OM_PK_Y) { u->act_seat = u->sel; request(u, OM_LA_GAMES, 0, 0); }   /* Change game (A's list has it too) */
+    if (pk & OM_PK_Y) { u->act_seat = u->sel; games_open(u); }   /* Change game (A's list has it too) */
     else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
     else if ((pk & OM_PK_ST) && u->nogame) dialog(u, OM_DL_CANT_JOIN, "Pick a game first", "");
     else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }
@@ -620,11 +627,9 @@ void om_onui_event(om_onui *u, const om_lev *e)
         cat3(u->note, e->step ? "Asked " : "Invited ", u->sent, e->step ? " to play: no rooms on their menu" : "");
         dialog(u, OM_DL_CANT_JOIN, u->note, "");
         break;
-    case OM_LE_GAMES:                                      /* Change game: the room's games read (step: how many) */
-        if (u->sc != OM_SC_ROOM || u->dl != OM_DL_NONE) break;
-        if (!e->step) { dialog(u, OM_DL_CANT_JOIN, "Not possible right now", ""); break; }
-        u->n_games = e->step;
-        to(u, OM_SC_CHANGE_GAME, 0);                       /* sel 0 (sends nothing) until the library's pick sets it */
+    case OM_LE_GAMES:                                      /* the helper's playable list (step: rows; 0 none read:
+                                                            * the card's list stays) */
+        if (u->sc == OM_SC_CHANGE_GAME && e->step) u->n_games = e->step;
         break;
     case OM_LE_LEFT:                                       /* audit B1: a refused JOIN, removed, the room closed */
         if (!u->sess.in_room) break;
