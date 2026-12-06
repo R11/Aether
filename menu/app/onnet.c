@@ -27,7 +27,7 @@ extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
 static uint32_t n_tick(uint32_t frame);
 static uint32_t n_press(uint16_t press, uint16_t rep);
-static void n_draw(const om_style *s, uint16_t vis, uint32_t frame);
+static void n_draw(const om_style *s, uint16_t vis, uint32_t frame, uint32_t fps);
 static const char *n_badge(void);
 static void n_prelaunch(void);
 static void n_shutdown(void);
@@ -959,8 +959,9 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     return exit_hook(flags()) | sfx;
 }
 
-static void n_draw(const om_style *st, uint16_t vis, uint32_t frame)
+static void n_draw(const om_style *st, uint16_t vis, uint32_t frame, uint32_t fps)
 {
+    om_ondraw_fps(fps);
     terms_tick();                                          /* the lines last frame's draw asked for */
     if (s_u.dl == OM_DL_NONE) om_ondraw_hl(&s_u, &s_l);   /* the hint bar's (A Invite ORIN) */
     om_ondraw(&s_u, &s_l, st, vis, frame);

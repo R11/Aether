@@ -2580,6 +2580,7 @@ static void frame_draw(const om_card *c, const om_tree *t)
     int32_t ovp = om_tween_value(&s_ov_slide);                     /* 0 closed .. 256 open */
     int ov_on = s_ov.kind != OM_OV_NONE || ovp > 0;
     int ov_dx = (int)((256 - ovp) * (OM_BX(OVERLAY)->x1 - OM_BX(OVERLAY)->x0 + 12) / 256);
+    uint32_t mfps = s_ps.set.anim == OM_ANIM_OFF ? 0u : s_fps;    /* Online's marquees, as om_pop_req.fps */
     if (om_art_serial() != s_art_serial) {                         /* new art: fade up from dark, rise 4 px (150 ms) */
         s_art_serial = om_art_serial();
         om_tween_run(&s_cover_in, s_ps.set.anim == OM_ANIM_OFF ? 256 : 0, 256,
@@ -2626,9 +2627,9 @@ static void frame_draw(const om_card *c, const om_tree *t)
     if ((om_online_flags() & OM_ON_F_CHIP) && !om_pop_active() && !s_idle_t.active)   /* online in the library: Online's
                                                                     * status chip; not under a popup or the saver, whose
                                                                     * rasters reuse its VRAM (test_chipvram) */
-        om_online_draw(&Sty, 256, s_frame);
+        om_online_draw(&Sty, 256, s_frame, mfps);
     if (om_online_flags() & OM_ON_F_SCREEN)                        /* an Aether Online screen (ONLINE.BIN) */
-        om_online_draw(&Sty, 256, s_frame);
+        om_online_draw(&Sty, 256, s_frame, mfps);
     else if (om_pop_active())                                      /* 2026-11-25: the popup in place of the panel */
         om_pop_draw(256, s_frame);
     else if (ov_on)

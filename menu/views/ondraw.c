@@ -67,6 +67,8 @@ static uint8_t s_al;
 static int16_t s_clip;
 static uint8_t s_mq;                                    /* the next text marquees when wider than s_clip (the menu's) */
 static uint32_t s_frame, s_mq_t0, s_mq_key;            /* the frame; when the selection last changed (its restart) */
+static uint32_t s_fps = 6000;
+void om_ondraw_fps(uint32_t fps) { s_fps = fps; }
 
 static uint16_t bgat(int x, int y) { return (uint16_t)(om_v2_bg_at(x, y) | 0x8000u); }
 static uint16_t mix(uint16_t a, uint16_t b, uint32_t t) { return om_ui_mix(a, b, t); }
@@ -111,10 +113,10 @@ static int tx_face(int k, int face, const char *s, int x, int base, int track)
     s_clip = 0; s_al = 0; s_mq = 0;
     if (!s || !*s || s_next[k] >= k_n[k]) return 0;
     t = &k_cls[k][s_next[k]++];
-    if (mq && clip > 0 && !al && !track) {              /* cut-off text scrolls, as the library's (marquee.c, uitext.h) */
+    if (mq && clip > 0 && !al && !track && s_fps) {     /* cut-off text scrolls, as the library's (marquee.c, uitext.h) */
         om_ut_text(t, face, s, t->cap);
         om_ut_colors(t, s_fg, s_bg, s_vis);
-        om_ut_draw_box(t, x, x + clip - 1, base, 0, om_marquee_off(s_frame - s_mq_t0, t->w, clip, 6000),
+        om_ut_draw_box(t, x, x + clip - 1, base, 0, om_marquee_off(s_frame - s_mq_t0, t->w, clip, s_fps),
                        om_marquee_period(t->w, clip), 0, ZZ(ZO_TXT) + 1, ZZ(ZO_TXT));
         return t->w;
     }

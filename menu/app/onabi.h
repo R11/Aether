@@ -10,8 +10,8 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  9u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
-                                    * 8: KEY_HOST; 9: RESORT */
+#define OM_ON_VERSION  10u         /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
+                                    * 8: KEY_HOST; 9: RESORT; 10: draw fps */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -50,7 +50,8 @@ typedef struct {
     int (*init)(void);                      /* < 0: Online could not start */
     uint32_t (*tick)(uint32_t frame);       /* once a frame while OM_ON_F_ON (the link's poll); OM_ON_F_* */
     uint32_t (*press)(uint16_t press, uint16_t rep);   /* fresh presses (SGL PER_DGT_* bits, or OM_ON_KEY_ROW) */
-    void (*draw)(const om_style *s, uint16_t vis, uint32_t frame);   /* inside the menu's frame, while OM_ON_F_SCREEN */
+    void (*draw)(const om_style *s, uint16_t vis, uint32_t frame, uint32_t fps);   /* inside the menu's frame, while
+                                             * OM_ON_F_SCREEN; fps x100 for the marquees, 0: Animations Off */
     const char *(*badge)(void);             /* the Online row's line: "OFF", "ONLINE . n", "n INVITE" */
     void (*prelaunch)(void);                /* before LAUNCHER.BIN's body is read: LOADING sent, the UART quiet (launch
                                              * runs it when it lets a game start while online) */
