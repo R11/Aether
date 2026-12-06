@@ -472,13 +472,17 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
                                                             * PLAYABLE every member's */
         sb_games_t gs;
         int i;
-        g->ngames = 0;
+        g->ngames = g->nnot = 0;
+        g->nthr = 0;
         if (sbc_games(&gs)) {
             g->gid[g->ngames++] = 0;
             for (i = 0; i < gs.n && g->ngames < OM_GLUE_GAMES; i++)
                 if ((gs.game[i].flags & (SB_GAME_HERE | SB_GAME_PLAYABLE)) == (SB_GAME_HERE | SB_GAME_PLAYABLE)) {
                     if (gs.game[i].id == g->rgame) g->gid[0] = g->rgame;
                     else g->gid[g->ngames++] = gs.game[i].id;
+                } else if ((gs.game[i].flags & SB_GAME_HERE) && g->nnot < OM_GLUE_GAMES) {
+                    if (gs.game[i].flags & SB_GAME_THEIRS) g->nthr |= 1u << g->nnot;
+                    g->nid[g->nnot++] = gs.game[i].id;
                 }
         }
         emit(u, OM_LE_GAMES, g->ngames, 0);
@@ -601,6 +605,22 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
     default:
         break;
     }
+}
+
+const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap)
+{
+    int i, n = 0;
+    out[0] = 0;
+    if (k >= 0 && k < g->nnot && !((g->nthr >> k) & 1u))     /* no THEIRS: none of the others has it */
+        for (i = 0; i < u->room.n && n >= 0; i++) {
+            const char *nm = u->room.m[i].name;
+            if (!strcmp(nm, u->me) || u->room.m[i].role == OM_RM_INVITED) continue;
+            if (strlen(out) + strlen(nm) + 25u > cap) n = -1;   /* too many names for the line */
+            else { if (n++) strcat(out, ", "); strcat(out, nm); }
+        }
+    if (n > 0) strcat(out, n > 1 ? " don't have this game" : " doesn't have this game");
+    else strcpy(out, "Not everyone here has this game");
+    return out;
 }
 
 int om_glue_prelaunch(om_glue *g, uint32_t *game)

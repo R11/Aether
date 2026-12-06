@@ -415,7 +415,8 @@ static void press_room(om_onui *u, uint16_t pk)
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_A) { room_acts(u); return; }
     if (!u->is_host) return;
-    if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
+    if (pk & OM_PK_Y) { u->act_seat = u->sel; request(u, OM_LA_GAMES, 0, 0); }   /* Change game (A's list has it too) */
+    else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
     else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }
 }
 

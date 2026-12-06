@@ -10,7 +10,8 @@
 #include "plist.h"
 #include "tree.h"
 
-enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3, OM_IT_ONLINE = 4 };   /* ONLINE: Aether Online's row */
+enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3, OM_IT_ONLINE = 4,   /* ONLINE: Aether Online's row */
+       OM_IT_HEAD = 5 };   /* a fill list's section heading: never selected, A takes nothing */
 enum { OM_VR_FAVS, OM_VR_RECENT, OM_VR_AZ, OM_VR_GENRE, OM_VR_REGION, OM_VR_COUNT };
 enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB, OM_LOC_FILL };   /* FILL: om_browse_open_fill's list */
 /* 2026-12-02 the online buckets: the card root's folders AetherOnlineGames, "XBAND & NetLink" and "Online Homebrew"

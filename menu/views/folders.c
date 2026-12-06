@@ -485,8 +485,7 @@ static int row_prepare(const om_card *c, uint32_t i, uint16_t fade)
     if (om_ut_text(&r->title, OM_FACE_ITEM, buf, clip_w(nd, om_box_w(box))) < 0)
         return 0;
     r->title.lut_ok = 0;
-    om_ut_colors(&r->title, om_browse_off(&s_b, (uint16_t)i) ? Sty.dim : game ? Sty.row : Sty.txt, Sty.list_eff,
-                 fade);
+    om_ut_colors(&r->title, it->kind == OM_IT_HEAD ? Sty.acc2 : game ? Sty.row : Sty.txt, Sty.list_eff, fade);
     r->has_flag = 0;
     if ((fl = flag_of(c, it)) != 0) {
         om_ut_flag(&r->flag, fl);
@@ -628,7 +627,7 @@ static void draw_list(void)
         }
         if (!game) {                                               /* folder icon (the Online row's globe) + name */
             om_ut *ic = it->kind == OM_IT_ONLINE ? &s_globe[sel] : &s_folder[sel];
-            om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
+            if (it->kind != OM_IT_HEAD) om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
         } else {
             if (usesel ? s_selflag.key != 0 : (r->item == i && r->has_flag))   /* right-aligned, where the letter was */
                 om_ut_draw(usesel ? &s_selflag : &r->flag, OM_BX(ROW_FLAG)->x1 + 1 - OM_FLAG_TEX_W + dx, y + 3,
@@ -3082,9 +3081,10 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game, or the room's: this one */
                     om_online_keep.idx = om_browse_selected(&s_b)->idx;
                     online_sfx(om_online_press(OM_ON_KEY_PICK, 0));
-                } else if (r == 4) {                                   /* Change game: not everyone has it */
-                    om_sfx(OM_SFX_ERROR);
-                    om_folders_status("Not everyone in the room has this game");
+                } else if (r == 4) {                                   /* Change game: not everyone has it (ONLINE.BIN
+                    om_sfx(OM_SFX_ERROR);                              * says who) */
+                    om_online_keep.idx = om_browse_selected(&s_b)->idx;
+                    om_online_press(OM_ON_KEY_PICK, 0);
                 } else if (r == 2) {
                     /* user decision 2026-11-23: A opens the launch panel (menu/src/overlay.h OM_OGR_LAUNCH, its
                      * highlighted first row) instead of launching at once -- a second A there (OM_OV_LAUNCH, below)

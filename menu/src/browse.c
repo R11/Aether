@@ -190,6 +190,7 @@ static void clamp(om_browse *b)
 {
     if (!b->n) { b->cur = b->top = 0; return; }
     if (b->cur >= b->n) b->cur = (uint16_t)(b->n - 1);
+    if (b->view[b->cur].kind == OM_IT_HEAD) b->cur = b->cur + 1u < b->n ? (uint16_t)(b->cur + 1) : (uint16_t)(b->cur - 1);
     if (b->cur < b->top) b->top = b->cur;
     if (b->cur >= b->top + OM_ROWS) b->top = (uint16_t)(b->cur - OM_ROWS + 1);
     if (b->top + OM_ROWS > b->n) b->top = b->n > OM_ROWS ? (uint16_t)(b->n - OM_ROWS) : 0;
@@ -387,6 +388,7 @@ void om_browse_move(om_browse *b, int delta)
     if (!b->n) return;
     if (c < 0) c = 0;
     if (c > (int)b->n - 1) c = (int)b->n - 1;
+    if (b->view[c].kind == OM_IT_HEAD && delta < 0 && c > 0) c--;   /* up past a heading (clamp steps down past it) */
     b->cur = (uint16_t)c;
     clamp(b);
 }
@@ -407,6 +409,7 @@ int om_browse_enter(om_browse *b)
     if (!it) return 0;
     if (it->kind == OM_IT_GAME) return om_browse_off(b, b->cur) ? 4 : 2;
     if (it->kind == OM_IT_ONLINE) return 3;
+    if (it->kind == OM_IT_HEAD) return 0;
     nl = b->loc;
     if (it->kind == OM_IT_FOLDER) { nl.kind = OM_LOC_CARD; nl.arg = it->idx; }
     else if (it->kind == OM_IT_VROOT) { nl.kind = OM_LOC_VROOT; nl.vroot = (uint8_t)it->idx; nl.arg = 0; }
@@ -449,6 +452,7 @@ void om_browse_label(const om_browse *b, const om_item *it, char *out, uint32_t 
     if (it->kind == OM_IT_FOLDER) o = app(out, 0, cap, om_tree_folder_name(b->tree->fpath[it->idx]));
     else if (it->kind == OM_IT_VROOT) o = app(out, 0, cap, om_vroot_name((uint8_t)it->idx));
     else if (it->kind == OM_IT_ONLINE) { app(out, 0, cap, "Aether Online"); return; }   /* a row, not a folder */
+    else if (it->kind == OM_IT_HEAD) { app(out, 0, cap, "Not everyone has these"); return; }
     else o = app(out, 0, cap, sub_name(b, b->loc.vroot, it->idx, letter));
     app(out, o, cap, "/");                                   /* the folder glyph (ASCII font, M2) */
 }

@@ -159,12 +159,13 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_ROOM, seq, r, k);
         break;
     case SB_T_GAMES_Q: {                                   /* in a room: the room's games (sbhelper.py room_rows) */
-        static const struct { uint32_t id; uint8_t fl; const char *t; } gm[4] = {
+        static const struct { uint32_t id; uint8_t fl; const char *t; } gm[6] = {
             { 0x12345678u, 0x05, "SEGA RALLY" }, { 0xAAAA0001u, 0x05, "DIE HARD ARCADE 2P" },
-            { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" } };
+            { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" },
+            { 0xAAAA0004u, 0x03, "DEATH TANK" }, { 0xAAAA0005u, 0x02, "DAYTONA" } };   /* someone else's; not ours */
         int i;
-        r[0] = 1; r[1] = 0; r[2] = 4; r[3] = 0; r[4] = 4; k = 5;   /* gen, flags, total, start, rows */
-        for (i = 0; i < 4; i++) {
+        r[0] = 1; r[1] = 0; r[2] = 6; r[3] = 0; r[4] = 6; k = 5;   /* gen, flags, total, start, rows */
+        for (i = 0; i < 6; i++) {
             r[k++] = (uint8_t)(gm[i].id >> 24); r[k++] = (uint8_t)(gm[i].id >> 16); r[k++] = (uint8_t)(gm[i].id >> 8);
             r[k++] = (uint8_t)gm[i].id; r[k++] = gm[i].fl; k += lenstr(r + k, gm[i].t);
         }
@@ -1049,6 +1050,15 @@ static void change_game(void)
     CHECK_INT(g.ngames, 3);                                        /* not Winter Heat: not everyone has it */
     CHECK_INT(g.gid[0], 0x12345678u); CHECK_INT(g.gid[1], 0xAAAA0001u); CHECK_INT(g.gid[2], 0xAAAA0003u);
     CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3); CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(g.nnot, 2); CHECK_INT(g.nid[0], 0xAAAA0002u); CHECK_INT(g.nid[1], 0xAAAA0004u);   /* ours, not everyone's */
+    CHECK_INT(g.nthr, 2);                                          /* Death Tank: someone else has it */
+    {   /* who lacks it: Winter Heat, nobody else (the room's RUDGER and MAYU); Death Tank, not said who; not listed */
+        char t[64];
+        CHECK_STR(om_glue_missing(&g, &u, 0, t, sizeof t), "RUDGER, MAYU don't have this game");
+        CHECK_STR(om_glue_missing(&g, &u, 1, t, sizeof t), "Not everyone here has this game");
+        CHECK_STR(om_glue_missing(&g, &u, -1, t, sizeof t), "Not everyone here has this game");
+        CHECK_STR(om_glue_missing(&g, &u, 0, t, 32), "Not everyone here has this game");   /* no room for the names */
+    }
     n0 = s_dos;
     u.sel = 2; om_onui_press(&u, OM_PK_A);                          /* the library's A on Bomberman (onnet.c room_pick) */
     frames(1);

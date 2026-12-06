@@ -528,6 +528,12 @@ static void no_ready(void)
     u.is_host = 1;
     om_onui_press(&u, OM_PK_ST);
     CHECK_INT(u.act.kind, OM_LA_START); CHECK_INT(u.room.phase, OM_PH_PLAYING);
+    u.act.kind = OM_LA_NONE; u.room.phase = OM_PH_ROOM; u.sel = 2;  /* the host's Y: Change game, back on this row */
+    om_onui_press(&u, OM_PK_Y);
+    CHECK_INT(u.act.kind, OM_LA_GAMES); CHECK_INT(u.act_seat, 2);
+    u.act.kind = OM_LA_NONE; u.is_host = 0;                       /* a guest's Y: nothing */
+    om_onui_press(&u, OM_PK_Y);
+    CHECK_INT(u.act.kind, OM_LA_NONE);
 }
 
 int main(void)

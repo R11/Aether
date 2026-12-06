@@ -86,6 +86,8 @@ typedef struct {
     uint8_t ngames;                         /* Change game (OM_LA_GAMES): the room's games everyone has, gid[0] the
                                              * room's own (0: not among them) */
     uint32_t gid[OM_GLUE_GAMES];
+    uint8_t nnot;                           /* and the room's games we have but not everyone does: their ids, and in */
+    uint32_t nid[OM_GLUE_GAMES], nthr;      /* nthr bit k the helper's THEIRS (another member has nid[k]) */
     uint8_t touched;                        /* a button since the last POLL went (onnet.c n_press): POLL's touched, the
                                              * helper's idle timer (live test 2026-12-03: always 0, "Idle" in the lobby) */
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
@@ -127,6 +129,10 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
  * room's; none: no LOADING), then the UART let go with the call up (om_nh_handover); the link is off after it.
  * *game: the LOADING game (0: none). 1: a call was left up */
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
+/* Change game's A on a game not everyone has (nid[k]; k < 0: not among them): who lacks it into out (cap >= 32) --
+ * the others by name when the helper's flags say none of them has it, else "Not everyone here has this game" (GAMES
+ * says only whether someone else has it, never who) */
+const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
 /* sbc's ROOM as onui's room: names, seats (0-based there, 1-based here), watchers and their place in the wait line,
  * the invited, the host; the game's min players / per-Saturn kept from r */
 void om_glue_room_of(const sb_room_t *s, om_room *r);

@@ -12,6 +12,7 @@
 #include "onabi.h"
 #include "ondraw.h"
 #include "folders.h"
+#include "anim.h"                           /* OM_TOAST_MSG: a status line's size */
 #include "onlink_fake.h"
 #include "onui.h"
 #include "onterms.h"
@@ -553,26 +554,35 @@ static uint32_t pick_now(uint16_t at)
     return OM_ON_F_OK;
 }
 /* Change game's list (OM_ON_F_ROOM): the link's rows (s_g.gid, row 0 the room's own) as library entries (onpick.c) */
-static uint16_t s_rlib[OM_GLUE_GAMES];
+static uint16_t s_rlib[OM_GLUE_GAMES], s_nlib[OM_GLUE_GAMES];   /* s_nlib: s_g.nid's, the games not everyone has */
 static int room_one(const om_idx_line *l, void *ctx)
 {
     uint8_t k;
     (void)ctx;
     for (k = 0; k < s_g.ngames; k++)
         if (s_g.gid[k] == l->id && l->id && s_rlib[k] == 0xFFFFu) s_rlib[k] = lib_dir(l->dir);
+    for (k = 0; k < s_g.nnot; k++)
+        if (s_g.nid[k] == l->id && s_nlib[k] == 0xFFFFu) s_nlib[k] = lib_dir(l->dir);
     return 0;
 }
 static void room_list(void)
 {
     memset(s_rlib, 0xFF, sizeof s_rlib);
+    memset(s_nlib, 0xFF, sizeof s_nlib);
     idx_scan(room_one, 0);
     om_onpick_set(s_rlib, s_g.ngames);
     om_online_fill = om_onpick_fill;
     s_room_ok = 1;
 }
+static void missing(uint16_t at)
+{   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing) */
+    char t[OM_TOAST_MSG];
+    om_folders_status(om_glue_missing(&s_g, &s_u, om_onpick_match(s_nlib, s_g.nnot, at), t, sizeof t));
+}
 static uint32_t room_pick(uint16_t at)
-{   /* the list's A on a row it takes: that row's place in s_rlib */
+{   /* the list's A on a row it takes: that row's place in s_rlib; on another row, who lacks it */
     int k = om_onpick_find(at);
+    if (s_u.sc == OM_SC_CHANGE_GAME && k < 0) { missing(at); return 0; }
     if (k < 0 || s_u.sc != OM_SC_CHANGE_GAME) return OM_ON_F_BACK;
     s_u.sel = (uint8_t)k;
     om_onui_press(&s_u, OM_PK_A);

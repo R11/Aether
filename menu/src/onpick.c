@@ -17,13 +17,15 @@ static uint16_t row_of(const om_browse *b, uint16_t e)
     return e < b->sort->n && om_sort_hidden(b->sort, e) ? (uint16_t)om_discset_row(b->lib, e) : e;
 }
 
-int om_onpick_find(uint16_t entry)
+int om_onpick_match(const uint16_t *list, uint8_t n, uint16_t entry)
 {
     uint8_t k;
-    for (k = 0; s_b && k < s_n; k++)
-        if (s_room[k] != 0xFFFFu && row_of(s_b, s_room[k]) == entry) return k;
+    for (k = 0; s_b && k < n; k++)
+        if (list[k] != 0xFFFFu && row_of(s_b, list[k]) == entry) return k;
     return -1;
 }
+
+int om_onpick_find(uint16_t entry) { return om_onpick_match(s_room, s_n, entry); }
 
 uint16_t om_onpick_fill(om_browse *b)
 {
@@ -37,6 +39,7 @@ uint16_t om_onpick_fill(om_browse *b)
                 (om_onpick_find((uint16_t)i) > 0) == !pass)
                 b->scratch[n++] = (uint16_t)i;
         om_sort_entries(b->sort, b->sort_mode, b->scratch, n, b->tmp);
+        if (pass && n) om_browse_add(b, OM_IT_HEAD, 0);   /* the rest under their heading */
         for (k = 0; k < n; k++) om_browse_add(b, OM_IT_GAME, b->scratch[k]);
         if (!pass) on = (uint16_t)(on + n);
     }

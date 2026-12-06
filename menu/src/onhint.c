@@ -62,7 +62,8 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, "AWatch\0");
         else if (x)
             n = bar(out, n, !me && x->role == OM_RM_PLAYER ? "AMove\xE2\x80\xA6\0" : "AChoose\0");
-        return bar(out, n, u->is_host ? "XInvite\0RHelp\0BLeave\0" : "RHelp\0BLeave\0");
+        return bar(out, n, u->is_host ? "YChange game\0XInvite\0BLeave\0" : "RHelp\0BLeave\0");   /* the host's: no
+                                                            * room for R Help with "A Take seat P10" (R still works) */
     }
     case OM_SC_ROOMS:
         return bar(out, 0, u->sel == 0 ? "ACreate\0BBack\0" : "AJoin\0XWatch\0BBack\0");   /* F3.1 */
