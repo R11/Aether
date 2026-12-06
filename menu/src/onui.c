@@ -631,6 +631,9 @@ void om_onui_event(om_onui *u, const om_lev *e)
     case OM_LE_RECONNECTED:
         om_sess_connected(&u->sess);
         break;
+    case OM_LE_START:                                      /* step 1: the room's game is not on this card (onnet.c) */
+        if (e->step) dialog(u, OM_DL_CANT_JOIN, "You don't have this room's game", "");
+        break;
     default:
         break;
     }

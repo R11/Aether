@@ -105,6 +105,12 @@ static void events(void)
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     om_onui_press(&u, OM_PK_B);                                    /* in the library, online */
+    ev(&u, OM_LE_START, 0);                                        /* a start or LOAD: nothing to say */
+    CHECK_INT(u.dl, OM_DL_NONE);
+    ev(&u, OM_LE_START, 1);                                        /* its game is not on this card: said */
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You don't have this room's game");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE);
     memset(&e, 0, sizeof e); e.kind = OM_LE_INVITE; strcpy(e.who, "RUDGER"); strcpy(e.room, "RUDGER");
     om_onui_event(&u, &e);
     CHECK_INT(u.badge, 1); CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.dl, OM_DL_NONE);   /* F6.1: toast + badge only */

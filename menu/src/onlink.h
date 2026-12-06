@@ -8,7 +8,7 @@ enum { OM_LE_NONE, OM_LE_STEP_OK, OM_LE_STEP_FAIL, OM_LE_NAME_TAKEN, OM_LE_INVIT
        OM_LE_BACK, OM_LE_LINK_LOST, OM_LE_RECONNECTED, OM_LE_LEFT, OM_LE_REFUSED, OM_LE_GAMES, OM_LE_INVITED };
 /* LEFT: the helper has us in no room (step: its note, a refusal code or 0); REFUSED: a request was refused (step: the
  * helper's code, sbc.h SB_E_*) -- audit B1, B3; GAMES: Change game's list read (step: its rows, row 0 the room's own;
- * 0: not read) */
+ * 0: not read); START: a start or LOAD (step 1: its game is not on this card, onnet.c load_check) */
 enum { OM_STEP_MODEM, OM_STEP_PC, OM_STEP_LOBBY, OM_STEP_NAME };
 typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /* who = inviter, room = its host */
 

@@ -514,8 +514,15 @@ static void load_check(void)
     if (s_go || !s_g.load.game || s_u.count) return;     /* the start's countdown first (onglue.c, OM_DL_COUNT) */
     idx_scan(load_one, 0);
     if (s_go) return;
-    sbc_loading(s_g.load.game, true);                      /* not on this card: the helper tells the room */
+    sbc_loading(s_g.load.game, true);                      /* not on this card: the helper tells the room, onui us */
     s_g.load.game = 0;
+    {
+        om_lev e;
+        memset(&e, 0, sizeof e);
+        e.kind = OM_LE_START;
+        e.step = 1;
+        om_onui_event(&s_u, &e);
+    }
 }
 /* New room's game, picked in the library (OM_ON_F_PICK): the entry A was on, if a disc's folder holds it, as onui's
  * card row 0 (its id the row's for CREATE) */
