@@ -12,7 +12,7 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onnet.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN };
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE };
 /* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
  * room's start counting down; REJOIN: a redial found us in a room */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
@@ -42,8 +42,9 @@ typedef struct om_onui {
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
     uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
-    uint8_t host;                          /* Host online: card row + 1 of the room to open once online and out of
-                                            * our room (0: none) */
+    uint8_t host, host_game;               /* a room of ours to open (New room, Host online; host_game its card row
+                                            * or OM_ONUI_NOGAME) once online and the helper's room for us is known */
+    uint8_t sync;                          /* the call's first room read is due (onglue.c): New room waits for it */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];            /* the name keyboard (OM_SC_NAME): the name typed, the cursor (cur: letters

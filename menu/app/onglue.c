@@ -432,7 +432,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_CREATE:
         if (g->first) {                                    /* a room made before the call's first room read: ours, not
                                                             * one the helper held (no "Rejoin") */
-            g->first = g->back = 0;
+            g->first = g->back = u->sync = 0;
             if (g->have & 1) invites(g, u);
         }
         if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
@@ -539,7 +539,7 @@ static void hello(om_glue *g, om_onui *u)
                                                                     * names one of them */
         (void)sbc_my_games(1, g->my_n, g->my_at);
     g->have = 0;
-    g->first = 1;
+    g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */
     g->n_inv = 0;
     g->page = 0;
     if (u->me[0] && !sbc_set_name(u->me)) {               /* taken: the name step, then its dialog */

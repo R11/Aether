@@ -819,6 +819,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         b[0] = "Accept"; b[1] = "Decline";
         break;
+    case OM_DL_HOST_LEAVE:                              /* Host online from a room */
     case OM_DL_LEAVE_ROOM:                              /* F3.b3, F5.b5 */
         b[0] = "Leave"; b[1] = "Stay";
         if (u->is_host) {
