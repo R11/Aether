@@ -177,3 +177,17 @@ def test_the_display_column_is_the_list_name_without_its_region(tmp_path):
     assert [online_idx._display(n) for n in ("Touge King The Spirits (Japan)", "WarCraft II: The Dark Saga", "(USA)",
                                              "A (B) C (USA)")] == ["Touge King The Spirits", "WarCraft II: The Dark Saga",
                                                                    "", "A (B) C"]
+
+
+def test_a_loader_column_only_for_a_game_that_is_not_jhl(tmp_path, monkeypatch):
+    card = card_with(tmp_path)
+    games = games_list(tmp_path, {"543DEA01": "Death Tank Zwei (Japan)"})
+    before = online_idx.entries(card, games)
+    assert not any(ln.count("\t") > 2 for ln in before)            # none listed: every line as it was
+    monkeypatch.setattr(online_idx, "LOADERS", {"DEATH TANK": "CWX", "DIE HARD": "JHL"})
+    got = online_idx.entries(card, games)
+    assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tDeath Tank Zwei\tCWX\n" in got
+    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got   # JHL: none
+    monkeypatch.setattr(online_idx, "LOADERS", {"DIE HARD": "CWX"})
+    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\t\tCWX\n" in \
+        online_idx.entries(card, games)                            # no display name: its column empty

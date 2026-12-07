@@ -485,7 +485,7 @@ static int row_prepare(const om_card *c, uint32_t i, uint16_t fade)
     if (om_ut_text(&r->title, OM_FACE_ITEM, buf, clip_w(nd, om_box_w(box))) < 0)
         return 0;
     r->title.lut_ok = 0;
-    om_ut_colors(&r->title, game ? Sty.row : Sty.txt, Sty.list_eff, fade);
+    om_ut_colors(&r->title, it->kind == OM_IT_HEAD ? Sty.acc2 : game ? Sty.row : Sty.txt, Sty.list_eff, fade);
     r->has_flag = 0;
     if ((fl = flag_of(c, it)) != 0) {
         om_ut_flag(&r->flag, fl);
@@ -627,7 +627,7 @@ static void draw_list(void)
         }
         if (!game) {                                               /* folder icon (the Online row's globe) + name */
             om_ut *ic = it->kind == OM_IT_ONLINE ? &s_globe[sel] : &s_folder[sel];
-            om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
+            if (it->kind != OM_IT_HEAD) om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
         } else {
             if (usesel ? s_selflag.key != 0 : (r->item == i && r->has_flag))   /* right-aligned, where the letter was */
                 om_ut_draw(usesel ? &s_selflag : &r->flag, OM_BX(ROW_FLAG)->x1 + 1 - OM_FLAG_TEX_W + dx, y + 3,
@@ -1251,7 +1251,7 @@ static PG_COLD const om_sysid *game_gid(const om_card *c, const om_lib_entry *e,
     }
 }
 
-static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_entry *e, om_load_game *g)
+static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_entry *e, om_load_game *g, int room)
 {
     const om_sysid *ip;
     char *ini = (char *)OM_CT(OM_LW_STAGE);
@@ -1289,12 +1289,17 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
         s_slot_ask = 0;
     ch = om_loader_pick(per, s_ps.set.loader, om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e->key, area),
                                                                  OM_LIB_SET(e->flags) != 0), OM_CWX_AVAILABLE);
+    if (room) {                                            /* a room's game: ONLINE.IDX's loader, no cheats, no reset */
+        ch.loader = om_online_keep.cwx ? OM_LDR_CWX : OM_LDR_JHL;
+        ch.why = OM_LWHY_ROOM;
+        ch.bad = 0;
+    }
     g->opts.loader = ch.loader;
     /* om_igr_want's inputs, fetched once here (never again at the OM_HO_NO_IGR site below: the caller
      * mirrors this result instead of re-deriving it, so the two cannot drift) */
-    g->opts.igr = (uint8_t)om_igr_want(s_ps.set.igr, per_igr, cflags);
+    g->opts.igr = (uint8_t)(!room && om_igr_want(s_ps.set.igr, per_igr, cflags));
     /* the Cheats row over SETTINGS.INI cheats=; LAUNCHER.BIN reads the game's CHEATS.PAK row (ckey) */
-    g->opts.cheats = (uint8_t)(per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats));   /* om_ch_want */
+    g->opts.cheats = (uint8_t)(!room && (per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats)));   /* om_ch_want */
     /* 0.2: under JHL, where the game's IP has room for the in-game reset or the cheats but not both, LAUNCHER.BIN gives
      * the cheats the room and says so (jhboot.c); Launch Options says it beforehand (cheatpak.h om_cp_notice) */
     memcpy(g->opts.ckey, e->key, sizeof g->opts.ckey - 1);
@@ -2185,12 +2190,15 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
 static uint16_t s_go_row = 0xFFFFu;        /* Aether Online: the room's game (the helper's LOAD), else the row's */
 static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key);
 
+static OM_COLD void list_changed(int dir);
 static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, const om_card_bufs *bufs)
 {
-    uint16_t row = s_go_row != 0xFFFFu ? s_go_row : om_browse_selected(&s_b)->idx;
+    int room = s_go_row != 0xFFFFu;                       /* the room's game (the helper's LOAD) */
+    uint16_t row = room ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
-    s_ret_link = (uint8_t)(s_go_row == 0xFFFFu && om_browse_in_aether(&s_b, row));
-    if (s_ret_link && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
+    if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
+    s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
+    if (s_ret_link && !room && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
                                                             * user's rule): Aether Online instead (its panel's row 0,
                                                             * pg_open_selected: om_browse_room_only) */
         s_launch_pick = 0xFFFFu;
@@ -2235,13 +2243,13 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     /* the card-scan work area is free once the card has loaded (main.c); nothing the launch needs lives there: the
      * hand-off block and LAUNCHER.BIN go to LWRAM (s_lb), RECENT.TXT is written from s_ps and the path pool */
     om_art_invalidate();                                   /* an in-flight art job closes its file: one SD file at a time */
-    launch_opts(c, idx, &e, &g);                       /* after the art job, which stages in OM_LW_STAGE */
+    launch_opts(c, idx, &e, &g, room);                 /* after the art job, which stages in OM_LW_STAGE */
     hand_look(&g.opts);
     /* the hand-off flag mirrors launch_opts' own om_igr_want result (g.opts.igr) -- not a second,
      * independently-fed om_igr_want call -- so this and the per-game options byte cannot disagree. */
     g.flags = g.opts.igr ? 0u : OM_HO_NO_IGR;
-    {   /* after the loader choice, before anything is written (no SD write has happened yet; the
-         * audio events above are not writes). B: back goes no further. */
+    if (!room) {   /* after the loader choice, before anything is written (no SD write has happened yet; the
+                    * audio events above are not writes). B: back goes no further. A room's game asks nothing. */
         const char *note = NULL;
         uint8_t flags = 0;
         gdb_compat_note(c, e.key, rbits, &note, &flags);
@@ -2251,7 +2259,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
             return;
         }
     }
-    if (s_slot_ask && !slot_pick(g.opts.gid, &g.opts.slot)) {   /* Slot "Ask"; nothing written yet */
+    if (s_slot_ask && !room && !slot_pick(g.opts.gid, &g.opts.slot)) {   /* Slot "Ask"; nothing written yet */
         om_audio_event(OM_AEV_MUSIC_RESUME);
         om_folders_status("Launch canceled");
         return;
@@ -2795,8 +2803,8 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
 }
 
 /* A room's game launches (OM_ON_F_GO): ONLINE.INI's ret=1 (byte 25), its other choices kept, so the boot after the
- * game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). Written before the launch's LOADING
- * (no SD command between a helper request and its reply). A launch that fails leaves it: the next boot is online. */
+ * game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). Written at the commit point
+ * (recent_written): the link is let go by then, and a canceled launch leaves none. */
 static OM_COLD void online_ret(void)
 {
     char b[32] = "at_start=0\npop_all=0\nret=1\n", o[32];
@@ -2904,13 +2912,17 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if ((om_online_flags() & OM_ON_F_ON) && (om_online_tick(s_frame) & OM_ON_F_GO)) {   /* the link's poll, every
                                                                     * frame; the room's game started: launch it */
             s_go_row = om_online_keep.idx;
-            online_ret();                                          /* after the game: back to the room */
             launch_selected(c, t, area, bufs);
         }
-        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game */
+        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game; a room's
+             * Change game (OM_ON_F_ROOM): ONLINE.BIN's list of it (om_online_fill) */
             static uint8_t pick;
             uint32_t of = om_online_flags();
-            if ((of & OM_ON_F_PICK) && !pick && om_browse_reveal(&s_b, om_online_keep.idx)) list_changed(1);
+            if ((of & OM_ON_F_PICK) && !pick &&
+                ((of & OM_ON_F_ROOM) ? om_browse_open_fill(&s_b, om_online_fill)
+                                     : om_browse_reveal(&s_b, om_online_keep.idx)))
+                list_changed(1);
+            if (!(of & OM_ON_F_PICK) && pick && om_browse_close_fill(&s_b)) list_changed(-1);
             pick = (of & OM_ON_F_PICK) != 0;
         }
         {   /* M3.5 decision 8: the idle screensaver, after the soft-reset check (safety first); any button
@@ -3068,9 +3080,13 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             else if ((a & ACT(OM_ACT_BACK)) && om_browse_back(&s_b)) { list_changed(-1); om_sfx(OM_SFX_BACK); }
             if (a & ACT(OM_ACT_OK)) {
                 int r = om_browse_enter(&s_b);
-                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game: this one */
+                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game, or the room's: this one */
                     om_online_keep.idx = om_browse_selected(&s_b)->idx;
                     online_sfx(om_online_press(OM_ON_KEY_PICK, 0));
+                } else if (r == 4) {                                   /* Change game: not everyone has it (ONLINE.BIN
+                    om_sfx(OM_SFX_ERROR);                              * says who) */
+                    om_online_keep.idx = om_browse_selected(&s_b)->idx;
+                    om_online_press(OM_ON_KEY_PICK, 0);
                 } else if (r == 2) {
                     /* user decision 2026-11-23: A opens the launch panel (menu/src/overlay.h OM_OGR_LAUNCH, its
                      * highlighted first row) instead of launching at once -- a second A there (OM_OV_LAUNCH, below)

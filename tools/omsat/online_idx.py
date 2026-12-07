@@ -5,7 +5,7 @@ Each disc is one R11 switchboard disc made by mkonline.py, kept in a folder name
 AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
 read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/switchboard/helper/sbhelper.py read_disc), so the
 ids are the helper's. One line per disc:
-    <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>]\\n
+    <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>[\\t<loader>]]\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
 Seats, minimum and players per Saturn come from RULES, by title (the longest key the title contains, as the helper's
 ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
@@ -13,7 +13,8 @@ ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line
 (lockstep or relay); else the games list's name for the disc's match id (online/games/aether_online_games.json "name"),
 else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional third column is what players see (the
 menu's l.display, onglue.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
-when there is none or it equals the title. Every disc gets its line, whole: the menu
+when there is none or it equals the title. The optional fourth is the loader a room launch boots the disc with, by
+title as RULES (LOADERS), written only when it is not the default JHL (the third column then empty when it has none). Every disc gets its line, whole: the menu
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is
 WITHDRAWN gets none: a card that still has one (user data, never removed) loses its line on the next write.
 
@@ -52,6 +53,10 @@ RULES = {
     "KERIOTOSSE 4P": (4, 2, 1),   # the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's 2-console
                                   # relay disc) takes the default
 }
+
+# the loader a room's launch boots a disc with (folders.c launch_opts), by title key as RULES; absent: JHL. A menu before
+# the column reads a written one as part of the display name, so only a game that needs CWX goes here.
+LOADERS: dict[str, str] = {}
 
 # Aether's four lockstep ports made from XBAND builds, out of Aether Online until they are re-ported onto retail discs
 # (Aether Online games are switchboard-made copies of retail images only; R11/switchboard#8). By payload title, which
@@ -149,6 +154,9 @@ def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
         shown = own or listed.get(match_id) or names.get(cue.relative_to(card).as_posix().lower(), "")
         shown_as = _display(listed.get(match_id, ""))   # what players see; the column only when it differs
         tail = f"\t{shown_as}" if shown_as and shown_as != shown else ""
+        lkey = max((k for k in LOADERS if k in title.upper()), key=len, default=None)
+        if lkey and LOADERS[lkey] != "JHL":
+            tail = (tail or "\t") + "\t" + LOADERS[lkey]
         lines.append(f"{match_id:08X} {seats} {mn} {per} {folder}\t{shown}{tail}\n")
     return lines
 

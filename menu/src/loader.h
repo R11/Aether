@@ -10,7 +10,7 @@
 
 #define OM_CWX_AVAILABLE 1   /* the launcher has the CWX boot (D-CWX: Kai's self-loader, no S5 dependency) */
 
-enum { OM_LWHY_USER, OM_LWHY_GLOBAL, OM_LWHY_DB, OM_LWHY_DEFAULT, OM_LWHY_NOCWX, OM_LWHY_SET };
+enum { OM_LWHY_USER, OM_LWHY_GLOBAL, OM_LWHY_DB, OM_LWHY_DEFAULT, OM_LWHY_NOCWX, OM_LWHY_SET, OM_LWHY_ROOM };
 /* 0.2 (2026-11-30): a menu-only hint, never in GAMES.DB (om_loader_db_hint reads only OM_LH_NONE..OM_LH_BAD): a disc of
  * a multi-disc set (LIBRARY.IDX set id, discset.h OM_LIB_SET) whose database says nothing runs JHL, "JHL (multi-disc)"
  * -- the card build's set rule (tools/omsat/compat.py decide) needs a GAMES.DB record (Playboy Karaoke Collection

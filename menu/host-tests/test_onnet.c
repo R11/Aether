@@ -47,7 +47,8 @@ static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_st
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
-static const char *s_news = "";                                    /* ROOM's news line */                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
+static const char *s_news = "";                                    /* ROOM's news line */
+static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
 static uint8_t s_hello[64], s_name[16];
 static int s_hello_n, s_name_n;
 static uint32_t s_poll_at[512];
@@ -145,7 +146,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
             r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "GARY");
             r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "MAYU");
-            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? 1 : 0);   /* phase, used, news seq, */
+            r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? s_news_seq : 0);   /* phase, used, news seq, */
             k += lenstr(r + k, s_news);                                                   /* news */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;                    /* next host, delay mode */
             r[k++] = 3; r[k++] = 0; r[k++] = 1; r[k++] = 0;            /* each row's place in the wait line */
@@ -158,12 +159,13 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_ROOM, seq, r, k);
         break;
     case SB_T_GAMES_Q: {                                   /* in a room: the room's games (sbhelper.py room_rows) */
-        static const struct { uint32_t id; uint8_t fl; const char *t; } gm[4] = {
+        static const struct { uint32_t id; uint8_t fl; const char *t; } gm[6] = {
             { 0x12345678u, 0x05, "SEGA RALLY" }, { 0xAAAA0001u, 0x05, "DIE HARD ARCADE 2P" },
-            { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" } };
+            { 0xAAAA0002u, 0x01, "WINTER HEAT 4P" }, { 0xAAAA0003u, 0x05, "SATURN BOMBERMAN" },
+            { 0xAAAA0004u, 0x03, "DEATH TANK" }, { 0xAAAA0005u, 0x02, "DAYTONA" } };   /* someone else's; not ours */
         int i;
-        r[0] = 1; r[1] = 0; r[2] = 4; r[3] = 0; r[4] = 4; k = 5;   /* gen, flags, total, start, rows */
-        for (i = 0; i < 4; i++) {
+        r[0] = 1; r[1] = 0; r[2] = 6; r[3] = 0; r[4] = 6; k = 5;   /* gen, flags, total, start, rows */
+        for (i = 0; i < 6; i++) {
             r[k++] = (uint8_t)(gm[i].id >> 24); r[k++] = (uint8_t)(gm[i].id >> 16); r[k++] = (uint8_t)(gm[i].id >> 8);
             r[k++] = (uint8_t)gm[i].id; r[k++] = gm[i].fl; k += lenstr(r + k, gm[i].t);
         }
@@ -567,6 +569,43 @@ static void back_to_room(void)
     CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(g.back, 0);
 }
 
+/* the room's news while we are in it (host changed, start cancelled, someone left): on the room's head for
+ * OM_GLUE_NEWS_S, each new one (news_seq) once, never a dialog; back from a game with a dialog open: on the head */
+static void room_news(void)
+{
+    reset("GARY");
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;                                                    /* on the room at once */
+    go_online();
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.news_n, 0); CHECK_INT(u.dl, OM_DL_NONE);
+    s_news = "R11 left - BOT6 is host now"; s_news_seq = 2; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK(u.news_n > 0); CHECK_STR(u.news, "R11 left - BOT6 is host now");
+    frames((int)(g_fps * OM_GLUE_NEWS_S));
+    CHECK_INT(u.news_n, 0);                                        /* gone after its seconds */
+    s_room_gen++;                                                  /* the same news again: not shown again */
+    frames(91);
+    CHECK_INT(u.news_n, 0);
+    s_news = "R11 left - BOT6 is host now"; s_news_seq = 3; s_room_gen++;   /* the same words, a new event: shown */
+    frames(91);
+    CHECK(u.news_n > 0);
+    u.dl = OM_DL_HELP;                                             /* over a dialog: the head, the dialog kept */
+    s_news = "Cancelled by the host"; s_news_seq = 4; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_HELP); CHECK_STR(u.news, "Cancelled by the host");
+    u.dl = OM_DL_NONE;
+    reset("GARY");                                                 /* back from a game with a dialog open: not lost */
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* go_online's presses, a dialog open before its reads */
+    u.dl = OM_DL_HELP;
+    frames(140);
+    CHECK_INT(u.dl, OM_DL_HELP); CHECK(u.news_n > 0); CHECK_STR(u.news, "Cancelled by the host");
+    u.dl = OM_DL_NONE;
+    s_news = ""; s_news_seq = 1; s_in_room = 0; s_room_gen++;
+}
+
 static void translate(void)
 {
     sb_room_t s;
@@ -642,6 +681,8 @@ static void idx_file(void)
         o += sprintf(o, "%08X %d 2 %d %s\t%s", 0x10000u + (unsigned)i, i == 7 ? 10 : 2, i == 7 ? 2 : 1, s_dir[i],
                      s_title[i]);
         if (i % 4 == 1) o += sprintf(o, "\tGame %02d shown", i);     /* 2026-12-03: the display name, a third column */
+        if (i % 5 == 1 || i % 5 == 3)                              /* a fourth: the room's loader (an empty display) */
+            o += sprintf(o, "%s%s", i % 4 == 1 ? "\t" : "\t\t", i % 5 == 1 ? "CWX" : "JHL");
         if (i % 4 == 2) o += sprintf(o, "\r");                       /* a CR before the newline: not in the title */
         *o++ = '\n';
         if (i == 5) o += sprintf(o, "00000000 2 2 1 AetherOnlineGames/NOID/\tNO ID\n");
@@ -664,6 +705,7 @@ static int each_line(const om_idx_line *l, void *ctx)
     sprintf(d, "Game %02d shown", i);
     if (i < 0 || i >= IDX_N || l->k != s_nseen || strcmp(l->dir, s_dir[i]) || strcmp(l->title, s_title[i])) s_bad_line++;
     else if (strcmp(l->display, i % 4 == 1 ? d : s_title[i])) s_bad_line++;   /* the third column, else the title */
+    else if (l->cwx != (i % 5 == 1)) s_bad_line++;                 /* CWX only when it says so */
     else s_seen[i]++;
     if (i == 7 && (l->g.seats != 10 || l->g.min_players != 2 || l->g.per_saturn != 2)) s_bad_line++;
     if (i == 8 && (l->g.seats != 2 || l->g.min_players != 2 || l->g.per_saturn != 1)) s_bad_line++;
@@ -777,7 +819,8 @@ static void lobby_self_and_ready(void)
     CHECK_INT(u.room.m[om_room_find(&u.room, "MAYU")].st, OM_ST_NOT_READY);
 }
 
-/* ROOM_DO 19 / 20 (the helper's Ready, eeaa35f's successor): Y sends it, and every member's Ready is the ROOM's */
+/* the helper's Ready (ROOM_DO 19 / 20, eeaa35f's successor): every member's is the ROOM's (a switchboard player's still
+ * shows); Aether sends none since 2026-12-06 */
 static void ready_op(void)
 {
     int i;
@@ -791,12 +834,6 @@ static void ready_op(void)
     s_mayu_ready = 0; s_room_gen++;
     frames(120);
     CHECK_INT(u.room.m[om_room_find(&u.room, "MAYU")].st, OM_ST_NOT_READY);
-    u.act.kind = OM_LA_READY; u.act.a = 1;
-    frames(1);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_READY);
-    u.act.kind = OM_LA_READY; u.act.a = 0;
-    frames(1);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_UNREADY);
     u.act.kind = OM_LA_PRIVATE; u.act.a = 1;               /* the host's Make private: ROOM_DO 7, a 1 */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_PRIVATE); CHECK_INT(s_do[s_dos - 1][1], 1);
@@ -826,8 +863,9 @@ static void stay_offline(void)
     CHECK_INT(u.ret, 0); CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE);
 }
 
-/* the room's start counts down (OM_DL_COUNT, OM_GLUE_COUNT_S): shown when its phase is LOADING, the seconds follow
- * the start's end, the host's B cancels it (ROOM_DO 12 cancel), a guest's B does nothing, and it ends by itself */
+/* the room's start counts down (OM_DL_COUNT, OM_GLUE_COUNT_S): shown when its phase is LOADING, on the room over any
+ * screen or dialog, the seconds follow the start's end, the host's B cancels it (ROOM_DO 12 cancel), a guest's B leaves
+ * the room (ROOM_DO 3), and it ends by itself */
 static void countdown(void)
 {
     reset("GARY");
@@ -840,21 +878,38 @@ static void countdown(void)
     CHECK_INT(u.dl, OM_DL_COUNT); CHECK(u.count >= 4 && u.count <= OM_GLUE_COUNT_S);
     frames((int)g_fps * 2);
     CHECK(u.count >= 2 && u.count <= 3);                           /* two seconds on */
-    om_onui_press(&u, OM_PK_B);                                    /* a guest: nothing */
+    om_onui_press(&u, OM_PK_A);                                    /* a guest's A: nothing */
     frames(1);
     CHECK_INT(u.dl, OM_DL_COUNT);
     frames((int)g_fps * 4);
     CHECK_INT(u.count, 0); CHECK_INT(u.dl, OM_DL_NONE);            /* over: on to the launch */
     s_phase = SB_PH_IDLE; s_room_gen++;                            /* the start over */
     frames(120);
-    s_phase = SB_PH_LOADING; s_room_gen++;                         /* a new start, and we host it */
+    u.sc = OM_SC_PLAYERS; u.dl = OM_DL_LEAVE_ROOM;                 /* a new start over another screen and a dialog: */
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    frames(91);
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.sc, OM_SC_ROOM);     /* the count, on the room */
+    om_onui_press(&u, OM_PK_B);                                    /* a guest's B: out of the room, as Leave's */
+    frames(1);
+    CHECK_INT(s_dos ? s_do[s_dos - 1][0] : 0, SB_RO_LEAVE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0); CHECK_INT(g.cd_end, 0);
+    s_load = 1;                                                    /* the helper's LOAD, before it has our LEAVE */
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(g.cd, 0); CHECK_INT(u.count, 0);   /* RED before: launched from the lobby */
+    frames((int)g_fps * 6);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);            /* never shown again in the lobby */
+    s_in_room = 0; s_phase = SB_PH_IDLE; s_room_gen++;
+    frames(120);
+    s_in_room = 1; s_room_gen++;                                   /* back in, a new start, and we host it */
+    frames(120);
+    s_phase = SB_PH_LOADING; s_room_gen++;
     frames(91);
     CHECK_INT(u.dl, OM_DL_COUNT);
     u.is_host = 1;
     om_onui_press(&u, OM_PK_B);
     frames(1);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0);
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DECIDE); CHECK_INT(s_do[s_dos - 1][1], SB_DEC_CANCEL);
+    CHECK(s_dos > 0 && s_do[s_dos - 1][0] == SB_RO_DECIDE && s_do[s_dos - 1][1] == SB_DEC_CANCEL);
     s_phase = SB_PH_IDLE;
 }
 
@@ -981,25 +1036,49 @@ static void left_and_refused(void)
     frames(60);
 }
 
-/* Change game (2026-12-03): the host's list is the room's games everyone has, but the room's own (sbc_games in a
- * room: HERE and PLAYABLE); the pick sends ROOM_DO GAME with its id, the room stays */
+/* Change game (2026-12-03, the user's two-Saturn test): the link's list is the room's games everyone has (sbc_games in
+ * a room: HERE and PLAYABLE), row 0 the room's own; onui's CHANGE_GAME shows it in the library (onnet.c); a row's pick
+ * sends ROOM_DO GAME with its id, the room's own sends nothing, the room stays */
 static void change_game(void)
 {
+    int n0;
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
+    CHECK_INT(g.rgame, 0x12345678u);                                 /* the room plays Sega Rally */
     u.sc = OM_SC_ROOM; u.is_host = 1;
     u.act.kind = OM_LA_GAMES;
     frames(1);
-    CHECK_INT(g.ngames, 2);                                        /* not Winter Heat (not everyone), not Sega Rally (it) */
-    CHECK_INT(g.gid[0], 0xAAAA0001u); CHECK_STR(g.gt[1], "SATURN BOMBERMAN");
-    CHECK_INT(u.dl, OM_DL_GAMES); CHECK_INT(u.n_acts, 2);
-    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_A);
+    CHECK_INT(g.ngames, 3);                                        /* not Winter Heat: not everyone has it */
+    CHECK_INT(g.gid[0], 0x12345678u); CHECK_INT(g.gid[1], 0xAAAA0001u); CHECK_INT(g.gid[2], 0xAAAA0003u);
+    CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3); CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(g.nnot, 2); CHECK_INT(g.nid[0], 0xAAAA0002u); CHECK_INT(g.nid[1], 0xAAAA0004u);   /* ours, not everyone's */
+    CHECK_INT(g.nthr, 2);                                          /* Death Tank: someone else has it */
+    {   /* who lacks it: Winter Heat, nobody else (the room's RUDGER and MAYU); Death Tank, not said who; not listed */
+        char t[64];
+        CHECK_STR(om_glue_missing(&g, &u, 0, t, sizeof t), "RUDGER, MAYU don't have this game");
+        CHECK_STR(om_glue_missing(&g, &u, 1, t, sizeof t), "Not everyone here has this game");
+        CHECK_STR(om_glue_missing(&g, &u, -1, t, sizeof t), "Not available online");   /* not in the helper's list */
+        CHECK_STR(om_glue_missing(&g, &u, 2, t, sizeof t), "Not available online");
+        CHECK_STR(om_glue_missing(&g, &u, 0, t, 32), "Not everyone here has this game");   /* no room for the names */
+    }
+    n0 = s_dos;
+    u.sel = 2; om_onui_press(&u, OM_PK_A);                          /* the library's A on Bomberman (onnet.c room_pick) */
     frames(1);
+    CHECK_INT(s_dos, n0 + 1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
     CHECK_INT(s_do[s_dos - 1][2], 0xAA); CHECK_INT(s_do[s_dos - 1][5], 0x03);   /* Bomberman's id */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    u.act.kind = OM_LA_GAMES;
+    frames(1);
+    n0 = s_dos;
+    u.sel = 0; om_onui_press(&u, OM_PK_A);                          /* the room's own: nothing sent */
+    frames(1);
+    CHECK_INT(s_dos, n0); CHECK_INT(u.sc, OM_SC_ROOM);
+    u.act.kind = OM_LA_SETGAME; u.act.b = 0;                          /* row 0 from the link's side too */
+    frames(1);
+    CHECK_INT(s_dos, n0);
     s_in_room = 0; s_room_gen++;
     frames(60);
 }
@@ -1098,5 +1177,6 @@ int main(void)
     prelaunch();
     reattach();
     back_to_room();
+    room_news();
     return th_done("test_onnet");
 }
