@@ -431,13 +431,13 @@ def check_uifont_size(obj: Path, limit: int = UIFONT_MAX) -> int:
 
 
 def embed_blob(out: Path, src: Path, sym: str) -> Path:
-    """Generalises build_sddrvs: objcopy -I binary, renaming _binary_<sym>_bin_start/_end to C-visible sym/sym_end."""
+    """src as .data at C-visible sym/sym_end, 4-aligned (objcopy -I binary gives 1: a blob at an odd address turns
+    every memcpy from it into a byte copy)."""
     name = f"{sym}.bin"
     shutil.copy(src, out / name)
-    run([PFX + "objcopy", "-I", "binary", "-O", "elf32-sh", "-B", "sh",
-         "--redefine-sym", f"_binary_{sym}_bin_start=_{sym}",
-         "--redefine-sym", f"_binary_{sym}_bin_end=_{sym}_end",
-         name, f"{sym}.o"], cwd=out)
+    (out / f"{sym}.S").write_text(f'\t.data\n\t.balign 4\n\t.global _{sym}\n_{sym}:\n\t.incbin "{name}"\n'
+                                  f'\t.global _{sym}_end\n_{sym}_end:\n', newline="\n")
+    run([PFX + "gcc", "-m2", "-c", f"{sym}.S", "-o", f"{sym}.o"], cwd=out)
     return out / f"{sym}.o"
 
 
