@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "revision": 202612071035,
-  "switchboard": "faaa966",
+  "revision": 202612071337,
+  "switchboard": "44febc3",
   "games": [
     {
-      "match_id": "885D2558",
+      "match_id": "20EB4DDD",
       "title": "SATURN BOMBERMAN",
       "name": "Saturn Bomberman",
       "title_keys": [
@@ -35,22 +35,22 @@
       "patches": [
         {
           "url": "patches/saturn-bomberman.bps",
-          "patch_crc32": "44FB6AC8",
+          "patch_crc32": "4E417223",
           "source": {
             "crc32": "5019CBB1",
             "size": 143399088
           },
           "target": {
-            "crc32": "71C55251",
+            "crc32": "69522C38",
             "size": 143399088
           },
           "file": "Saturn Bomberman (USA) (Track 01).bin"
         }
       ],
       "build": {
-        "name": "SBBOMB at switchboard faaa966",
-        "disc_track01_md5": "decff893d80822d5f9d85eb509d0d405",
-        "track01_md5": "decff893d80822d5f9d85eb509d0d405"
+        "name": "SBBOMB at switchboard 44febc3",
+        "disc_track01_md5": "66707e1d1d8abdf3af8ae37ccdfa1ed3",
+        "track01_md5": "66707e1d1d8abdf3af8ae37ccdfa1ed3"
       }
     },
     {
@@ -81,7 +81,7 @@
         }
       ],
       "build": {
-        "name": "SBDHL at switchboard faaa966",
+        "name": "SBDHL at switchboard 44febc3",
         "disc_track01_md5": "4ba5756164abb5ec76b5134e475f79e9",
         "track01_md5": "621c41984e44ef496a1f751f1a61ff56"
       },
@@ -128,7 +128,7 @@
         }
       ],
       "build": {
-        "name": "SBWH4 at switchboard faaa966",
+        "name": "SBWH4 at switchboard 44febc3",
         "disc_track01_md5": "b5ced7392a8b96ebf12dbfbe439d81cc",
         "track01_md5": "ba1f212a764e27068544a26141fce762"
       },
