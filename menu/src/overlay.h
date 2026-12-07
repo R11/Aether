@@ -9,6 +9,9 @@
 enum { OM_K_UP = 1, OM_K_DOWN = 2, OM_K_LEFT = 4, OM_K_RIGHT = 8, OM_K_A = 16, OM_K_B = 32, OM_K_Z = 64, OM_K_START = 128,
        OM_K_REP = 256 };   /* REP: the Up/Down is a held auto-repeat, not a fresh press -- the lists wrap on a fresh
                           * press only, so a held D-pad stops at the ends */
+/* the physical button (OM_BTN_*) freshly pressed this frame, for the Controls page's binding; never a held repeat */
+#define OM_K_BTN(b)    ((uint16_t)(((b) + 1u) << 9))
+#define OM_K_BTN_OF(k) ((int)(((k) >> 9) & 15u) - 1)
 enum { OM_OV_NONE, OM_OV_SETTINGS, OM_OV_FILTER, OM_OV_GAME };   /* GAME (2026-11-23: no PGLIST) */
 enum { OM_OVR_THEME, OM_OVR_CLOCK, OM_OVR_MUSIC, OM_OVR_SFX, OM_OVR_ANIM, OM_OVR_SAFE, OM_OVR_LOADER,
        OM_OVR_IGR, OM_OVR_SAVES, OM_OVR_SAVEMGR, OM_OVR_RESELECT, OM_OVR_SAVER, OM_OVR_CONTROLS,
@@ -42,8 +45,11 @@ static inline uint8_t om_ovc_act(uint16_t row) { return (uint8_t)(row < OM_ACT_I
 #define OM_OV_ABOUT   8192  /* Settings > About was chosen (A or Right): the caller opens its popup (menu/pop/pabout.h) */
 #define OM_OV_LAUNCH  16384 /* the per-game panel's Launch row was chosen (A): the caller starts the game now */
 #define OM_OV_CHEATS  32768 /* A on the panel's Cheats row: the caller hands off to the cheat editor */
-typedef struct { uint8_t kind, rcur, dirty, page, armed, defs, dn, dsel; uint16_t row, top, count; int16_t genre;
-                 uint16_t ngenre, theme, ntheme; } om_overlay;   /* dn, dsel: the Disc row's choices and choice */
+#define OM_OV_MOVED   1024  /* a binding moved another shown action: o->moved names it */
+#define OM_OV_UNBIND  2048  /* a Controls row stopped waiting for its button without binding (Start, the timeout) */
+/* bind: a Controls row waits for its button (bindt: vblanks waited); moved: the action a binding swapped away */
+typedef struct { uint8_t kind, rcur, dirty, page, armed, defs, dn, dsel, bind, moved; uint16_t row, top, count, bindt;
+                 int16_t genre; uint16_t ngenre, theme, ntheme; } om_overlay;   /* dn, dsel: the Disc row's choices */
 static inline uint16_t om_ogr(const om_overlay *o, uint16_t row) { return (uint16_t)(!o->dn && row >= OM_OGR_DISC ? row + 1 : row); }
 /* the game panel's rows: every one with a Disc row, one fewer without */
 static inline uint16_t om_ogr_rows(const om_overlay *o) { return (uint16_t)(o->dn ? OM_OGR_COUNT : OM_OGR_COUNT - 1); }
@@ -55,6 +61,8 @@ static inline uint16_t om_ogr_rows(const om_overlay *o) { return (uint16_t)(o->d
 #define OM_OVD_CHEATS 2u    /* SETTINGS.INI cheats=: on */
 void om_overlay_open(om_overlay *o, uint8_t kind, uint16_t theme, uint16_t ntheme, int16_t genre_rank, uint16_t ngenre);
 int om_overlay_key(om_overlay *o, uint16_t keys, om_settings *s);
+/* each frame a Controls row waits: vbl vblanks have passed; at limit the wait ends (OM_OV_UNBIND) */
+int om_overlay_bind_wait(om_overlay *o, uint16_t vbl, uint16_t limit);
 /* the game panel edits the om_pergame the caller holds, and only on an explicit Left / Right / A (never on
  * a cursor move: Kai's cursor bug). B or Start closes it: OM_OV_CLOSED, plus OM_OV_PGSAVE when anything changed.
  * Reset to defaults asks twice (rcur = armed; any move disarms); the second A clears g->id[0] (delete the section) and

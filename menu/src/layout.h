@@ -157,9 +157,10 @@ int om_ui_hint_layout(int16_t badge_x[OM_NHINTS], int16_t label_x[OM_NHINTS]);
 /* the footer hint i's action (remap.h), so its badge follows the button map; hint 5 (Settings) is Start,
  * fixed (-> OM_ACT_COUNT). */
 extern const uint8_t om_ui_hint_act[OM_NHINTS];
-/* the overlays' hints with the mapped letters (0/1 Settings and the game panel, 2/3 Filter), into out (at
+/* the overlays' hints with the mapped letters (0/1 Settings and the game panel, 2/3 Filter, 4/5 Controls), into out (at
  * least OM_OVHINT_MAX bytes); each pair is drawn as one line. test_ovpages checks every pair, with every letter, fits
  * OV_HINT. */
+#define OM_OVHINT_N   6
 #define OM_OVHINT_MAX 32
 void om_ovhint_text(char *out, uint8_t which, const om_remap *m);
 int om_box_w(int box);

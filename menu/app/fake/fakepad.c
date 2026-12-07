@@ -142,9 +142,9 @@ static const hstep k_diag4[] = {
 };
 
 /* Settings scrolled to Safe area, overscan cycled, Loader cycled, Start. M6 Task 11 (M3.5 Task 5's
- * steps, renumbered): on to the Controls page, Play set to B (Back becomes A), closed and saved; at the root the
- * physical B now opens Favorites and A comes back; then Settings again, Controls, "Reset all" with the D-pad alone,
- * closed and saved. */
+ * steps, renumbered): on to the Controls page, Right on Play waits and B binds it (Back becomes A, named in a toast),
+ * closed and saved; at the root the physical B now opens row 0 (Aether Online) and A comes back; then Settings again,
+ * Controls, "Reset all" with the D-pad alone, closed and saved. */
 static const hstep k_settings[] = {
     {   60,   1, 0,           "P1 ROOT" },
     {  120,   3, PER_DGT_ST,  "P2 SETTINGS" },
@@ -163,9 +163,10 @@ static const hstep k_settings[] = {
     { 1308,   3, PER_DGT_KD,  "" }, { 1315,   3, PER_DGT_KD,  "" },   /* over Start on Last Game and Screensaver */
     { 1330,   3, PER_DGT_KD,  "P12 CONTROLS ROW" },
     { 1390,   3, PER_DGT_KR,  "P13 CONTROLS PAGE" },
-    { 1510,   3, PER_DGT_KR,  "P14 PLAY ON B" },
+    { 1450,   3, PER_DGT_KR,  "P14A PLAY WAITS" },
+    { 1510,   3, PER_DGT_TB,  "P14 PLAY ON B" },
     { 1630,   3, PER_DGT_ST,  "P15 CLOSED PLAY=B" },
-    { 1750,   3, PER_DGT_TB,  "P16 B OPENS FAVORITES" },
+    { 1750,   3, PER_DGT_TB,  "P16 B OPENS ROW 0" },
     { 1870,   3, PER_DGT_TA,  "P17 A GOES BACK" },
     { 1990,   3, PER_DGT_ST,  "P18 SETTINGS AGAIN" },
     { 2070,   3, PER_DGT_KD,  "" }, { 2085,   3, PER_DGT_KD,  "" }, { 2100,   3, PER_DGT_KD,  "" },

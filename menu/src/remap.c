@@ -38,15 +38,6 @@ int om_remap_assign(om_remap *m, uint8_t act, uint8_t btn)
     return -1;
 }
 
-uint8_t om_remap_cycle(om_remap *m, uint8_t act, int dir)
-{
-    uint8_t b;
-    if (act >= OM_ACT_COUNT) return 0;
-    b = (uint8_t)((m->btn[act] + OM_BTN_COUNT + (dir < 0 ? -1 : 1)) % OM_BTN_COUNT);
-    om_remap_assign(m, act, b);
-    return b;
-}
-
 uint16_t om_remap_acts(const om_remap *m, uint16_t pad, const uint16_t mask[OM_BTN_COUNT])
 {
     uint16_t a = 0;

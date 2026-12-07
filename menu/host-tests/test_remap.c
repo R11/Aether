@@ -22,13 +22,10 @@ int main(void)
     CHECK_INT(om_remap_assign(&m, OM_ACT_OK, OM_BTN_COUNT), -1);
     CHECK_INT(m.btn[OM_ACT_OK], OM_BTN_B);
     om_remap_default(&m);
-    CHECK_INT(om_remap_cycle(&m, OM_ACT_PGDN, 1), OM_BTN_A);               /* R wraps to A, swapping with OK */
-    CHECK_INT(m.btn[OM_ACT_OK], OM_BTN_R);
-    CHECK_INT(om_remap_cycle(&m, OM_ACT_PGDN, -1), OM_BTN_R);              /* and back */
-    CHECK_INT(m.btn[OM_ACT_OK], OM_BTN_A);
-    {   /* every cycle step keeps a permutation */
+    {   /* every assignment keeps a permutation */
         int k;
-        for (k = 0; k < 200; k++) om_remap_cycle(&m, (uint8_t)(k % OM_ACT_COUNT), (k & 1) ? 1 : -1);
+        for (k = 0; k < 200; k++)
+            om_remap_assign(&m, (uint8_t)(k % OM_ACT_COUNT), (uint8_t)((k * 5 + 3) % OM_BTN_COUNT));
         CHECK(om_remap_valid(&m));
     }
     m.btn[OM_ACT_SORT] = m.btn[OM_ACT_FAV];

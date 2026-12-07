@@ -13,7 +13,6 @@ typedef struct { uint8_t btn[OM_ACT_COUNT]; } om_remap;
 void om_remap_default(om_remap *m);
 int om_remap_valid(const om_remap *m);
 int om_remap_assign(om_remap *m, uint8_t act, uint8_t btn);   /* -> the action swapped onto act's old button, or -1 */
-uint8_t om_remap_cycle(om_remap *m, uint8_t act, int dir);    /* next (dir > 0) / previous button, swapping; -> it */
 uint16_t om_remap_acts(const om_remap *m, uint16_t pad, const uint16_t mask[OM_BTN_COUNT]);   /* bit a = action a */
 uint16_t om_remap_mask(const om_remap *m, uint8_t act, const uint16_t mask[OM_BTN_COUNT]);    /* its pad bit */
 char om_btn_letter(uint8_t btn);

@@ -139,6 +139,7 @@ static uint8_t s_v1_named;
 static int32_t s_star_item = -1;
 static uint8_t s_star_add, s_ov_kind_shown, s_held;
 static uint32_t s_on_was;          /* the last Online press flags (the connect screen opening) */
+static uint32_t s_bind_vb;         /* the vblank Controls' button wait last counted to */
 static om_load_game *s_on_pend;    /* a launch waiting on Online's "Disconnect to play this?" (load_run) */
 static uint8_t s_safe_flush;     /* the Safe area changed: NBG2 redraws every panel cell next frame */
 static uint16_t s_last_top, s_last_cur;
@@ -2640,6 +2641,32 @@ static Uint16 phys_ok_back(Uint16 p, uint16_t a)
     return pk;
 }
 
+/* Settings and the Filter. Controls' binding takes this frame's fresh press of a mappable button (never a held
+ * repeat), waits 5 s counted in vblanks, and names the action a clash moved */
+static OM_COLD int settings_key(uint16_t k, Uint16 p)
+{
+    uint8_t bind0 = s_ov.bind, b;
+    Uint16 fresh = (Uint16)(p & ~om_pad_repeated());
+    int f;
+    for (b = 0; s_ov.page == OM_OVP_CONTROLS && b < OM_BTN_COUNT; b++)
+        if (fresh & k_btn_mask[b]) { k |= OM_K_BTN(b); break; }
+    f = om_overlay_key(&s_ov, k, &s_ps.set);
+    if (s_ov.bind) {
+        uint32_t vb = om_v2_vblanks();
+        if (bind0) f |= om_overlay_bind_wait(&s_ov, (uint16_t)(vb - s_bind_vb), s_fps == 5000u ? 250 : 300);
+        s_bind_vb = vb;
+    }
+    if (f & OM_OV_MOVED) {
+        char m[24], *o = m;
+        const char *l = om_act_label(s_ov.moved);
+        while (*l) *o++ = *l++;
+        strcpy(o, " moved to ?");
+        o[10] = om_btn_letter(s_ps.set.pad.btn[s_ov.moved]);
+        om_folders_status(m);
+    }
+    return f;
+}
+
 static void online_sfx(uint32_t f)
 {
     if (f & OM_ON_F_BACK) om_sfx(OM_SFX_BACK);
@@ -2850,7 +2877,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             uint16_t k = keys_of(p, a);
             uint8_t n0 = s_ovg.ch_notice;
             if (p & om_pad_repeated() & (PER_DGT_KU | PER_DGT_KD)) k |= OM_K_REP;   /* held: the list stops at its ends */
-            int f = kind == OM_OV_GAME ? om_overlay_key_game(&s_ov, k, &s_pg) : om_overlay_key(&s_ov, k, &s_ps.set);
+            int f = kind == OM_OV_GAME ? om_overlay_key_game(&s_ov, k, &s_pg) : settings_key(k, p);
             if (kind == OM_OV_GAME && !(f & OM_OV_CLOSED)) { pg_loader_text(); pg_disc_text(c); pg_igr_notice(n0); }
             if (s_ov.kind == OM_OV_GAME)                   /* A arms once released (the opening press never launches) */
                 om_overlay_game_held(&s_ov, keys_of(held, om_remap_acts(&s_ps.set.pad, held, k_btn_mask)));
@@ -2900,7 +2927,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (f & OM_OV_SOUND) om_audio_settings(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);
             if (f & OM_OV_PAD) pad_map_changed();                  /* badges and hints, live */
             if (f & OM_OV_SAVER) idle_rearm();                     /* the new timeout, from now */
-            if (f & OM_OV_CLOSED) om_sfx(OM_SFX_BACK);
+            if (f & (OM_OV_CLOSED | OM_OV_UNBIND)) om_sfx(OM_SFX_BACK);
             else if ((memcmp(&ov0, &s_ov, sizeof ov0) || memcmp(&st0, &s_ps.set, sizeof st0) || memcmp(&pg0, &s_pg, sizeof pg0)))
                 om_sfx((a & ACT(OM_ACT_OK)) ? OM_SFX_SELECT : OM_SFX_SCROLL);
             if (f & OM_OV_CLOSED) {
