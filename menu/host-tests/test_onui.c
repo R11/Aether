@@ -522,7 +522,8 @@ static void screens(void)
         u.dl_sel = (uint8_t)found; memset(&u.act, 0, sizeof u.act);
         om_onui_press(&u, OM_PK_A);                                  /* the list at once; the helper asked (others in) */
         CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 0);
-        act_is(&u, om_room_in_room(&u.room) > 1 ? OM_LA_GAMES : OM_LA_NONE, 0, 0);
+        CHECK_INT(om_room_in_room(&u.room), 1); CHECK_INT(u.room.n, 2);   /* us, and KAZ invited: */
+        act_is(&u, OM_LA_GAMES, 0, 0);                               /* not alone (#10 review: the invited count) */
         u.sel = 1; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* an A before the list is made: nothing */
         CHECK_INT(u.sc, OM_SC_ROOM);
         memset(&ge, 0, sizeof ge); ge.kind = OM_LE_GAMES; ge.step = 3;

@@ -263,7 +263,7 @@ static void games_open(om_onui *u)
 {   /* the list at once from the card (onnet.c); who has what is asked of the helper only with others in the room */
     u->n_games = 0;
     to(u, OM_SC_CHANGE_GAME, 0);
-    if (om_room_in_room(&u->room) > 1) request(u, OM_LA_GAMES, 0, 0);
+    if (u->room.n > 1) request(u, OM_LA_GAMES, 0, 0);     /* the latest ROOM's, the invited counted */
 }
 
 static void leave(om_onui *u, int send)

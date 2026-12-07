@@ -583,7 +583,7 @@ static void room_list(void)
     room_map();
     om_online_fill = om_onpick_fill;
     s_ggen = s_g.games_gen;
-    s_checking = om_room_in_room(&s_u.room) > 1;
+    s_checking = s_u.room.n > 1 || !(sbc_helper_caps & SB_CAP_MENU);
     s_room_ok = 1;
 }
 static void missing(uint16_t at)
@@ -747,6 +747,8 @@ static void game_list(void)
 {   /* Change game opened: its list from the card in this frame; the helper's GAMES (its reply holds the frame) asked
      * 8 ticks later, once the menu has drawn the list and its rows (they rasterise over a few frames) */
     if (s_u.act.kind == OM_LA_GAMES) { s_u.act.kind = OM_LA_NONE; s_gq = 8; }
+    else if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && !s_gq && !(sbc_helper_caps & SB_CAP_MENU))
+        s_gq = 8;                                          /* no MY_GAMES: its list is its own folder, not the card's */
     if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && s_cok) room_list();
 }
 /* before LAUNCHER.BIN's body is read: LOADING to the helper, then the UART quiet with the call left up (the game's own
