@@ -309,6 +309,7 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
     g->rgame = s->game;
     memcpy(g->news, s->news, sizeof g->news);
     if (!s->handle) return;
+    u->nogame = !s->game;
     if (fresh) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));
     om_glue_room_of(s, &u->room);
     for (k = 0; k < u->room.n && k < OM_ROOM_SLOTS; k++)
@@ -429,9 +430,13 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (g->st == OM_GS_NAME) { g->st = OM_GS_ONLINE; emit(u, OM_LE_STEP_OK, OM_STEP_NAME, 0); }
         break;
     case OM_LA_CREATE:
+        if (g->first) {                                    /* a room made before the call's first room read: ours, not
+                                                            * one the helper held (no "Rejoin") */
+            g->first = g->back = u->sync = 0;
+            if (g->have & 1) invites(g, u);
+        }
         if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
-            sbc_room_do(SB_RO_GAME, 0, g->ids && a.b < g->n_ids ? g->ids[a.b] : a.b);
-            if (u->dmode != OM_DM_ADAPTIVE) sbc_room_do(SB_RO_DELAY, u->dmode, 0);   /* the room's input delay */
+            if (g->ids && a.b < g->n_ids) sbc_room_do(SB_RO_GAME, 0, g->ids[a.b]);   /* none: the host picks it */
             if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
         }
         u->inv_after = 0;
@@ -469,6 +474,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_CANCEL: sbc_room_do(SB_RO_DECIDE, SB_DEC_CANCEL, 0); count_off(g, u); break;
 #endif
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
+    case OM_LA_DELAY: sbc_room_do(SB_RO_DELAY, a.a, 0); break;
     case OM_LA_GAMES: {                                    /* in a room the helper's GAMES are the room's: HERE ours,
                                                             * PLAYABLE every member's */
         sb_games_t gs;
@@ -486,6 +492,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
                     g->nid[g->nnot++] = gs.game[i].id;
                 }
         }
+        g->games_gen++;
         emit(u, OM_LE_GAMES, g->ngames, 0);
         break;
     }
@@ -532,14 +539,17 @@ static void hello(om_glue *g, om_onui *u)
                                                                     * names one of them */
         (void)sbc_my_games(1, g->my_n, g->my_at);
     g->have = 0;
-    g->first = 1;
+    g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */
     g->n_inv = 0;
     g->page = 0;
     if (u->me[0] && !sbc_set_name(u->me)) {               /* taken: the name step, then its dialog */
         if (g->again) { fail(g, u, OM_STEP_LOBBY); return; }
+        strcpy(name, u->me);
         u->me[0] = 0;
         g->st = OM_GS_NAME;
         emit(u, OM_LE_STEP_OK, OM_STEP_LOBBY, 0);
+        strcpy(u->edit, name);                             /* the keyboard starts from the taken name */
+        u->cur = (uint8_t)strlen(name);
         emit(u, OM_LE_NAME_TAKEN, 0, 0);
         return;
     }

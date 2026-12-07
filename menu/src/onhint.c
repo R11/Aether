@@ -1,5 +1,5 @@
 /* menu/src/onhint.c -- see onhint.h. A bar is written as one string of items, "<tone?><key><label>\0" each ('+'
- * green, '!' red; keys A B C X Y Z R S(tart)), an empty item ending it: the labels point into it. BSD-3-Clause. */
+ * green, '!' red, '-' dim; keys A B C X Y Z R S(tart)), an empty item ending it: the labels point into it. BSD-3-Clause. */
 #include "onhint.h"
 #include <string.h>
 
@@ -7,7 +7,7 @@ static uint8_t bar(om_hint *o, uint8_t n, const char *s)
 {
     static const char k[] = "ABCXYZRS";
     while (*s && n < 7) {
-        uint8_t t = *s == '+' ? OM_HT_GREEN : *s == '!' ? OM_HT_RED : OM_HT_PLAIN;
+        uint8_t t = *s == '+' ? OM_HT_GREEN : *s == '!' ? OM_HT_RED : *s == '-' ? OM_HT_DIM : OM_HT_PLAIN;
         if (t) s++;
         o[n].key = (uint8_t)(strchr(k, *s++) - k);
         o[n].tone = t;
@@ -23,8 +23,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     if (u->dl == OM_DL_HELP) return bar(out, 0, "RClose\0BClose\0");
     if (OM_ON_COUNTDOWN && u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "BLeave room\0");
     if (u->dl != OM_DL_NONE)
-        return bar(out, 0, u->dl == OM_DL_NAME_OK ? "AOK\0BEdit\0" :   /* "Use GARY?" */
-                           u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
+        return bar(out, 0, u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
                            u->dl == OM_DL_REJOIN ? "AOK\0BCancel\0" : "AOK\0");
     switch (u->sc) {
     case OM_SC_LIBRARY:
@@ -45,7 +44,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         int m = om_onui_room_at(u, u->sel, &seat), me = m >= 0 && !strcmp(u->room.m[m].name, u->me);
         const om_member *x = m >= 0 ? &u->room.m[m] : 0;
         if (u->mv) return bar(out, 0, "AMove here\0BCancel\0");
-        if (u->is_host) n = bar(out, 0, "+SStart\0");
+        if (u->is_host) n = bar(out, 0, u->nogame ? "-SStart\0" : "+SStart\0");   /* no game: Start waits */
         if (!x && seat != 0xFFu) {                         /* "A Take seat P3" */
             char *o;
             strcpy(t, "ATake seat P");
@@ -62,11 +61,10 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, "AWatch\0");
         else if (x)
             n = bar(out, n, !me && x->role == OM_RM_PLAYER ? "AMove\xE2\x80\xA6\0" : "AChoose\0");
-        return bar(out, n, u->is_host ? "YChange game\0XInvite\0BLeave\0" : "RHelp\0BLeave\0");   /* the host's: no
-                                                            * room for R Help with "A Take seat P10" (R still works) */
+        /* the host's: no room for R Help with "A Take seat P10" (R still works) */
+        return bar(out, n, !u->is_host ? "RHelp\0BLeave\0" : u->nogame ? "YPick game\0XInvite\0BLeave\0"
+                                                                       : "YChange game\0XInvite\0BLeave\0");
     }
-    case OM_SC_ROOMS:
-        return bar(out, 0, u->sel == 0 ? "ACreate\0BBack\0" : "AJoin\0XWatch\0BBack\0");   /* F3.1 */
     case OM_SC_PLAYERS:
         return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");   /* F3.5 */
     case OM_SC_SETTINGS:                                   /* F1.b6; G.3 on a row that opens */
@@ -76,9 +74,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_CONNECT:
         if (u->ret) return bar(out, 0, "BStay offline\0");   /* back from a room's game */
         return bar(out, 0, u->sess.st != OM_SS_OFF ? "BCancel\0" : "ATry again\0BBack\0");   /* a step failed */
-    case OM_SC_ROOM_SETTINGS: return bar(out, 0, "AChange\0BBack\0");
-    case OM_SC_NAME:                                       /* then "Use GARY?" (Yes / Edit); F1.b7 */
-        return bar(out, 0, u->sess.st == OM_SS_ONLINE ? "ADone\0BCancel\0" : "ADone\0BBack\0");
+    case OM_SC_NAME: return bar(out, 0, "AType\0BDelete\0CCancel\0SDone\0");   /* the keyboard */
     default:
         return bar(out, 0, "APick\0BBack\0");
     }

@@ -291,6 +291,7 @@ static void failures(void)
     reset("GARY"); s_taken = 1;                                    /* the name is taken: the name step */
     go_online();
     CHECK_INT(u.sc, OM_SC_NAME); CHECK_INT(u.dl, OM_DL_NAME_TAKEN); CHECK_INT(g.st, OM_GS_NAME);
+    CHECK_STR(u.edit, "GARY"); CHECK_INT(u.cur, 4);                /* the keyboard starts from the taken name */
     om_onui_press(&u, OM_PK_A);
     s_taken = 0;
     strcpy(u.me, "GARY2");
@@ -339,16 +340,19 @@ static void rooms(void)
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE);
     s_in_room = 0; s_room_gen++;
     frames(120);
-    u.sel = 0; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Rooms, Create,
-                                                                   * the game: its settings */
-    u.sel = 1; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);   /* Input delay: at breaks */
-    om_onui_press(&u, OM_PK_ST);
+    u.sel = 0; u.hl.kind = OM_HL_CREATE; om_onui_press(&u, OM_PK_A);   /* New room: CREATE alone, no game */
     frames(1);
-    CHECK(s_dos >= 3);
-    CHECK_INT(s_do[s_dos - 3][0], SB_RO_CREATE); CHECK_INT(s_do[s_dos - 3][1], 0);
-    CHECK_INT(s_do[s_dos - 2][0], SB_RO_GAME);
-    CHECK_INT(s_do[s_dos - 2][2], 0x12); CHECK_INT(s_do[s_dos - 2][5], 0x78);   /* the game's id */
-    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);   /* ROOM_DO 16 */
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_CREATE); CHECK_INT(s_do[s_dos - 1][1], 0);
+    CHECK_INT(u.nogame, 1);
+    u.act.kind = OM_LA_CREATE; u.act.b = 0;                       /* a card row's game (Host online): CREATE, GAME */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 2][0], SB_RO_CREATE);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
+    CHECK_INT(s_do[s_dos - 1][2], 0x12); CHECK_INT(s_do[s_dos - 1][5], 0x78);   /* the game's id */
+    u.nogame = 0;                                                  /* (this fake helper sends no ROOM for it) */
+    u.act.kind = OM_LA_DELAY; u.act.a = OM_DM_BREAKS;              /* the host's Input delay: ROOM_DO 16 */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], SB_DM_BREAKS);
     u.sel = 1; om_onui_press(&u, OM_PK_A);                         /* P2 open: A Take seat P2: SEAT 1, us */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_SEAT); CHECK_INT(s_do[s_dos - 1][1], 1); CHECK_INT(s_do[s_dos - 1][5], 0);
@@ -1011,7 +1015,7 @@ static void left_and_refused(void)
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You're no longer in the room");
     om_onui_press(&u, OM_PK_A);
     s_note = SB_E_PRIVATE;                                         /* a JOIN, refused by the host */
-    u.sel = 1; u.hl.kind = OM_HL_ROOM; u.hl.id = 5; strcpy(u.hl.name, "RUDGER"); u.sc = OM_SC_ROOMS;
+    u.sel = 1; u.hl.kind = OM_HL_ROOM; u.hl.id = 5; strcpy(u.hl.name, "RUDGER"); u.sc = OM_SC_LOBBY;
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);        /* Play */
     CHECK_INT(u.sess.in_room, 1);
     s_room_gen++;
@@ -1047,9 +1051,11 @@ static void change_game(void)
     s_in_room = 1; s_room_gen++;
     frames(120);
     CHECK_INT(g.rgame, 0x12345678u);                                 /* the room plays Sega Rally */
-    u.sc = OM_SC_ROOM; u.is_host = 1;
+    u.sc = OM_SC_CHANGE_GAME; u.is_host = 1;                       /* onnet.c asks GAMES with the list shown */
     u.act.kind = OM_LA_GAMES;
+    n0 = g.games_gen;
     frames(1);
+    CHECK_INT(g.games_gen, n0 + 1);
     CHECK_INT(g.ngames, 3);                                        /* not Winter Heat: not everyone has it */
     CHECK_INT(g.gid[0], 0x12345678u); CHECK_INT(g.gid[1], 0xAAAA0001u); CHECK_INT(g.gid[2], 0xAAAA0003u);
     CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3); CHECK_INT(u.dl, OM_DL_NONE);
@@ -1070,7 +1076,7 @@ static void change_game(void)
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
     CHECK_INT(s_do[s_dos - 1][2], 0xAA); CHECK_INT(s_do[s_dos - 1][5], 0x03);   /* Bomberman's id */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
-    u.act.kind = OM_LA_GAMES;
+    u.sc = OM_SC_CHANGE_GAME; u.act.kind = OM_LA_GAMES;
     frames(1);
     n0 = s_dos;
     u.sel = 0; om_onui_press(&u, OM_PK_A);                          /* the room's own: nothing sent */
@@ -1151,8 +1157,114 @@ static void sd_hold(void)
     CHECK_INT(om_glue_sd_hold(&g), 0);                             /* offline: never held */
 }
 
+/* Host online (Launch Options' Aether Online): offline it dials with no "Go online?", then CREATE and GAME; the call's
+ * first ROOM read is the new room, never a "Rejoin"; in a room, "Leave your room?" then CREATE (the helper leaves) */
+static void host_online(void)
+{
+    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 }, { 0 } } };
+    static const uint32_t ids[] = { 0x12345678u };
+    int n0, k;
+    reset("GARY");
+    om_onui_set_card(card, 1);
+    om_glue_set_games(&g, ids, 1);
+    n0 = s_dos;
+    om_onui_host(&u, 0);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    for (k = 0; k < 200 && s_dos < n0 + 2; k++) frames(1);         /* after the call's first room read: none held */
+    s_in_room = 1; s_room_gen++;                                   /* the helper has us in the room once it exists */
+    frames(20);
+    CHECK_INT(s_dos, n0 + 2);
+    CHECK_INT(s_do[n0][0], SB_RO_CREATE); CHECK_INT(s_do[n0][1], 0);
+    CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME); CHECK_INT(s_do[n0 + 1][2], 0x12); CHECK_INT(s_do[n0 + 1][5], 0x78);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.nogame, 0);
+    CHECK_INT(u.dl, OM_DL_NONE);                                   /* RED before: "Rejoin GARY's room?" */
+    n0 = s_dos;
+    u.sc = OM_SC_LIBRARY;                                          /* back in the library, still in the room */
+    om_onui_host(&u, 0);
+    CHECK_INT(u.dl, OM_DL_HOST_LEAVE); CHECK_STR(u.dl_title, "Leave your room?");
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);     /* Leave */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);          /* (the fake's next ROOM says RUDGER hosts) */
+    frames(1);
+    CHECK_INT(s_dos, n0 + 2);                                      /* no LEAVE: CREATE leaves the old room */
+    CHECK_INT(s_do[n0][0], SB_RO_CREATE); CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
+
+/* likeagfeld's #10 review: Host online pressed while reconnecting was kept, and the next "Leave the room?" A (the
+ * room's B, a guest's B in a count, Rejoin's Leave it) opened a room instead of leaving. Now the reconnect's first
+ * room read decides it: held in a room, "Rejoin?" (Rejoin drops it); in none, the room at once */
+static void host_reconnect(void)
+{
+    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 }, { 0 } } };
+    static const uint32_t ids[] = { 0x12345678u };
+    int n0, k;
+    reset("GARY");
+    om_onui_set_card(card, 1);
+    om_glue_set_games(&g, ids, 1);
+    go_online();
+    s_in_room = 1; s_room_gen++;                                   /* in RUDGER's room */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.is_host, 0);
+    s_silent = 1;
+    for (k = 0; k < 2000 && u.sess.st != OM_SS_RECONNECTING; k++) frames(1);
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    n0 = s_dos;
+    u.sc = OM_SC_LIBRARY;
+    om_onui_host(&u, 0);                                           /* Launch Options' Aether Online, reconnecting */
+    CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.dl, OM_DL_NONE);
+    s_silent = 0;
+    frames(120);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(s_dos, n0);
+    om_onui_press(&u, OM_PK_A);                                    /* Rejoin: the press is dropped */
+    CHECK_INT(u.host, 0); CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);  /* the room's B: Leave */
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_dos, n0 + 1); CHECK_INT(s_do[n0][0], SB_RO_LEAVE);    /* RED before: CREATE, no LEAVE */
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 0);
+    s_in_room = 0; s_room_gen++;
+    frames(120);
+    s_silent = 1;                                                  /* in no room: carried out once back */
+    for (k = 0; k < 2000 && u.sess.st != OM_SS_RECONNECTING; k++) frames(1);
+    n0 = s_dos;
+    om_onui_host(&u, 0);
+    s_silent = 0;
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
+    CHECK_INT(s_dos, n0 + 2); CHECK_INT(s_do[n0][0], SB_RO_CREATE); CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
+
+/* likeagfeld's #10 review (their user): a New room pressed before the call's first room read left a room the helper
+ * still held silently; it now waits for that read, and "Rejoin?" comes first */
+static void new_room_rejoin(void)
+{
+    int n0, k;
+    reset("GARY");
+    s_in_room = 1; s_room_gen++;                                   /* the helper still holds us in RUDGER's room */
+    n0 = s_dos;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 40 && u.sc != OM_SC_LOBBY; k++) frames(1);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sync, 1); CHECK_INT(g.first, 1);   /* the lobby, the read not in yet */
+    u.hl.kind = OM_HL_CREATE;
+    om_onui_press(&u, OM_PK_A);                                    /* New room at once */
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(s_dos, n0);            /* RED before: CREATE, no "Rejoin?" */
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);     /* Leave it: our new room */
+    frames(1);
+    CHECK_INT(s_dos, n0 + 1); CHECK_INT(s_do[n0][0], SB_RO_CREATE);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
+
 int main(void)
 {
+    host_online();
+    host_reconnect();
+    new_room_rejoin();
     sd_hold();
     invites_said();
     change_game();

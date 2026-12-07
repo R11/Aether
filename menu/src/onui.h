@@ -8,17 +8,18 @@
 #include "onsess.h"
 #include "onlink.h"
 
-enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOMS,
-       OM_SC_PICK_GAME, OM_SC_ROOM_SETTINGS, OM_SC_ROOM, OM_SC_SETTINGS,
-       OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's, in the library as PICK_GAME (onnet.c) */
+enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOM,
+       OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onnet.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN };
-/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); NAME_OK: "Use GARY?" (Yes / Edit), A in the name editor; COUNT: the
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE };
+/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
  * room's start counting down; REJOIN: a redial found us in a room */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
-#define OM_ONUI_BLANK ' '                  /* the name editor's empty place: trailing ones are dropped, inner ones refused */
+/* the name keyboard (OM_SC_NAME): om_onui_keys' rows 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7 keys), then < > Delete Done */
+extern const char om_onui_keys[];
+enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
 #define OM_ONUI_SET_ROWS 6                 /* Online settings: at start, name, invites, connection test, terms, Disconnect */
 
 /* what the highlighted row is (the view, ondraw.c om_ondraw_hl, sets it before each press and draw): the Lobby's and
@@ -39,26 +40,26 @@ typedef struct om_onui {
     uint8_t is_host;
     const char *dl_title, *dl_line;        /* the open dialog's words (constants) */
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
-    uint8_t game;                          /* the card row picked for a new room */
+    uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
+    uint8_t nogame;                        /* our room has no game yet: Start waits for one */
+    uint8_t host, host_game;               /* a room of ours to open (New room, Host online; host_game its card row
+                                            * or OM_ONUI_NOGAME) once online and the helper's room for us is known */
+    uint8_t sync;                          /* the call's first room read is due (onglue.c): New room waits for it */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
-    char edit[OM_NAME_MAX + 1];            /* the name editor (OM_SC_NAME): Up / Down change the letter at cur through
-                                            * A-Z 0-9 _ and a blank, Left / Right move; Right past the end adds a blank,
-                                            * Left off a trailing blank drops it; A asks "Use GARY?" (OM_DL_NAME_OK) when
-                                            * om_name_valid, its Yes takes it, its Edit (or B) returns here */
-    uint8_t cur;
+    char edit[OM_NAME_MAX + 1];            /* the name keyboard (OM_SC_NAME): the name typed, the cursor (cur: letters
+                                            * before it), the key highlighted (key: om_onui_keys' index or OM_KEY_*) */
+    uint8_t cur, key;
     om_onhl hl;                            /* the highlighted row (the view's) */
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
-    uint8_t dmode;                         /* a new room's input delay (OM_DM_*), its settings' A on the row cycles it */
-    uint8_t priv;                          /* a new room is private (by invite only): its settings' row 0, A toggles */
     uint8_t inv_after;                     /* the player card's "Invite to a new room": their peer idx + 1, invited once the
                                             * room is made (onglue.c OM_LA_CREATE); 0 none */
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
-    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the link's list (OM_LE_GAMES); A picks row sel, 0 the
+    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onnet.c); A picks row sel, 0 the
                                             * room's own game */
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
@@ -73,8 +74,10 @@ typedef struct om_onui {
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
 enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
-       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME };   /* PRIVATE / PUBLIC, GAME (Change
-                                                                              * game...): the host's, on its own place */
+       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME, OM_RA_PICK, OM_RA_DELAY };
+/* PRIVATE / PUBLIC, GAME (Change game...), PICK (Pick a game..., a room with none), DELAY (cycles the input delay): the
+ * host's, on its own place */
+#define OM_ONUI_NOGAME 0xFFu
 uint8_t om_onui_room_rows(const om_onui *u);
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
 int om_onui_room_nth(const om_room *r, uint8_t k);   /* the k-th member after the seats (-1: none) */
@@ -95,6 +98,9 @@ const char *om_onui_dmode_term(uint8_t dmode);
 const char *om_onui_term(const om_onui *u);
 
 void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (adds the name step) */
+/* Launch Options' Aether Online: a room of ours for card row game -- offline, the call first (no "Go online?"; the name
+ * step the first time); in a room, "Leave your room?" first */
+void om_onui_host(om_onui *u, uint8_t game);
 void om_onui_press(om_onui *u, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */

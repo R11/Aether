@@ -3,14 +3,15 @@
 #include "onui.h"
 #include "onhint.h"
 
-static void bar(om_onui *u, const char *want)   /* want = "A Go online|B Back|ST Settings" (red/green marked !/+) */
+static void bar(om_onui *u, const char *want)   /* want = "A Go online|B Back|ST Settings" (red/green/dim marked !/+/-) */
 {
     om_hint h[7];
     char got[160] = "", one[40];
     uint8_t i, n = om_hints(u, h);
     static const char *const k[] = { "A", "B", "C", "X", "Y", "Z", "R", "ST" };
     for (i = 0; i < n; i++) {
-        snprintf(one, sizeof one, "%s%s%s %s", i ? "|" : "", h[i].tone == OM_HT_RED ? "!" : h[i].tone == OM_HT_GREEN ? "+" : "",
+        snprintf(one, sizeof one, "%s%s%s %s", i ? "|" : "", h[i].tone == OM_HT_RED ? "!" : h[i].tone == OM_HT_GREEN ? "+" :
+                 h[i].tone == OM_HT_DIM ? "-" : "",
                  k[h[i].key], h[i].label);
         strcat(got, one);
     }
@@ -60,14 +61,13 @@ int main(void)
         bar(&u, "+ST Start|A Move\xE2\x80\xA6|Y Change game|X Invite|B Leave");   /* the host on another player */
         u.sel = 3;
         bar(&u, "+ST Start|A Take seat P4|Y Change game|X Invite|B Leave");   /* an open seat */
+        u.nogame = 1;                                        /* a new room: Start waits, Y picks the game */
+        bar(&u, "-ST Start|A Take seat P4|Y Pick game|X Invite|B Leave");
+        u.nogame = 0;
         u.is_host = 0;
         memset(&u.room, 0, sizeof u.room);
         u.sel = 0;
     }
-    u.sc = OM_SC_ROOMS; u.sel = 0;
-    bar(&u, "A Create|B Back");                              /* F3.1 */
-    u.sel = 2;
-    bar(&u, "A Join|X Watch|B Back");                        /* F5.1 */
     u.sc = OM_SC_PLAYERS;
     bar(&u, "A Open|B Back");                                /* no Y Free only: nothing handled it (audit B8) */
     u.sess.in_room = 1;
@@ -85,7 +85,7 @@ int main(void)
     u.sc = OM_SC_TERMS;
     bar(&u, "B Back");                                       /* G.4 */
     u.sc = OM_SC_NAME;
-    bar(&u, "A Done|B Cancel");                              /* F1.b7: renaming, online */
+    bar(&u, "A Type|B Delete|C Cancel|ST Done");             /* the name keyboard, renaming */
     u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
     bar(&u, "B Cancel");
     u.ret = 1;                                                /* back from a room's game, before the modem */
@@ -94,12 +94,7 @@ int main(void)
     u.sess.st = OM_SS_OFF;
     bar(&u, "A Try again|B Back");
     u.sc = OM_SC_NAME;
-    bar(&u, "A Done|B Back");
-    u.dl = OM_DL_NAME_OK;                                     /* "Use GARY?": Yes / Edit */
-    bar(&u, "A OK|B Edit");
-    u.dl = OM_DL_NONE;
-    u.sc = OM_SC_ROOM_SETTINGS;
-    bar(&u, "A Change|B Back");
+    bar(&u, "A Type|B Delete|C Cancel|ST Done");             /* the first time too */
     u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;
     bar(&u, "R Close|B Close");
     u.dl = OM_DL_DISCONNECT;                                  /* any other dialog: A OK */

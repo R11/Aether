@@ -268,6 +268,58 @@ int main(void)
         u.dl = OM_DL_NONE;
         CHECK_INT(bad, 0);
     }
+    {   /* the room's head chips (ROOM, DELAY, IN ROOM), public or private, every delay mode: inside the panels' right
+         * gutter (308; "Invite only" and "INPUT DELAY" ran to 333, off the screen) */
+        int pv, dm, i, worst;
+        for (pv = 0; pv < 2; pv++)
+            for (dm = 0; dm < OM_DM_COUNT; dm++) {
+                worst = 0;
+                room_case(10, 3, 3);
+                u.room.priv = (uint8_t)pv; u.room.dmode = (uint8_t)dm;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                s_nb = 0;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                for (i = 0; i < s_nb; i++)
+                    if (s_b[i].y0 == 65 && !s_b[i].txt && s_b[i].x1 > worst) worst = s_b[i].x1;
+                CHECK(worst <= 308);
+            }
+    }
+    {   /* the name keyboard (2026-12-06): every key highlighted in turn, the widest name: every box below the title
+         * inside the screen's 50..270 and above the bar, no text cut, the ring around its key's glyph only */
+        int k, i, out = 0, cut = 0, rings = 0;
+        memset(&u, 0, sizeof u);
+        u.sc = OM_SC_NAME; u.sess.st = OM_SS_CONNECTING;
+        strcpy(u.edit, "WWWWWWWWWWWW"); u.cur = 6;
+        for (k = 0; k < OM_KEY_N; k++) {
+            u.key = (uint8_t)k;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            s_nb = s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < s_nb; i++) {
+                const box_t *b = &s_b[i];
+                if (b->y0 < 60 || b->y0 > 198) continue;
+                if (b->x0 < 50 || b->x1 > 270 || b->y1 > 191) out++;
+                if (!b->txt && b->y0 >= 91 && b->y0 < 168 && b->y1 - b->y0 == 16 && b->x1 - b->x0 < 24) rings++;
+            }
+            for (i = 0; i < s_nstr; i++) cut += s_cut[i];
+        }
+        CHECK_INT(out, 0); CHECK_INT(cut, 0); CHECK_INT(rings, OM_KEY_LT);
+    }
+    {   /* the host's button bar, on its own seat and an open one, with and without a game (the rig, 2026-12-06: "B Leave"
+         * was cut once "Y Pick game" left the bar room to spread): never cut at its right edge */
+        int k, i, bars = 0, cut = 0;
+        for (k = 0; k < 4; k++) {
+            room_case(10, 0, 0);
+            u.room.m[9].role = OM_RM_WATCHER;              /* P10 open: "A Take seat P10", the longest */
+            strcpy(u.me, k_s[0]); u.is_host = 1; u.nogame = (uint8_t)(k & 1); u.sel = (uint8_t)(k & 2 ? 9 : 0);
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < s_nstr; i++)                   /* the bar: its words after a badge's blanks */
+                if (s_str[i][0] == ' ' && strstr(s_str[i], "Start")) { bars++; cut += s_cut[i]; }
+        }
+        CHECK_INT(bars, 4); CHECK_INT(cut, 0);
+    }
     {   /* 2026-12-03 (the demo): the room's news after a return, up to the helper's 40 characters (NEWS_MAX), was cut
          * ("...back to the r") and drawn alone; now on two lines of the panel when wide, whole, over the room */
         static const char *const news[] = { "WWWWWWWWWWWW ended the game - back to the", "The start was cancelled: not everyone lo",

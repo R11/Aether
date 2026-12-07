@@ -99,7 +99,7 @@ With a NetLink modem and a DreamPi, the **Aether Online** row at the top of the 
 
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
-Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. Create a room or join one. A on a room offers **Play**, **Watch** or **Cancel**; X joins it to watch. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
+Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. **New room** opens a room of your own at once; pick its game in the room (A on your seat, or Y), then Start. A on a room offers **Play**, **Watch** or **Cancel**. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
 
 - **The room screen.** The seats, a numbered **NEXT UP** line and **WATCHING**, each with its count. Everyone shows signal bars and a ping, and long lists and names scroll.
 - **Seats and Ready.** Take an open seat with A, then press Y when you're ready. The host picks the game, can move players between seats, and presses Start.
@@ -107,6 +107,7 @@ Online, you land in the **lobby**: rooms on the left, each with its game's cover
 - **Play, watch or wait your turn.** See [below](#play-watch-or-wait-your-turn).
 - **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone and brings everyone back to the room.
 - **Back to the room.** When a room's game ends, every Saturn goes back to Aether, calls again and returns to the room. B stays offline instead.
+- **Host online.** A game in AetherOnlineGames starts from a room: its Launch Options' first row, **Aether Online**, opens a room of yours for it, going online first if you're offline (no question; the first time it asks for your name).
 - **The link test.** The games in AetherOnlineGames start from a room, except R11's link test disc (SBLINK), which has a plain Launch; when it exits, Aether calls again as after a room's game.
 - **Live seat swaps from your phone.** The helper serves a companion page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the exact link). The host can see the room and swap players in and out of seats, even while a game runs.
 

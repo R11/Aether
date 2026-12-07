@@ -113,32 +113,29 @@ int main(void)
         om_onart_rows(&a, ids, 3);
         steps(&a, 10);
         u.sc = OM_SC_ROOM; u.dl = OM_DL_NONE;
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 7);                                       /* our room's game: entry 6 */
         CHECK_INT(near[0], 0); CHECK_INT(near[1], 0);
         u.dl = OM_DL_HELP;                                        /* R: the bubble, the head still shows */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 7);
         u.dl = OM_DL_LEAVE_ROOM;                                  /* a dialog alone on the body: the library's art */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 0);
         u.dl = OM_DL_NONE;
-        om_onart_cover(&a, &u, 0xFFFF, 9, &want, near);           /* our room's game not on the card */
+        om_onart_cover(&a, &u, 0xFFFF, &want, near);           /* our room's game not on the card */
         CHECK_INT(want, 0);
-        u.sc = OM_SC_ROOM_SETTINGS;                               /* New room's pick */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
-        CHECK_INT(want, 10);
-        u.sc = OM_SC_LOBBY; u.sel = 2;                            /* the Lobby on room 1 (row 0: Create a room) */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        u.sc = OM_SC_LOBBY; u.sel = 2;                            /* the Lobby on room 1 (row 0: New room) */
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 3); CHECK_INT(near[0], 2); CHECK_INT(near[1], 4);
         u.dl = OM_DL_HELP;                                        /* the bubble over the Lobby: the rows stay */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 3); CHECK_INT(near[1], 4);
-        u.dl = OM_DL_NONE; u.sc = OM_SC_ROOMS; u.sel = 0;         /* Rooms on Create: no cover, room 0 next */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        u.dl = OM_DL_NONE; u.sel = 0;                             /* the Lobby on New room: no cover, room 0 next */
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, OM_ONART_NOART); CHECK_INT(near[1], 2);
         u.sc = OM_SC_PLAYERS;                                     /* elsewhere: the library's own art, no neighbours */
-        om_onart_cover(&a, &u, 6, 9, &want, near);
+        om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 0); CHECK_INT(near[0], 0); CHECK_INT(near[1], 0);
     }
     return th_done("test_onart");

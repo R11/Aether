@@ -131,7 +131,7 @@ static int tx_face(int k, int face, const char *s, int x, int base, int track)
                        om_marquee_period(t->w, clip), 0, ZZ(ZO_TXT) + 1, ZZ(ZO_TXT));
         return t->w;
     }
-    if (track) om_ut_text_tracked(t, face, s, 8);
+    if (track) om_ut_text_tracked(t, face, s, track > 1 ? track : 8);
     else om_ut_text(t, face, s, clip <= 0 || clip > t->cap ? t->cap : clip);
     om_ut_colors(t, s_fg, s_bg, s_vis);
     if (al == 1) x = x + 1 - t->w;
@@ -204,6 +204,7 @@ static const char *game_of(const om_onui *u, const om_odlobby *l)
 {
     uint8_t n;
     const om_ongame *g = om_onui_card(&n);
+    if (u->nogame && u->sess.in_room) return "No game yet";
     if (l->game) return l->game;
     return u->is_host && u->game < n ? g[u->game].title : "";
 }
@@ -218,9 +219,10 @@ static void chip(const om_onui *u, const om_odlobby *l)
     int w, x0;
     if (u->sess.st == OM_SS_OFF) { k = RGB(0x6F86B8); cat(o, "Offline"); }
     else if (u->sess.st != OM_SS_ONLINE && u->sc != OM_SC_NAME) {   /* at the name the lobby has answered (F1.4) */ k = c[C_AMB]; cat(o, u->sess.st == OM_SS_CONNECTING ? "Connecting" ELL : "Reconnecting" ELL); }
+    else if (l->checking) cat(o, "Checking games" ELL);
     else if (u->sess.in_room) cat(o, "In room" DOT);     /* the game after it, scrolling (below) */
     else num(cat(o, "Online" DOT), l->online);
-    w = sw(t) + (u->sess.in_room && u->sess.st == OM_SS_ONLINE ? sw(game_of(u, l)) : 0);
+    w = sw(t) + (u->sess.in_room && u->sess.st == OM_SS_ONLINE && !l->checking ? sw(game_of(u, l)) : 0);
     if (w > 100) w = 100;
     x0 = CHIP_X1 - w - 20;                              /* the wordmark ends near 150, the clock starts near 280 */
     f = mix(bgat(x0, 18), BLACK, 110);
@@ -230,7 +232,7 @@ static void chip(const om_onui *u, const om_odlobby *l)
     pen(mix(k, 0xFFFF, 150), f);
     s_clip = 100;
     w = tx(s_con ? K_W : K_M, t, x0 + 14, 22);          /* the connect screen: a slot past the scene's logo */
-    if (u->sess.in_room && u->sess.st == OM_SS_ONLINE) {   /* "In room ·" stays, the game scrolls when cut (hardware
+    if (u->sess.in_room && u->sess.st == OM_SS_ONLINE && !l->checking) {   /* "In room ·" stays, the game scrolls when cut (hardware
                                                          * 2026-12-02: "SATURN BO..." cut off) */
         pen(mix(k, 0xFFFF, 150), f);
         s_clip = (int16_t)(100 - w);
@@ -258,7 +260,7 @@ static void hintbar(const om_onui *u)
     int tot = 0, gap;
     uint16_t band = mix(bgat(160, 213), BLACK, 190);
     for (i = 0; i < n; i++) tot += k_ico[h[i].key]->w + 4 + sw(h[i].label);
-    gap = n > 1 ? (296 - tot) / (n - 1) : 0;
+    gap = n > 1 ? (296 - tot - n * (sp - 1)) / (n - 1) : 0;   /* each item's blanks round up by up to sp - 1 */
     gap = gap > 16 ? 16 : gap < 4 ? 4 : gap;
     rect(0, 199, 319, 217, band, ZO_PANEL);   /* inside the menu's FOOTER (layout.h, ends at 215): 223 bled off */
     for (i = 0; i < n; i++) {
@@ -267,59 +269,19 @@ static void hintbar(const om_onui *u)
         for (k = (uint8_t)((ic->w + 4 + (i ? gap : 0) + sp - 1) / sp); k; k--) *o++ = ' ';
         *o = 0;
         if (s_bico[i] != ic) { om_ut_icon(&s_bdg[i], ic); s_bico[i] = ic; s_bdg[i].lut_ok = 0; }
-        om_ut_badge_colors(&s_bdg[i], band, tone == OM_HT_GREEN ? c[C_GRN] : tone == OM_HT_RED ? c[C_RED] : c[C_LIT],
-                           tone == OM_HT_GREEN ? RGB(0x06301B) : tone == OM_HT_RED ? RGB(0x3A0B06) : RGB(0x0A1A4D));
+        om_ut_badge_colors(&s_bdg[i], band, tone == OM_HT_GREEN ? c[C_GRN] : tone == OM_HT_RED ? c[C_RED] :
+                                            tone == OM_HT_DIM ? mix(band, c[C_DIM], 120) : c[C_LIT],
+                           tone == OM_HT_GREEN ? RGB(0x06301B) : tone == OM_HT_RED ? RGB(0x3A0B06) :
+                           tone == OM_HT_DIM ? band : RGB(0x0A1A4D));
         om_ut_draw(&s_bdg[i], 8 + sw(t) - ic->w - 4, 203, 0, ZZ(ZO_TXT));
         o = cat(o, h[i].label);
     }
     pen(c[C_LIT], band);
-    s_clip = 300;
+    s_clip = 304;                                       /* the wide slot's whole width: ends at 312 */
     tx(K_W, t, 8, 212);
 }
 
 /* --- connecting, the name -------------------------------------------------------------------------------------- */
-enum { CK_TODO, CK_BUSY, CK_DONE, CK_FAIL };
-static const char *const k_key[4] = { "MODEM", "PC", "LOBBY", "NAME" };
-static const char *const k_ckl[4][4] = {   /* [state][step] */
-    { "", "Waiting for the modem", "Join the lobby", "Pick a name" },
-    { "Looking for the modem" ELL, "Calling your DreamPi or PC" ELL, "Joining the lobby" ELL, "Pick a name" },
-    { "Modem found", "Your PC answered", "In the lobby", "" },
-    { "No modem in the cartridge slot", "No answer", "Couldn't join the lobby", "" } };
-
-static void checklist(const om_onui *u, int top, int named)
-{   /* rows of 26 px: the state's mark (a tick, a ring, a stop), the step's caption, its line */
-    int i, at = u->check_step, failed = u->sess.st == OM_SS_OFF, last = named ? 2 : 3;
-    if (u->sc == OM_SC_NAME) last = 2, at = 3;
-    else if (failed) last = at ? (at > 2 ? 2 : at) : 1;
-    for (i = 0; i <= last; i++) {
-        int st = i < at ? CK_DONE : i > at ? CK_TODO : failed ? CK_FAIL : CK_BUSY, y = top + 26 * i, cx = 55, cy = y + 7;
-        uint16_t bg = bgat(160, y + 12), k = st == CK_FAIL ? c[C_RED] : c[C_GRN];
-        if (st == CK_BUSY || st == CK_FAIL) {
-            bg = mix(bg, st == CK_BUSY ? c[C_ACC] : k, st == CK_BUSY ? 64 : 36);
-            pill(50, y, 270, y + 25, bg, ZO_PANEL);
-        }
-        if (st >= CK_DONE) {
-            pill(cx, cy, cx + 11, cy + 11, k, ZO_DECO);
-            if (st == CK_DONE) {
-                om_v1_line(cx + 3, cy + 6, cx + 5, cy + 8, RGB(0x06301B), 0, ZZ(ZO_TXT));
-                om_v1_line(cx + 5, cy + 8, cx + 9, cy + 3, RGB(0x06301B), 0, ZZ(ZO_TXT));
-            } else {
-                rect(cx + 5, cy + 2, cx + 6, cy + 6, RGB(0x3A0C06), ZO_TXT);
-                rect(cx + 5, cy + 8, cx + 6, cy + 9, RGB(0x3A0C06), ZO_TXT);
-            }
-        } else {
-            uint16_t e = mix(bg, c[C_ACC2], st == CK_BUSY ? 60 : 120);
-            rect(cx, cy, cx + 11, cy + 11, e, ZO_DECO);
-            rect(cx + 1, cy + 1, cx + 10, cy + 10, bg, ZO_DECO - 1);
-            if (st == CK_BUSY) rect(cx, cy, cx + 11, cy + 1, c[C_ACC2], ZO_TXT);
-        }
-        pen(0, bg);
-        caption(k_key[i], 72, y + 11);
-        pen(st == CK_TODO ? c[C_DIM] : c[C_TXT], bg);
-        tx(K_W, k_ckl[st][i], 72, y + 23);
-    }
-}
-
 static void title(const char *t)
 {
     pen(c[C_TXT], bgat(60, 50));
@@ -341,40 +303,56 @@ static void dialing(const om_onui *u)
     om_istl_online_draw(f ? "NOT CONNECTED" : "GETTING YOU ONLINE", line, (uint32_t)(f ? at : at + 1) * 1024u);
 }
 
-static void connecting(const om_onui *u)
+/* the name keyboard (OM_SC_NAME): the name in its box with the cursor, then one text slot a key row (letter-spaced, the
+ * highlighted key ringed: no fill under a glyph's blend) and the < > Delete Done caps */
+#define KEY_TR 96                                       /* the key rows' letter spacing (track8): about 19 px a key */
+static int key_x(const char *row, int c)
+{   /* the pen x of key c in a row drawn from x 68 (the spacing comes before every key but the first) */
+    char p[11];
+    memcpy(p, row, (size_t)c); p[c] = 0;
+    return c ? 68 + om_uf_width_tracked(&om_face_small, p, KEY_TR) + KEY_TR / 8 : 68;
+}
+static void naming(const om_onui *u)
 {
-    static const char *const k_ft[3] = { "No modem found", "Your DreamPi or PC didn't answer", "Couldn't join the lobby" };
-    static const char *const k_fl[2] = { "Check the modem is in the cartridge slot.", "Is your DreamPi or PC tunnel running?" };
-    int named = u->me[0] != 0 && u->sc != OM_SC_NAME, f = u->sess.st == OM_SS_OFF, at = u->check_step > 2 ? 2 : u->check_step;
-    int ren = u->sess.st == OM_SS_ONLINE;               /* F1.b7: a new name from Online settings, no checklist */
-    crumb(ren ? "Settings " ARR " Online" : named ? "Online" : "Online" DOT "first time", 0);
-    if (u->sc == OM_SC_NAME) {                          /* F1.4: the name in its box, the cursor under its letter */
-        char e[OM_NAME_MAX + 1], p[OM_NAME_MAX + 1];
-        int w, cx, cw;
-        uint16_t nb = mix(bgat(80, 160), BLACK, 170);
-        if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
-        if (!ren) checklist(u, 73, 0);
-        strcpy(e, u->edit);
-        memcpy(p, e, u->cur); p[u->cur] = 0;
-        w = om_uf_width_tracked(&om_face_title, e, 16);
-        cx = 57 + om_uf_width_tracked(&om_face_title, p, 16);
-        p[0] = e[u->cur]; p[1] = 0;
-        cw = p[0] == ' ' ? 7 : om_uf_width(&om_face_title, p);
-        box(50, 153, 64 + (w > cx - 57 + cw ? w : cx - 57 + cw), 174, nb, c[C_ACC2]);
-        if (s_next[K_T] < NT) {
-            om_ut *t = &s_t[s_next[K_T]++];
-            om_ut_text_tracked(t, OM_FACE_TITLE, e, 16);
-            om_ut_colors(t, c[C_TXT], nb, s_vis);
-            om_ut_draw_base(t, 57, 169, 0, ZZ(ZO_TXT));
-        }
-        rect(cx, 170, cx + cw - 1, 171, c[C_ACC2], ZO_DECO);
-        return;
+    static const char *const k_cap[4] = { "<", ">", "Delete", "Done" };
+    static const uint8_t k_c0[5] = { 0, 1, 2, 6, 10 };   /* each cap's columns */
+    int ren = u->sess.st == OM_SS_ONLINE, r, x;
+    uint16_t nb = mix(bgat(80, 160), BLACK, 170);
+    char p[OM_NAME_MAX + 1];
+    crumb(ren ? "Settings " ARR " Online" : "Online" DOT "first time", 0);
+    if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
+    box(50, 64, 270, 87, nb, c[C_ACC2]);
+    if (s_next[K_T] < NT) {
+        om_ut *t = &s_t[s_next[K_T]++];
+        om_ut_text_tracked(t, OM_FACE_TITLE, u->edit, 16);
+        om_ut_colors(t, c[C_TXT], nb, s_vis);
+        om_ut_draw_base(t, 57, 82, 0, ZZ(ZO_TXT));
     }
-    if (!u->dl) title(f ? k_ft[at] : "Getting you online");
-    checklist(u, 67, named);
-    if (f && at < 2) {                                  /* F1.b1, F1.b2: what to check */
-        pen(c[C_PALE], bgat(160, 150));
-        tx(K_W, k_fl[at], 50, 67 + 26 * 2 + 18);
+    memcpy(p, u->edit, u->cur); p[u->cur] = 0;
+    x = 57 + om_uf_width_tracked(&om_face_title, p, 16);
+    rect(x, 68, x + 1, 84, c[C_ACC2], ZO_DECO);
+    box(50, 91, 270, 191, nb, c[C_EDGE]);
+    for (r = 0; r < 4; r++) {                           /* 1-0, A-J, K-T, U-Z _ */
+        int k0 = r * 10, n = r < 3 ? 10 : 7, base = 108 + 18 * r;
+        char row[11];
+        memcpy(row, om_onui_keys + k0, (size_t)n); row[n] = 0;
+        if (u->key >= k0 && u->key < k0 + n) {          /* the ring: its edge, then the panel's fill inside */
+            char g[2] = { row[u->key - k0], 0 };
+            x = key_x(row, u->key - k0);
+            rect(x - 5, base - 12, x + om_uf_width(&om_face_small, g) + 4, base + 4, c[C_ACC2], ZO_DECO);
+            rect(x - 4, base - 11, x + om_uf_width(&om_face_small, g) + 3, base + 3, nb, ZO_DECO);
+        }
+        pen(c[C_TXT], nb);
+        tx_face(K_W, OM_FACE_SMALL, row, 68, base, KEY_TR);
+    }
+    for (r = 0; r < 4; r++) {                           /* the caps under the columns they answer for */
+        int x0 = key_x(om_onui_keys, k_c0[r]) - 5, x1 = key_x(om_onui_keys, k_c0[r + 1]) - 9, on = u->key == OM_KEY_LT + r;
+        uint16_t f = on ? c[C_ACC] : nb;
+        pill(x0, 168, x1, 186, on ? f : mix(nb, c[C_ACC2], 90), ZO_BAR);
+        if (!on) pill(x0 + 1, 169, x1 - 1, 185, nb, ZO_DECO);
+        pen(r == 3 && !om_name_valid(u->edit) ? c[C_DIM] : c[C_TXT], f);   /* Done: only a name it takes */
+        s_al = 2;
+        tx(K_M, k_cap[r], (x0 + x1) / 2, 181);
     }
 }
 
@@ -439,7 +417,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         if (!i) {
             letter("+", 18, y + 6, 13, mix(bg, c[C_ACC], 120));
             pen(sel ? c[C_TXT] : c[C_ROW], bg);
-            tx(K_M, "Create a room", 36, y + 16);
+            tx(K_M, "New room", 36, y + 16);
             continue;
         }
         thumb(18, y + 4, 30, y + 20, l->r[i - 1].lib);
@@ -481,9 +459,9 @@ static void lobby(const om_onui *u, const om_odlobby *l)
     }
 }
 
-/* --- every list screen: Players, versions, room settings ------------------------------------------------------------ */
-typedef struct { const char *a, *b, *tg, *val; uint16_t tc, ping, lib; uint8_t kind; } om_odrow;
-enum { RK_TEXT, RK_TILE, RK_AVATAR, RK_PLUS };
+/* --- every list screen: Players, a player's card, Online settings -------------------------------------------------- */
+typedef struct { const char *a, *b, *tg, *val; uint16_t tc; uint8_t kind; } om_odrow;
+enum { RK_TEXT, RK_AVATAR };
 static uint16_t s_lbg;                                  /* a list on a panel: its fill (0: the background) */
 static const char *set_val(const om_onui *u, int i)
 {
@@ -501,25 +479,10 @@ static const char *peer_line(const om_odpeer *p, char *t)
 
 static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char *t)
 {   /* row i of the screen showing; 0: none */
-    static const char *const k_rs[3][2] = { { "Private room", 0 }, { "Input delay", 0 },
-                                            { "Open the room", "" } };
     static const char *const k_set[OM_ONUI_SET_ROWS] = { "Go online at start", "Your name", "Invites pop up",
                                                          "Connection test", "Online terms", "Disconnect" };
     memset(r, 0, sizeof *r);
     switch (u->sc) {
-    case OM_SC_ROOMS: {                                 /* F3.1, F5.1 */
-        const om_odroom *m;
-        if (i > l->nr) return 0;
-        if (!i) { r->a = "Create a room"; r->kind = RK_PLUS; return 1; }
-        m = &l->r[i - 1];
-        r->a = m->game; r->kind = RK_TILE; r->ping = m->ping; r->lib = m->lib;
-        cat(num(cat(cat(cat(t, m->flags & OM_ODR_PRIVATE ? "Private" : "Host "), m->flags & OM_ODR_PRIVATE ? "" : m->host),
-                    DOT), m->n), m->flags & OM_ODR_PLAYING ? " in room" DOT "playing" : " in room");
-        r->b = t;
-        r->tg = m->flags & OM_ODR_PRIVATE ? "BY INVITE" : m->flags & OM_ODR_PLAYING ? "PLAYING" : 0;
-        r->tc = m->flags & OM_ODR_PRIVATE ? c[C_ACC2] : RGB(0xFFD9A0);
-        return 1;
-    }
     case OM_SC_PLAYER: {                                /* F2.3, F2.b1, F2.b2 */
         uint8_t k[3], m = om_onui_card_rows(u, k);
         const char *gm;
@@ -541,26 +504,20 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
         r->tg = l->p[i].where == OM_ODP_LOBBY ? "FREE" : l->p[i].where == OM_ODP_PLAYING ? "PLAYING" : 0;
         r->tc = l->p[i].where == OM_ODP_LOBBY ? RGB(0xC8F5DB) : RGB(0xFFD9A0);
         return 1;
-    case OM_SC_ROOM_SETTINGS:
-        if (i > 2) return 0;
-        r->a = k_rs[i][0]; r->val = i == 1 ? om_onui_dmode_name(u->dmode) : i ? k_rs[i][1] : u->priv ? "On" : "Off";
-        return 1;
     default:
         return 0;
     }
 }
 
 static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, int vis)
-{   /* rows of 22 px with a second line, 16 px without: the bar, a stand-in, the words, a tag or a value */
+{   /* rows of 22 px with a second line, 16 px without: the bar, an avatar, the words, a tag or a value */
     char t[48];
     om_odrow r;
     int i, top = top_of(u->sel, vis), y = y0;
     for (i = top; i < top + vis && list_row(u, l, i, &r, t); i++) {
         int sel = u->sel == i, h = r.b ? 20 : 14, ax = r.kind ? x0 + 21 : x0 + 6;
         uint16_t bg = sel ? selbar(x0, y, x1, y + h) : s_lbg ? s_lbg : bgat(x0 + 40, y + 8);
-        if (r.kind == RK_TILE) thumb(x0 + 5, y + 2, x0 + 16, y + h - 2, r.lib);
-        else if (r.kind) letter(r.kind == RK_PLUS ? "+" : r.a, x0 + 5, y + (h - 11) / 2, 11, mix(bg, c[C_ACC], 200));
-        if (!r.tg) bars(x1 - 14, y + h - 5, r.ping);
+        if (r.kind) letter(r.a, x0 + 5, y + (h - 11) / 2, 11, mix(bg, c[C_ACC], 200));
         pen(sel ? c[C_TXT] : c[C_ROW], bg);
         s_clip = (int16_t)(x1 - ax - 30);
         s_mq = (uint8_t)sel;
@@ -760,17 +717,17 @@ static void me_chip(const om_onui *u)
 static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
-    const char *ch[8] = { "ROOM", 0, "INPUT DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
+    const char *ch[8] = { "ROOM", 0, "DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
     char t[24], in[8];
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, n[3] = { 0, 0, 0 }, y, g, k0, i;
     int cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch = 79 / (rows ? rows : 1), cw, s, wr[3];
     uint8_t xs;
     int xm = om_onui_room_at(u, u->sel, &xs), sel = xs == 0xFFu ? xm : -1;
     num(cat(num(in, om_room_in_room(r)), " / "), OM_ROOM_SLOTS);   /* the helper's cap (ROOM_MEMBERS 16) */
-    ch[1] = r->priv ? "Invite only" : "Public";
+    ch[1] = r->priv ? "Private" : "Public";
     ch[5] = in;
     cat(cat(t, om_room_host(r)), "'s room");
-    crumb("Online " ARR " Rooms " ARR " ", t);
+    crumb("Online " ARR " ", t);
     head(u, l, ch, 3);
     if (om_room_in_room(r) > 1) chiplet(ch + 6, 308 - 12 - sw(ch[6]) - sw(ch[7]), 81);   /* SAVE */
     if (u->mv) {                                            /* the host's "Move to a seat": which seat */
@@ -862,6 +819,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         b[0] = "Accept"; b[1] = "Decline";
         break;
+    case OM_DL_HOST_LEAVE:                              /* Host online from a room */
     case OM_DL_LEAVE_ROOM:                              /* F3.b3, F5.b5 */
         b[0] = "Leave"; b[1] = "Stay";
         if (u->is_host) {
@@ -875,12 +833,6 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         break;
     case OM_DL_NAME_TAKEN: cat(cat(t, u->me[0] ? u->me : u->edit), " is taken"); ti = t; b[0] = "Pick another"; break;
-    case OM_DL_NAME_OK:                                 /* A in the name editor: the name as entered (onui.c name_of) */
-        for (i = (int)(cat(cat(t, "Use "), u->edit) - t); i > 4 && t[i - 1] == OM_ONUI_BLANK; i--)
-            ;
-        cat(t + i, "?");
-        ti = t; b[0] = "Yes"; b[1] = "Edit";
-        break;
 #if OM_ON_COUNTDOWN
     case OM_DL_COUNT: {                                 /* the room's start: the game, its seconds, who plays (every seat,
                                                          * "P1 FARKUS · P2 R11-EMU", two lines when one is full;
@@ -967,6 +919,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
             uint16_t bf = i == u->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
             pen(i == u->dl_sel ? c[C_TXT] : c[C_LIT], bf);
             tx(K_M, om_onui_ra_name(u->acts[i]), 102, yy + 11);
+            if (u->acts[i] == OM_RA_DELAY) { s_al = 1; tx(K_S, om_onui_dmode_name(u->room.dmode), 220, yy + 11); }
         }
         return;
     }
@@ -1028,12 +981,12 @@ void om_ondraw_hl(om_onui *u, const om_odlobby *l)
     const om_odpeer *p = 0;
     int i = u->sel;
     memset(h, 0, sizeof *h);
-    if (u->sc == OM_SC_LOBBY || u->sc == OM_SC_ROOMS) {
+    if (u->sc == OM_SC_LOBBY) {
         if (!i) h->kind = OM_HL_CREATE;
         else if (i <= l->nr) {
             h->kind = OM_HL_ROOM; h->id = l->r[i - 1].handle; h->flags = l->r[i - 1].flags;
             strcpy(h->name, l->r[i - 1].host);
-        } else if (u->sc == OM_SC_LOBBY && !(p = lobby_peer(l, i - l->nr - 1))) h->kind = OM_HL_CLASSIC;
+        } else if (!(p = lobby_peer(l, i - l->nr - 1))) h->kind = OM_HL_CLASSIC;
     } else if (u->sc == OM_SC_PLAYERS && i < l->np)
         p = &l->p[i];
     if (p) { h->kind = OM_HL_PEER; h->id = p->idx; h->flags = p->where; strcpy(h->name, p->name); }
@@ -1135,7 +1088,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     c[C_PALE] = RGB(0xD5E2FF); c[C_BOX] = s->list_eff; c[C_EDGE] = mix(s->list_eff, s->acc2, 80);
     c[C_OV] = s->ov_eff;
     om_ut_budget_us(40000);                             /* a new screen's words at once (a frame or two late) */
-    if ((u->sc == OM_SC_LIBRARY || u->sc == OM_SC_PICK_GAME || (u->sc == OM_SC_CHANGE_GAME && l->room_ok)) &&
+    if ((u->sc == OM_SC_LIBRARY || (u->sc == OM_SC_CHANGE_GAME && l->room_ok)) &&
         u->dl == OM_DL_NONE) { chip(u, l); return; }   /* online in the library (folders.c,
                                                          * OM_ON_F_CHIP): only the status chip over its header */
     /* submitted first what must not be dropped when the command list fills (Z orders them, not submission): the body,
@@ -1152,24 +1105,16 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
                                                          * news) over its screen, as the help bubble */
     switch (u->sc) {
     case OM_SC_CONNECT: dialing(u); break;
-    case OM_SC_NAME: connecting(u); break;
+    case OM_SC_NAME: naming(u); break;
     case OM_SC_LOBBY: lobby(u, l); break;
     case OM_SC_PLAYERS: {
         char k[16];
         num(cat(k, DOT), l->online);
-        crumb(u->sess.in_room ? "Online " ARR " Rooms " ARR " Invite" : "Online " ARR " Players", u->sess.in_room ? 0 : k);
+        crumb(u->sess.in_room ? "Online " ARR " Invite" : "Online " ARR " Players", u->sess.in_room ? 0 : k);
         list(u, l, 48, 10, 196, 7);
         break;
     }
-    case OM_SC_ROOM_SETTINGS: {                         /* F3.3 */
-        static const char *const ch[4] = { "ROOM", "Public", "IN ROOM", "1 / 12" };
-        crumb("Online " ARR " Rooms " ARR " New room", 0);
-        head(u, l, ch, 2);
-        list(u, l, 90, 12, 198, 3);
-        break;
-    }
     case OM_SC_ROOM: case OM_SC_CHANGE_GAME: room(u, l); break;   /* CHANGE_GAME: until the library's list is read */
-    case OM_SC_ROOMS: crumb("Online " ARR " Rooms", 0); list(u, l, 48, 10, 196, 6); break;   /* F3.1, F5.1 */
     case OM_SC_PLAYER: card(u, l); break;
     case OM_SC_SETTINGS: settings(u, l); break;
     case OM_SC_TERMS: terms(u); break;

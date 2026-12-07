@@ -10,7 +10,8 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  7u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM */
+#define OM_ON_VERSION  9u          /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
+                                    * 8: KEY_HOST; 9: RESORT */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -25,15 +26,19 @@
 #define OM_ON_F_GO     256u                 /* the room's game started (the helper's LOAD): launch library entry
                                              * om_online_keep.idx, with the call kept */
 #define OM_ON_F_CHIP   512u                 /* online in the library: the status chip over the menu's header */
-#define OM_ON_F_PICK   1024u                /* New room's game: the library picks it (its online folder revealed at
-                                             * om_online_keep.idx); A sends OM_ON_KEY_PICK, B goes to Online */
+#define OM_ON_F_PICK   1024u                /* a room's game: the library picks it (always with OM_ON_F_ROOM); A
+                                             * sends OM_ON_KEY_PICK, B goes back to the room */
 #define OM_ON_F_XBAND  2048u                /* A on the Lobby's "Classic NetLink / XBAND games": the library opens
                                              * its XBAND & NetLink folder (om_browse_open_bucket(OM_BK_XBAND)), once */
 #define OM_ON_F_ROOM   4096u                /* with PICK: a room's Change game, om_online_fill's list (browse.h
                                              * om_browse_open_fill); A on a row it takes sends OM_ON_KEY_PICK */
+#define OM_ON_F_RESORT 8192u                /* with ROOM: its rows changed (the helper's answer); the menu rebuilds
+                                             * the list, the cursor kept on its game (a tick's, once) */
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */
 #define OM_ON_KEY_PICK 0x0002u              /* press: A on a game while OM_ON_F_PICK (om_online_keep.idx, bit 1 free) */
 #define OM_ON_KEY_AUTO 0x0004u              /* press: at boot, Online settings' "Go online at start" (bit 2 free) */
+#define OM_ON_KEY_HOST (OM_ON_KEY_PICK | OM_ON_KEY_ROW)   /* press: Launch Options' Aether Online row: a room of ours
+                                             * for the game at om_online_keep.idx (online first when offline) */
 #define OM_ON_KEY_BACK (OM_ON_KEY_AUTO | OM_ON_KEY_ROW)   /* press: at boot after a room's game (ONLINE.INI ret=1):
                                              * online at once, on our room (never sent otherwise: ROW is not AUTO's) */
 

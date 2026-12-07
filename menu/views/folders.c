@@ -2199,10 +2199,11 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
     if (s_ret_link && !room && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
-                                                            * user's rule): Aether Online instead (its panel's row 0,
-                                                            * pg_open_selected: om_browse_room_only) */
+                                                            * user's rule): its panel's row 0 hosts one for it
+                                                            * (pg_open_selected: om_browse_room_only) */
         s_launch_pick = 0xFFFFu;
-        online_row(bufs, OM_ON_KEY_ROW);
+        om_online_keep.idx = row;
+        online_row(bufs, OM_ON_KEY_HOST);
         return;
     }
     /* left set: the link test disc in AetherOnlineGames (#20 lab), launched from its own Launch row, comes back online
@@ -2914,14 +2915,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             s_go_row = om_online_keep.idx;
             launch_selected(c, t, area, bufs);
         }
-        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game; a room's
-             * Change game (OM_ON_F_ROOM): ONLINE.BIN's list of it (om_online_fill) */
+        {   /* a room's game is picked here (OM_ON_F_PICK): ONLINE.BIN's list of them (om_online_fill) */
             static uint8_t pick;
             uint32_t of = om_online_flags();
-            if ((of & OM_ON_F_PICK) && !pick &&
-                ((of & OM_ON_F_ROOM) ? om_browse_open_fill(&s_b, om_online_fill)
-                                     : om_browse_reveal(&s_b, om_online_keep.idx)))
+            if ((of & OM_ON_F_PICK) && !pick && om_browse_open_fill(&s_b, om_online_fill))
                 list_changed(1);
+            else if ((of & OM_ON_F_RESORT) && pick) { om_browse_refresh(&s_b); rows_invalidate(); s_content_serial++; }
             if (!(of & OM_ON_F_PICK) && pick && om_browse_close_fill(&s_b)) list_changed(-1);
             pick = (of & OM_ON_F_PICK) != 0;
         }
@@ -3041,6 +3040,11 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 if (s_ov.dirty) pg_save();
                 s_launch_pick = s_dn ? s_dopt[s_ov.dsel] : 0xFFFFu;   /* the Disc row's choice (2026-11-27) */
                 launch_selected(c, t, area, bufs);
+                if (s_ovg.aonline) {                               /* Aether Online hosts it now: the panel is done */
+                    s_ov.kind = OM_OV_NONE;
+                    s_ov_kind_shown = kind;
+                    om_tween_to(&s_ov_slide, 0, frames(150));
+                }
                 idle_rearm();                                      /* back from a launch (or a cancel) */
                 pm = ph_now();                                     /* a launch blocks by design: not charged */
                 f &= ~OM_OV_LAUNCH;
@@ -3075,12 +3079,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (a & ACT(OM_ACT_PGUP)) om_browse_page(&s_b, -1);   /* through the map */
             if (a & ACT(OM_ACT_PGDN)) om_browse_page(&s_b, 1);
             if (s_b.cur != cur0) om_sfx(held_n > OM_PAD_REPEAT_DELAY ? OM_SFX_SCROLL_HELD : OM_SFX_SCROLL);
-            if ((a & ACT(OM_ACT_BACK)) && (om_online_flags() & OM_ON_F_PICK))   /* the picker: back to Online's Rooms */
+            if ((a & ACT(OM_ACT_BACK)) && (om_online_flags() & OM_ON_F_PICK))   /* the picker: back to the room */
                 online_sfx(om_online_press(PER_DGT_TB, 0));
             else if ((a & ACT(OM_ACT_BACK)) && om_browse_back(&s_b)) { list_changed(-1); om_sfx(OM_SFX_BACK); }
             if (a & ACT(OM_ACT_OK)) {
                 int r = om_browse_enter(&s_b);
-                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game, or the room's: this one */
+                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* the room's game: this one */
                     om_online_keep.idx = om_browse_selected(&s_b)->idx;
                     online_sfx(om_online_press(OM_ON_KEY_PICK, 0));
                 } else if (r == 4) {                                   /* Change game: not everyone has it (ONLINE.BIN

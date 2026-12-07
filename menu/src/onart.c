@@ -59,12 +59,12 @@ void om_onart_pick(const om_onart *a, int r, uint16_t *want, uint16_t near[2])
     near[1] = in ? om_onart_row(a, r + 1) : 0u;
 }
 
-void om_onart_cover(const om_onart *a, const om_onui *u, uint16_t room, uint16_t win, uint16_t *want, uint16_t near[2])
+void om_onart_cover(const om_onart *a, const om_onui *u, uint16_t room, uint16_t *want, uint16_t near[2])
 {
     uint16_t e = 0xFFFFu;
     near[0] = near[1] = 0;
     if (u->dl != OM_DL_NONE && u->dl != OM_DL_HELP) e = 0xFFFFu;   /* a dialog alone on the body */
-    else if (u->sc == OM_SC_LOBBY || u->sc == OM_SC_ROOMS) { om_onart_pick(a, (int)u->sel - 1, want, near); return; }
-    else e = u->sc == OM_SC_ROOM ? room : u->sc == OM_SC_ROOM_SETTINGS ? win : 0xFFFFu;
+    else if (u->sc == OM_SC_LOBBY) { om_onart_pick(a, (int)u->sel - 1, want, near); return; }
+    else e = u->sc == OM_SC_ROOM ? room : 0xFFFFu;
     *want = (uint16_t)(e == 0xFFFFu ? 0u : e + 1u);
 }
