@@ -2198,6 +2198,8 @@ const om_icon *om_act_badge(uint8_t act)
     return btn < OM_BTN_COUNT ? k[btn] : &om_icon_badge_a;
 }
 
+char om_act_letter(uint8_t act) { return om_btn_letter(s_ps.set.pad.btn[act]); }
+
 static OM_COLD void pad_map_changed(void)
 {   /* the footer badges, the overlay hints, the auto-repeat (paging) and the launch hold-back follow the map */
     int i;
@@ -2635,23 +2637,16 @@ static OM_COLD void setup_run(om_card *c, const om_card_bufs *bufs)
  * repeat), waits 5 s counted in vblanks, and names the action a clash moved */
 static OM_COLD int settings_key(uint16_t k, Uint16 p)
 {
-    uint8_t bind0 = s_ov.bind, b;
-    Uint16 fresh = (Uint16)(p & ~om_pad_repeated());
-    int f;
-    for (b = 0; s_ov.page == OM_OVP_CONTROLS && b < OM_BTN_COUNT; b++)
-        if (fresh & k_btn_mask[b]) { k |= OM_K_BTN(b); break; }
-    f = om_overlay_key(&s_ov, k, &s_ps.set);
-    if (s_ov.bind) {
-        uint32_t vb = om_v2_vblanks();
-        if (bind0) f |= om_overlay_bind_wait(&s_ov, (uint16_t)(vb - s_bind_vb), s_fps == 5000u ? 250 : 300);
-        s_bind_vb = vb;
-    }
+    uint8_t bind0 = s_ov.bind;
+    int f = om_overlay_key(&s_ov, (uint16_t)(k | om_overlay_bind_btn(&s_ov, p, om_pad_repeated(), k_btn_mask)),
+                           &s_ps.set);
+    if (s_ov.bind) f |= om_overlay_bind_tick(&s_ov, bind0, om_v2_vblanks(), &s_bind_vb, s_fps == 5000u);
     if (f & OM_OV_MOVED) {
         char m[24], *o = m;
         const char *l = om_act_label(s_ov.moved);
         while (*l) *o++ = *l++;
         strcpy(o, " moved to ?");
-        o[10] = om_btn_letter(s_ps.set.pad.btn[s_ov.moved]);
+        o[10] = om_act_letter(s_ov.moved);
         om_folders_status(m);
     }
     return f;

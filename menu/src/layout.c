@@ -146,7 +146,8 @@ void om_ovhint_text(char *out, uint8_t which, const om_remap *m)
 {   /* '\1' = the mapped OK, '\2' = Back, '\3' = Filter; every other byte as is */
     static const char *const k_tpl[OM_OVHINT_N] = { "L/R or \1: change", "\xC2\xB7 \2/Start: close, save",
                                                     "L/R move \xC2\xB7 \1 toggle", "\xC2\xB7 \3/\2: close, apply",
-                                                    "\1/\xE2\x80\xBA set", "\xC2\xB7 \2 back \xC2\xB7 ST close" };
+                                                    "\1/\xE2\x80\xBA set", "\xC2\xB7 \2 back \xC2\xB7 ST close",
+                                                    "Press a button", "\xC2\xB7 ST cancel" };
     static const uint8_t k_act[4] = { 0, OM_ACT_OK, OM_ACT_BACK, OM_ACT_FILTER };
     const char *t = k_tpl[which < OM_OVHINT_N ? which : 0];
     uint32_t o = 0;

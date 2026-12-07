@@ -63,6 +63,10 @@ void om_overlay_open(om_overlay *o, uint8_t kind, uint16_t theme, uint16_t nthem
 int om_overlay_key(om_overlay *o, uint16_t keys, om_settings *s);
 /* each frame a Controls row waits: vbl vblanks have passed; at limit the wait ends (OM_OV_UNBIND) */
 int om_overlay_bind_wait(om_overlay *o, uint16_t vbl, uint16_t limit);
+/* the view's half of a Controls wait: the binding key (OM_K_BTN) of this frame's first fresh A B C X Y Z L R, never a
+ * repeat; and each frame's clock, vblanks since *vb_last counted only when the row was already waiting (5 s) */
+uint16_t om_overlay_bind_btn(const om_overlay *o, uint16_t pressed, uint16_t repeated, const uint16_t mask[OM_BTN_COUNT]);
+int om_overlay_bind_tick(om_overlay *o, int was_waiting, uint32_t vb, uint32_t *vb_last, int is_pal);
 /* the game panel edits the om_pergame the caller holds, and only on an explicit Left / Right / A (never on
  * a cursor move: Kai's cursor bug). B or Start closes it: OM_OV_CLOSED, plus OM_OV_PGSAVE when anything changed.
  * Reset to defaults asks twice (rcur = armed; any move disarms); the second A clears g->id[0] (delete the section) and

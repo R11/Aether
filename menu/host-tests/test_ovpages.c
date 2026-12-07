@@ -214,6 +214,36 @@ int main(void)
     CHECK_INT(om_overlay_bind_wait(&o, 149, 300), 0); CHECK_INT(o.bind, 1);
     CHECK_INT(om_overlay_bind_wait(&o, 1, 300), OM_OV_UNBIND); CHECK_INT(o.bind, 0);
     CHECK_INT(om_overlay_bind_wait(&o, 400, 300), 0);                    /* not waiting: nothing */
+    {   /* the view's half (folders.c settings_key): which press binds, and the wait's vblank clock */
+        static const uint16_t mk[OM_BTN_COUNT] = { 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800 };
+        uint32_t last = 7777, vb;
+        int n;
+        CHECK_INT(om_overlay_bind_btn(&o, 0x80 | 0x10, 0, mk), OM_K_BTN(OM_BTN_A));   /* the first, in A..R order */
+        CHECK_INT(om_overlay_bind_btn(&o, 0x80, 0x80, mk), 0);                     /* a held repeat never binds */
+        CHECK_INT(om_overlay_bind_btn(&o, 0x80 | 0x100, 0x80, mk), OM_K_BTN(OM_BTN_Y));
+        CHECK_INT(om_overlay_bind_btn(&o, 0x800, 0, mk), OM_K_BTN(OM_BTN_R));
+        CHECK_INT(om_overlay_bind_btn(&o, 0x0F, 0, mk), 0);                         /* Start, D-pad: not mappable */
+        o.page = OM_OVP_MAIN;
+        CHECK_INT(om_overlay_bind_btn(&o, 0x10, 0, mk), 0);                         /* only on the Controls page */
+        o.page = OM_OVP_CONTROLS;
+        CHECK_INT(om_overlay_bind_tick(&o, 0, 100, &last, 0), 0);                   /* not waiting: no clock */
+        CHECK_INT(last, 7777);
+        for (n = 0; n < 2; n++) {                                                   /* NTSC 300 vblanks, PAL 250 */
+            int lim = n ? 250 : 300, k;
+            CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);
+            vb = 0xFFFFFF00u;                                                       /* across the counter's wrap */
+            CHECK_INT(om_overlay_bind_tick(&o, 0, vb, &last, n), 0);               /* the wait's first frame */
+            CHECK_INT(o.bindt, 0); CHECK_INT(last, vb);
+            for (k = 1; k < lim; k++) CHECK_INT(om_overlay_bind_tick(&o, 1, ++vb, &last, n), 0);
+            CHECK_INT(o.bind, 1);
+            CHECK_INT(om_overlay_bind_tick(&o, 1, ++vb, &last, n), OM_OV_UNBIND);
+            CHECK_INT(o.bind, 0);
+        }
+        CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                                    /* a stale clock is not charged */
+        CHECK_INT(om_overlay_bind_tick(&o, 0, last + 5000, &last, 0), 0);
+        CHECK_INT(o.bind, 1); CHECK_INT(o.bindt, 0);
+        CHECK_INT(press(&o, OM_K_START, &s), OM_OV_UNBIND);
+    }
     CHECK_INT(press(&o, OM_K_BTN(OM_BTN_X), &s), 0);
     CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
     CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* a fresh wait counts from zero */

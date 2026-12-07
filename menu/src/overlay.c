@@ -87,6 +87,24 @@ int om_overlay_bind_wait(om_overlay *o, uint16_t vbl, uint16_t limit)
     return o->bindt >= limit ? unbind(o) : 0;
 }
 
+uint16_t om_overlay_bind_btn(const om_overlay *o, uint16_t pressed, uint16_t repeated, const uint16_t mask[OM_BTN_COUNT])
+{
+    uint16_t fresh = (uint16_t)(pressed & ~repeated);
+    uint8_t b;
+    for (b = 0; o->page == OM_OVP_CONTROLS && b < OM_BTN_COUNT; b++)
+        if (fresh & mask[b]) return OM_K_BTN(b);
+    return 0;
+}
+
+int om_overlay_bind_tick(om_overlay *o, int was_waiting, uint32_t vb, uint32_t *vb_last, int is_pal)
+{
+    int f = 0;
+    if (!o->bind) return 0;
+    if (was_waiting) f = om_overlay_bind_wait(o, (uint16_t)(vb - *vb_last), is_pal ? 250 : 300);
+    *vb_last = vb;
+    return f;
+}
+
 static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
 {
     int step = (k & OM_K_RIGHT) ? 1 : (k & OM_K_LEFT) ? -1 : 0;

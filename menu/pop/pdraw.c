@@ -199,9 +199,9 @@ static void header(const om_pop_state *g, const char *label, const char *title, 
 }
 
 
-/* OK, Back: key - 1 is its action; X Y Z: key is the action whose default button it is */
+/* OK, Back: key - 1 is its action; X Y Z, Page up/down: key is the action */
 typedef char pdk_acts[(int)OM_PDK_BACK - 1 == (int)OM_ACT_BACK && (int)OM_PDK_X == (int)OM_ACT_FAV &&
-                      (int)OM_PDK_Z == (int)OM_ACT_FILTER ? 1 : -1];
+                      (int)OM_PDK_Z == (int)OM_ACT_FILTER && (int)OM_PDK_PGDN == (int)OM_ACT_PGDN ? 1 : -1];
 static const om_icon *badge(uint8_t key)
 {
     return key ? om_act_badge(key <= OM_PDK_BACK ? (uint8_t)(key - 1) : key) : 0;
@@ -218,7 +218,7 @@ static void footer(int which, uint16_t vis)
         const om_pd_hint *h = i < nl ? &ft->left[i] : &ft->right;
         const om_icon *ic = badge(h->key);
         om_ut *b = &s_badge[k], *l = &s_foot[k];
-        om_ut_text(l, OM_FACE_SMALL, h->label, 0);
+        if (h->label[0]) om_ut_text(l, OM_FACE_SMALL, h->label, 0);
         if (ic) {
             if (b->key != (uint32_t)(uintptr_t)ic) { b->h = ic->h; om_ut_icon(b, ic); b->key = (uint32_t)(uintptr_t)ic; }
             om_ut_badge_colors(b, bg, mix(bg, S.txt, 210), bg);
@@ -229,6 +229,7 @@ static void footer(int which, uint16_t vis)
             x = rx;
         }
         if (ic) { om_ut_draw(b, x, f->y0 + 2, 0, Z_PTXT); x += b->w + 3; }
+        if (!h->label[0]) continue;
         om_ut_colors(l, S.row, bg, vis);
         om_ut_draw_base(l, x, base, 0, Z_PTXT);
         x += l->w + 9;
@@ -311,6 +312,13 @@ static void divider(const om_pbox *side_box)
     quad(side_box->x0 - 3, side_box->y0, side_box->x0 - 3, side_box->y1, mix(S.ov_eff, S.txt, 40), Z_PBAR);
 }
 
+static const char *keys(const char *tpl)
+{   /* one at a time: the buffer is shared */
+    static char b[48];
+    om_pd_keys(b, sizeof b, tpl);
+    return b;
+}
+
 /* --- Cheats ---------------------------------------------------------------------------------------------------- */
 static const char *ced_msg(const om_ced *e)
 {
@@ -320,7 +328,7 @@ static const char *ced_msg(const om_ced *e)
     case OM_CEM_READONLY: return "CHEATS.PAK does not read: fix it on a PC";
     case OM_CEM_KAI:      return "A built-in cheat: its codes are read only";
     case OM_CEM_FILEFULL: return "Full: 128 cheats, 512 codes a game";
-    case OM_CEM_ASK:      return "Press Z again to delete";
+    case OM_CEM_ASK:      return keys("Press \3 again to delete");
     case OM_CEM_NAME:     return "Type a name first";
     case OM_CEM_LABEL:    return "A heading, not a cheat";
     case OM_CEM_LAST:     return "A cheat needs one code: delete the cheat";
@@ -529,7 +537,7 @@ static void name_page(om_pop_state *g, uint16_t vis)
     divider(sd.b);
     side_line(&sd, e->is_new ? "NEW CHEAT" : "RENAME", S.acc2, 1);
     side_wrap(&sd, "Up/Down change the letter, Left/Right move.", S.dim);
-    side_wrap(&sd, e->is_new ? "A goes on to its first code." : "A keeps the name.", S.dim);
+    side_wrap(&sd, keys(e->is_new ? "\1 goes on to its first code." : "\1 keeps the name."), S.dim);
 }
 
 static void code_page(om_pop_state *g, uint16_t vis)
@@ -585,7 +593,7 @@ static void draw_cheats(om_pop_state *g, uint16_t vis, uint32_t frame)
     default:          cheat_list(g, vis); cheat_side(g, vis); break;
     }
     if (g->saving) message("Saving CHEATS.PAK - keep the power on", S.gold, vis);
-    else if (g->msg[0]) message(g->save_failed ? "Not saved \xC2\xB7 B again leaves without saving" : g->msg,
+    else if (g->msg[0]) message(g->save_failed ? keys("Not saved \xC2\xB7 \2 again leaves without saving") : g->msg,
                                 g->save_failed ? S.err : S.txt, vis);
     else if (e->msg != OM_CEM_NONE) message(ced_msg(e), e->msg == OM_CEM_ASK ? S.gold : S.err, vis);
     else if (e->page == OM_CE_LIST) footer(e->dirty ? PF_CHEAT_LIST_SAVE : PF_CHEAT_LIST, vis);
