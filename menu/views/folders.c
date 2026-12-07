@@ -2050,6 +2050,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     int room = s_go_row != 0xFFFFu;                       /* the room's game (the helper's LOAD) */
     uint16_t row = room ? s_go_row : om_browse_selected(&s_b)->idx;
     static om_load_game g;
+    s_on_pend = 0;                                         /* g is refilled below: a parked launch's is gone */
     if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
     if (s_ret_link && !room && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the

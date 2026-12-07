@@ -60,9 +60,8 @@ void om_logo_footer(const uint8_t *file, uint32_t len)
     volatile Uint16 *f = (volatile Uint16 *)(OM_CT(OM_VDP1_VRAM) + OM_VRAM_FOOTLOGO);
     const uint8_t *px = om_biglogo_foot(file, len);
     uint32_t i;
-    if (px)
-        for (i = 0; i < OM_FOOTLOGO_W * OM_FOOTLOGO_H; i++)   /* byte-wise reads, 16-bit writes (HWF-23) */
-            f[i] = om_be16(px + 2u * i);
+    for (i = 0; i < OM_FOOTLOGO_W * OM_FOOTLOGO_H; i++)       /* byte-wise reads, 16-bit writes (HWF-23); none: */
+        f[i] = px ? om_be16(px + 2u * i) : 0u;                /* transparent, never the VRAM left there */
 }
 
 int om_logo_init(void)

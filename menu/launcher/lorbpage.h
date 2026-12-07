@@ -8,4 +8,6 @@
 uint16_t om_orbp_bg(int compact);
 /* the logo blended over bg into NBG0's hidden columns and halved into the stash, with three faces and the CRC; 0 = done */
 int om_orbp_stash(uint16_t bg);
+/* the loading footer's logo in BIGLOGO.BIN's data region (OM_BIGLOGO_FOOT B, big-endian RGB555), NULL: none */
+const uint8_t *om_orbp_footlogo(void);
 #endif

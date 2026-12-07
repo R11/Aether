@@ -6,6 +6,7 @@
 #include "lgap.h"
 #include "lgread.h"
 #include "loadbg.h"
+#include "lorbpage.h"
 #include "om_fmt.h"
 #include "omlayout.h"
 #include "satiator.h"
@@ -620,15 +621,14 @@ void om_lg_cover(int dim, int compact)
         VRAM16[y0 * 512 + x0 + x] = om_lg_mix(VRAM16[y0 * 512 + x0 + x], c555(0x9AA6B8), 90);
 }
 
-__asm__(".section .lui.logo,\"a\"\n.align 2\n_s_logo: .incbin \"menu/app/assets/footlogo.bin\"\n_s_logo_end:\n.text\n");
-extern const uint8_t s_logo[], s_logo_end[];
 void om_lg_brand(void)
-{   /* the footer: its 22x15 logo (24 wide), then the product name (the Aether rename: one word, the text colour) */
+{   /* the footer: its 22x15 logo (24 wide; lorbpage.c's BIGLOGO.BIN copy), then the product name */
+    const uint8_t *px = om_orbp_footlogo();
     int x, y;
-    if (s_logo_end - s_logo == 24 * 15 * 2)
+    if (px)
         for (y = 0; y < 15; y++)
             for (x = 0; x < 24; x++) {
-                uint16_t c = om_be16(s_logo + 2u * (uint32_t)(y * 24 + x));
+                uint16_t c = om_be16(px + 2u * (uint32_t)(y * 24 + x));
                 if (c & 0x8000u) VRAM16[(200 + y) * 512 + 16 + x] = c;
             }
     (void)om_lg_text(OM_LGF_LABEL, 42, 211, 0, "AETHER", om_lg_c.txt, 0, 0);
