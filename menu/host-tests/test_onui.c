@@ -320,10 +320,12 @@ static void editor(void)
     presses(&u, OM_PK_B, 12); CHECK_STR(u.edit, ""); CHECK_INT(u.sc, OM_SC_NAME);
     om_onui_press(&u, OM_PK_B);                                    /* B on an empty name: cancel, the call hung up */
     CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF); act_is(&u, OM_LA_DISCONNECT, 0, 0);
-    om_onui_init(&u, "");                                         /* C cancels with a name typed too */
+    om_onui_init(&u, "");                                         /* X cancels with a name typed too; C does nothing */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_C);
+    om_onui_press(&u, OM_PK_A); memset(&u.act, 0, sizeof u.act); om_onui_press(&u, OM_PK_C);
+    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "A"); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_X);
     CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF);
     om_onui_init(&u, "GARY");                                     /* a failed step: A tries again */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
@@ -565,7 +567,7 @@ static void screens(void)
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);       /* GARYA, Done */
     CHECK_STR(u.me, "GARYA"); act_is(&u, OM_LA_NAME, 0, 0);
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 1); CHECK_INT(u.sess.st, OM_SS_ONLINE);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_C);   /* C: back, still online */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_X);   /* X: back, still online */
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.act.kind, OM_LA_NONE);
     CHECK_STR(u.me, "GARYA");
     om_onui_press(&u, OM_PK_A); presses(&u, OM_PK_B, 6);           /* B to empty, then once more: back too */

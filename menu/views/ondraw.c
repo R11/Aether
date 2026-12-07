@@ -305,6 +305,47 @@ static int key_x(const char *row, int c)
     memcpy(p, row, (size_t)c); p[c] = 0;
     return c ? 68 + om_uf_width_tracked(&om_face_small, p, KEY_TR) + KEY_TR / 8 : 68;
 }
+/* the name field: a sprite a letter from glyphs uploaded once, never a texture rewritten while VDP1 may draw it */
+static uint16_t s_gofs[OM_KEY_LT + 1];                  /* each key's glyph texture (then '-'), VRAM offset / 8 */
+static uint8_t s_gok;
+static om_ut s_glut;
+static void name_glyphs(void)
+{
+    uint32_t at = OM_VRAM_NAMEG_A, end = OM_VRAM_NAMEG_A_END;
+    uint8_t px[16 / 2 * 18];
+    unsigned i;
+    for (i = 0; i <= OM_KEY_LT; i++) {
+        const om_glyph *g = &om_face_title.g[(i < OM_KEY_LT ? om_onui_keys[i] : '-') - 0x20];
+        unsigned w8 = (g->w + 7u) & ~7u, sw = (g->w + 1u) >> 1, r, n = w8 / 2u * g->h;
+        if (at + n > end) { at = OM_VRAM_NAMEG_B; end = OM_VRAM_NAMEG_B_END; }
+        memset(px, 0, sizeof px);
+        for (r = 0; r < g->h; r++) memcpy(px + r * (w8 / 2u), om_face_title.bits + g->off + r * sw, sw);
+        om_v1_write_bytes(at, px, n);
+        s_gofs[i] = (uint16_t)(at >> 3);
+        at += (n + 7u) & ~7u;
+    }
+    s_glut.lut = OM_VRAM_NAMEG_LUT;
+    s_glut.lut_ok = 0;
+    s_gok = 1;
+}
+static void name_field(const char *s, int x, int base, uint16_t bg)
+{   /* as om_uf_draw_tracked at track 16 (the cursor's x is measured the same way) */
+    int pen8 = 0, i;
+    if (!s_gok) name_glyphs();
+    om_ut_colors(&s_glut, c[C_TXT], bg, s_vis);
+    for (i = 0; s[i]; i++) {                             /* a name set elsewhere (RF-EMU) keeps its place: a letter
+                                                         * with no glyph here is a blank of its width */
+        const char *k = strchr(om_onui_keys, s[i]);
+        int j = k ? (int)(k - om_onui_keys) : s[i] == '-' ? OM_KEY_LT : -1;
+        const om_glyph *g;
+        if (s[i] < 0x20 || s[i] > 0x7E) continue;
+        g = &om_face_title.g[s[i] - 0x20];
+        if (i) pen8 += 16;
+        if (j >= 0 && g->w) om_v1_sprite(x + ((pen8 + 4) >> 3) + g->xoff, base + g->yoff, (uint32_t)s_gofs[j] << 3,
+                               (g->w + 7) & ~7, g->h, OM_VRAM_NAMEG_LUT, 0, ZZ(ZO_TXT));
+        pen8 += g->adv8;
+    }
+}
 static void naming(const om_onui *u)
 {
     static const char *const k_cap[4] = { "<", ">", "Delete", "Done" };
@@ -315,12 +356,7 @@ static void naming(const om_onui *u)
     crumb(ren ? "Settings " ARR " Online" : "Online" DOT "first time", 0);
     if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
     box(50, 64, 270, 87, nb, c[C_ACC2]);
-    if (s_next[K_T] < NT) {
-        om_ut *t = &s_t[s_next[K_T]++];
-        om_ut_text_tracked(t, OM_FACE_TITLE, u->edit, 16);
-        om_ut_colors(t, c[C_TXT], nb, s_vis);
-        om_ut_draw_base(t, 57, 82, 0, ZZ(ZO_TXT));
-    }
+    name_field(u->edit, 57, 82, nb);
     memcpy(p, u->edit, u->cur); p[u->cur] = 0;
     x = 57 + om_uf_width_tracked(&om_face_title, p, 16);
     rect(x, 68, x + 1, 84, c[C_ACC2], ZO_DECO);
@@ -1071,6 +1107,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
             for (i = 0; i < k_n[k]; i++) { k_cls[k][i].key = 0; k_cls[k][i].lut_ok = 0; }
         for (i = 0; i < 7; i++) { s_bico[i] = 0; s_bdg[i].lut_ok = 0; }
         for (i = 0; i < 11; i++) { s_dg[i].key = 0; s_dg[i].lut_ok = 0; }
+        s_gok = 0;                                     /* the name glyphs and their LUT again */
         bands();
     }
     s_last = frame;

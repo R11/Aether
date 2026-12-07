@@ -235,7 +235,7 @@ static void press_name(om_onui *u, uint16_t pk)
 {
     uint8_t n = (uint8_t)strlen(u->edit), k = u->key;
     if (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)) { key_move(u, pk); return; }
-    if (pk & OM_PK_C) { name_cancel(u); return; }
+    if (pk & OM_PK_X) { name_cancel(u); return; }         /* X, not C: C is often confirm */
     if ((pk & OM_PK_B) && !n) { name_cancel(u); return; }
     if (pk & OM_PK_B) k = OM_KEY_DEL;                      /* the letter before the cursor */
     else if (pk & OM_PK_ST) k = OM_KEY_DONE;
