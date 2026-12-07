@@ -22,6 +22,8 @@ extern const uint8_t s_blg[], s_blg_end[];
 #define ST_LOGO  16u
 #define ST_FACE  (ST_LOGO + 76u * 50u * 2u)
 
+const uint8_t *om_orbp_footlogo(void) { return om_biglogo_foot(s_blg, (uint32_t)(s_blg_end - s_blg)); }
+
 static uint16_t s_bg;
 static uint16_t backdrop(void *ctx, int x, int y) { (void)ctx; (void)x; (void)y; return s_bg; }
 

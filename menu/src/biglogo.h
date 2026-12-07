@@ -10,6 +10,7 @@
 #define OM_BIGLOGO_W 152u
 #define OM_BIGLOGO_H 101u
 #define OM_BIGLOGO_MAGIC "OMSATBLG"
+#define OM_BIGLOGO_FOOT  720u      /* the data region: the loading footer's logo, OM_FOOTLOGO_W x H big-endian RGB555 */
 
 /* BIGLOGO.BIN in file[0, len): the common header (magic, version, CRC-32 of the table, the table inside the file) and
  * an entry count of 1; *tbl / *tlen = the table (the v2 logo: u16 w, h, n, ops length, n palette words, n alpha bytes
@@ -20,4 +21,6 @@ int om_biglogo_open(const uint8_t *file, uint32_t len, const uint8_t **tbl, uint
  * whose size is not 152 x 101, whose n is 0 or above 255, or whose ops run past it. 0, or OM_BA_E_* / OM_E_*. */
 int om_biglogo_blend(const uint8_t *tbl, uint32_t tlen, uint8_t *scratch, uint32_t slen, int sx, int sy,
                      om_backdrop_fn bg, void *ctx, volatile uint16_t *out);
+/* The footer logo in the file's data region (not covered by the table CRC), or NULL if it is not OM_BIGLOGO_FOOT B. */
+const uint8_t *om_biglogo_foot(const uint8_t *file, uint32_t len);
 #endif

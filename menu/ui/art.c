@@ -72,7 +72,7 @@ static void vram16(uint32_t off, const uint16_t *src, uint32_t words)
         d[i] = src[i];
 }
 
-int om_art_init(void)
+__attribute__((cold, noinline, optimize("Os"))) int om_art_init(void)
 {
     uint16_t lut[16];
     uint32_t i, v;

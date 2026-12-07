@@ -24,7 +24,24 @@ int main(void)
     CHECK_INT(OM_LW_BIGLOGO + OM_LW_BIGLOGO_MAX, OM_LW_STAGE);        /* the carve ends where the stage begins */
     CHECK_INT(OM_LW_ARTTAB + OM_LW_ARTTAB_MAX, OM_LW_BIGLOGO);        /* and starts where the ART.PAK table ends */
     CHECK_INT(om_biglogo_open(file, flen, &tbl, &tlen), OM_OK);
-    CHECK(tbl == file + 64 && tlen == flen - 64);
+    CHECK(tbl == file + 64 && tlen == flen - 64 - OM_BIGLOGO_FOOT);
+    {   /* the data region: footlogo.bin byte for byte; refused when the magic, the size or the file length is wrong */
+        uint32_t llen;
+        uint8_t *foot = th_load("../app/assets/footlogo.bin", &llen);
+        CHECK_INT(llen, OM_BIGLOGO_FOOT);
+        const uint8_t *fp = om_biglogo_foot(file, flen);
+        CHECK(fp == file + flen - OM_BIGLOGO_FOOT);
+        CHECK(fp && memcmp(fp, foot, OM_BIGLOGO_FOOT) == 0);
+        CHECK(om_biglogo_foot(file, flen - 1) == NULL);
+        CHECK(om_biglogo_foot(NULL, 0) == NULL && om_biglogo_foot(file, 40) == NULL);
+        file[0x1F] ^= 1;
+        CHECK(om_biglogo_foot(file, flen) == NULL);
+        file[0x1F] ^= 1;
+        file[2] ^= 1;
+        CHECK(om_biglogo_foot(file, flen) == NULL);
+        file[2] ^= 1;
+        free(foot);
+    }
     /* decode + blend over black: the CRC both test suites pin */
     memset(scratch, 0x5A, sizeof scratch);
     CHECK_INT(om_biglogo_blend(tbl, tlen, scratch, sizeof scratch, 0, 0, NULL, NULL, out), 0);

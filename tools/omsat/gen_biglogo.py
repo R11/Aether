@@ -18,6 +18,10 @@ Layout v2 (big-endian):
     the codec-2 ops (ops length bytes), then zero padding to a multiple of 4
 Index 0 is transparent: the RGB-mode transparent code 0x0000 (SPdis clear, HWF-02).
 
+The file's data region (after the table, outside its CRC) carries footlogo.bin (gen_logo.py) byte for byte: the
+loading screen's footer logo, read with the big logo at boot (menu/src/biglogo.c om_biglogo_foot). Rerun this after
+gen_logo.py.
+
 indexed / v1_pixels keep the pre-Task 7 rule (1-bit, alpha >= 128, 128 median-cut colors, the original
 saturn_logo.png) for the review sheet's "old" row and the gate's own test.
 
@@ -42,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "assets" / "logo" / "aether_big_master.png"     # the Aether rename, 2026-11-25
 ORIGINAL = ROOT / "assets" / "logo" / "saturn_logo.png"     # the pre-Task 7 rule (indexed, v1_pixels) reads this
 OUT = ROOT / "menu" / "app" / "assets" / "BIGLOGO.BIN"
+FOOT = ROOT / "menu" / "app" / "assets" / "footlogo.bin"   # gen_logo.py FOOT_OUT
+FOOT_SIZE = 24 * 15 * 2                                    # menu/src/biglogo.h OM_BIGLOGO_FOOT
 MAGIC = b"OMSATBLG"
 DATE = 20261121             # fixed: the committed file must match make() whatever the day
 W, H = 152, 101             # W a multiple of 8 (HWF-06); 152:101 is the source's 217:144 within half a pixel
@@ -83,15 +89,17 @@ def body(src: Path = SRC) -> bytes:
     return out + b"\0" * (-len(out) % 4)
 
 
-def wrap(table: bytes) -> bytes:
-    """BIGLOGO.BIN = the §5.1 header (entry count 1, table = the logo, no data, no sections) + the table."""
-    h = bf.Header(magic=MAGIC, count=1, table_off=bf.HEADER_SIZE, table_size=len(table), data_off=0, data_size=0,
+def wrap(table: bytes, foot: bytes = b"") -> bytes:
+    """BIGLOGO.BIN = the §5.1 header (entry count 1, table = the logo, data = the footer logo, no sections) + the
+    table + the footer logo."""
+    h = bf.Header(magic=MAGIC, count=1, table_off=bf.HEADER_SIZE, table_size=len(table),
+                  data_off=bf.HEADER_SIZE + len(table) if foot else 0, data_size=len(foot),
                   build_date=DATE, table_crc=bf.crc32(table), sections=((0, 0),) * 3)
-    return bf.pack_header(h) + table
+    return bf.pack_header(h) + table + foot
 
 
 def make(src: Path = SRC) -> bytes:
-    return wrap(body(src))
+    return wrap(body(src), FOOT.read_bytes())
 
 
 def check_biglogo(data: bytes) -> list[str]:
@@ -105,6 +113,8 @@ def check_biglogo(data: bytes) -> list[str]:
         return [str(e)]
     if h.count != 1:
         return [f"entry count {h.count}; BIGLOGO.BIN holds one logo"]
+    if h.data_size != FOOT_SIZE:
+        return [f"data region {h.data_size} B; the footer logo is {FOOT_SIZE} B"]
     if (w, hh) != (W, H):
         return [f"logo is {w} x {hh}; the menu draws {W} x {H}"]
     at = HEAD.size + 3 * n + (n & 1)

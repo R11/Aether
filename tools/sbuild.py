@@ -104,6 +104,7 @@ COLD_OS = frozenset({
     # (a theme load), the slave's stop and the pad check (once a launch), the boot steps' timing (boot; per frame only
     # the om_boot_diag getter)
     "menu/src/bgfmt.c", "menu/src/slaveoff.c", "menu/src/padkind.c", "menu/app/boottime.c",
+    "menu/app/bootline.c",  # the diagnostics' boot animation lines: DIAG.BIN's (POP_ARCHIVE_OK), once a visit
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
@@ -643,7 +644,8 @@ POP_DUP_OK = frozenset({"_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_s
 POP_ARCHIVE_OK = frozenset({"app_cheats.o", "satiator_satiator.o", "src_bupfile.o", "src_cheatpak.o", "src_impscan.o",
                             "src_pgsplan.o", "src_savegen.o", "src_sdwrite.o", "app_setupw.o", "src_setupid.o",
                             "src_biosid.o", "src_fwver.o",    # the diagnostics' BIOS and firmware lines (const tables)
-                            "src_cheatfile.o"})   # 0.2: the Cheats popup's card file (one static path buffer)
+                            "src_cheatfile.o",    # 0.2: the Cheats popup's card file (one static path buffer)
+                            "app_bootline.o"})    # the diagnostics' boot animation lines (reads g_bootplay only)
 # the fake card's libsatiator (menu/app/fake/fakesat.c) does keep state (the card, the working folder): one copy
 POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink",
                  "_s_get_bootloader_version")
@@ -802,8 +804,8 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     check_uifont_size(out / "src_uifont_data.o")
     # placeholder.bin retired (51,200 B of HWRAM .data and VDP1 VRAM); the view vector-draws NO ART
     objs.append(embed_blob(out, APP / "assets" / "logo.bin", "om_logo"))       # Ruling M3-R12; tools/omsat/gen_logo.py
-    # the interstitial's big logo left HWRAM -- BIGLOGO.BIN on the menu disc (audio.c reads it into LWRAM)
-    objs.append(embed_blob(out, APP / "assets" / "footlogo.bin", "om_footlogo"))  # M6 Task 7; tools/omsat/gen_logo.py
+    # the interstitial's big logo and the loading footer's logo left HWRAM -- BIGLOGO.BIN on the menu disc (audio.c
+    # reads it into LWRAM)
     # the virtual root folders' tiles left HWRAM -- the card file /aether/VRTILES.BIN (card.c, LWRAM)
     if fake:
         objs.append(embed_blob(out, FAKECARD_BIN, "om_fakecard"))

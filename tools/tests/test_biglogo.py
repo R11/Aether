@@ -12,7 +12,7 @@ from omsat import binfmt as bf, check
 from PIL import Image
 
 from omsat import gen_biglogo, logoclean
-from omsat.gen_biglogo import COLORS, H, HEAD, MAGIC, OUT, W, body, check_biglogo, expand, make
+from omsat.gen_biglogo import COLORS, FOOT, FOOT_SIZE, H, HEAD, MAGIC, OUT, W, body, check_biglogo, expand, make
 
 BACKS = (0, logoclean._rgb555(logoclean.THEMES["saturn"][1]))      # black; the saturn theme's darkest blue
 
@@ -33,8 +33,10 @@ def test_committed_biglogo_matches_png():
     f = Path(OUT).read_bytes()
     assert f == make()
     h = bf.validate_common(f, MAGIC)                     # the common header, then the table
-    assert (h.count, h.table_off, h.table_size, h.data_size) == (1, 64, len(f) - 64, 0)
-    data = f[64:]
+    assert (h.count, h.table_off, h.table_size) == (1, 64, len(f) - 64 - FOOT_SIZE)
+    assert (h.data_off, h.data_size) == (len(f) - FOOT_SIZE, FOOT_SIZE)   # the footer logo, byte for byte
+    assert f[h.data_off:] == FOOT.read_bytes()
+    data = f[64:h.data_off]
     assert data == body()
     w, h, n, olen = HEAD.unpack_from(data)
     assert (w, h) == (W, H) and W % 8 == 0
@@ -52,7 +54,7 @@ def test_committed_biglogo_matches_png():
 def test_committed_biglogo_has_soft_edges_and_no_light_fringe():
     """the edge alpha uses more than 2 levels, and over black or the darkest blue no edge pixel is lighter
     than the opaque interior within 3 px by more than 8 luma."""
-    px = gen_biglogo.decode(Path(OUT).read_bytes()[64:])
+    px = gen_biglogo.decode(Path(OUT).read_bytes()[64:-FOOT_SIZE])
     assert len({a for _c, a in px}) > 2
     for back in BACKS:
         bad, checked, _ = logoclean.fringe_violations(px, W, H, back)
@@ -65,10 +67,12 @@ def test_check_biglogo_and_its_mutations():
     assert check_biglogo(f) == [] and check.check_bytes(f) == []
     bad = bytearray(f); bad[64 + 100] ^= 1
     assert any("CRC" in e for e in check_biglogo(bytes(bad)))
-    t = bytearray(f[64:]); t[1] ^= 1                    # width 152 -> 153
-    assert check_biglogo(gen_biglogo.wrap(bytes(t)))
-    t = bytearray(f[64:]); struct.pack_into(">H", t, 6, len(t))   # ops length past the table
-    assert check_biglogo(gen_biglogo.wrap(bytes(t)))
+    foot = FOOT.read_bytes()
+    t = bytearray(f[64:-FOOT_SIZE]); t[1] ^= 1          # width 152 -> 153
+    assert check_biglogo(gen_biglogo.wrap(bytes(t), foot))
+    t = bytearray(f[64:-FOOT_SIZE]); struct.pack_into(">H", t, 6, len(t))   # ops length past the table
+    assert check_biglogo(gen_biglogo.wrap(bytes(t), foot))
+    assert check_biglogo(gen_biglogo.wrap(f[64:-FOOT_SIZE])) == [f"data region 0 B; the footer logo is {FOOT_SIZE} B"]
     assert check.limit_errors(f) == []
     assert check.limit_errors(f + b"\0" * (check.BLG_MAX_FILE - len(f) + 1))
 
@@ -76,7 +80,7 @@ def test_check_biglogo_and_its_mutations():
 def test_blend_over_black_crc_matches_the_c_host_test():
     """The menu's decode + blend over black (menu/src/biglogo.c, host test test_biglogo.c) must give exactly what the
     blend rule gives here (gen_biglogo.shown_pixels): one CRC-32 over the big-endian words, pinned in both files."""
-    words = gen_biglogo.shown_pixels(Path(OUT).read_bytes()[64:], 0)
+    words = gen_biglogo.shown_pixels(Path(OUT).read_bytes()[64:-FOOT_SIZE], 0)
     crc = bf.crc32(struct.pack(f">{len(words)}H", *words))
     src = (Path(OUT).parents[2] / "host-tests" / "test_biglogo.c").read_text()
     pinned = int(re.search(r"#define BLACK_CRC\s+0x([0-9A-Fa-f]{8})u", src).group(1), 16)
