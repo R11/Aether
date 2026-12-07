@@ -1,6 +1,4 @@
-/* menu/launcher/chedit.h -- the cheat editor (M6 Task 28, ruling C-EDIT: it runs in LAUNCHER.BIN, whose LWRAM has
- * room for the whole CHEATS.PAK; the menu, 1.3 KB above its HWRAM floor, only hands off). Launch Options > Cheats
- * hands off with OM_HO_CHEATS; lcheat.c draws this model on the launcher's text screen and saves.
+/* menu/launcher/chedit.h -- the cheat editor's model, run by the Cheats popup (POPUP.BIN, pop/pcheat.c, pdraw.c).
  *
  * The model (pure, host-tested by test_chedit.c), on one game's record (cheatpak.h om_ch_file):
  *  - LIST: one row per cheat, its name and On / Off. Only an explicit A changes `on` (Kai's cursor bug designed out).
@@ -49,7 +47,7 @@ enum { OM_CEM_NONE, OM_CEM_FULL, OM_CEM_BAD, OM_CEM_READONLY, OM_CEM_KAI, OM_CEM
 typedef struct {
     om_ch_file *f;
     uint8_t page, ro, dirty, armed, msg, why, field, is_new, npos;
-    uint8_t vpage;                 /* the view's rows (the triggers' page in the checklist); 0: OM_CE_VIS */
+    uint8_t vpage;                 /* the view's rows: top / ctop's window and a page's step; 0: OM_CE_VIS */
     uint16_t row, top, crow, ctop, cheat, code, cap;
     uint32_t addr; uint16_t val; uint8_t cmd;
     char name[OM_CH_MAX_NAME + 1];
@@ -77,4 +75,5 @@ void om_ced_vars_head(const om_ced *e, char *head, uint32_t hcap, char *corner, 
 void om_ced_code_text(const om_ced *e, char out[18]);
 extern const uint8_t om_ced_types[4];   /* 0x00, 0x01, 0x03, 0x0D */
 
+void om_ced_put_u(char **o, uint32_t v);
 #endif

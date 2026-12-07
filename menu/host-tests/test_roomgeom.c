@@ -30,7 +30,7 @@ static void add(int x0, int y0, int x1, int y1, int z, int txt)
 /* each rasterised string this frame: its text and whether all of it fit (not cut by a clip or the slot's cap) */
 static char s_str[80][48];
 static uint8_t s_cut[80];
-static int s_nstr;
+static int s_nstr, s_boxes;                    /* s_boxes: marquee draws */
 int om_ut_text(om_ut *t, int face, const char *s, int clipw)
 {
     uint32_t w = om_uf_width(face == OM_FACE_TITLE ? &om_face_title : &om_face_small, s);
@@ -54,8 +54,22 @@ void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z)
 { (void)pmod; add(x, base - 8, x + t->w - 1, base + 1, z, 1); }
 void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
                     int zclip, int z)
-{ (void)t; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; add(x0, base - 8, x1, base + 1, z, 1); }
+{ (void)t; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; s_boxes++; add(x0, base - 8, x1, base + 1, z, 1); }
 void om_ut_budget_us(int32_t us) { (void)us; }
+const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* folders.c's, default map */
+/* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
+static uint32_t s_upool, s_uend;
+void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }
+int om_ut_alloc(om_ut *t, int cap, int h)
+{
+    uint32_t c = ((uint32_t)cap + 7u) & ~7u, bytes = 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
+    if (s_upool + bytes > s_uend) return -9;
+    memset(t, 0, sizeof *t);
+    t->lut = s_upool; t->tex = s_upool + 32u; t->blut = c >= 128u ? s_upool + bytes - 96u : 0;
+    t->cap = (uint16_t)c; t->h = (uint16_t)h; t->w8 = 8;
+    s_upool += bytes;
+    return 0;
+}
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
 { (void)color; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, 0); }
 void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
@@ -362,6 +376,40 @@ int main(void)
         for (i = 0; i < s_nstr; i++)
             if (strstr(s_str[i], "WWWWWWWWWWWW")) whole += !s_cut[i];
         CHECK_INT(whole, 1);
+    }
+    {   /* 2026-12-06: Animations Off (fps 0, as the popups' req.fps): the same name fade-cut in its row, no marquee */
+        int i, cut = 0;
+        om_ondraw_fps(0);
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        s_nb = 0; s_nstr = 0; s_boxes = 0;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        for (i = 0; i < s_nstr; i++)
+            if (strstr(s_str[i], "WWWWWWWWWWWW")) cut += s_cut[i];
+        CHECK_INT(s_boxes, 0);
+        CHECK_INT(cut, 1);
+        om_ondraw_fps(6000);
+        s_boxes = 0;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(s_boxes > 0);                                                  /* scrolling again */
+    }
+    {   /* #9 review: Animations Off holds the room's member lists still (else they loop upward, SCROLL_F) */
+        static box_t a[600];
+        int na, k;
+        for (k = 0; k < 2; k++) {
+            om_ondraw_fps(k ? 6000 : 0);
+            room_case(4, 6, 6);
+            u.sel = 0;                                                       /* on a seat: both lists loop */
+            om_ondraw(&u, &l, &sty, 256, 3000);
+            s_nb = 0; om_ondraw(&u, &l, &sty, 256, 3001);
+            memcpy(a, s_b, sizeof a); na = s_nb;
+            s_nb = 0; om_ondraw(&u, &l, &sty, 256, 3001 + 5u * 4u);         /* four scroll steps on */
+            if (!k) { CHECK_INT(s_nb, na); CHECK(!memcmp(a, s_b, sizeof(box_t) * (size_t)na)); }
+            else CHECK(s_nb != na || memcmp(a, s_b, sizeof(box_t) * (size_t)na));
+        }
+        om_ondraw_fps(0);
+        check_room(4, 6, 6, 0, 1000, "panels_still");                       /* still: the same spacing rules */
+        check_room(10, 6, 0, 2, 1000, "panels_still_long");
+        om_ondraw_fps(6000);
     }
     return th_done("test_roomgeom");
 }

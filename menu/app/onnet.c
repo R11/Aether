@@ -27,7 +27,7 @@ extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
 static uint32_t n_tick(uint32_t frame);
 static uint32_t n_press(uint16_t press, uint16_t rep);
-static void n_draw(const om_style *s, uint16_t vis, uint32_t frame);
+static void n_draw(const om_style *s, uint16_t vis, uint32_t frame, uint32_t fps);
 static const char *n_badge(void);
 static void n_prelaunch(void);
 static void n_shutdown(void);
@@ -898,7 +898,6 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     uint16_t pk = 0;
     uint8_t st0 = s_u.sess.st, i;
     uint32_t sfx = 0;
-    (void)rep;
 #ifndef OMSAT_FAKECARD
     if (press && !(press & OM_ON_KEY_AUTO)) s_g.touched = 1;   /* a person pressed something: not idle (POLL) */
 #endif
@@ -922,6 +921,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     } else
         for (i = 0; i < sizeof k_keys / sizeof k_keys[0]; i++)
             if (press & k_keys[i].pad) pk |= k_keys[i].pk;
+    if (press & rep & (PER_DGT_KU | PER_DGT_KD)) pk |= OM_PK_REP;
     if (!(press & OM_ON_KEY_ROW) && s_u.dl == OM_DL_NONE && s_u.sc != OM_SC_NAME && s_u.sc != OM_SC_LIBRARY) {
         uint8_t n = om_ondraw_rows(&s_u, &s_l), p0 = om_ondraw_lobby_players(&s_l), s0 = s_u.sel;
         if (s_u.sc == OM_SC_ROOM) {                         /* the room: its seats two to a row, then the names */
@@ -937,8 +937,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
             }
             s_u.sel = x;
         } else {
-            if ((pk & OM_PK_UP) && s_u.sel) s_u.sel--;      /* the screen's rows (ondraw.c) */
-            if ((pk & OM_PK_DOWN) && s_u.sel + 1u < n) s_u.sel++;
+            s_u.sel = om_onui_step(s_u.sel, n, pk);         /* the screen's rows (ondraw.c) */
         }
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_RIGHT) && s_u.sel < p0 && p0 + 1u < n) s_u.sel = p0;   /* players */
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_LEFT) && s_u.sel >= p0) s_u.sel = 0;                   /* rooms */
@@ -960,30 +959,22 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     return exit_hook(flags()) | sfx;
 }
 
-static void n_draw(const om_style *st, uint16_t vis, uint32_t frame)
+static void n_draw(const om_style *st, uint16_t vis, uint32_t frame, uint32_t fps)
 {
+    om_ondraw_fps(fps);
     terms_tick();                                          /* the lines last frame's draw asked for */
     if (s_u.dl == OM_DL_NONE) om_ondraw_hl(&s_u, &s_l);   /* the hint bar's (A Invite ORIN) */
     om_ondraw(&s_u, &s_l, st, vis, frame);
 }
 
-static char *put_u(char *o, uint32_t v)
-{
-    char t[10];
-    int n = 0;
-    do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (n) *o++ = t[--n];
-    *o = 0;
-    return o;
-}
 
 static const char *n_badge(void)
 {
     if (s_u.sess.st == OM_SS_OFF) return "OFF";
-    if (s_u.badge) { strcpy(put_u(s_badge, s_u.badge), " INVITE"); return s_badge; }
+    if (s_u.badge) { strcpy(om_od_num(s_badge, s_u.badge), " INVITE"); return s_badge; }
     if (s_u.sess.st != OM_SS_ONLINE) return "CONNECTING";
     strcpy(s_badge, "ONLINE \xC2\xB7 ");
-    put_u(s_badge + strlen(s_badge), s_players);
+    om_od_num(s_badge + strlen(s_badge), s_players);
     return s_badge;
 }
 

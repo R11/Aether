@@ -1,5 +1,6 @@
 /* menu/src/onhint.c -- see onhint.h. A bar is written as one string of items, "<tone?><key><label>\0" each ('+'
- * green, '!' red, '-' dim; keys A B C X Y Z R S(tart)), an empty item ending it: the labels point into it. BSD-3-Clause. */
+ * green, '!' red, '-' dim; keys A B C X Y Z R S(tart), A and B being OK and Back), an empty item ending it: the
+ * labels point into it. BSD-3-Clause. */
 #include "onhint.h"
 #include <string.h>
 

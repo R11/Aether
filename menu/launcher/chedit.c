@@ -8,12 +8,21 @@ const uint8_t om_ced_types[4] = { 0x00, 0x01, 0x03, 0x0D };
 static const char k_wheel[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.!%&'()/:+?";
 #define WHEEL (sizeof k_wheel - 1u)
 
+/* the view's window of vis rows over n, keeping sel in it and no blank rows after the last */
+static uint16_t window(const om_ced *e, uint16_t sel, uint16_t top, uint16_t n)
+{
+    uint16_t vis = e->vpage ? e->vpage : (uint16_t)OM_CE_VIS;
+    if (sel < top) top = sel;
+    if (sel >= top + vis) top = (uint16_t)(sel - vis + 1u);
+    if (top + vis > n) top = n > vis ? (uint16_t)(n - vis) : 0;
+    return top;
+}
+
 static void clamp_list(om_ced *e)
 {
     uint16_t n = e->f->ncheats;
     if (e->row >= n) e->row = n ? (uint16_t)(n - 1u) : 0;
-    if (e->row < e->top) e->top = e->row;
-    if (e->row >= e->top + OM_CE_VIS) e->top = (uint16_t)(e->row - OM_CE_VIS + 1u);
+    e->top = window(e, e->row, e->top, n);
 }
 
 /* the checklist page's window over cheat e->cheat's variants */
@@ -21,16 +30,14 @@ static void clamp_vars(om_ced *e)
 {
     uint16_t n = e->f->cheat[e->cheat].nvar;
     if (e->crow >= n) e->crow = n ? (uint16_t)(n - 1u) : 0;
-    if (e->crow < e->ctop) e->ctop = e->crow;
-    if (e->crow >= e->ctop + OM_CE_VIS) e->ctop = (uint16_t)(e->crow - OM_CE_VIS + 1u);
+    e->ctop = window(e, e->crow, e->ctop, n);
 }
 
 static void clamp_codes(om_ced *e)
 {
     uint16_t n = e->f->cheat[e->cheat].count;
     if (e->crow >= n) e->crow = n ? (uint16_t)(n - 1u) : 0;
-    if (e->crow < e->ctop) e->ctop = e->crow;
-    if (e->crow >= e->ctop + OM_CE_VIS) e->ctop = (uint16_t)(e->crow - OM_CE_VIS + 1u);
+    e->ctop = window(e, e->crow, e->ctop, n);
 }
 
 void om_ced_open(om_ced *e, om_ch_file *f, int file_state)
@@ -47,7 +54,7 @@ void om_ced_open(om_ced *e, om_ch_file *f, int file_state)
 
 uint32_t om_ced_active(const om_ced *e) { return om_chk_active(e->f); }
 
-static void put_u(char **o, uint32_t v)
+void om_ced_put_u(char **o, uint32_t v)
 {
     char d[12];
     int k = 0;
@@ -59,11 +66,11 @@ void om_ced_slots(const om_ced *e, char *out, uint32_t cap)
 {
     char t[48], *o = t;
     uint32_t a = om_ced_active(e), left = a < e->cap ? e->cap - a : 0;
-    put_u(&o, e->cap);
+    om_ced_put_u(&o, e->cap);
     memcpy(o, " - ", 3); o += 3;
-    put_u(&o, a);
+    om_ced_put_u(&o, a);
     memcpy(o, " = ", 3); o += 3;
-    put_u(&o, left);
+    om_ced_put_u(&o, left);
     strcpy(o, left == 1 ? " SLOT LEFT" : " SLOTS LEFT");
     strncpy(out, t, cap - 1);
     out[cap - 1] = 0;
@@ -89,7 +96,7 @@ void om_ced_row_state(const om_ced *e, uint32_t i, char *out, uint32_t cap)
     else if (c->flags & OM_CH_REQ)                     /* armed with any other cheat (chkai.c) */
         strcpy(t, "Auto");
     else if (c->nvar) {                                /* a family: how many ticked, and that A opens it */
-        put_u(&o, om_ch_nticked(e->f, i));
+        om_ced_put_u(&o, om_ch_nticked(e->f, i));
         strcpy(o, " on \xE2\x80\xBA");
     } else
         strcpy(t, (c->flags & OM_CH_ON) ? "On" : "Off");
@@ -112,7 +119,7 @@ void om_ced_var_text(const om_ced *e, uint32_t v, char *name, uint32_t ncap, cha
     strcpy(t, on ? "[x] " : "[ ] ");
     o = t + 4;
     if (om_ch_label(f, i, v, lb)) strcpy(o, lb);
-    else { *o++ = '#'; put_u(&o, v + 1u); *o = 0; }
+    else { *o++ = '#'; om_ced_put_u(&o, v + 1u); *o = 0; }
     o = a;
     if (!om_ch_has_amounts(f, i))
         *o = 0;
@@ -122,7 +129,7 @@ void om_ced_var_text(const om_ced *e, uint32_t v, char *name, uint32_t ncap, cha
         int sel = v == e->crow;
         if (sel) { memcpy(o, "< ", 2); o += 2; }
         memcpy(o, "x ", 2); o += 2;
-        put_u(&o, om_ch_amount_value(f, i, v));
+        om_ced_put_u(&o, om_ch_amount_value(f, i, v));
         if (sel) { memcpy(o, " >", 2); o += 2; }
         *o = 0;
     }
@@ -135,18 +142,18 @@ void om_ced_var_text(const om_ced *e, uint32_t v, char *name, uint32_t ncap, cha
 void om_ced_vars_head(const om_ced *e, char *head, uint32_t hcap, char *corner, uint32_t ccap)
 {
     char t[40], *o = t;
-    put_u(&o, om_ch_nticked(e->f, e->cheat));
+    om_ced_put_u(&o, om_ch_nticked(e->f, e->cheat));
     strcpy(o, " on \xC2\xB7 ");
     o += strlen(o);
-    put_u(&o, om_ced_left(e));
+    om_ced_put_u(&o, om_ced_left(e));
     strcpy(o, " codes left");
     strncpy(head, t, hcap - 1);
     head[hcap - 1] = 0;
     o = t;
-    put_u(&o, e->crow + 1u);
+    om_ced_put_u(&o, e->crow + 1u);
     strcpy(o, " of ");
     o += 4;
-    put_u(&o, e->f->cheat[e->cheat].nvar);
+    om_ced_put_u(&o, e->f->cheat[e->cheat].nvar);
     *o = 0;
     strncpy(corner, t, ccap - 1);
     corner[ccap - 1] = 0;

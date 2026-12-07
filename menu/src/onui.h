@@ -16,7 +16,8 @@ enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, 
 /* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
  * room's start counting down; REJOIN: a redial found us in a room */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
-       OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
+       OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048,
+       OM_PK_REP = 4096 };   /* REP: the Up / Down is a held auto-repeat, not a fresh press */
 /* the name keyboard (OM_SC_NAME): om_onui_keys' rows 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7 keys), then < > Delete Done */
 extern const char om_onui_keys[];
 enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
@@ -102,6 +103,8 @@ void om_onui_init(om_onui *u, const char *name);   /* "" = first time online (ad
  * step the first time); in a room, "Leave your room?" first */
 void om_onui_host(om_onui *u, uint8_t game);
 void om_onui_press(om_onui *u, uint16_t pk);
+/* Up / Down in a list of n rows: a fresh press wraps at the ends, a held repeat (OM_PK_REP) stops there */
+uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
 /* the room's start: n seconds left (OM_DL_COUNT on the room, over any screen or dialog; its host's B cancels it, a

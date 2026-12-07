@@ -2,6 +2,7 @@
 #include <string.h>
 #include "pabout.h"
 #include "pgeom.h"
+#include "chedit.h"
 
 const om_pbox om_pd_box[PB_N] = {
     [PB_PANEL]   = {  12,  12, 307, 211 },
@@ -19,41 +20,41 @@ const om_pbox om_pd_box[PB_N] = {
     [PB_FOOT]    = {  13, 196, 306, 210 },
 };
 
-static const om_pd_hint k_cheat_list[4] = { { &om_icon_badge_a, "Open / on-off" }, { &om_icon_badge_x, "Add" },
-                                            { &om_icon_badge_y, "Edit codes" }, { &om_icon_badge_z, "Delete" } };
-static const om_pd_hint k_cheat_codes[4] = { { &om_icon_badge_a, "Edit" }, { &om_icon_badge_x, "Add code" },
-                                             { &om_icon_badge_y, "Rename" }, { &om_icon_badge_z, "Delete" } };
-static const om_pd_hint k_next[1] = { { &om_icon_badge_a, "Next" } };
-static const om_pd_hint k_cheat_vars[3] = { { &om_icon_badge_a, "Tick" }, { 0, "< > Amount" },
+static const om_pd_hint k_cheat_list[4] = { { OM_PDK_OK, "Open / on-off" }, { OM_PDK_X, "Add" },
+                                            { OM_PDK_Y, "Edit codes" }, { OM_PDK_Z, "Delete" } };
+static const om_pd_hint k_cheat_codes[4] = { { OM_PDK_OK, "Edit" }, { OM_PDK_X, "Add code" },
+                                             { OM_PDK_Y, "Rename" }, { OM_PDK_Z, "Delete" } };
+static const om_pd_hint k_next[1] = { { OM_PDK_OK, "Next" } };
+static const om_pd_hint k_cheat_vars[3] = { { OM_PDK_OK, "Tick" }, { 0, "< > Amount" },
                                             { 0, "L/R Page" } };
-static const om_pd_hint k_done[1] = { { &om_icon_badge_a, "Done" } };
-static const om_pd_hint k_save_list[2] = { { 0, "Left/Right: tabs" }, { &om_icon_badge_a, "Options" } };
-static const om_pd_hint k_save_sets[2] = { { 0, "Left/Right: tabs" }, { &om_icon_badge_a, "Open" } };
-static const om_pd_hint k_choose[1] = { { &om_icon_badge_a, "Choose" } };
-static const om_pd_hint k_open[1] = { { &om_icon_badge_a, "Open" } };
+static const om_pd_hint k_done[1] = { { OM_PDK_OK, "Done" } };
+static const om_pd_hint k_save_list[2] = { { 0, "Left/Right: tabs" }, { OM_PDK_OK, "Options" } };
+static const om_pd_hint k_save_sets[2] = { { 0, "Left/Right: tabs" }, { OM_PDK_OK, "Open" } };
+static const om_pd_hint k_choose[1] = { { OM_PDK_OK, "Choose" } };
+static const om_pd_hint k_open[1] = { { OM_PDK_OK, "Open" } };
 static const om_pd_hint k_about[2] = { { 0, "Up/Down: scroll" }, { 0, "Left/Right: page" } };
-static const om_pd_hint k_imp_pick[2] = { { &om_icon_badge_a, "Tick" }, { 0, "Start: import" } };
+static const om_pd_hint k_imp_pick[2] = { { OM_PDK_OK, "Tick" }, { 0, "Start: import" } };
 
 const om_pd_footer om_pd_footers[PF_N] = {
-    [PF_CHEAT_LIST]      = { k_cheat_list, 4, { &om_icon_badge_b, "Done" } },
-    [PF_CHEAT_LIST_SAVE] = { k_cheat_list, 4, { &om_icon_badge_b, "Save" } },
-    [PF_CHEAT_CODES]     = { k_cheat_codes, 4, { &om_icon_badge_b, "Back" } },
-    [PF_CHEAT_NAME]      = { k_next, 1, { &om_icon_badge_b, "Cancel" } },
-    [PF_CHEAT_CODE]      = { k_done, 1, { &om_icon_badge_b, "Cancel" } },
-    [PF_CHEAT_VARS]      = { k_cheat_vars, 3, { &om_icon_badge_b, "Done" } },
-    [PF_SAVE_LIST]       = { k_save_list, 2, { &om_icon_badge_b, "Done" } },
-    [PF_SAVE_LIST_B]     = { k_save_list, 2, { &om_icon_badge_b, "Back" } },
-    [PF_SAVE_SETS]       = { k_save_sets, 2, { &om_icon_badge_b, "Done" } },
-    [PF_SAVE_SETS_B]     = { k_save_sets, 2, { &om_icon_badge_b, "Back" } },
-    [PF_SAVE_ACT]        = { k_choose, 1, { &om_icon_badge_b, "Back" } },
-    [PF_SAVE_GAMES]      = { k_open, 1, { &om_icon_badge_b, "Done" } },
-    [PF_ABOUT]           = { k_about, 2, { &om_icon_badge_b, "Done" } },
-    [PF_IMP_PICK]        = { k_imp_pick, 2, { &om_icon_badge_b, "Back" } },
-    [PF_IMP_NONE]        = { 0, 0, { &om_icon_badge_b, "Back" } },
-    [PF_IMP_RUN]         = { 0, 0, { &om_icon_badge_b, "Stop after this file" } },
-    [PF_IMP_DONE]        = { 0, 0, { &om_icon_badge_a, "Done" } },
-    [PF_IMP_SCAN]        = { 0, 0, { &om_icon_badge_b, "Stop" } },
-    [PF_ONLINE]          = { k_choose, 1, { &om_icon_badge_b, "Back" } },
+    [PF_CHEAT_LIST]      = { k_cheat_list, 4, { OM_PDK_BACK, "Done" } },
+    [PF_CHEAT_LIST_SAVE] = { k_cheat_list, 4, { OM_PDK_BACK, "Save" } },
+    [PF_CHEAT_CODES]     = { k_cheat_codes, 4, { OM_PDK_BACK, "Back" } },
+    [PF_CHEAT_NAME]      = { k_next, 1, { OM_PDK_BACK, "Cancel" } },
+    [PF_CHEAT_CODE]      = { k_done, 1, { OM_PDK_BACK, "Cancel" } },
+    [PF_CHEAT_VARS]      = { k_cheat_vars, 3, { OM_PDK_BACK, "Done" } },
+    [PF_SAVE_LIST]       = { k_save_list, 2, { OM_PDK_BACK, "Done" } },
+    [PF_SAVE_LIST_B]     = { k_save_list, 2, { OM_PDK_BACK, "Back" } },
+    [PF_SAVE_SETS]       = { k_save_sets, 2, { OM_PDK_BACK, "Done" } },
+    [PF_SAVE_SETS_B]     = { k_save_sets, 2, { OM_PDK_BACK, "Back" } },
+    [PF_SAVE_ACT]        = { k_choose, 1, { OM_PDK_BACK, "Back" } },
+    [PF_SAVE_GAMES]      = { k_open, 1, { OM_PDK_BACK, "Done" } },
+    [PF_ABOUT]           = { k_about, 2, { OM_PDK_BACK, "Done" } },
+    [PF_IMP_PICK]        = { k_imp_pick, 2, { OM_PDK_BACK, "Back" } },
+    [PF_IMP_NONE]        = { 0, 0, { OM_PDK_BACK, "Back" } },
+    [PF_IMP_RUN]         = { 0, 0, { OM_PDK_BACK, "Stop after this file" } },
+    [PF_IMP_DONE]        = { 0, 0, { OM_PDK_OK, "Done" } },
+    [PF_IMP_SCAN]        = { 0, 0, { OM_PDK_BACK, "Stop" } },
+    [PF_ONLINE]          = { k_choose, 1, { OM_PDK_BACK, "Back" } },
 };
 
 const char *const om_pd_imp_lab[OM_PD_IMP_N] = { "Copied from Kai", "Copied from Rings", "Already on the card",
@@ -65,20 +66,13 @@ int om_pd_footer_w(const om_pd_footer *f)
     int w = 8, i;
     for (i = 0; i <= f->n; i++) {
         const om_pd_hint *h = i < f->n ? &f->left[i] : &f->right;
-        if (h->ic) w += h->ic->w + 3;
+        if (h->key) w += om_icon_badge_a.w + 3;          /* every letter badge is as wide */
         w += om_uf_width(&om_face_small, h->label);
         if (i < f->n) w += 9;
     }
     return w;
 }
 
-static void put_u(char **o, uint32_t v)
-{
-    char d[12];
-    int k = 0;
-    do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (k) *(*o)++ = d[--k];
-}
 
 static int leap(uint32_t y) { return y % 4u == 0 && (y % 100u || y % 400u == 0); }
 
@@ -101,8 +95,8 @@ void om_pd_bup_date(uint32_t m, char out[12])
 void om_pd_size(const om_sv_item *x, char out[12])
 {
     char *o = out;
-    if (x->d.blocks) { put_u(&o, x->d.blocks); strcpy(o, " blk"); }
-    else { put_u(&o, (x->d.datasize + 1023u) / 1024u); strcpy(o, " KB"); }
+    if (x->d.blocks) { om_ced_put_u(&o, x->d.blocks); strcpy(o, " blk"); }
+    else { om_ced_put_u(&o, (x->d.datasize + 1023u) / 1024u); strcpy(o, " KB"); }
 }
 
 uint32_t om_pd_slot_bytes(int cap, int h)

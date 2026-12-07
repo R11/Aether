@@ -4,8 +4,6 @@
 #include "settings.h"
 #include <stddef.h>
 #include "cases.inc"
-#include "tree.h"
-#define OM_MAX_DEPTH_FOR_TEST OM_MAX_DEPTH
 
 int main(void)
 {
@@ -153,49 +151,5 @@ int main(void)
     CHECK_INT(om_lnch_parse(hdr, OM_LNCH_HDR + LH_BODY_LEN, &li), OM_E_FIELD);
     om_lnch_make(hdr, LH_BODY_LEN, om_crc32(0, LH_BODY, LH_BODY_LEN));
     CHECK(memcmp(hdr, LH_HDR, OM_LNCH_HDR) == 0);
-    {   /* 2026-11-25: the return block -- unarmed at the hand-off, armed by the tool, read once by the menu */
-        static om_retblk r, out;
-        static uint16_t snd[sizeof(om_retblk) / 2u];
-        CHECK(OM_LW_RETURN >= OM_LW_HANDOFF + 0x820u);             /* past the L1 harness's words (l1gate.h) */
-        CHECK(OM_LW_RETURN + sizeof r <= OM_LW_SNAPSHOT);
-        CHECK((OM_SND_RETURN & 0x7FFFFu) >= 0x40000u);              /* above the menu's audio regions (audio.c) */
-        CHECK((OM_SND_RETURN & 0x7FFFFu) + sizeof r <= 0x78000u);   /* below the DSP ring (RBP_PARK) */
-        CHECK(OM_RET_LOCS >= OM_MAX_DEPTH_FOR_TEST + 3u);
-        CHECK_INT(sizeof(om_ret_loc), 4);
-        memset(&r, 0, sizeof r);
-        r.ov_kind = 3; r.ov_row = 5; r.entry = 12; r.depth = 2; r.cur = 4;
-        memcpy(r.key, "T-23001H", 9);
-        om_ret_seal(&r);
-        CHECK_INT(om_ret_ok(&r), 1);
-        CHECK_INT(om_ret_take(&r, &out), 0);                       /* unarmed: an ordinary start, cleared */
-        CHECK(!memcmp(&out, &(om_retblk){0}, sizeof out));
-        CHECK_INT(om_ret_ok(&r), 0);                               /* read once */
-        CHECK_INT(om_ret_arm(&r), 0);                              /* nothing to arm: no block */
-        r.ov_kind = 3; r.ov_row = 5; r.entry = 12; r.depth = 2; r.cur = 4;
-        memcpy(r.key, "T-23001H", 9);
-        om_ret_seal(&r);
-        CHECK_INT(om_ret_arm(&r), 1);
-        CHECK_INT(r.armed, 1);
-        om_ret_copy16(snd, &r);                                    /* to sound RAM and back, word by word */
-        memset(&r, 0, sizeof r);
-        om_ret_copy16(&r, snd);
-        om_ret_copy16(snd, 0);
-        CHECK_INT(snd[0], 0); CHECK_INT(snd[sizeof snd / 2u - 1u], 0);
-        CHECK_INT(om_ret_take(&r, &out), 1);
-        CHECK_INT(out.ov_row, 5); CHECK_INT(out.entry, 12); CHECK_INT(out.depth, 2); CHECK_STR(out.key, "T-23001H");
-        CHECK_INT(om_ret_take(&r, &out), 0);                       /* a second start: ordinary */
-        om_ret_seal(&r);                                           /* armed but corrupt: ordinary */
-        CHECK_INT(om_ret_arm(&r), 1);
-        r.cur ^= 1;
-        CHECK_INT(om_ret_take(&r, &out), 0);
-        om_ret_seal(&r);                                           /* a depth past the locations: refused */
-        r.depth = OM_RET_LOCS;
-        om_ret_seal(&r);
-        CHECK_INT(om_ret_ok(&r), 0);
-        r.depth = 0;
-        memset(r.key, 'K', sizeof r.key);                          /* an unterminated key: refused */
-        om_ret_seal(&r);
-        CHECK_INT(om_ret_ok(&r), 0);
-    }
     return th_done("test_handoff");
 }

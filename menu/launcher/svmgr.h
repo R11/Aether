@@ -1,4 +1,4 @@
-/* menu/launcher/svmgr.h -- the save manager's operations ("Manage saves", OM_HO_SAVEMGR): the saves of the console's
+/* menu/launcher/svmgr.h -- the save manager's operations ("Manage saves", POPUP.BIN's pop/psave.c): the saves of the console's
  * memory, of a cartridge and of the card, with their details, copied between them, backed up to the card, deleted.
  * The feature set is Slinga's Save Game Copier's (GPL-3.0; github.com/slinga-homebrew/Save-Game-Copier: list per
  * device, details, copy, delete, back up); the code is Aether's, over its own BIOS backup-library layer (bram.h)

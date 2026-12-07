@@ -26,13 +26,6 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_LW_LBG              0x00268800u            /* docs/ledger.md: LOADBG.BIN's LW region, the */
 #define OM_LW_LBG_MAX          0x00016800u            /* stage's top 92,160 B (+0x8800..+0x1F000), checked by a hash */
 #define OM_LW_HANDOFF          0x0027F000u            /* HWF-12 */
-#define OM_LW_RETURN           0x0027FC00u            /* handoff.h om_retblk: the hand-off block's page, past the L1
-                                                         harness's words (+0x800..+0x81F, l1gate.h) */
-#define OM_SND_RETURN          0x25A60000u            /* handoff.h om_retblk across the BIOS boot: sound RAM, cache-through,
-                                                         16-bit access (HWF-33); outside the music, SFX and DSP regions
-                                                         (audio.c). The loading screen borrows 0x40000-0x77FFF, so the
-                                                         block lives there only from a tool's exit to the menu's first
-                                                         instruction (main.c copies it out before any audio runs) */
 #define OM_LW_SNAPSHOT         0x00280000u            /* HWF-12 */
 #define OM_LAUNCHER_LOAD       0x00200000u            /* HWF-12 */
 #define OM_LAUNCHER_MAX        0x0007F000u            /* load address .. hand-off block */

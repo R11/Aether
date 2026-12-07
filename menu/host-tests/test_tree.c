@@ -9,7 +9,7 @@ static uint8_t ef_out[256];
 
 int main(void)
 {
-    uint32_t n, pos, len, elen;
+    uint32_t n, elen;
     uint16_t cnt;
     uint8_t *f = th_load(FIX("tiny.library.idx"), &n), *m;
     om_libidx l;
@@ -45,9 +45,6 @@ int main(void)
     CHECK_INT(om_tree_cursor(&t), 0);
     CHECK_STR(om_tree_folder_name("Racing/Daytona USA"), "Daytona USA");
     CHECK_STR(om_tree_folder_name("RPG"), "RPG");
-    om_scrollbar(3, 0, 12, 23, &pos, &len); CHECK_INT(pos, 0); CHECK_INT(len, 23);
-    om_scrollbar(120, 0, 12, 23, &pos, &len); CHECK_INT(len, 2); CHECK_INT(pos, 0);
-    om_scrollbar(120, 108, 12, 23, &pos, &len); CHECK_INT(pos, 21);
     m = th_dup(f, n);                                     /* folder 2's parent = 2: a cycle */
     m[64 + 32 * 4 + 8 * 2 + 5] = 2;
     CHECK_INT(om_libidx_open(&l, m, n), OM_OK);           /* the format allows it (parent < nfolders) ... */

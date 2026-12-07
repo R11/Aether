@@ -60,6 +60,20 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
                     int zclip, int z)
 { (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; chk(t); }
 void om_ut_budget_us(int32_t us) { (void)us; }
+const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* folders.c's, default map */
+/* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
+static uint32_t s_upool, s_uend;
+void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }
+int om_ut_alloc(om_ut *t, int cap, int h)
+{
+    uint32_t c = ((uint32_t)cap + 7u) & ~7u, bytes = 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
+    if (s_upool + bytes > s_uend) return -9;
+    memset(t, 0, sizeof *t);
+    t->lut = s_upool; t->tex = s_upool + 32u; t->blut = c >= 128u ? s_upool + bytes - 96u : 0;
+    t->cap = (uint16_t)c; t->h = (uint16_t)h; t->w8 = 8;
+    s_upool += bytes;
+    return 0;
+}
 static int s_chip_x1;                                   /* the header chip's right edge (its frame: y 11..25) */
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
 { (void)x0; (void)color; (void)gour; (void)pmod; (void)z; if (y0 == 11 && y1 == 25 && x1 > s_chip_x1) s_chip_x1 = x1; }

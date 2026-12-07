@@ -1,6 +1,6 @@
 /* menu/pop/pcheat.h -- the Cheats popup's file side (mockup 2026-11-25): chedit.h's model (om_ced, unchanged) on one
  * game's record, read the way the Launch Options panel reads it (app/cheats.h om_cheats_load: the index in pieces, the
- * tail, the one record -- never the whole file), and saved the way the launcher's editor saves it (lcheat.c): the
+ * tail, the one record -- never the whole file), and saved as the
  * game's new record appended (cheatfile.h om_cf_put, SPEC §5.15 version 2). A file that does not read opens read only,
  * so a user's file is never replaced by a blank. Host-tested by test_pcheat.c over fake_satiator.c. BSD-3-Clause. */
 #ifndef OM_PCHEAT_H

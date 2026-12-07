@@ -285,33 +285,6 @@ int om_browse_reveal(om_browse *b, uint16_t entry)
     return 1;
 }
 
-int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t cur, uint16_t top)
-{
-    uint32_t i;
-    to_root(b);
-    if (depth >= sizeof b->stack / sizeof b->stack[0] || path[0].kind != OM_LOC_CARD || path[0].arg != 0) return 0;
-    for (i = 1; i <= depth; i++) {
-        const om_loc *l = &path[i];
-        const om_item *sel;
-        om_item want;
-        if (l->kind == OM_LOC_CARD) {
-            if (!into(b, l->arg)) { to_root(b); return 0; }
-            continue;
-        }
-        if (l->kind == OM_LOC_VROOT) { want.kind = OM_IT_VROOT; want.idx = l->vroot; }
-        else if (l->kind == OM_LOC_VSUB) { want.kind = OM_IT_VSUB; want.idx = l->arg; }
-        else { to_root(b); return 0; }
-        reselect(b, want);
-        sel = om_browse_selected(b);
-        if (!sel || sel->kind != want.kind || sel->idx != want.idx || om_browse_enter(b) != 1) { to_root(b); return 0; }
-    }
-    if (cur >= b->n) { to_root(b); return 0; }
-    b->cur = cur;
-    b->top = top;
-    clamp(b);
-    return 1;
-}
-
 int om_browse_in_aether(const om_browse *b, uint16_t entry)
 {
     uint32_t f;

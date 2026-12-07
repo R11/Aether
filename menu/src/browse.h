@@ -75,10 +75,6 @@ uint32_t om_browse_plist_n(om_browse *b, const om_plist *p);
  * om_browse_enter would (so B climbs the same path back): 1. When the entry is filtered out or not in the tree: 0,
  * with the browser at the root and its cursor at the top (M3.5 decision 7: no message). */
 int om_browse_reveal(om_browse *b, uint16_t entry);
-/* 2026-11-25 (the return from a tool, handoff.h om_retblk): back to a place saved from b->stack[0..depth-1] and b->loc
- * (path[0..depth]) with its cursor and first row, each level entered as om_browse_enter would (so B climbs the same way
- * back). 1 = there; 0 = a level that is no longer there (the browser at the root, its cursor at the top). */
-int om_browse_replay(om_browse *b, const om_loc *path, uint32_t depth, uint16_t cur, uint16_t top);
 /* the root, then into bucket k's folder (B climbs back to the root). 0 when the card has none, or in the Multi-disc list */
 int om_browse_open_bucket(om_browse *b, uint32_t k);
 /* 1 when LIBRARY.IDX entry `entry` is inside AetherOnlineGames (any depth): an Aether Online disc, started only by a

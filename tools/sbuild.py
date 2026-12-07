@@ -1019,6 +1019,8 @@ L1_ONLY_SYMS = ("_om_bram_format", "_om_bram_l1_roundtrip", "_om_bram_l1_finish"
 # Aether 0.2: Manage saves' Format of an unformatted device (bram.c / svmgr.c under OM_SV_POPUP, which only
 # build_popup defines): POPUP.BIN's, never any LAUNCHER.BIN's
 POPUP_ONLY_SYMS = ("_om_bram_format_blank", "_om_sv_format")
+# the Cheats and Manage saves models (POPUP.BIN, host-tested in menu/host-tests): no LAUNCHER.BIN screen runs them
+POPUP_ENGINES = ("svmgr.c", "chedit.c")
 # Aether 0.2: the Kai / Rings import runs in Manage saves' popup; the launcher's own import screen (lseq.c om_run_import,
 # lorbpage.c's import pages, pgsbak.c's IMPORT.SEL mode) is gone, and an older menu's OM_HO_IMPORT is refused by name
 GONE_SYMS = ("_om_pgs_import_sel", "_om_orbp_import_begin", "_om_orbp_import_prog", "_om_orbp_import_result")
@@ -1674,7 +1676,7 @@ def build_launcher(l1: bool = False) -> Path:
     _fold_sgl_libs()
     out = LAUNCHER / ("out_l1" if l1 else "out")
     _fresh(out)
-    srcs = [*sorted(LAUNCHER.glob("*.c")), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
+    srcs = [*(p for p in sorted(LAUNCHER.glob("*.c")) if p.name not in POPUP_ENGINES), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
             MSRC / "isodir.c", MSRC / "bupfile.c", MSRC / "sdwrite.c", MSRC / "pgsplan.c", MSRC / "gameid.c",
             MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "impscan.c", MSRC / "cheatpak.c", MSRC / "cheatfile.c",
             MSRC / "marquee.c",
@@ -1683,7 +1685,7 @@ def build_launcher(l1: bool = False) -> Path:
             SAT / "satiator.c", *sorted((LAUNCHER / "kai").glob("*.s"))]
     # loadbg.c, bootanim.c, uifont*.c: the screens (lgfx.c, in .lui): the eye background's decoder and the menu's faces
     # biglogo.c, logoblend.c: the orbiting logo's art (lorbpage.c, .lui); lorb.c draws its pages after step 9 too
-    # cheatpak.c, marquee.c, kai/*.s: M6 Tasks 27b/28 -- the cheat load and editor (lcheat.c), the
+    # cheatpak.c, marquee.c, kai/*.s: M6 Tasks 27b/28 -- the cheat load (lcheat.c), the
     # menu's marquee for a long name, Kai's bootstrap and in-RAM handler (verbatim, GPL-2.0; check_chkai)
     # isodir.c: M6 Task 17, the CWX boot's PVD read. bupfile.c: M6 Task 22, the BRAM layer's names and messages.
     # sdwrite.c, pgsplan.c, gameid.c, frcgap.c: M6 Task 23, the per-game-save executor (pgsrun.c) -- the launcher's

@@ -437,7 +437,9 @@ static void screens(void)
     om_onui_press(&u, OM_PK_A);                                    /* 2026-12-03: A on a room: Play, Watch, Cancel */
     CHECK_INT(u.dl, OM_DL_JOINQ); CHECK_INT(u.dl_sel, 0);
     om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_DOWN);
-    CHECK_INT(u.dl_sel, 2);
+    CHECK_INT(u.dl_sel, 0);                                        /* a fresh press wraps at the end */
+    om_onui_press(&u, OM_PK_UP); CHECK_INT(u.dl_sel, 2);           /* ... and at the top */
+    om_onui_press(&u, OM_PK_DOWN | OM_PK_REP); CHECK_INT(u.dl_sel, 2);   /* a held repeat stops there */
     om_onui_press(&u, OM_PK_A);                                    /* Cancel: nothing asked */
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
     hl(&u, OM_HL_ROOM, 7, OM_HLF_PRIVATE, "");                    /* a private room */
@@ -636,10 +638,24 @@ static void no_ready(void)
     CHECK_INT(u.act.kind, OM_LA_NONE);
 }
 
+static void list_step(void)
+{   /* 2026-12-06: the Online lists wrap as the menu's do; a held repeat stops at the ends */
+    CHECK_INT(om_onui_step(0, 4, OM_PK_UP), 3);
+    CHECK_INT(om_onui_step(3, 4, OM_PK_DOWN), 0);
+    CHECK_INT(om_onui_step(0, 4, OM_PK_UP | OM_PK_REP), 0);
+    CHECK_INT(om_onui_step(3, 4, OM_PK_DOWN | OM_PK_REP), 3);
+    CHECK_INT(om_onui_step(1, 4, OM_PK_DOWN | OM_PK_REP), 2);
+    CHECK_INT(om_onui_step(2, 4, OM_PK_UP), 1);
+    CHECK_INT(om_onui_step(0, 1, OM_PK_DOWN), 0);
+    CHECK_INT(om_onui_step(0, 0, OM_PK_DOWN), 0);
+    CHECK_INT(om_onui_step(2, 4, OM_PK_A), 2);
+}
+
 int main(void)
 {
     host_online();
     no_ready();
+    list_step();
     own_row();
     screens();
     editor();
