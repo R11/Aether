@@ -200,7 +200,7 @@ const char *om_ps_act_label(const om_ps *p, uint16_t i)
 {
     if (i >= p->nact) return "";
     if (i == p->act && p->armed) {
-        static char b[24];
+        static char b[sizeof "Press \1 again to delete"];     /* a code is one letter: the longest ask fits */
         om_pd_keys(b, sizeof b, p->acts[i] == OM_PSA_DELETE ? "Press \1 again to delete" : "\1 again replaces it");
         return b;
     }

@@ -127,6 +127,12 @@ int main(void)
         CHECK_INT(f->left[3].key, OM_PDK_PGDN); CHECK_STR(f->left[3].label, "Page");
     }
 
+    {   /* the sentences' codes: Play, Back, Filter, Favorite */
+        char k[8];
+        om_pd_keys(k, sizeof k, "\1\2\3\4.");
+        CHECK_STR(k, "ABZX.");
+    }
+
     om_pd_bup_date(0, d);                        CHECK_STR(d, "01/01 00:00");
     om_pd_bup_date(60u * 1440u, d);              CHECK_STR(d, "03/01 00:00");   /* 1980 is a leap year */
     om_pd_bup_date(366u * 1440u, d);             CHECK_STR(d, "01/01 00:00");

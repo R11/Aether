@@ -230,6 +230,15 @@ static void options_and_ops(void)
     CHECK_STR(om_ps_act_label(&ps, ps.act), "Press A again to delete");
     om_remap_assign(&s_map, OM_ACT_OK, OM_BTN_C);                 /* the text names the button mapped to Play */
     CHECK_STR(om_ps_act_label(&ps, ps.act), "Press C again to delete");
+    {   /* every button, whole: the buffer has no byte to spare */
+        uint8_t b;
+        char want[32];
+        for (b = 0; b < OM_BTN_COUNT; b++) {
+            om_remap_assign(&s_map, OM_ACT_OK, b);
+            snprintf(want, sizeof want, "Press %c again to delete", om_btn_letter(b));
+            CHECK_STR(om_ps_act_label(&ps, ps.act), want);
+        }
+    }
     om_remap_default(&s_map);
     om_ps_key(&ps, K_U);
     CHECK(!ps.armed);
