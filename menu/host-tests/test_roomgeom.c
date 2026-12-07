@@ -257,6 +257,8 @@ int main(void)
         s_long = 1;                                     /* long names, the cursor on one (its marquee's box) */
         snprintf(n, sizeof n, "panels_long_%u", (unsigned)f); check_room(10, 6, 0, 2, f, n);
         snprintf(n, sizeof n, "panels_full_%u", (unsigned)f); check_room(4, 6, 6, 12, f, n);
+        snprintf(n, sizeof n, "panels_waitbtn_%u", (unsigned)f); check_room(10, 3, 3, OM_RROW_WAIT, f, n);
+        snprintf(n, sizeof n, "panels_waitbtn_inv_%u", (unsigned)f); check_room(4, 2, 2, OM_RROW_WAIT, f, n);
         s_long = 0;
     }
     {   /* the Lobby's classic row: three texts in the 12..308 box, 6 px apart */
@@ -471,6 +473,40 @@ int main(void)
                 if (s_b[j].txt && s_b[j].y0 >= 64 && s_b[j].y1 <= 88 && n < 6) CHECK_INT(s_b[j].x0, want[n++]);
             CHECK_INT(n, 6);
         }
+    }
+    {   /* hardware 2026-12-07: Room and Delay are rows in the head's right column, the host's selectable; with IN ROOM,
+         * SAVE and YOU beside them every head quad keeps 1 px apart and every word inside its quad */
+        int sel, pv, dm, i, j, bad = 0, rows = 0;
+        for (sel = 0; sel < 3; sel++)
+            for (pv = 0; pv < 2; pv++)
+                for (dm = 0; dm < OM_DM_COUNT; dm++) {
+                    room_case(10, 3, 3);
+                    strcpy(u.me, k_s[0]); u.is_host = 1;
+                    u.room.priv = (uint8_t)pv; u.room.dmode = (uint8_t)dm;
+                    u.sel = sel == 0 ? OM_RROW_PRIV : sel == 1 ? OM_RROW_DELAY : 0;
+                    om_ondraw(&u, &l, &sty, 256, s_f++);
+                    s_nb = 0;
+                    om_ondraw(&u, &l, &sty, 256, s_f++);
+                    for (i = 0; i < s_nb; i++) {
+                        const box_t *a = &s_b[i];
+                        if (a->y0 < 63 || a->y0 >= 97 || a->x0 < 46) continue;
+                        if (!a->txt && a->x0 == 200 && a->x1 == 308) rows++;
+                        if (a->x1 > 308 || a->y1 > 97) bad++;
+                        for (j = 0; j < s_nb; j++) {
+                            const box_t *b = &s_b[j];
+                            box_t in = *a;
+                            if (j == i || b->txt || small(b) || b->y0 < 63 || b->y0 >= 97 || b->x0 < 46) continue;
+                            in.y0 += 2; in.y1 -= 2;
+                            if (a->txt ? !apart(&in, b) && !nests(&in, b) : j > i && !apart(a, b) && !nests(a, b) && !nests(b, a)) {
+                                bad++;
+                                printf("  head %d/%d/%d: %d,%d..%d,%d meets %d,%d..%d,%d\n", sel, pv, dm, a->x0, a->y0, a->x1,
+                                       a->y1, b->x0, b->y0, b->x1, b->y1);
+                            }
+                        }
+                    }
+                }
+        CHECK_INT(bad, 0);
+        CHECK(rows >= 3 * 2 * OM_DM_COUNT * 2);                             /* both rows drawn in every case */
     }
     return th_done("test_roomgeom");
 }

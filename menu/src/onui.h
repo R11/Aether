@@ -74,12 +74,16 @@ typedef struct om_onui {
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
-enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
-       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME, OM_RA_PICK, OM_RA_DELAY };
-/* PRIVATE / PUBLIC, GAME (Change game...), PICK (Pick a game..., a room with none), DELAY (cycles the input delay): the
- * host's, on its own place */
+enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH, OM_RA_KICK, OM_RA_CARD };
 #define OM_ONUI_NOGAME 0xFFu
-uint8_t om_onui_room_rows(const om_onui *u);
+/* rows that are never a place's index (sel), so the places can change under them: the waiting area's button (everyone's:
+ * Watch from a seat, then join or leave the wait line) and the host's two settings (A, Left or Right changes one) */
+#define OM_RROW_WAIT  0xFDu
+#define OM_RROW_PRIV  0xFEu
+#define OM_RROW_DELAY 0xFFu
+const char *om_onui_wait_label(const om_onui *u);   /* the waiting area's button, for where we are (NULL: not in the room) */
+uint8_t om_onui_room_rows(const om_onui *u);         /* the places: the seats, then the members not in one */
+uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk);   /* the cursor after an Up / Down / Left / Right */
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
 int om_onui_room_nth(const om_room *r, uint8_t k);   /* the k-th member after the seats (-1: none) */
 int om_onui_room_place(const om_room *r, int i);     /* member i's place after the seats (k), -1 a player; in the
