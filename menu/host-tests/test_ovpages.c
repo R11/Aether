@@ -248,6 +248,22 @@ int main(void)
     CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
     CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* a fresh wait counts from zero */
     CHECK_INT(o.bindt, 0);
+    {   /* hardware 2026-12-07: a ringing until the button came -- the wait's clock is no change, so no sound a frame */
+        om_overlay was = o;
+        uint32_t last = 0, vb = 1;
+        CHECK_INT(om_overlay_bind_tick(&o, 0, vb, &last, 0), 0);
+        CHECK_INT(om_overlay_bind_tick(&o, 1, ++vb, &last, 0), 0);
+        CHECK_INT(o.bindt, 1);
+        CHECK_INT(om_overlay_changed(&was, &o), 0);
+        was = o;
+        CHECK_INT(press(&o, OM_K_DOWN, &s), 0);                          /* nothing else moves while it waits */
+        CHECK_INT(om_overlay_changed(&was, &o), 0);
+        CHECK_INT(press(&o, OM_K_START, &s), OM_OV_UNBIND);
+        CHECK(om_overlay_changed(&was, &o));                             /* the wait's end is a change */
+        was = o;
+        CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);
+        CHECK(om_overlay_changed(&was, &o));                             /* and its start: one cue */
+    }
     CHECK_INT(press(&o, OM_K_BTN(OM_BTN_A), &s), OM_OV_PAD | OM_OV_MOVED);   /* A: Back moves to C, named */
     CHECK_INT(o.moved, OM_ACT_BACK);
     CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A); CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_C);

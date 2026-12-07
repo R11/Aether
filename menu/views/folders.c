@@ -2914,7 +2914,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (f & OM_OV_PAD) pad_map_changed();                  /* badges and hints, live */
             if (f & OM_OV_SAVER) idle_rearm();                     /* the new timeout, from now */
             if (f & (OM_OV_CLOSED | OM_OV_UNBIND)) om_sfx(OM_SFX_BACK);
-            else if ((memcmp(&ov0, &s_ov, sizeof ov0) || memcmp(&st0, &s_ps.set, sizeof st0) || memcmp(&pg0, &s_pg, sizeof pg0)))
+            else if ((om_overlay_changed(&ov0, &s_ov) || memcmp(&st0, &s_ps.set, sizeof st0) || memcmp(&pg0, &s_pg, sizeof pg0)))
                 om_sfx((a & ACT(OM_ACT_OK)) ? OM_SFX_SELECT : OM_SFX_SCROLL);
             if (f & OM_OV_CLOSED) {
                 s_ov_kind_shown = kind;

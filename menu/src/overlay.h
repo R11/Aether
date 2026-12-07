@@ -67,6 +67,8 @@ int om_overlay_bind_wait(om_overlay *o, uint16_t vbl, uint16_t limit);
  * repeat; and each frame's clock, vblanks since *vb_last counted only when the row was already waiting (5 s) */
 uint16_t om_overlay_bind_btn(const om_overlay *o, uint16_t pressed, uint16_t repeated, const uint16_t mask[OM_BTN_COUNT]);
 int om_overlay_bind_tick(om_overlay *o, int was_waiting, uint32_t vb, uint32_t *vb_last, int is_pal);
+/* the overlay moved (the view's sound): the wait's clock alone is no change, or a wait sounds every frame */
+int om_overlay_changed(const om_overlay *was, const om_overlay *now);
 /* the game panel edits the om_pergame the caller holds, and only on an explicit Left / Right / A (never on
  * a cursor move: Kai's cursor bug). B or Start closes it: OM_OV_CLOSED, plus OM_OV_PGSAVE when anything changed.
  * Reset to defaults asks twice (rcur = armed; any move disarms); the second A clears g->id[0] (delete the section) and

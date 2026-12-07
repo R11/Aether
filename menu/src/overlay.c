@@ -105,6 +105,13 @@ int om_overlay_bind_tick(om_overlay *o, int was_waiting, uint32_t vb, uint32_t *
     return f;
 }
 
+int om_overlay_changed(const om_overlay *was, const om_overlay *now)
+{
+    om_overlay w = *was;
+    w.bindt = now->bindt;
+    return memcmp(&w, now, sizeof w) != 0;
+}
+
 static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
 {
     int step = (k & OM_K_RIGHT) ? 1 : (k & OM_K_LEFT) ? -1 : 0;
