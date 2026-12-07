@@ -62,37 +62,6 @@ int main(void)
     it = om_browse_items(&b, &n);
     CHECK_INT(n, 2); CHECK_INT(it[0].idx, 1); CHECK_INT(it[1].idx, 2);
     om_browse_path(&b, buf, sizeof buf); CHECK_STR(buf, "/A-Z/G");
-    {   /* 2026-11-25 (the return from a tool): the place saved as handoff.h's om_retblk saves it, replayed from a
-         * fresh browser -- the same path, cursor and game, and B climbs the same way back */
-        static om_browse r;
-        om_loc path[OM_MAX_DEPTH + 3];
-        uint32_t d = b.depth, k;
-        om_browse_move(&b, 1);                                     /* Grandia disc 2 */
-        for (k = 0; k < d; k++) path[k] = b.stack[k];
-        path[d] = b.loc;
-        om_browse_init(&r, &t, &l, &s, &db, &favs, &recent);
-        CHECK_INT(om_browse_replay(&r, path, d, b.cur, b.top), 1);
-        om_browse_path(&r, buf, sizeof buf); CHECK_STR(buf, "/A-Z/G");
-        CHECK_INT(r.depth, 2);
-        CHECK_INT(om_browse_selected(&r)->kind, OM_IT_GAME);
-        CHECK_INT(om_browse_selected(&r)->idx, 2);
-        CHECK_INT(om_browse_back(&r), 1); CHECK_INT(r.cur, 1);    /* back on G */
-        CHECK_INT(om_browse_back(&r), 1); CHECK_INT(r.cur, 2);    /* back on A-Z */
-        CHECK_INT(om_browse_replay(&r, path, d, 9, 0), 0);         /* a cursor past the list: the root, top */
-        CHECK_INT(r.depth, 0); CHECK_INT(r.cur, 0);
-        path[2].arg = 'Q';                                         /* a bucket that is gone */
-        CHECK_INT(om_browse_replay(&r, path, d, 0, 0), 0);
-        CHECK_INT(r.depth, 0); CHECK_INT(r.cur, 0);
-        path[0].arg = 1;                                           /* not from the card root */
-        CHECK_INT(om_browse_replay(&r, path, d, 0, 0), 0);
-        CHECK_INT(om_browse_replay(&r, path, OM_MAX_DEPTH + 2, 0, 0), 0);   /* deeper than the stack */
-        path[0].arg = 0;
-        path[1].kind = 7;                                          /* not a location kind */
-        CHECK_INT(om_browse_replay(&r, path, d, 0, 0), 0);
-        CHECK_INT(om_browse_replay(&r, path, 0, 6, 0), 1);         /* the root itself, on the RPG folder */
-        CHECK_INT(om_browse_selected(&r)->kind, OM_IT_FOLDER); CHECK_INT(om_browse_selected(&r)->idx, 2);
-        om_browse_move(&b, -1);
-    }
     om_browse_back(&b);
     CHECK_INT(b.cur, 1);                                           /* bucket list remembers G */
     om_browse_back(&b);
@@ -272,15 +241,14 @@ int main(void)
         static om_tree t2;
         static om_libidx l2;
         static om_sortctx s2;
-        static om_browse b2, r2;
+        static om_browse b2;
         static om_plist favs2, recent2;
-        uint32_t outlen, k, d;
+        uint32_t outlen, k;
         om_libw w;
         const om_item *it2;
         uint16_t n2, retail = 0xFFFF, patched = 0xFFFF, aog = 0xFFFF, coup = 0xFFFF;
         char buf2[96];
         om_lib_entry e2;
-        om_loc path[OM_MAX_DEPTH + 3];
 
 #define MKE(p, f, k) do { memset(&e, 0, sizeof e); e.path = (p); e.folder = (f); e.disc = e.disc_total = 1; e.title = ""; \
                           strcpy(e.key, (k)); e.image_type = 1; CHECK_INT(om_libw_entry(&w, &e), OM_OK); } while (0)
@@ -369,12 +337,6 @@ int main(void)
         om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/XBAND & NetLink/USA");
         CHECK_INT(b2.depth, 2);
         CHECK_INT(om_browse_selected(&b2)->idx, patched);
-        for (d = 0; d < b2.depth; d++) path[d] = b2.stack[d];                    /* the return from a tool, there */
-        path[d] = b2.loc;
-        om_browse_init(&r2, &t2, &l2, &s2, NULL, &favs2, &recent2);
-        CHECK_INT(om_browse_replay(&r2, path, b2.depth, b2.cur, b2.top), 1);
-        CHECK_INT(om_browse_selected(&r2)->idx, patched);
-        om_browse_path(&r2, buf2, sizeof buf2); CHECK_STR(buf2, "/XBAND & NetLink/USA");
         CHECK_INT(om_browse_reveal(&b2, retail), 1);
         om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/Games");
         CHECK_INT(om_browse_reveal(&b2, aog), 1);                                 /* New room's picker (OM_ON_F_PICK) */

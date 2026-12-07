@@ -368,37 +368,6 @@ static const hstep k_tool[] = {
     { 1500,   1, 0,           "T8 END" },
 };
 
-/* 2026-11-25, the return from a tool (fakecard --return-script cheats|saves|settings, with FAKESCRIPT.RETURN): the
- * hand-off as above, then the fake build arms the return block, carries it in sound RAM and starts the menu again from
- * its first instruction (folders.c load_run); that start skips the intro and reopens the list and the panel, and this script stays idle (g_om_ret_ok) */
-static const hstep k_retch[] = {
-    {   60,   1, 0,           "R1 ROOT" },
-    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
-    {  120,   3, PER_DGT_TA,  "R2 FAVORITES" },
-    {  240,   3, PER_DGT_TA,  "R3 PANEL" },
-    {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" }, { 345, 3, PER_DGT_KD, "" },
-    {  360,   3, PER_DGT_KD,  "R4 CHEATS ROW" },
-    {  480,   3, PER_DGT_TA,  "R5 CHEATS (HAND-OFF)" },
-};
-static const hstep k_retsv[] = {
-    {   60,   1, 0,           "R1 ROOT" },
-    {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
-    {  120,   3, PER_DGT_TA,  "R2 FAVORITES" },
-    {  240,   3, PER_DGT_TA,  "R3 PANEL" },
-    {  300,   3, PER_DGT_KD,  "" }, { 315, 3, PER_DGT_KD, "" }, { 330, 3, PER_DGT_KD, "" },
-    {  345,   3, PER_DGT_KD,  "R4 MANAGE SAVES ROW" },
-    {  480,   3, PER_DGT_TA,  "R5 MANAGE SAVES (HAND-OFF)" },
-};
-static const hstep k_retset[] = {
-    {   60,   1, 0,           "R1 ROOT" },
-    {  120,   3, PER_DGT_ST,  "R2 SETTINGS" },
-    {  200,   3, PER_DGT_KD,  "" }, {  215,   3, PER_DGT_KD,  "" }, {  230,   3, PER_DGT_KD,  "" },
-    {  245,   3, PER_DGT_KD,  "" }, {  260,   3, PER_DGT_KD,  "" }, {  275,   3, PER_DGT_KD,  "" },
-    {  290,   3, PER_DGT_KD,  "" }, {  305,   3, PER_DGT_KD,  "" },
-    {  320,   3, PER_DGT_KD,  "R3 MANAGE SAVES ROW" },
-    {  440,   3, PER_DGT_TA,  "R4 MANAGE SAVES (HAND-OFF)" },
-};
-
 /* 2026-11-25, the in-menu popups (fakecard --popup-script cheats|saves|settings): the launch panel's Cheats and Manage
  * saves rows, and Settings > Manage saves, open over the dimmed list (popup.h) -- each page captured, then B back to
  * the panel or Settings with no hand-off. Cheats: a toggle, the codes page, B saves and closes. Manage saves: the three
@@ -516,9 +485,6 @@ static const struct { const char *marker; const hstep *k; uint32_t n; } k_steps[
     { "aether/FAKESCRIPT.ABOUT",    k_about,    NSTEPS(k_about) },     /* Settings > About */
     { "aether/FAKESCRIPT.LAUNCH",   k_launch,   NSTEPS(k_launch) },    /* the launch panel, A then A (double-tap) */
     { "aether/FAKESCRIPT.TOOL",     k_tool,     NSTEPS(k_tool) },      /* the panel's tools via the loading screen */
-    { "aether/FAKESCRIPT.RETCH",    k_retch,    NSTEPS(k_retch) },     /* Cheats, then the return (RETURN marker) */
-    { "aether/FAKESCRIPT.RETSV",    k_retsv,    NSTEPS(k_retsv) },     /* Manage saves, then the return */
-    { "aether/FAKESCRIPT.RETSET",   k_retset,   NSTEPS(k_retset) },    /* Settings > Manage saves, then the return */
     { "aether/FAKESCRIPT.POPCH",    k_popch,    NSTEPS(k_popch) },     /* the in-menu popups (popup.h) */
     { "aether/FAKESCRIPT.POPSV",    k_popsv,    NSTEPS(k_popsv) },
     { "aether/FAKESCRIPT.POPSET",   k_popset,   NSTEPS(k_popset) },
@@ -541,13 +507,10 @@ static __attribute__((noinline, optimize("Os"))) int soak(void)
     return 1;
 }
 
-extern int g_om_ret_ok;      /* main.c: this start is a tool's return -- the script already ran before the reset */
-
 /* -Os: fake-only, once a frame, and the fake build sits at the 64 KB floor (the soak above paid for itself here) */
 __attribute__((optimize("Os"))) void om_fakepad_tick(void)
 {
     uint32_t i;
-    if (g_om_ret_ok) { s_held = 0; s_label = "RETURNED"; return; }
     if (s_script < 0 && soak()) return;
     if (s_script < 0) {          /* the order of the M6 Task 4 / C3 chain: TILES, SETTINGS, then SCROLL, LOADING, the rest */
         for (i = 0; i < NSTEPS(k_steps) && s_script < 0; i++) {

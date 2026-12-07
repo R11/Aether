@@ -266,18 +266,6 @@ static int pre_open(void)
     s.pre = 1;
     return 0;
 }
-static int pre_settle(void)
-{   /* the entries under the tools' return block (handoff.h om_retblk at OM_SND_RETURN, written in SR1 on a tool's exit
-     * while the eye may still play) are fetched before it can be written: 0, else < 0 */
-    uint32_t a = (OM_SND_RETURN & 0x7FFFFu) - OM_LBG_SR1_OFF + s_res.hw, b = a + (uint32_t)sizeof(om_retblk), e;
-    for (e = 1; e <= s.g.n; e++) {
-        const uint8_t *x = s.g.index + 12u * e;
-        uint32_t off = om_be32(x), end = off + om_be32(x + 4);
-        if (off < b && end > a && fetch_now(e) < 0) return -1;
-    }
-    return 0;
-}
-
 /* the head (header, palette, index) read at once; 0 ok (else the file is closed) */
 static int file_head(void);
 static int file_open(void)
@@ -708,8 +696,7 @@ int om_lg_start(const om_handoff *h, int adopt_frame)
         }
     } else if (pre_open() == 0) {                                /* the menu's copy: no SD read at all */
         s.ok = 1;
-        if (pre_settle() < 0) s.ok = 0;
-        else if (!(adopt_frame && adopt()) && (fetch_now(0) < 0 || om_lbg_start(&s.p, &s.g, PIX8) != OM_OK))
+        if (!(adopt_frame && adopt()) && (fetch_now(0) < 0 || om_lbg_start(&s.p, &s.g, PIX8) != OM_OK))
             s.ok = 0;
     } else if (file_open() == 0) {
         s.ok = 1;

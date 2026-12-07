@@ -38,10 +38,6 @@ extern Uint8 om_fakecard[], om_fakecard_end[];
 #endif
 Uint8 g_area_code;
 om_card g_card;
-/* 2026-11-25: the return from a tool (handoff.h om_retblk): a copy of the block, which is cleared at once; ok = armed
- * and intact, so the intro is skipped and the menu reopens where the tool was started (folders.c) */
-om_retblk g_om_ret;
-int g_om_ret_ok;
 uint8_t g_om_trip;                                    /* 0.2: the in-game reset left a cheat trip's mark (sd.h) */
 static om_tree s_tree;
 static uint8_t s_libbuf[OM_LIBBUF] __attribute__((aligned(4)));
@@ -208,12 +204,6 @@ void ss_main(void)
     char sum[3][41];
     int rc, i;
     snapshot_vdp1();
-    {   /* before anything else: the tool's armed block in sound RAM (handoff.h), copied out and cleared there */
-        static om_retblk raw;
-        om_ret_copy16(&raw, (const volatile void *)OM_SND_RETURN);
-        om_ret_copy16((volatile void *)OM_SND_RETURN, 0);
-        g_om_ret_ok = om_ret_take(&raw, &g_om_ret);
-    }
     netlink_on();
     slInitSystem(TV_320x224, om_tex, 1);
     om_exit_set_silence(om_audio_handoff);              /* review-final-m3 I1: both error-screen exits and the menu's
@@ -250,8 +240,7 @@ void ss_main(void)
         om_audio_boot((uint8_t *)&s_work, (uint32_t)sizeof s_work, &blg);   /* SOUND.BIN (the chant) */
         om_istl_set_logo((const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len, blg.rc);
         /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only (Task 13d's toggle) */
-        if (!g_om_ret_ok)                                /* back from a tool: no intro, straight to the library */
-            om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
+        om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
         om_bootplay_line(line, 0);                       /* named, non-fatal: the menu boots without the intro */
         if (line[0]) {
             logline(line);

@@ -94,41 +94,6 @@ int om_handoff_check(const om_handoff *h);
 const char *om_handoff_disc(const om_handoff *h, uint32_t k);   /* OM_E_MAGIC, OM_E_VERSION (another version), OM_E_CRC, OM_E_FIELD
                                               * (also: a flag outside OM_HO_KNOWN_FLAGS) */
 
-/* 2026-11-25 (hardware: B in the cheat editor reset the console, so the user sat through the whole boot again): the
- * return block, at OM_LW_RETURN in LWRAM (outside the hand-off block, the L1 harness's words and every LW region the
- * menu loads at boot; LWRAM survives the BIOS boot and SYSRES). The menu writes it, unarmed, when it hands off to a tool
- * (the cheat editor, Manage saves, the import): where the list was and which panel row was open. The tool arms it on
- * its way back (om_ret_arm) and copies it to sound RAM (OM_SND_RETURN): the BIOS's CD boot clears both work RAMs
- * (measured on Mednafen: LWRAM and HWRAM all zero once the BIOS loads the disc) and leaves sound RAM above 0x40000 as
- * it was. The menu's next start copies it out, clears it there, and (om_ret_take) armed and intact skips the intro and
- * reopens there. Anything else -- no block, a bad CRC, unarmed (a game launch's in-game reset, the console's Reset
- * button, a tool that never returned) -- is an ordinary start. */
-#define OM_RET_MAGIC   "OMSATRET"
-#define OM_RET_VERSION 1u
-#define OM_RET_LOCS    12u          /* the browse stack (tree.h OM_MAX_DEPTH + 2) and the location itself */
-typedef struct { uint8_t kind, vroot; uint16_t arg; } om_ret_loc;   /* browse.h om_loc, field for field */
-typedef struct {
-    char magic[8];
-    uint32_t version;
-    uint8_t armed;                  /* 0: written at the hand-off; 1: the tool returned */
-    uint8_t ov_kind, ov_page;       /* overlay.h: the panel open at the hand-off (OM_OV_GAME or OM_OV_SETTINGS) */
-    uint8_t depth;                  /* loc[0..depth-1]: the browse stack; loc[depth]: the location */
-    uint16_t ov_row, ov_top;
-    uint16_t entry;                 /* the game's LIBRARY.IDX index (0xFFFF: none) */
-    uint16_t cur, top;              /* the list's cursor and first row */
-    char key[17];                   /* the game's GAMES.DB key ("": none), checked against the entry on return */
-    uint8_t pad;
-    om_ret_loc loc[OM_RET_LOCS];
-    uint32_t crc;                   /* CRC-32 of every byte before this field */
-} om_retblk;
-void om_ret_seal(om_retblk *r);                 /* magic, version, CRC */
-int om_ret_ok(const om_retblk *r);              /* 1: magic, version, depth and CRC hold */
-int om_ret_arm(om_retblk *r);                   /* the tool's way back: 1 armed (resealed), 0 no intact block */
-/* the menu's start: a copy in *out and the block cleared; 1 = intact and armed (reopen there), else 0 */
-int om_ret_take(om_retblk *blk, om_retblk *out);
-/* the block to or from sound RAM, one 16-bit word at a time (HWF-33); src NULL: zeros */
-void om_ret_copy16(volatile void *dst, const volatile void *src);
-
 #define OM_LNCH_MAGIC "OMSATLNC"
 #define OM_LNCH_HDR   0x1000u
 typedef struct { uint32_t body_size, body_crc; } om_lnch_info;

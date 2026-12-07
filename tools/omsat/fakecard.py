@@ -63,9 +63,6 @@ PGLOAD_MARKER = "aether/FAKESCRIPT.PGLOAD"      # the panel's read-ahead of LOAD
 PADWARN_MARKER = "aether/FAKESCRIPT.PADWARN"
 ABOUT_MARKER = "aether/FAKESCRIPT.ABOUT"        # Settings > About: Start, Down x14, A opens the page, B returns
 TOOL_MARKER = "aether/FAKESCRIPT.TOOL"          # the panel's Cheats and Manage saves through the loading screen
-RETURN_MARKER = "aether/FAKESCRIPT.RETURN"      # a tool's hand-off arms the return block, the menu starts again
-RETURN_SCRIPTS = {"cheats": "aether/FAKESCRIPT.RETCH", "saves": "aether/FAKESCRIPT.RETSV",
-                  "settings": "aether/FAKESCRIPT.RETSET"}
 POPUP_SCRIPTS = {"cheats": "aether/FAKESCRIPT.POPCH", "saves": "aether/FAKESCRIPT.POPSV",
                  "settings": "aether/FAKESCRIPT.POPSET"}   # 2026-11-25: the in-menu popups (fakepad.c k_pop*)
 
@@ -370,7 +367,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
           game_script: bool = False, pgload_script: bool = False, pergame_seed: str = "", pglong: bool = False,
           pgcycle: bool = False,
           pad_script: bool = False, pad3d: bool = False, about_script: bool = False,
-          launch_script: bool = False, tool_script: bool = False, return_script: str = "",
+          launch_script: bool = False, tool_script: bool = False,
           popup_script: str = "", soak: str = "", soak_cheat: str = "") -> dict[str, bytes]:
     if soak == "cheats" and not popup_script:    # the popups' card (game 0's CHEATS.PAK record, its stub)
         popup_script = "cheats"
@@ -380,8 +377,6 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
     if soak == "ponline":                        # room for the three heroes: 21 games (FAVS and RECENT's still there)
         games = games[:21]
     if popup_script:                             # the launch panel's card with its stub (a failed popup hands off)
-        tool_script = True
-    if return_script:                            # as --tool-script, then the round trip back (fakepad.c k_ret*)
         tool_script = True
     if tool_script:                              # the launch panel's card, plus the stub so the loading screen ends
         launch_script = stub = True
@@ -455,9 +450,6 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         files[PAD3D_MARKER] = b"port 1 reads the 3D Control Pad's analog-mode id (0x16, HWF-77)\n"
     if about_script:
         files[ABOUT_MARKER] = b"settings > about pad script\n"
-    if return_script:
-        files[RETURN_MARKER] = b"a tool's hand-off arms the return block, then the menu starts again\n"
-        files[RETURN_SCRIPTS[return_script]] = f"{return_script}: hand off, return, reopen\n".encode()
     if popup_script:
         if not soak:
             files[POPUP_SCRIPTS[popup_script]] = f"{popup_script}: the in-menu popup pad script\n".encode()
@@ -474,7 +466,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         files["satiator-saves/MK-81045/PANZER_01.BUP"] = files["aether/SAVES/MK-81045[U]/G000/G00001/PANZER_01.BUP"]
         files["aether/FAKESCRIPT.IMPSLOW"] = b"the import's sources read at 64 us a byte\n"
     if tool_script:
-        if not return_script and not popup_script:
+        if not popup_script:
             files[TOOL_MARKER] = b"launch panel tools pad script (Cheats, Manage saves)\n"
         art = _mockup_artpak(games[0][0])        # game 0's cover, so the eye's page shows one
         if art:
@@ -666,10 +658,6 @@ def main(argv=None) -> int:
     ap.add_argument("--tool-script", action="store_true",
                     help="the launch panel's Cheats and Manage saves rows, each handed off through the loading "
                          "screen (the --launch-script card plus the LAUNCHER.BIN stub)")
-    ap.add_argument("--return-script", default="", choices=["", "cheats", "saves", "settings"],
-                    help="as --tool-script, but the hand-off arms the return block and starts the menu again: that "
-                         "start skips the intro and reopens the list and the panel (Cheats, Manage saves, or Settings > "
-                         "Manage saves)")
     ap.add_argument("--popup-script", default="", choices=["", "cheats", "saves", "settings"],
                     help="the in-menu popups (2026-11-25): Cheats or Manage saves from the launch panel, or Settings > "
                          "Manage saves, over the dimmed list (the --tool-script card plus CHEATS.PAK and card saves)")
@@ -705,7 +693,7 @@ def main(argv=None) -> int:
                        pgcycle=a.pgcycle_script, pergame_seed=a.pergame_seed,
                        pglong=a.pglong_script,
                        pad_script=a.pad_script, pad3d=a.pad3d, about_script=a.about_script,
-                       launch_script=a.launch_script, tool_script=a.tool_script, return_script=a.return_script,
+                       launch_script=a.launch_script, tool_script=a.tool_script,
                        popup_script=a.popup_script, soak=a.soak, soak_cheat=a.soak_cheat)
     blob = pack(files)
     if len(blob) > MAX_BLOB:
