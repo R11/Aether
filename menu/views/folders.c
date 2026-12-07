@@ -2258,7 +2258,7 @@ static uint16_t keys_of(Uint16 p, uint16_t a)
     return k;
 }
 
-OM_COLD const om_icon *om_act_badge(uint8_t act)
+const om_icon *om_act_badge(uint8_t act)
 {
     static const om_icon *const k[OM_BTN_COUNT] = { &om_icon_badge_a, &om_icon_badge_b, &om_icon_badge_c,
         &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z, &om_icon_badge_l, &om_icon_badge_r };

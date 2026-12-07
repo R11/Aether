@@ -27,7 +27,7 @@ static void clamp(om_ps *p)
     if (p->row >= p->nrow) p->row = p->nrow ? (uint16_t)(p->nrow - 1u) : 0;
     if (p->top > p->row) p->top = p->row;
     if (p->vis && p->row >= p->top + p->vis) p->top = (uint16_t)(p->row - p->vis + 1u);
-    if (p->nrow <= p->vis) p->top = 0;
+    if (p->top + p->vis > p->nrow) p->top = p->nrow > p->vis ? (uint16_t)(p->nrow - p->vis) : 0;   /* a row deleted */
 }
 
 static void build_sets(om_ps *p)

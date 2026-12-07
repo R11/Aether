@@ -668,11 +668,12 @@ static void member_row(const om_room *r, int m, int k, int x, int y, int w, int 
 static int s_win[3][2], s_nwin;                         /* the windows drawn this frame (y0, y1), for their masks */
 static int group_list(const om_room *r, int g, int n, int k0, int y, int rows, int sel)
 {
-    int k, j, first = 0, in = -1, off = 0, m, cyc;
+    int k, j, first = 0, in = -1, off = 0, m, cyc, loop;
     y += 12;
     for (k = 0; k < n; k++)
         if (om_onui_room_nth(r, (uint8_t)(k0 + k)) == sel) in = k;
-    if (n > rows && in < 0) {                           /* a loop of n rows and a blank one, 11 px each */
+    loop = n > rows && in < 0 && s_fps;                 /* Animations Off (s_fps 0): the first rows, still */
+    if (loop) {                                         /* a loop of n rows and a blank one, 11 px each */
         cyc = (n + 1) * 11;
         off = (int)((s_frame / SCROLL_F) % (uint32_t)cyc);
         first = off / 11;
@@ -680,14 +681,14 @@ static int group_list(const om_room *r, int g, int n, int k0, int y, int rows, i
     } else if (in >= rows) first = in - rows + 1;
     for (j = 0; j <= rows; j++) {                       /* one row more: the one coming in */
         int i = first + j;
-        if (n > rows && in < 0) i %= n + 1;
+        if (loop) i %= n + 1;
         if (i >= n || (j == rows && !off) || y + 11 * j - off + 9 > 194) continue;   /* none below the panel: the
                                                          * last list's next row comes in whole */
         m = om_onui_room_nth(r, (uint8_t)(k0 + i));
         member_row(r, m, g ? i : k0 + i, 204, y + 11 * j - off, 100, m == sel);
     }
     if (s_nwin < 3) {                                   /* a scrolling window keeps 2 px clear under its caption */
-        s_win[s_nwin][0] = y + (n > rows && in < 0 ? 2 : 0);
+        s_win[s_nwin][0] = y + (loop ? 2 : 0);
         s_win[s_nwin++][1] = y + 11 * rows - 2;
     }
     return 12 + 11 * rows;

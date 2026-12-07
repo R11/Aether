@@ -278,6 +278,36 @@ static void options_and_ops(void)
     CHECK_INT(fake_addonly_violations, 0);
 }
 
+/* #9 review: 12 console saves, the last selected (top 3), deleted: 11 rows, and the 9 shown end at the last one, so
+ * the scroll thumb (pdraw.c) stays inside the list box */
+static void delete_last(void)
+{
+    char nm[8];
+    int i;
+    wipe();
+    for (i = 0; i < 12; i++) {                                     /* the game's saves: names its card set holds */
+        char f[12];
+        nm[0] = 'S'; nm[1] = 'V'; nm[2] = (char)('A' + i); nm[3] = 0;
+        memcpy(f, nm, 3); memcpy(f + 3, ".BUP", 5);
+        put(GDIR, f, nm, 64, (uint32_t)i + 1u);
+        bram(nm, 64, (uint32_t)i + 1u);
+    }
+    CHECK_INT(open_(GID, 0), 0);
+    CHECK_INT(ps.nrow, 12);
+    if (ps.nrow != 12) return;
+    go(11);
+    CHECK_INT(ps.top, 3);
+    om_ps_key(&ps, K_A);
+    om_ps_key(&ps, K_U);                                           /* wraps to Delete... */
+    CHECK_INT(ps.acts[ps.act], OM_PSA_DELETE);
+    om_ps_key(&ps, K_A);
+    om_ps_key(&ps, K_A);
+    run_pending();
+    CHECK_INT(ps.msgk, OM_PSM_OK);
+    CHECK_INT(ps.nrow, 11); CHECK_INT(ps.row, 10);
+    CHECK_INT(ps.top, 2);                                          /* RED before: 3, the thumb into the footer */
+}
+
 static void refusals(void)
 {
     wipe();
@@ -748,6 +778,7 @@ int main(void)
     }
     tabs_and_sets();
     options_and_ops();
+    delete_last();
     refusals();
     global_view();
     import_page();

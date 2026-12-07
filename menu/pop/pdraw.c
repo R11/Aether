@@ -352,6 +352,7 @@ static void thumb(const om_pbox *lb, uint32_t top, uint32_t n, uint32_t rows)
 {   /* a list's scroll thumb at its right edge, when it scrolls */
     int hh = lb->y1 - lb->y0 + 1;
     if (n <= rows) return;
+    if (top + rows > n) top = n - rows;                         /* never past the list box */
     quad(lb->x1 - 1, lb->y0 + hh * (int)top / (int)n, lb->x1, lb->y0 + hh * (int)(top + rows) / (int)n - 1, S.dim, Z_PBAR);
 }
 

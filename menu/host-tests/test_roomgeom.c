@@ -392,5 +392,24 @@ int main(void)
         om_ondraw(&u, &l, &sty, 256, s_f++);
         CHECK(s_boxes > 0);                                                  /* scrolling again */
     }
+    {   /* #9 review: Animations Off holds the room's member lists still (else they loop upward, SCROLL_F) */
+        static box_t a[600];
+        int na, k;
+        for (k = 0; k < 2; k++) {
+            om_ondraw_fps(k ? 6000 : 0);
+            room_case(4, 6, 6);
+            u.sel = 0;                                                       /* on a seat: both lists loop */
+            om_ondraw(&u, &l, &sty, 256, 3000);
+            s_nb = 0; om_ondraw(&u, &l, &sty, 256, 3001);
+            memcpy(a, s_b, sizeof a); na = s_nb;
+            s_nb = 0; om_ondraw(&u, &l, &sty, 256, 3001 + 5u * 4u);         /* four scroll steps on */
+            if (!k) { CHECK_INT(s_nb, na); CHECK(!memcmp(a, s_b, sizeof(box_t) * (size_t)na)); }
+            else CHECK(s_nb != na || memcmp(a, s_b, sizeof(box_t) * (size_t)na));
+        }
+        om_ondraw_fps(0);
+        check_room(4, 6, 6, 0, 1000, "panels_still");                       /* still: the same spacing rules */
+        check_room(10, 6, 0, 2, 1000, "panels_still_long");
+        om_ondraw_fps(6000);
+    }
     return th_done("test_roomgeom");
 }
