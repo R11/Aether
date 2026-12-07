@@ -238,11 +238,11 @@ static void crumb(const char *a, const char *b)
     tx(K_W, t, 12, 45);
 }
 
-static const om_icon *const k_ico[6] = { &om_icon_badge_c, &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z,
-                                         &om_icon_badge_r, &om_icon_badge_st };
+/* OM_HK_* below R is the action whose default button is that key */
+typedef char hk_acts[(int)OM_HK_C == (int)OM_ACT_INFO && (int)OM_HK_Z == (int)OM_ACT_FILTER ? 1 : -1];
 static const om_icon *bico(uint8_t key)
-{   /* OK and Back: the user's buttons (folders.c phys_ok_back) */
-    return key == OM_HK_OK ? om_act_badge(OM_ACT_OK) : key == OM_HK_BACK ? om_act_badge(OM_ACT_BACK) : k_ico[key - OM_HK_C];
+{   /* the user's button for each key (folders.c relabel); Start is fixed */
+    return key == OM_HK_ST ? &om_icon_badge_st : om_act_badge(key == OM_HK_R ? OM_ACT_PGDN : key);
 }
 static void hintbar(const om_onui *u)
 {   /* the boards' bar: a dark band, each key's badge (Start green, Disconnect red) and its word; the words are one

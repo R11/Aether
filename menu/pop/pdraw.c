@@ -199,11 +199,12 @@ static void header(const om_pop_state *g, const char *label, const char *title, 
 }
 
 
+/* OK, Back: key - 1 is its action; X Y Z: key is the action whose default button it is */
+typedef char pdk_acts[(int)OM_PDK_BACK - 1 == (int)OM_ACT_BACK && (int)OM_PDK_X == (int)OM_ACT_FAV &&
+                      (int)OM_PDK_Z == (int)OM_ACT_FILTER ? 1 : -1];
 static const om_icon *badge(uint8_t key)
 {
-    static const om_icon *const k[3] = { &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z };
-    return key == OM_PDK_OK ? om_act_badge(OM_ACT_OK) : key == OM_PDK_BACK ? om_act_badge(OM_ACT_BACK)
-         : key ? k[key - OM_PDK_X] : 0;
+    return key ? om_act_badge(key <= OM_PDK_BACK ? (uint8_t)(key - 1) : key) : 0;
 }
 
 static void footer(int which, uint16_t vis)

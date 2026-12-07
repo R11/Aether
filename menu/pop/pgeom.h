@@ -19,8 +19,8 @@ extern const om_pbox om_pd_box[PB_N];
 #define OM_PD_TRACK8 8                     /* the spaced label's letter spacing (1/8 px) */
 #define OM_PD_SIDE_PAD 9                   /* a side line: 4 px in, 5 px before the edge */
 
-/* a footer: hints from the left (a key's badge or none, its label), one right-aligned. OK and Back are the user's
- * buttons (Settings > Controls), X Y Z physical, as the popups' keys (folders.c phys_ok_back) */
+/* a footer: hints from the left (a key's badge or none, its label), one right-aligned. Each key shows the user's
+ * button for it (Settings > Controls), as the popups' keys arrive relabelled (folders.c relabel) */
 enum { OM_PDK_NONE, OM_PDK_OK, OM_PDK_BACK, OM_PDK_X, OM_PDK_Y, OM_PDK_Z };
 typedef struct { uint8_t key; const char *label; } om_pd_hint;
 typedef struct { const om_pd_hint *left; uint8_t n; om_pd_hint right; } om_pd_footer;

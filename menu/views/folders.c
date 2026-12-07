@@ -2631,16 +2631,6 @@ static OM_COLD void setup_run(om_card *c, const om_card_bufs *bufs)
     om_art_invalidate();                                   /* the art job re-requests its stage (popup agent) */
 }
 
-/* a popup's or an Online screen's keys: the user's OK and Back (Settings > Controls) are its A and B; the others
- * stay physical */
-static Uint16 phys_ok_back(Uint16 p, uint16_t a)
-{
-    Uint16 pk = (Uint16)(p & ~(PER_DGT_TA | PER_DGT_TB));
-    if (a & ACT(OM_ACT_OK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_OK, k_btn_mask)) | PER_DGT_TA);
-    if (a & ACT(OM_ACT_BACK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_BACK, k_btn_mask)) | PER_DGT_TB);
-    return pk;
-}
-
 /* Settings and the Filter. Controls' binding takes this frame's fresh press of a mappable button (never a held
  * repeat), waits 5 s counted in vblanks, and names the action a clash moved */
 static OM_COLD int settings_key(uint16_t k, Uint16 p)
@@ -2829,7 +2819,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if (p && s_ov.kind == OM_OV_GAME) s_pg_presses++;
 #endif
         if (om_online_flags() & OM_ON_F_SCREEN) {                  /* an Aether Online screen takes every key */
-            uint32_t of = om_online_press((Uint16)(phys_ok_back(p, a) & ~OM_ON_KEY_ROW), om_pad_repeated());
+            uint32_t of = om_online_press((Uint16)(om_remap_relabel(&s_ps.set.pad, p, k_btn_mask) & ~OM_ON_KEY_ROW),
+                                          om_pad_repeated());   /* every key as the user mapped it */
             online_sfx(of);
             if ((of & OM_ON_F_ISTL) && (!(s_on_was & OM_ON_F_ISTL) || (of & OM_ON_F_OK))) {   /* the connect screen
                                                                    * opens (Go online, Try again): once, not a frame */
@@ -2853,7 +2844,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             }
             pm = ph_now();                                         /* a link request blocks by design: not charged */
         } else if (om_pop_active()) {                              /* 2026-11-25: a popup takes every key */
-            Uint16 pk = phys_ok_back(p, a);
+            Uint16 pk = om_remap_relabel(&s_ps.set.pad, p, k_btn_mask);   /* as Online's */
             uint32_t pf;
             OM_HANG(OM_HT_POPKEY);
             pf = om_pop_key(pk, om_pad_repeated());                /* every frame: it runs an operation a frame late */

@@ -15,6 +15,8 @@ int om_remap_valid(const om_remap *m);
 int om_remap_assign(om_remap *m, uint8_t act, uint8_t btn);   /* -> the action swapped onto act's old button, or -1 */
 uint16_t om_remap_acts(const om_remap *m, uint16_t pad, const uint16_t mask[OM_BTN_COUNT]);   /* bit a = action a */
 uint16_t om_remap_mask(const om_remap *m, uint8_t act, const uint16_t mask[OM_BTN_COUNT]);    /* its pad bit */
+/* pad with each mapped button turned back into its action's default button; other bits as they are */
+uint16_t om_remap_relabel(const om_remap *m, uint16_t pad, const uint16_t mask[OM_BTN_COUNT]);
 char om_btn_letter(uint8_t btn);
 int om_btn_parse(const char *v);
 const char *om_act_key(uint8_t act);     /* "pad_ok" ... "pad_pgdn" */
