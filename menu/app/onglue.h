@@ -27,8 +27,9 @@
 #define OM_GLUE_BACK_HOLD_S 3u              /* back from a room's game: B Stay offline before the modem, s */
 
 /* the modem (onnet.c): 0 found and its UART set up, 1 found with a call up (DCD: a disc left it, R11's integrating-a-
- * menu.md step 3), < 0 none; the call: AT, ATZ, then the XBAND profile's init and dial (OM_GLUE_DIAL_S), stepped once
- * a frame: 0 calling, 1 up (data mode), < 0 failed; hang up and let the UART go */
+ * menu.md step 3), < 0 none; the call, stepped once a frame: dial_begin AT then ATZ until OK (0 while waiting, 1 when
+ * the XBAND profile's init and dial are sent), then dial_step (OM_GLUE_DIAL_S): 0 calling, 1 up (data mode), < 0
+ * failed; hang up and let the UART go */
 int om_nh_modem(void);
 int om_nh_dial_begin(void);
 int om_nh_dial_step(void);

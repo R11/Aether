@@ -323,6 +323,7 @@ static void fk_cover(void)
 #include <saturn_io/net.h>
 #include "onglue.h"
 #include <saturn_io/uart.h>
+#include "onatsync.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
 saturn_io_at_state_t saturn_io_session_pump(void);
@@ -412,12 +413,40 @@ int om_nh_modem(void)
     return r;
 }
 
+static om_atsync s_ats;
+static uint8_t s_ats_on, s_atn, s_atok;
+static char s_atl[8];
+
+static void at_lines(void)
+{   /* the modem's lines since the last frame: s_atok on an OK (or "0") */
+    uint8_t b[32];
+    int n, i;
+    while ((n = saturn_io_read_raw(b, sizeof b)) > 0)
+        for (i = 0; i < n; i++) {
+            if (b[i] != '\r' && b[i] != '\n') { if (s_atn < sizeof s_atl - 1u) s_atl[s_atn++] = (char)b[i]; continue; }
+            s_atl[s_atn] = 0;
+            if (!strcmp(s_atl, "OK") || !strcmp(s_atl, "0")) s_atok = 1;
+            s_atn = 0;
+        }
+}
+
 int om_nh_dial_begin(void)
-{
-    bool at_ok;
-    nlc_modem_reset(&at_ok);                /* AT, then ATZ: without it a NetLink connects slower (switchboard) */
+{   /* AT, then ATZ, each until OK (onatsync.h): a NetLink just hung up or powered may not answer yet */
+    const char *cmd;
+    int r;
+    if (!s_ats_on) { om_atsync_begin(&s_ats, io_clock(0)); s_ats_on = 1; s_atn = s_atok = 0; }
+    at_lines();
+    r = om_atsync_step(&s_ats, io_clock(0), s_atok, &cmd);
+    s_atok = 0;
+    if (cmd) {
+        s_atn = 0;
+        saturn_io_write_raw((const uint8_t *)cmd, (int)strlen(cmd));
+        saturn_io_write_raw((const uint8_t *)"\r", 1);
+    }
+    if (r == OM_ATS_WAIT) return 0;
+    s_ats_on = 0;
     saturn_io_session_begin(0);             /* the XBAND init line, then the dial */
-    return 0;
+    return 1;
 }
 
 int om_nh_dial_step(void)
@@ -440,6 +469,7 @@ int om_nh_handover(void)
 
 void om_nh_hangup(void)
 {   /* the call hung up (+++, ATH0: the UART only) and the library released; the modem stays on (main.c's) */
+    s_ats_on = 0;
     if (!s_io) return;
     s_io = 0;
     saturn_io_disconnect();

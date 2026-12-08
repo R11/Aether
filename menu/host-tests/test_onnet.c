@@ -32,7 +32,13 @@ static int s_modem = 1, s_call = 1, s_dial_steps, s_hangups, s_dials;
 static int s_held;                                             /* a call a disc left up (DCD) when the modem is opened */
 static uint32_t s_modem_at;
 int om_nh_modem(void) { s_modem_at = g_frames; return !s_modem ? -1 : s_held ? 1 : 0; }
-int om_nh_dial_begin(void) { s_dial_steps = 0; s_dials++; return 0; }
+static int s_at_wait, s_at_waited;                             /* frames the modem takes to answer AT */
+int om_nh_dial_begin(void)
+{
+    if (s_at_waited < s_at_wait) { s_at_waited++; return 0; }
+    s_at_waited = 0; s_dial_steps = 0; s_dials++;
+    return 1;
+}
 int om_nh_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
 void om_nh_hangup(void) { s_hangups++; s_held = 0; }
 static int s_handovers, s_loadings, s_loadings_at_handover;
@@ -230,7 +236,7 @@ static void reset(const char *name)
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
     s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0;
     s_handovers = s_loadings = s_loadings_at_handover = 0;
-    s_held = s_hello_any = s_a5 = 0; s_nsent = 0;
+    s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
@@ -1260,8 +1266,22 @@ static void new_room_rejoin(void)
     frames(60);
 }
 
+/* a modem slow to answer AT (just hung up or powered): the connect waits on the dial step, then dials once */
+static void at_waits(void)
+{
+    int k;
+    reset("GARY");
+    s_at_wait = 40;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 30; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_DIAL); CHECK_INT(s_dials, 0); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    frames(40);
+    CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+}
+
 int main(void)
 {
+    at_waits();
     host_online();
     host_reconnect();
     new_room_rejoin();

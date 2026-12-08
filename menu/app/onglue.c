@@ -590,8 +590,8 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         }
         break;
     case OM_GS_DIAL:
-        if (om_nh_dial_begin() < 0) { fail(g, u, OM_STEP_PC); break; }
-        g->st = OM_GS_CALLING;
+        if ((r = om_nh_dial_begin()) < 0) { fail(g, u, OM_STEP_PC); break; }
+        if (r) g->st = OM_GS_CALLING;
         break;
     case OM_GS_CALLING:
         if ((r = om_nh_dial_step()) < 0) { fail(g, u, OM_STEP_PC); break; }

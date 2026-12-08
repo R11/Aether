@@ -659,7 +659,7 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 # the screens' models (menu/src/on*.c, host-tested there; the menu links none of them) and the entry (menu/app/onnet.c)
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c")
 ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
-                         "onart.c", "onroom.c", "onpick.c"})
+                         "onart.c", "onroom.c", "onpick.c", "onatsync.c"})
 # menu functions only the overlay calls (--just-symbols): the menu keeps them (a new call that is not listed fails
 # ONLINE.BIN's link, it never runs stale)
 ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_om_sort_set",
