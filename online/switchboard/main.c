@@ -118,11 +118,13 @@ static bool g_last_vb;
 static uint16_t pad_read(void);
 static bool     g_pad_tick;               /* tick() collects presses for pn_presses() */
 static uint16_t g_pad_prev = 0xFFFF, g_pad_edges;
+static bool     g_pad_combo;              /* A+B+C+Start held: back to the Satiator menu */
 
 static void pad_edges(uint16_t now)
 {
     g_pad_edges |= (uint16_t)(now & ~g_pad_prev);
     g_pad_prev = now;
+    if (pad_combo(now, g_frames)) g_pad_combo = true;
 }
 
 void tick(void)
@@ -229,8 +231,6 @@ static int pn_repeat(int* held)
     return (v > 0x20 && !(v & 1)) || !(v & 3);
 }
 
-#define PAD_ABCS (PAD_A | PAD_B | PAD_C | PAD_START)
-
 /* Presses latched by tick_quiet, with the Satiator menu's d-pad repeat. */
 static unsigned pn_presses(void)
 {
@@ -240,6 +240,7 @@ static unsigned pn_presses(void)
     uint16_t once = g_pad_edges, now = g_pad_prev == 0xFFFF ? 0 : g_pad_prev;
     unsigned out = 0;
     g_pad_edges = 0;
+    if ((now & PAD_ABCS) == PAD_ABCS) once &= (uint16_t)~PAD_ABCS;     /* the menu combo, not presses */
     for (int i = 0; i < 4; i++) {
         if (once & dirs[i]) { held[i] = 1; out |= to[i]; }
         else if (now & dirs[i]) { if (pn_repeat(&held[i])) out |= to[i]; }
@@ -250,7 +251,8 @@ static unsigned pn_presses(void)
     if (once & PAD_C) out |= PANEL_C;
     if (once & PAD_START) out |= PANEL_START;
     if (once & (PAD_X | PAD_Y | PAD_Z | PAD_L | PAD_R)) out |= 0x100;    /* a touch for the idle timer only */
-    if ((now & PAD_ABCS) == PAD_ABCS && (once & PAD_ABCS)) out |= PANEL_QUIT;
+    if (g_pad_combo) out |= PANEL_QUIT;
+    g_pad_combo = false;
     return out;
 }
 
@@ -713,10 +715,13 @@ static bool helper_call_again(int tries)
 }
 
 /* Back to the Satiator menu; returns only if there is none, false: no Satiator answered. The helper ends the call on
- * BYE, so the menu's own call finds the line free. */
+ * BYE, so the menu's own call finds the line free; on SB_BYE_KEEP it keeps it for the menu's re-attach. */
 static bool to_satiator(void)
 {
-    if (g_helper) helper_leave();
+    if (g_helper && (sbc_helper_caps & SB_CAP_KEEP_LINE)) {
+        g_helper = false;
+        sbc_bye(SB_BYE_KEEP);
+    } else if (g_helper) helper_leave();
     else if (g_open && saturn_io_modem_dcd() == 1) helper_hang_up();
     link_close();
     /* A+B+C+Start held through the reset boots the BIOS CD player: wait for its release, at most 8 s. */
@@ -894,6 +899,13 @@ static void __attribute__((noreturn)) panel_ui(void)
                 panel_message(&PN, "Online", msg);
             }
             in = 0;
+        }
+        if ((in & PANEL_QUIT) && !PN.start_only) {     /* a room's start leaves through the panel first */
+            pending_until = 0;
+            pn_to_satiator();
+            backoff = 0;
+            retry_at = g_frames;
+            continue;
         }
         if (!g_helper && (in & PANEL_START) && PN.screen == PANEL_S_LOBBY) {    /* launch test: the game, no call */
             char cap[PANEL_CAPTION_MAX];
