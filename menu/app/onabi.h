@@ -10,8 +10,8 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  10u         /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
-                                    * 8: KEY_HOST; 9: RESORT; 10: draw fps */
+#define OM_ON_VERSION  11u         /* 4: launch (the launch gate), om_online_keep; 5: GO, CHIP, keep.idx; 6: PICK; 7: ROOM;
+                                    * 8: KEY_HOST; 9: RESORT; 10: draw fps; 11: keep.debug, launch's keep.idx */
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -67,7 +67,9 @@ typedef struct {
     uint32_t game;                          /* the game LOADING named (0: none) */
     uint8_t up;                             /* a call was left up for the game */
     uint8_t cwx;                            /* OM_ON_F_GO: the room's game boots with CWX (ONLINE.IDX), else JHL */
-    uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch */
+    uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch; at launch: the entry starting */
+    uint8_t debug;                          /* /aether/DEBUG.INI at boot: online at once, redialled forever, the
+                                             * helper's remote pad (onglue.h om_glue_pad) */
 } om_on_keep;
 extern om_on_keep om_online_keep;
 extern om_browse_fill_fn om_online_fill;   /* OM_ON_F_ROOM's list: ONLINE.BIN's, set before it raises the flag */

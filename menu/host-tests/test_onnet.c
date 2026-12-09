@@ -52,6 +52,9 @@ static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
+static uint8_t s_load_why = 2, s_bye_reason = 0xFFu;               /* LOAD's why (a room's start: 2); the last BYE's */
+static uint8_t s_pad[4];                                         /* a PAD (seq, pad BE, fields) before the next reply */
+static int s_pad_due;
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
 static const char *s_news = "";                                    /* ROOM's news line */
 static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
@@ -96,6 +99,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     uint8_t r[SB_MAX_BODY];
     int k = 0;
     memset(r, 0, sizeof r);
+    if (s_pad_due && type != SB_T_HELLO && !s_silent) { s_pad_due = 0; reply(SB_T_PAD, 0, s_pad, 4); }   /* --debug-remote */
     if (type == SB_T_HELLO) s_hello_any = 1;
     if ((type == SB_T_HELLO || type == SB_T_POLL) && s_nsent < 16) {
         s_sent[s_nsent][0] = type;
@@ -120,7 +124,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_touched = n >= 2 ? b[1] : 0xFFu;
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load) {                                      /* a LOAD instead of the STATE */
-            r[0] = 0x12; r[1] = 0x34; r[2] = 0x56; r[3] = 0x78; r[4] = 2; k = 5;
+            r[0] = 0x12; r[1] = 0x34; r[2] = 0x56; r[3] = 0x78; r[4] = s_load_why; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
             k += lenstr(r + k, "RUDGER");
             if (!s_load_sticky) s_load = 0;
@@ -191,6 +195,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_BYE:
         s_byes++;
+        s_bye_reason = n ? b[0] : 0xFFu;
         reply(SB_T_OK, seq, r, 2);
         break;
     case SB_T_MY_GAMES: {                                  /* gen, 0, total, start, k, then k (id, title) */
@@ -234,7 +239,8 @@ static void frames(int n)
 static void reset(const char *name)
 {
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
-    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0;
+    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_bye_reason = 0xFFu; s_pad_due = 0;
+    memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
@@ -1279,6 +1285,141 @@ static void at_waits(void)
     CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
 }
 
+/* a switchboard disc launched from the library while online (ONLINE.IDX knows its id): no "Disconnect to play this?",
+ * LOADING with its id and the call left up for the helper's --keep-line; a classic disc (no id) still asks */
+static void library_launch(void)
+{
+    uint32_t game = 0;
+    reset("GARY");
+    go_online();
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0), OM_LK_NORMAL);   /* classic: the question */
+    CHECK_INT(om_onui_launch(&u, OM_LK_NORMAL), 0); CHECK_INT(u.dl, OM_DL_DISCONNECT_TO_PLAY);
+    u.dl = OM_DL_NONE;
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(om_onui_launch(&u, OM_LK_ROOM), 1); CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0xCAFEF00Du); CHECK_INT(loading_game(), 0xCAFEF00Du); CHECK_INT(s_loading[4], 0);
+    CHECK_INT(s_loadings_at_handover, 1); CHECK_INT(s_hangups, 0); CHECK_INT(s_byes, 0);
+    reset("GARY");                                                 /* offline: nothing to keep */
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_NORMAL);
+    CHECK_INT(g.load.game, 0);
+}
+
+/* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot
+ * finds it (DCD) and re-attaches with no dial. An older helper: nothing sent, as before */
+static void keep_on_exit(void)
+{
+    reset("GARY");
+    s_caps |= SB_CAP_KEEP_LINE;
+    go_online();
+    CHECK_INT(om_glue_exit(&g), 1);
+    CHECK_INT(s_byes, 1); CHECK_INT(s_bye_reason, SB_BYE_KEEP); CHECK_INT(s_hangups, 0); CHECK_INT(s_handovers, 1);
+    CHECK_INT(g.st, OM_GS_OFF);
+    CHECK_INT(om_glue_exit(&g), 0); CHECK_INT(s_byes, 1);          /* once */
+    s_held = 1;                                                    /* the next boot: ONLINE.INI ret=1, DCD up */
+    s_hello_any = s_a5 = 0;
+    om_glue_init(&g);
+    om_onui_init(&u, "GARY");
+    om_glue_back(&g, &u, g_frames);
+    go_online();
+    frames((int)(g_fps * OM_GLUE_BACK_HOLD_S) + 120);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1); CHECK_INT(s_hangups, 0);   /* the one dial is the first boot's */
+    CHECK(s_a5 >= 8);
+    reset("GARY");
+    go_online();
+    CHECK_INT(om_glue_exit(&g), 0);
+    CHECK_INT(s_byes, 0); CHECK_INT(s_handovers, 0); CHECK_INT(g.st, OM_GS_ONLINE);
+}
+
+/* the helper's LOAD outside a room: ours (why 1, `sbhelper.py ctl load`) is taken with no count; a room's (why 2,
+ * resent until the helper has our LEAVE) is not */
+static void load_outside_room(void)
+{
+    uint32_t game = 0;
+    reset("GARY");
+    go_online();
+    s_load = 1; s_load_why = 2;
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(g.load_out, 0);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1); CHECK_INT(u.count, 0); CHECK_INT(g.cd, 0);
+    CHECK_INT(u.sess.in_room, 0);
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_hangups, 0);
+    CHECK_INT(g.load_out, 0);
+    /* just out of a room: even an unasked why-1 LOAD is the left room's for OM_GLUE_LEFT_S, then ours again */
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    u.act.kind = OM_LA_LEAVE;
+    s_in_room = 0; s_room_gen++;
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    frames((int)(g_fps * OM_GLUE_LEFT_S));
+    s_load = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1);
+    /* removed from the room by the helper (no LEAVE of ours): the same */
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    s_in_room = 0; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0);
+}
+
+/* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
+ * fields in SGL's bit order. Without it: caps 0x435F, and the first failure ends the connect */
+static void debug_mode(void)
+{
+    int k;
+    reset("GARY");
+    g.debug = 1;
+    s_call = 0;                                                    /* the call fails, again and again */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 600; k++) frames(1);
+    CHECK(s_dials > OM_RECONNECT_TRIES); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    s_call = 1;
+    frames(60);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS | SB_CAP_DEBUG);
+    s_pad[0] = 1; s_pad[1] = 0x00; s_pad[2] = 0x0C; s_pad[3] = 10;   /* A+START for 10 fields */
+    s_pad_due = 1;                                                 /* a helper without CAP_DEBUG: not taken */
+    frames(120);
+    CHECK_INT(om_glue_pad(g_frames), 0);
+    s_caps |= SB_CAP_DEBUG;
+    u.act.kind = OM_LA_DISCONNECT; frames(1);
+    om_onui_init(&u, "GARY");
+    go_online();
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    s_pad[0] = 2; s_pad_due = 1;
+    for (k = 0; k < 120 && !om_glue_pad(g_frames); k++) frames(1);
+    CHECK_INT(om_glue_pad(g_frames), 0x0400 | 0x0800);             /* PER_DGT_TA | PER_DGT_ST */
+    frames(5);
+    CHECK_INT(om_glue_pad(g_frames), 0x0C00);
+    frames(6);
+    CHECK_INT(om_glue_pad(g_frames), 0);                           /* its 10 fields are over */
+    s_pad[0] = 3; s_pad[1] = 0x88; s_pad[2] = 0x81; s_pad[3] = 20; s_pad_due = 1;   /* R L RIGHT B */
+    for (k = 0; k < 120 && !om_glue_pad(g_frames); k++) frames(1);
+    CHECK_INT(om_glue_pad(g_frames), 0x0080 | 0x0008 | 0x8000 | 0x0100);   /* TR TL KR TB */
+    reset("GARY");                                                 /* no DEBUG.INI */
+    go_online();
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS);
+    reset("GARY"); s_call = 0;
+    go_online();
+    CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(s_dials, 1);
+}
+
 int main(void)
 {
     at_waits();
@@ -1310,5 +1451,9 @@ int main(void)
     reattach();
     back_to_room();
     room_news();
+    library_launch();
+    keep_on_exit();
+    load_outside_room();
+    debug_mode();
     return th_done("test_onnet");
 }

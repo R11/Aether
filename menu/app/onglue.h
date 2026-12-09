@@ -25,6 +25,8 @@
                                              * local count: the helper sends no start deadline yet) */
 #define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
 #define OM_GLUE_BACK_HOLD_S 3u              /* back from a room's game: B Stay offline before the modem, s */
+#define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
+#define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
 
 /* the modem (onnet.c): 0 found and its UART set up, 1 found with a call up (DCD: a disc left it, R11's integrating-a-
  * menu.md step 3), < 0 none; the call, stepped once a frame: dial_begin AT then ATZ until OK (0 while waiting, 1 when
@@ -106,6 +108,11 @@ typedef struct {
     uint32_t rgame;                         /* and each om_room member's peer idx (0 us, FF unknown) */
     uint8_t ridx[OM_ROOM_SLOTS];
     sb_load_t load;                         /* the last LOAD (the game to mount) */
+    uint8_t load_out;                       /* it came outside a room (why 1): launched with no room */
+    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at */
+    uint32_t left_at;
+    uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG, every failed step dialled
+                                             * again; set after om_glue_init */
 } om_glue;
 
 void om_glue_init(om_glue *g);
@@ -132,6 +139,14 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
  * room's; none: no LOADING), then the UART let go with the call up (om_nh_handover); the link is off after it.
  * *game: the LOADING game (0: none). 1: a call was left up */
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
+/* a launch's kind (onsess.h OM_LK_*) for a library entry whose ONLINE.IDX id is id (0: no online disc): online, a
+ * switchboard disc is launched as a room's game is (LOADING id, the call kept for the helper's --keep-line); else kind */
+uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);
+/* the menu's way out while online: a helper with SB_CAP_KEEP_LINE gets BYE 2 and the call is left up (no ATH0) for the
+ * next boot's re-attach; 1 = left up. 0: nothing done */
+int om_glue_exit(om_glue *g);
+/* the helper's remote pad (PAD, debug) at frame in SGL's PER_DGT_* bits, 0: none */
+uint16_t om_glue_pad(uint32_t frame);
 /* Change game's A on a game not everyone has (nid[k]): who lacks it into out (cap >= 32) -- the others by name when
  * the helper's flags say none of them has it, else "Not everyone here has this game" (GAMES says only whether someone
  * else has it, never who); k not among them (the helper never listed it): "Not available online" */

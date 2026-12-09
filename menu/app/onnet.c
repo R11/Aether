@@ -22,6 +22,7 @@
 #include "audio.h"
 #include "fatal.h"
 #include "sd.h"
+#include "pad.h"                            /* om_pad_remote: DEBUG.INI's remote pad */
 
 extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
@@ -261,6 +262,8 @@ static void link_pressed(uint8_t st0)
     if (k == OM_LA_JOIN) fk_guest(om_room_host(&s_u.room), watch);
 }
 static uint8_t link_prelaunch(uint32_t *game) { *game = 0; return 0; }
+static uint8_t link_kind(uint8_t kind, uint16_t at) { (void)at; return kind; }
+static void link_pad(void) { }
 static void game_list(void) { }
 static void link_drop(void) { }
 static void link_exit(void) { }
@@ -525,13 +528,13 @@ static int load_one(const om_idx_line *l, void *ctx)
 }
 static void load_check(void)
 {
-    if (!s_u.sess.in_room) s_g.load.game = 0;            /* left (B in the count, removed): never launched */
+    if (!s_u.sess.in_room && !s_g.load_out) s_g.load.game = 0;   /* left (B in the count, removed): never launched */
     if (s_go || !s_g.load.game || s_u.count) return;     /* the start's countdown first (onglue.c, OM_DL_COUNT) */
     idx_scan(load_one, 0);
     if (s_go) return;
     sbc_loading(s_g.load.game, true);                      /* not on this card: the helper tells the room, onui us */
     s_g.load.game = 0;
-    {
+    if (!s_g.load_out) {
         om_lev e;
         memset(&e, 0, sizeof e);
         e.kind = OM_LE_START;
@@ -787,9 +790,13 @@ static uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunc
 /* a launch that failed or was canceled left the call up (om_online_keep): it is dropped (the modem off), a known state;
  * going back to the room after a game is the next step's */
 static void link_drop(void) { if (io_init() == 0) om_nh_hangup(); }
-/* the menu's way out while online (n_exit): the modem off at once (NEOFF in the SMPC's turn), the call drops with it */
+static void online_ret_mark(void);
 static void link_exit(void)
-{   /* the menu's way out (a reset): no SMPC command beside SGL's INTBACK; the next boot's NEOFF (main.c) drops the call */
+{   /* the menu's way out (a reset, n_exit): no SMPC command beside SGL's INTBACK. A helper with --keep-line keeps the
+     * call for the next boot (BYE 2, ONLINE.INI ret=1); else it stays up as the reset leaves it. Once: a hang screen's
+     * reset may run it again */
+    static uint8_t once;
+    if (!once++ && om_glue_exit(&s_g)) online_ret_mark();
     s_io = 0;
 }
 static void link_shutdown(void)
@@ -797,11 +804,37 @@ static void link_shutdown(void)
     if (s_g.st >= OM_GS_NAME) sbc_bye(0);
     om_nh_hangup();
     om_glue_init(&s_g);
+    s_g.debug = om_online_keep.debug;
+    om_pad_remote = 0;
     om_glue_set_my_games(&s_g, s_ngames, my_at);
     om_art_want_lib = 0;                                   /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
     om_art_hold = 0;
     om_audio_hold = 0;
+}
+static int id_one(const om_idx_line *l, void *ctx)
+{
+    om_lib_entry e;
+    om_libidx_entry(&g_card.lib, *(const uint16_t *)ctx, &e);
+    if (!strstr(e.path, l->dir)) return 0;
+    s_fid = l->id;
+    return 1;
+}
+static uint8_t link_kind(uint8_t kind, uint16_t at)
+{   /* a switchboard disc (an ONLINE.IDX line for its folder) launched from the library: the cache, else the file when
+     * no reply is due */
+    uint8_t k;
+    s_fid = 0;
+    for (k = 0; s_cok && k < s_cn && !s_fid; k++)
+        if (s_clib[k] == at) s_fid = s_cid[k];
+    if (!s_fid && at < g_card.lib.count && om_glue_quiet(&s_g)) idx_scan(id_one, &at);
+    return om_glue_launch_kind(&s_g, kind, s_fid);
+}
+static void link_pad(void)
+{
+    if (!s_g.debug) return;
+    om_pad_remote = om_glue_pad(g_frames);
+    om_pad_remote_end = g_frames + 2u;                     /* released if the overlay stops ticking */
 }
 static void link_back(void) { om_glue_back(&s_g, &s_u, g_frames); }   /* back from a room's game: on our room, after
                                                                        * B Stay offline's few seconds */
@@ -877,6 +910,16 @@ static void prefs_save(void)
     t[19] = (char)('0' + s_u.pop_all);
     om_sd_replace("/aether/ONLINE.INI", t, 21);
 }
+#ifndef OMSAT_FAKECARD
+static void online_ret_mark(void)
+{   /* ONLINE.INI's ret=1 (folders.c online_ret): the next boot goes online and re-attaches to the kept call */
+    char t[28] = "at_start=0\npop_all=0\nret=1\n";
+    t[9] = (char)('0' + s_u.at_start);
+    t[19] = (char)('0' + s_u.pop_all);
+    om_art_invalidate();
+    om_sd_replace("/aether/ONLINE.INI", t, 27);
+}
+#endif
 static void prefs_due(void)
 {
     if (s_prefs && sd_free()) { s_prefs = 0; prefs_save(); }
@@ -896,6 +939,9 @@ static int n_init(void)
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
     prefs_load();
     if (om_online_keep.up) { om_online_keep.up = 0; link_drop(); }
+#ifndef OMSAT_FAKECARD
+    s_g.debug = om_online_keep.debug;
+#endif
 #ifdef OMSAT_FAKECARD
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
 #endif
@@ -911,6 +957,7 @@ static uint32_t n_tick(uint32_t frame)
     (void)frame;
     g_frames = om_v2_vblanks();
     link_tick();
+    link_pad();
     prefs_due();
     announce();
     f = flags();
@@ -933,8 +980,9 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
 #endif
     if ((press & OM_ON_KEY_HOST) == OM_ON_KEY_HOST) { sfx = host(om_online_keep.idx); return exit_hook(flags()) | sfx; }
     if (press & OM_ON_KEY_PICK) return exit_hook(flags()) | picked();   /* A on a game in the library's picker */
-    if ((press & OM_ON_KEY_AUTO) && (s_u.at_start || (press & OM_ON_KEY_BACK) == OM_ON_KEY_BACK) &&
-        s_u.sess.st == OM_SS_OFF) {                        /* at boot: Go online at start, or back from a room's game */
+    if ((press & OM_ON_KEY_AUTO) && (s_u.at_start || om_online_keep.debug || (press & OM_ON_KEY_BACK) == OM_ON_KEY_BACK)
+        && s_u.sess.st == OM_SS_OFF) {                     /* at boot: Go online at start (or DEBUG.INI), or back from a
+                                                            * room's game */
         if ((press & OM_ON_KEY_BACK) == OM_ON_KEY_BACK) link_back();
         s_u.sc = OM_SC_LIBRARY;
         s_u.sel = 0;
@@ -1018,6 +1066,7 @@ static uint32_t n_launch(uint8_t kind)
 {   /* online, a normal or classic game asks "Disconnect to play this?" first (onsess.h); its A hangs up (onglue.c);
      * the room's game (OM_ON_F_GO, the helper's LOAD) is the room's launch: no question, the call kept */
     if (s_go == 1) { s_go = 2; kind = OM_LK_ROOM; }
+    else kind = link_kind(kind, om_online_keep.idx);       /* a switchboard disc from the library: the call kept too */
     if (!om_onui_launch(&s_u, kind)) return flags();       /* the question shows */
     n_prelaunch();                                         /* LOADING, the UART quiet, the call kept */
     exit_hook(0);                                          /* the overlay is the launch's to overwrite now */

@@ -1931,6 +1931,7 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     fade_ctx fc;
     int ti;
     char theme_msg[OM_TOAST_MSG];
+    om_online_keep.idx = s_launch_idx;                     /* a switchboard disc keeps the call (onnet.c link_kind) */
     if (!(om_online_launch(OM_LK_NORMAL) & OM_ON_F_LAUNCH)) {   /* online: "Disconnect to play this?" first (its A */
         s_on_pend = g;                                     /* hangs up, then on_pending runs this again); else, */
         return;                                            /* before any SD read: LOADING, the UART quiet */
@@ -2727,15 +2728,18 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
          * game: "ret=1" (online_ret below), read once and cleared before the connect, as a hand-off record is */
         char b[32];
         uint32_t n;
+        uint16_t key = 0;
+        om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
         if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10) {
-            uint16_t key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
+            key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
             if (n >= 26 && b[25] == '1') {
                 b[25] = '0';
                 om_sd_replace("/aether/ONLINE.INI", b, n);
                 key = OM_ON_KEY_BACK;
             }
-            if (key) online_row(bufs, key);
         }
+        if (!key && om_online_keep.debug) key = OM_ON_KEY_AUTO;
+        if (key) online_row(bufs, key);
     }
     om_boot_step_begin(OM_BT_RASTER);                              /* step 6: this loop's first frame, shown */
     om_v2_hwstat_reset();                                          /* the diag screen's NBG2/VDP1 counters: the menu's */
