@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Break sbhelper.py / sbframe.c / sbc.c one way at a time and check the tests fail each time (about 40 minutes)."""
+"""Break sbhelper.py / sbframe.c / sbc.c / lab mode (linktest/lab*.c, helper/labwire.py) / nlc.c / linktest/lt.c one
+way at a time and check the tests fail each time (about 40 minutes; PROVE_ONLY="lab:,replay:" for the lab ones)."""
 
 import os
 import shutil
@@ -12,6 +13,10 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 PY = os.path.join(REPO, "helper", "sbhelper.py")
 C = os.path.join(REPO, "sbframe.c")
 SBC = os.path.join(REPO, "sbc.c")
+LW = os.path.join(REPO, "helper", "labwire.py")
+NLC = os.path.join(REPO, "nlc.c")
+LTC = os.path.join(REPO, "linktest", "lt.c")
+LAB = {n: os.path.join(REPO, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -401,8 +406,8 @@ MUTATIONS = [
     (PY, "ls: the ask is the longest loop", "                self.loop = q[min(len(q) - 1, int(LS_LOOP_Q * len(q)))] + self.rtt",
      "                self.loop = q[-1] + self.rtt"),
     (PY, "ls: a loop keeps the seat's lead", "self.clock() - pad - lead))", "self.clock() - pad))"),
-    (PY, "ls: the lead is on the first pad in", "            last = max([arr[s] for s in self._played()",
-     "            last = min([arr[s] for s in self._played()"),
+    (PY, "ls: the lead is on the first pad in", "        last = max([arr[s] for s in self._played()",
+     "        last = min([arr[s] for s in self._played()"),
     (PY, "ls: the host sends no lead", "struct.pack(\">H\", 0xFFFF if lead(f) is None else min(",
      "struct.pack(\">H\", 0xFFFF if True else min("),
     (PY, "ls: a repeat plays no pad frame", "                self.pframes[self.next] = self.pframes.get(self.next - 1)",
@@ -805,9 +810,63 @@ MUTATIONS = [
     (PY, "notes: no length limit", "        if len(text) > NOTE_MAX:", "        if False:"),
     (PY, "notes: a room's note goes to the lobby", "        if r is not None:\n            return [L.peers[h]", "        if False:\n            return [L.peers[h]"),
     (PY, "notes: a type older helpers take for BYE", "D_NOTE = 24 ", "D_NOTE = 5  "),
+    (PY, "agent notes: copies kept", "        if nid not in seen:\n", "        if True:\n"),
+    (PY, "agent notes: never resent", "            n[\"t\"] = now + AGENT_NOTE_RESEND_S\n", "            n[\"t\"] = now + 1e9\n"),
+    (PY, "agent notes: resent forever", "                if tries >= AGENT_NOTE_TRIES:", "                if False:"),
+    (PY, "agent notes: never acked", "        self._send(p, {\"op\": \"note_ack\", \"id\": nid})\n", "        pass\n"),
+    (PY, "agent notes: no cap", "    return s if s and len(s.encode(\"utf-8\")) <= AGENT_NOTE_MAX else None",
+     "    return s if s else None"),
+    (PY, "agent notes: note.out not watched", "            self._watch()\n", "            pass\n"),
+    (PY, "agent notes: never received", "            if self.agent_notes and self.agent_notes.on_datagram(p, body):\n"
+     "                return\n", ""),
+    (PY, "agent notes: the lab peer not preferred", "        p = lab.peer() if lab is not None else None\n", "        p = None\n"),
     (PY, "manifest: Winter Heat seats", '("WINTER HEAT 4P", 4,', '("WINTER HEAT 4P", 5,'),
     (PY, "manifest: read_disc's blob cut short", "    return blob\n", "    return blob[:-4]\n"),
     (PY, "notes: the page skips X-Switchboard", "            if headers.get(\"x-switchboard\") != \"1\" or", "            if False and"),
+    # lab mode (notes/lab-interface.md): the disc's side on the host (test_lab), its helper codec, the replay
+    (LAB["labwire"], "lab: CRC-32 table", "0x1DB71064u", "0x1DB71065u"),
+    (LAB["labwire"], "lab: a record's CRC skips its head", "lw_put16(rec, &o, sb_crc16(rec, o));",
+     "lw_put16(rec, &o, sb_crc16(rec + 5, o - 5));"),
+    (LAB["labwire"], "lab: p99 at 98%", "out[3] = v[(n * 99) / 100 < n ? (n * 99) / 100 : n - 1];",
+     "out[3] = v[(n * 98) / 100 < n ? (n * 98) / 100 : n - 1];"),
+    (LAB["labwire"], "lab: span in 1/128 field", "((int32_t)tb - (int32_t)ta) * 4096", "((int32_t)tb - (int32_t)ta) * 2048"),
+    (LAB["lab"], "lab: a repeated seq runs again", "} else if (seq == T.seq && T.phase != PH_IDLE) {", "} else if (0) {"),
+    (LAB["lab"], "lab: steps before IDENT", "            if (b[7] != LAB_P_IDENT) return;\n", ""),
+    (LAB["lab"], "lab: busy taken as ok", "send_ack(seq, b[7], LAB_BUSY, 0, 0);", "send_ack(seq, b[7], LAB_OK, 0, 0);"),
+    (LAB["lab"], "lab: three resends", "#define RESEND_TRIES 10", "#define RESEND_TRIES 3"),
+    (LAB["lab"], "lab: the card without a grant", "    if (R.grant) grant();",
+     "    if (R.grant || T.phase == PH_RESULT) grant();"),
+    (LAB["lab"], "lab: the manifest off by one", "memmove(lab_body + o, lab_man(), lab_card.man_len);",
+     "memmove(lab_body + o, lab_man() + 1, lab_card.man_len);"),
+    (LAB["lab"], "lab: DIAL skips its 00 commands", "        if (D.flags[i] != 2) dial_cmd(i);",
+     "        if (D.flags[i] == 1) dial_cmd(i);"),
+    (LAB["labsd"], "lab: the window's note asks for a window", "    if (type != LAB_R_SDW) s_due = 1;", "    s_due = 1;"),
+    (LAB["labsd"], "lab: the path buffer one short", 'static char s_path[sizeof("/aether/LAB/S0000000.LAB")];',
+     "static char s_path[24];"),
+    (LAB["labprobe"], "lab: FIFO counts no loss", "        if (s_prev) s->lost += lw_fifo_lost(s_prev, b);\n", ""),
+    (LAB["labprobe"], "lab: XOR repairs from the wrong frames", "            if (f != lost)", "            if (f != lost && f)"),
+    (LAB["labprobe"], "lab: a missing piece not named", "        if (k + UNIT > s_blob[i].prefix && !(s_have",
+     "        if (0 && !(s_have"),
+    (LAB["labseat"], "lab: SEAT hash a run late", "    if ((r + 1) % period == 0) {", "    if (r % period == 0) {"),
+    (LAB["labseat"], "lab: DECODE's CRC a seat short", "crc = lw_crc32(crc, row, 2 * p[1]);",
+     "crc = lw_crc32(crc, row, 2 * p[1] - 2);"),
+    (LW, "labwire: a torn record read", "        if o + 7 + n > len(data) or sb.crc16(data[o:o + 5 + n]) != struct.unpack_from(\">H\", data, o + 5 + n)[0]:",
+     "        if o + 7 + n > len(data):"),
+    (LW, "labwire: p99 at 98%", "return s[0], s[n // 2], at(90), at(99), s[-1]", "return s[0], s[n // 2], at(90), at(98), s[-1]"),
+    (LW, "labwire: SEAT body misread", "        o += 21\n", "        o += 20\n"),
+    (LW, "labwire: SEAT params out of order", "    return struct.pack(\">BBBBBHIHBIH\", wire, seats, seat,",
+     "    return struct.pack(\">BBBBBHIHBIH\", wire, seat, seats,"),
+    (NLC, "nlc text: *NL lines not kept", "            if (text && text_max > 1) keep(text, text_max, &at, line);",
+     "            if (text && text_max > 1 && strncmp(line, \"*NL\", 3)) keep(text, text_max, &at, line);"),
+    (LTC, "lt: B5-B7 before lab mode", "    if (!lab) return 0;\n", ""),
+    (PY, "replay: a repeat not recorded", "                if self.record:\n                    self.record.add(self.next, self.bundles[self.next - 1])\n", ""),
+    (PY, "replay: no hold at the end", "                    self.hold = self.next       # the recording ends: every console stops at the same run\n",
+     "                    pass\n"),
+    (PY, "replay: not paced by the consoles", "                if self.missing():\n                    break\n                self.pads.pop(self.pnext, None)",
+     "                self.pads.pop(self.pnext, None)"),
+    (PY, "replay: no checkpoint lines", "        if row != self.prev or not self.n % LS_DIGEST_EVERY:", "        if row != self.prev:"),
+    (PY, "replay: a state hash logged against the next run", 'self.hash_log.write("%d %02x\\n" % (r, v))',
+     'self.hash_log.write("%d %02x\\n" % (r + 1, v))'),
     (PY, "lt: an unchanged peer list wakes every step",
      "max(self.peers_at + LT_PEERS_MIN_S, self.peers_wake)", "self.peers_at + LT_PEERS_MIN_S"),
     (PY, "lt: a stale peer's flag waits for the resend", "min([self.peers_at + LT_PEERS_S] + stale)",
@@ -849,6 +908,9 @@ MUTATIONS = [
      "        r.away = set()    # a member made host"),
 ]
 
+LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
+LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
+
 
 def main():
     caught = 0
@@ -866,9 +928,9 @@ def main():
             with open(dst, "w") as f:
                 f.write(src.replace(old, new))
             env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-            env[{PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}[path]] = dst
+            env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
-                    C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}[path]
+                    C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("ls:"):
@@ -891,6 +953,14 @@ def main():
                 mods = ["test_leave"]
             elif what.startswith("notes:"):
                 mods = ["test_notes"]
+            elif what.startswith("agent notes:"):
+                mods = ["test_agent_notes"]
+            elif what.startswith("replay:"):
+                mods = ["test_replay"]
+            elif what.startswith("nlc text:"):
+                mods = ["test_dial"]
+            elif what.startswith("lt:"):
+                mods = ["test_linktest.CCodec"]
             elif what.startswith("manifest:"):
                 mods = ["test_manifest", "test_games"]
             elif "idle" in what:

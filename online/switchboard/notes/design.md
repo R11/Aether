@@ -813,6 +813,23 @@ plays every backup RAM call of the session against that copy (patches/megamix/NO
 For benches, a file `<session file>.hold` holding a frame number makes the host bundle nothing from that frame on:
 every console stops at the same run (each waits for that bundle) until the file goes.
 
+*Recorded inputs.* A session file's `"record": "PATH"` makes the host write every bundle it sends to PATH (`%08X` in
+it becomes the session id); `"replay": "PATH"` makes the host send that file's bundles to every seat in place of the
+consoles' pads, frame for frame, still paced by every console reaching each run, and stop at the file's last frame as
+`.hold` does. So a match, menus included, plays again identically, and every console stops at the same run for its
+screenshot. A replay takes no input delay change: the recording carries the delay it played with. It also plays with
+the recording's game seed: START's session seed is normally ls_session_seed of the session id, and a game that seeds
+its RNG with it (Winter Heat's slRandom, which its ls_hash also folds in) is otherwise another game under a new
+session, whatever the bundles. A session file's `"seed": "XXXXXXXX"` sets it; else a `replay` file's `# seed` line
+does; else it is the session's own. The file (lsrec) is text: `lsrec 1 seats S width W`, `# seed XXXXXXXX` (the seed
+it played with; a reader skips `#` lines), then `FRAME HEX` whenever the bundle differs from the one before (it holds
+until the next line) and at every 600th bundle, then `end N`, the number of bundles. A file with no end line (its
+helper stopped) holds the frames to its last line. `"hashes": "PATH"` writes each state hash the helper's own console
+sends (`RUN HASH`, the low 6 bits of the hook's ls_hash, every 4th run whose packet went up), so two replays compare at
+the runs both sent. A replay is identical when its bundle digests and its state hashes at every run both sent equal
+the recording's; the hashes are only comparable under the same seed (a recording with no `# seed` line was made with
+ls_session_seed of its session id, which `%08X` in its name gives: add the line).
+
 ### The Satiator launch (a game disc's switchboard)
 
 A game disc's switchboard whose helper has no launcher (caps 20 clear) knocks once for a Satiator after WELCOME
@@ -925,6 +942,28 @@ a DreamPi's session ends on the Saturn's hang-up (NO CARRIER) rather than on our
 
 The helper logs both sides' numbers every 4 s (`link test, Saturn's numbers` / `helper's numbers`) and appends them
 to `sbhelper_linktest.csv` beside its state file (8 MB, then one old copy).
+
+**Lab mode (#20's measurement session).** Off unless the helper runs with `--lab` (or `SBHELPER_LAB=1`); then its
+WELCOME says cap 8000 and a link test disc with lab probes (LT_GO v2) is driven through the session S0-S8 over
+notes/lab-interface.md's messages. `helper/lab_mode.py` is the glue (its hooks in sbhelper.py are marked "lab mode
+hook"); `lab_session.py` schedules one console's steps (resends, keepalive, raw and SD windows, retries at the end);
+`lab_gate.py` is S0's version gate; `lab_matrix.py` the plan, the shuffled modem matrix and the answer wrapper's
+control file; `lab_seats.py` S5's ten seats (its docstring defines the line trace format); `lab_stamps.py` the
+per-hop stamps, H1 probes, NTP and L8; `lab_check.py` the per-step completeness check; `lab_bundle.py` one archive
+per DreamPi. Console A (`--lab-role A`) picks the session and both helpers start the steps marked sync together.
+Everything lands in `--lab-dir/S<session>/` as JSON lines. `helper/tests/fake_linktest.py` is the disc's side for the
+tests (and runs as a process against a real helper).
+
+S6 and S7 (`lab_game.py`) play a game from recorded inputs between two link tests, through existing paths only. The
+EXIT step sends the disc back to its front. Console A's helper sends the other the game: disc, recording, stop frame,
+seats, pad width and delay. Each helper answers its front's HELLO with T_LOAD of that disc (a pick of its own, as
+PICK does; a MiSTer's core is reloaded). Each points its lockstep at a session file under the session's folder: the
+host's names the recording (`replay`, *Recorded inputs*), and `.hold` beside it is the stop frame, or the
+recording's end when that comes first. At that frame the host stops every console through the "host switches the
+game" end (LS_RESET), naming the link test disc. The console then gets T_LOAD of SBLINK, and linktest is identified
+again with the same session. The EXIT step is judged then: the game started and stopped at its planned frame.
+Recordings are `<id>.lsrec` in `--lab-recordings`; only the host reads one. A front that is not back within the
+step's budget fails the step, which goes again once at the end; a late front is still sent back to linktest.
 
 ### Asking, picking and the match rule (decision 4)
 
