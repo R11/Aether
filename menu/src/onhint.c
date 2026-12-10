@@ -1,6 +1,4 @@
-/* menu/src/onhint.c -- see onhint.h. A bar is written as one string of items, "<tone?><key><label>\0" each ('+'
- * green, '!' red, '-' dim; keys A B C X Y Z R S(tart), A and B being OK and Back), an empty item ending it: the
- * labels point into it. BSD-3-Clause. */
+/* menu/src/onhint.c -- see onhint.h. BSD-3-Clause. */
 #include "onhint.h"
 #include <string.h>
 
@@ -37,9 +35,8 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, "APlayer card\0");
         else
             n = bar(out, n, "AOpen\0");
-        /* "All players" cut the Lobby bar's B Library off (hardware 2026-12-02) */
         return bar(out, n, "XPlayers\0!CDisconnect\0BLibrary\0");
-    case OM_SC_ROOM: {                                     /* A on a place: what it does there (2026-12-03) */
+    case OM_SC_ROOM: {
         static char t[16];
         uint8_t seat;
         int m = om_onui_room_at(u, u->sel, &seat), me = m >= 0 && !strcmp(u->room.m[m].name, u->me);

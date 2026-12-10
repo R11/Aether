@@ -47,9 +47,7 @@ static int unbind(om_overlay *o)
     return OM_OV_UNBIND;
 }
 
-/* the Controls page. Back returns to the main page, Start closes; A or Right on an action waits for its button: the
- * next fresh A B C X Y Z L R binds it (a clash swaps), Start or the timeout cancels. The D-pad alone reaches and runs
- * "Reset all" (safety: a scrambled map can always be undone without a face button). */
+/* Back returns to the main page, Start closes */
 static int controls_key(om_overlay *o, uint16_t k, om_settings *s)
 {
     if (o->bind) {
@@ -139,9 +137,7 @@ static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
         s->igr = (uint8_t)!s->igr;
         return 0;
     }
-    if (o->row == OM_OVR_SAVES) {                     /* per-game saves On/Off, saved on close; no prompt
-                                                       * (user decision 2026-11-21): an explicit Move/Share is kept, a
-                                                       * missing one becomes Share so the choice is written down */
+    if (o->row == OM_OVR_SAVES) {
         if (!step && !(k & OM_K_A)) return 0;
         o->dirty = 1;
         s->saves = (uint8_t)!s->saves;
@@ -206,8 +202,7 @@ static int filter_key(om_overlay *o, uint16_t k, om_settings *s)
 
 /* --- M6 Task 18: the per-game panel ------------------------------------------------------------------------------ */
 void om_overlay_open_game(om_overlay *o, om_pergame *g)
-{   /* armed = 0: the A that opened the panel is still down (om_overlay_game_held); count: its rows -- Launch alone for
-     * a game with no id (no product code: nothing to remember the other rows by) */
+{
     om_overlay_open(o, OM_OV_GAME, 0, 1, -1, 0);
     o->armed = 0;
     o->count = g->id[0] ? OM_OGR_COUNT - 1 : 1;

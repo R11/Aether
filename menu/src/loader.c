@@ -36,8 +36,7 @@ const char *om_loader_why(const om_loader_choice *c)
 }
 
 /* OM_CF_NOIGR (gamesdb.h) forces it off; otherwise an explicit per-game choice (OM_PG_ON/OM_PG_OFF,
- * pergame.h) wins; otherwise the global setting. Out-of-range per_game bytes (a hand-edited PERGAME.INI) fall
- * through both explicit checks and read as the global setting, same as OM_PG_DEFAULT. */
+ * pergame.h) wins; otherwise the global setting. */
 int om_igr_want(int global_on, uint8_t per_game, uint8_t compat_flags)
 {
     if (compat_flags & OM_CF_NOIGR) return 0;
@@ -117,7 +116,7 @@ static uint32_t cat(char *buf, uint32_t o, uint32_t cap, const char *s, uint32_t
 }
 
 const char *om_loader_panel(uint8_t per_game, const om_loader_choice *a, char *buf, uint32_t cap)
-{   /* om_loader_why is "<loader> (<reason>)": its reason is reused, so the panel and the loading screen agree */
+{
     const char *why = om_loader_why(a), *r = why;
     uint32_t o = 0;
     if (!cap) return buf;

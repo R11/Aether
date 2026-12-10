@@ -1,8 +1,4 @@
-/* menu/src/remap.h -- the menu's action -> button table (SETTINGS.INI pad_* keys, contract/SPEC.md §5.5; M6 Task 10,
- * carried from M3.5 Task 4, #18). Eight actions over the eight face/shoulder buttons A B C X Y Z L R, always a
- * permutation: a conflicting assignment swaps the two actions. Start, the D-pad and A+B+C+Start are fixed (safety) and
- * are not in this table. The view supplies the button bit masks (SGL PER_DGT_*), so this file stays portable.
- * BSD-3-Clause. */
+/* menu/src/remap.h -- the menu's action -> button table. BSD-3-Clause. */
 #ifndef OM_REMAP_H
 #define OM_REMAP_H
 #include <stdint.h>
