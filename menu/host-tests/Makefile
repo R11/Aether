@@ -110,6 +110,9 @@ EXTRA_test_chedit := ../launcher/chedit.c ../launcher/chkai.c
 CFLAGS_test_igr := -DIGR_HOST_TEST
 # Astal (2026-11-23): SYS_EXECDMP's guard enters the stub only while it is intact, otherwise resets the console
 EXTRA_test_igrguard := ../launcher/igrguard.c ../launcher/igrcheck.c
+# IGRDIAG.TXT's line (igrdiag.c's pure part) and the IP's place in descriptors from the real cdparse
+EXTRA_test_igrdiag := ../launcher/igrdiag.c ../launcher/igrcheck.c ../launcher/cdparse.c ../launcher/cue2desc.c
+CFLAGS_test_igrdiag := -DOM_IGRD_HOST -Wno-error
 CFLAGS_test_igrguard := -DIGR_HOST_TEST
 # the direct SMPC SSHOFF against a fake register bank (SSHOFF_HOST_TEST) and the shared issue window
 EXTRA_test_sshoff := ../launcher/sshoff.c ../launcher/smpcwait.c

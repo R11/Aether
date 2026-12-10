@@ -130,6 +130,24 @@ void om_igr_w_arm(const uint32_t *d)
     *(volatile uint32_t *)OM_IGR_SEC_CELL = (uint32_t)&dat[D_CELL];   /* *cell = the hook */
 }
 
+uint32_t om_igr_jhl_need(int igr) { return HOOK_B + (igr ? IMG_B : 0u); }
+
+uint32_t om_igr_stub_preview(uint32_t *img, int jhl, uint32_t execdmp, uint32_t *body, uint32_t *area)
+{
+    uint32_t n = (uint32_t)(__igr_stub_end - __igr_stub_start) / 4u, r = (uint32_t)(om_igr_ret - __igr_stub_start) / 4u;
+    uint32_t i, s = 0;
+    memcpy(img, __igr_stub_lma, n * 4u);
+    if (jhl)
+        img[(uint32_t)(om_igr_bios_execdmp - __igr_stub_start) / 4u] = om_igr_bios_execdmp_of(execdmp);
+    om_igr_ret_patch(img);
+    (void)om_igr_seal(img, n);
+    for (i = 0; i < (OM_IGR_STUB_END - OM_IGR_STUB) / 4u; i++)
+        s += img[i];
+    *body = img[r];
+    *area = img[r + 1u];
+    return s;
+}
+
 int om_igr_install(void) { return om_igr_install_mode(1); }
 
 int om_igr_install_mode(int igr)

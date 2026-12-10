@@ -95,4 +95,8 @@ int om_igr_install(void);          /* checks the IP at 0x06002000 and sets *(0x0
 int om_igr_install_mode(int igr);
 void om_igr_set_cheats(const uint8_t *img, uint32_t len, uint32_t place, uint32_t master, uint16_t trapa, uint8_t vec);
 void om_igr_uninstall(void);       /* loadcd_boot returned (failure): put 0x06000238 back */
+uint32_t om_igr_jhl_need(int igr); /* the JHL window's bytes without cheats */
+/* the stub image as arming writes it, into img (OM_IGR_STUB_END - OM_IGR_STUB bytes): sealed, with the BIOS's
+ * SYS_EXECDMP (JHL) and om_igr_ret_patch's longs; returns the guard's sum of it */
+uint32_t om_igr_stub_preview(uint32_t *img, int jhl, uint32_t execdmp, uint32_t *body, uint32_t *area);
 #endif

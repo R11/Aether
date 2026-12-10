@@ -47,6 +47,7 @@
 #include "omlayout.h"
 #include "vdp2txt.h"
 #include "igr.h"
+#include "igrdiag.h"
 #include "cwxboot.h"
 #include "settings.h"
 #include "smpcpad.h"
@@ -562,6 +563,12 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         if ((rc = save_swap(h, e)) != 0)
             return rc;
         if (om_lui_ok) om_lch_load(h, &s_chk, 20, 13);                  /* never stops the launch */
+        {   /* the in-game reset step 9 will arm, on the card while it can still be written (igrdiag.h) */
+            static char l[48];
+            om_igrd_record(h, s_desc, s_chk.status == OM_CHS_ARMED, gap_beat, l, sizeof l);
+            if (om_lg_on) om_ls_line(3, l, om_lg_c.dim);
+            else om_txt_puts(0, 24, l, 0);
+        }
     }
 #ifdef OM_L1_HARNESS
     else if (!memcmp((const void *)OM_LG_FILE, "OMSATLBG", 8)) {   /* the harness put LOADBG.BIN in RAM */
