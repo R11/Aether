@@ -1279,7 +1279,7 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
         s_slot_ask = 0;
     ch = om_loader_pick(per, s_ps.set.loader, om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e->key, area),
                                                                  OM_LIB_SET(e->flags) != 0), OM_CWX_AVAILABLE);
-    if (room) {                                            /* a room's game: ONLINE.IDX's loader, no cheats, no reset */
+    if (room) {                                            /* a room's game: ONLINE.IDX's loader */
         ch.loader = om_online_keep.cwx ? OM_LDR_CWX : OM_LDR_JHL;
         ch.why = OM_LWHY_ROOM;
         ch.bad = 0;
@@ -1287,9 +1287,9 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
     g->opts.loader = ch.loader;
     /* om_igr_want's inputs, fetched once here (never again at the OM_HO_NO_IGR site below: the caller
      * mirrors this result instead of re-deriving it, so the two cannot drift) */
-    g->opts.igr = (uint8_t)(!room && om_igr_want(s_ps.set.igr, per_igr, cflags));
+    g->opts.igr = (uint8_t)om_launch_igr(room, s_ps.set.igr, per_igr, cflags);
     /* the Cheats row over SETTINGS.INI cheats=; LAUNCHER.BIN reads the game's CHEATS.PAK row (ckey) */
-    g->opts.cheats = (uint8_t)(!room && (per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats)));   /* om_ch_want */
+    g->opts.cheats = (uint8_t)om_launch_cheats(room, s_ps.set.cheats, per_ch);
     /* 0.2: under JHL, where the game's IP has room for the in-game reset or the cheats but not both, LAUNCHER.BIN gives
      * the cheats the room and says so (jhboot.c); Launch Options says it beforehand (cheatpak.h om_cp_notice) */
     memcpy(g->opts.ckey, e->key, sizeof g->opts.ckey - 1);

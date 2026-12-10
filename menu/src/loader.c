@@ -46,6 +46,16 @@ int om_igr_want(int global_on, uint8_t per_game, uint8_t compat_flags)
     return global_on != 0;
 }
 
+int om_launch_igr(int room, int global_on, uint8_t per_game, uint8_t compat_flags)
+{
+    return room ? om_igr_want(1, OM_PG_ON, compat_flags) : om_igr_want(global_on, per_game, compat_flags);
+}
+
+int om_launch_cheats(int room, int global_on, uint8_t per_game)
+{
+    return !room && (per_game == OM_PG_ON || (per_game != OM_PG_OFF && global_on));
+}
+
 int om_saves_want(int global_on, uint8_t per_game, int savetool)
 {
     if (savetool) return 0;

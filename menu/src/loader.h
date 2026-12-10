@@ -37,6 +37,10 @@ uint8_t om_loader_db_hint(const om_gamesdb *db, int db_ok, const char *key, uint
  * pick uses for OM_LDR_*): translating it at the call site is exactly the kind of drift this function exists to
  * prevent. */
 int om_igr_want(int global_on, uint8_t per_game, uint8_t compat_flags);
+/* a launch's in-game reset and cheats. A room's game (room != 0) arms the reset whatever the settings say -- the
+ * no-reset return keeps the call up -- unless OM_CF_NOIGR, and never runs cheats; otherwise om_igr_want / om_ch_want. */
+int om_launch_igr(int room, int global_on, uint8_t per_game, uint8_t compat_flags);
+int om_launch_cheats(int room, int global_on, uint8_t per_game);
 /* the per-game panel's Soft reset value into buf (cut to cap, terminated, as om_loader_panel): a
  * per-game choice as itself ("On", "Off"); Default as what om_igr_want resolves to there, e.g. "Default (On)",
  * "Default (Off)" -- including when OM_CF_NOIGR forces it off under Default. */
