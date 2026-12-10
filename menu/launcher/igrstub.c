@@ -1,8 +1,4 @@
-/* menu/launcher/igrstub.c -- the in-game reset stub (see igr.h). It runs when the game calls SYS_EXECDMP, long after
- * the launcher, SGL and LWRAM are gone, so everything here is self-contained: one output section (.igrstub) linked at
- * OM_IGR_STUB (launcher.ld), no calls outside it, no static data, no library calls. tools/sbuild.py check_igr audits
- * the linked bytes. The CD-block and Satiator commands are libsatiator's (menu/lib/satiator/satiator.c), raw.
- * Never NEON/NEOFF and never the A-bus set register 0x25FE00B0: the NetLink call must survive the return. BSD-3-Clause. */
+/* menu/launcher/igrstub.c -- the in-game reset stub. BSD-3-Clause. */
 #include <stdint.h>
 #include "igr.h"
 
@@ -84,7 +80,7 @@ extern char om_igr_path[];
 #define CAP_QUIET   10u                /* each CD-block quiesce command */
 #define CAP_CMOK    60u                /* a Satiator command accepted */
 #define CAP_FLAG    300u               /* its completion flag (EFLS/EHST/DRDY/MPED) */
-#define CAP_GONE    300u               /* disc gone: igr=e measured 3-4 frames on hardware */
+#define CAP_GONE    300u
 #define POLLS       60000u             /* poll backstop per frame of cap */
 #define POLLS_SHIFT 16                 /* the same, about, as a shift */
 #define SMPC_FRAMES 10u
@@ -178,9 +174,7 @@ static IGR_TEXT void smpc_idle(void)
         ;
 }
 
-/* one SMPC command (HWF-53): SF clear (bounded), a pending game INTBACK broken (HWF-14: SR bit 5 = NPE), then
- * V-BLANK-IN + 6 lines, SF = 1, COMREG. Lines are counted on TVSTAT's HBLANK bit (VCNT only moves when the counters
- * latch). Every loop is bounded by polls as well as by V-blanks. */
+/* Lines are counted on TVSTAT's HBLANK bit (VCNT only moves when the counters latch). */
 static IGR_TEXT void smpc(uint8_t cmd)
 {
     uint32_t n, k;
@@ -228,8 +222,7 @@ static IGR_ONCE void screen(void)
 }
 
 #if !OM_IGR_TEST
-/* the return without a reset: the game's DMA and slave stopped, LAUNCHER.BIN's body read to its load address, the
- * marker for its return mode (igr.h), then the launcher's entry. -1: a step failed (the caller resets). */
+/* The return without a reset. */
 static IGR_ONCE int to_launcher(void)
 {
     uint32_t n = om_igr_ret[0], dst = LW_BODY, got, fd;
@@ -314,12 +307,6 @@ IGR_TEXT void om_igr_run(void)
 }
 
 #ifndef IGR_HOST_TEST
-/* Entry, the value written to 0x0600026C. The game calls it with `jsr` (the guard enters with jmp: pr is still the
- * game's). A lid exit -- the CD block's DCHG set (HIRQ bit 5) -- goes, untouched, to the BIOS's own SYS_EXECDMP when
- * the launcher recorded it (JHL only; igr.h om_igr_bios_execdmp_of): the BIOS CD player, which boots the disc the
- * Satiator presents on the lid's close. Otherwise: mask every interrupt level, take a stack in the ST-040 master-stack
- * range below the IP (HWF-20; the game is finished), and run. r0-r2 are the caller's scratch.
- * om_igr_ret (body size, area code) is written in the staged image before the seal (igr.c om_igr_ret_patch). */
 __asm__(
     "    .section .igrstub,\"ax\",@progbits\n"
     "    .global _om_igr_entry\n"

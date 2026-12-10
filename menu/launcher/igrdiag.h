@@ -1,6 +1,4 @@
-/* menu/launcher/igrdiag.h -- a line per launch in /aether/IGRDIAG.TXT: the in-game reset this launch arms, worked out in
- * API mode (lseq.c, before step 4) from the image's own IP with the calls step 9 makes, since nothing can reach the card
- * once the CD-ROM mode is on. BSD-3-Clause. */
+/* menu/launcher/igrdiag.h -- a line per launch in /aether/IGRDIAG.TXT. BSD-3-Clause. */
 #ifndef OM_IGRDIAG_H
 #define OM_IGRDIAG_H
 #include <stdint.h>

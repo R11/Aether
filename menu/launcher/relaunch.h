@@ -17,9 +17,7 @@ typedef struct {
 #define OM_RELAUNCH_TRIES 3                   /* s_mode(s_api) attempts, unless one times out */
 int om_relaunch(const om_relaunch_ops *o);    /* returns only if SYSRES failed too: its rc */
 
-/* The in-game reset's return (igrstub.c): the stub loaded LAUNCHER.BIN and left {OM_IGR_RET_MAGIC, area} at
- * OM_IGR_RET_MARK. om_ret_take: 1 and *area when the marker is there (it is cleared: taken once); anything else at
- * the mark (the menu's hand-off block) is left as it is. */
+/* The in-game reset's return. */
 int om_ret_take(volatile uint32_t *mark, uint8_t *area);
 /* a cheat trip (chkai.c om_chk_guard): the guard's first long, the saved word's long (+0x3C) and the master's word now */
 int om_ret_trip(uint32_t guard0, uint32_t saved, uint16_t master_now);

@@ -8,8 +8,6 @@
 typedef struct { int step, rc; const char *what, *detail; const om_boot_trace *trace; } om_lerr;
 void om_restore_vdp1(void);
 void om_reset_interrupts(void);
-/* launcher-only flags (never in a menu's block: om_handoff_check refuses them) for the in-game reset's return
- * (lmain.c): no VDP1 snapshot to restore; a cheat trip, so the working folder is OM_LSEQ_TRIP_DIR at the boot */
 #define OM_LSEQ_RETURN   0x40000000u
 #define OM_LSEQ_TRIP     0x20000000u
 #define OM_LSEQ_TRIP_DIR "/aether/trip"   /* menu/app/sd.h OM_TRIP_DIR */

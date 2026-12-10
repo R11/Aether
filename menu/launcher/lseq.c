@@ -1,40 +1,4 @@
-/* menu/launcher/lseq.c -- see lseq.h. New code; behaviour reference satiator-menu@75bf6e5 main.c:144-201 and
- * init.c:16-39. Step order mirrors main.c:160-178 exactly:
- *   1 s_mode(s_api)  2 s_chdir  3 image2desc (main.c:160)
- *   4 interrupt reset + cart soft-reset hook, in API mode, before s_emulate (main.c:169-171)
- *   5 VDP1 snapshot restore (main.c:173)  6 s_emulate (main.c:175)  7 present -> absent -> present (main.c:176-177)
- *   8 s_mode(s_cdrom) (main.c:178)  9 region-free boot (jhboot.c; main.c:179)
- * On any failure from step 6 on: s_emulate("") (and s_mode(s_api) once in CD-ROM mode), as main.c:181-182.
- *
- * Interrupt reset mirrors the official menu's own start-up reset (init.c:17-25, 35) through the BIOS services
- * (SEGA_SYS.H:109-128), with the ranges ST-162-R1 p.13 §2.2 allows: SYS_SETSINT takes vectors 0..7FH and writes
- * VBR + 4n; SYS_SETUINT takes only 40H..4DH and 50H..5FH (HWF-26). Because SYS_SETSINT registers relative to the
- * current VBR, step 4 switches VBR to the value found at entry (the BIOS's: the menu never loads VBR, see lvec.h),
- * resets, runs the cart hook there, and only then switches back to the launcher's table. The upstream menu does the
- * reset at its start (init.c) and the hook at launch (main.c:169-171); here both happen at launch, in that order.
- * The BIOS gets the machine in om_boot_handover, just before the first loadcd_boot call: VBR = entry value and
- * SR I3-I0 = 7, the level the official menu runs at from init.c:37-38 on (nothing in main.c or jhloader.c changes
- * it before bios_loadcd_boot, jhloader.c:132).
- *
- * unless the hand-off sets OM_HO_NO_IGR, step 9 arms the in-game reset (igr.h): the game's own
- * A+B+C+Start exit returns to Aether through a stub that stops the Satiator's emulation and resets the console --
- * the sequence M6 Task 1's igr=e spike proved on hardware (progress.md "HARDWARE, igr=e round 2"). Task 1's
- * SPIKE.INI variants (igr=d/e/f) are retired from this file; their record is docs/spikes/S5-igr-resident.md and
- * git history.
- *
- * the hand-off block's `loader` picks step 9's boot -- JHL, om_boot_disc (above, unchanged) or CWX,
- * om_cwx_boot (cwxboot.h: Pseudo Saturn Kai's self-loader) -- and its `igr` byte (om_handoff_fill2
- * folds OM_HO_NO_IGR into it) says whether to arm the in-game reset, under either loader.
- *
- * Z held while step 1 shows lists the internal backup RAM (bramtest.h), read only, before s_mode; the L1
- * harness's OM_HO_TEST_BRAM runs the same listing with its emulator round trip.
- *
- * after the save swap, still in API mode, the game's CHEATS.PAK record becomes Kai's
- * plan (lcheat.h, chkai.h), shown on row 13 and armed by the CWX boot. OM_HO_CHEATS / OM_HO_SAVEMGR are refused.
- *
- * after step 3, still in API mode, the per-game-save swap (pgsrun.h) -- the journal resumed first, then this
- * launch's plan; its status line is row 14. A failure stops the launch at step 3 with the op and the reason; nothing
- * of the swap runs inside the in-game reset. BSD-3-Clause. */
+/* menu/launcher/lseq.c -- see lseq.h. BSD-3-Clause. */
 #include <string.h>
 #include "sega_sys.h"
 #include "satiator.h"
@@ -154,15 +118,11 @@ void om_boot_handover(void)
 static const char *const k_say[10] = { "", "Preparing", "Preparing", "Reading the disc image", "Starting the game",
                                        "Starting the game", "Starting the game", "Changing the disc",
                                        "Starting the game", "Starting the game" };
-/* The launch's eye between two whole Satiator calls (yield.h; hardware 2026-11-27: "slow or doesn't even
- * start until the game has started loading a bit, then slowly starts and then jumps to full speed right at the last
- * half second" -- the pump ran only at the steps and the swap's progress, and the swap's commands, ~29 ms each on the
- * user's card, ran back to back between them; test_lgpace.c). Here in LWRAM, so a stale pointer never calls into
- * .lui: each checks the screens are up and .lui is still in High Work RAM, and never re-enters the pump (its own reads
- * are libsatiator calls). Set while the launch's loading screen is up (screens_on), cleared at step 4 */
+/* Here in LWRAM, so a stale pointer never calls into .lui: each checks the screens are up and .lui is
+ * still in High Work RAM, and never re-enters the pump (its own reads are libsatiator calls). */
 static uint8_t s_pacing;
 static void pace(void)
-{   /* a file open for write (yield.h om_yield_wr: the swap's writes, the descriptor): a frame only, no LOADBG read */
+{
     if (!om_lg_on || !om_lui_ok || s_pacing) return;
     s_pacing = 1;
     if (om_yield_wr) om_lg_pump(0);
@@ -191,9 +151,6 @@ static void pace_on(int on)
     om_yield_draw_fn = on ? pace_draw : 0;
     s_wait_fn = on ? pace_wait : 0;
 }
-/* the write gap's rest (lgap.h om_lgap: to the next V-blank's start) with the eye's decode in it while it plays the
- * menu's copy (lgread.h): slices that end as the V-blank begins, then om_lgap only if it has not begun -- the rest
- * ends at the same edge as before. Entered inside a V-blank, om_lgap alone (its edge is the next one) */
 #define LS_TVSTAT ((volatile uint16_t *)0x25F80004u)    /* bit 3 VBLANK (HWF-10) */
 static void gap_rest(void)
 {
@@ -239,8 +196,6 @@ static void notice(const char *s1, const char *s2, int y)
 {
     int f;
     if (om_lg_on) {
-        /* the screens' text column is OM_LS_W px, narrower than the text screen's 40 characters (hardware 2026-11-27:
-         * "...NOT FORMATT" faded out at the cover): s1 and s2 rejoined, then wrapped at a space into the two lines */
         static char a[81], b[81];
         size_t n = 0, k, cut = 0;
         a[0] = b[0] = 0;
@@ -300,11 +255,8 @@ static int wait_present(int want)
     }
 }
 
-/* the slave SH-2 off before anything else, whoever jumped here -- the menu (which also tries,
- * launchj.c) or the error screen's exit A. A game must get the halted slave a plain BIOS boot gives it; the BIOS boot
- * itself does not stop a running slave (docs/research/gex-freeze-rootcause.md §4 p3, measured on Mednafen). A failure
- * is shown on row 3 and the launch goes on: nothing else depends on it. The launcher's own pad reads (Z at step 1,
- * the error screen) use its own INTBACK driver (smpcpad.c) and are unaffected. */
+/* The slave SH-2 off before anything else, whoever jumped here -- the menu (which also tries, launchj.c)
+ * or the error screen's exit A. */
 static void slave_off(void)
 {
     int rc = om_smpc_sshoff();
@@ -330,8 +282,6 @@ static void pgs_say(const char *s)
     om_txt_puts(1, 14, s, 1);
 }
 
-/* the long jobs' heartbeat (hardware 2026-11-24: the import and the first save swap after Saves on sat for minutes with
- * nothing moving): the SD write gap (lgap.c, between 2 KB chunks) also turns a spinner at column 0 of row 22 */
 static uint32_t s_spin;
 static void gap_beat(void)
 {
@@ -403,8 +353,8 @@ static void swap_time(const om_pgs_result *r)
     else om_txt_puts(1, 21, l, 0);
 }
 
-/* the save swap. The arena comes from the heap (launcher.ld counts it in the floor) and goes back before
- * step 4, after the last backup-library call (bram.h review M9: no BUP call once the library's buffer is freed). */
+/* The arena comes from the heap (launcher.ld counts it in the floor) and goes back before step 4, after
+ * the last backup-library call (bram.h review M9: no BUP call once the library's buffer is freed). */
 static int save_swap(const om_handoff *h, om_lerr *e)
 {
     static om_pgs_result r;
@@ -420,7 +370,7 @@ static int save_swap(const om_handoff *h, om_lerr *e)
     env.say = pgs_say;
     env.prog = swap_prog;
     env.nonce = om_lnonce;                                         /* fix round 1 (R3) */
-    /* the always-on BRAM backup inside om_pgs_run, right after the library's Init (pgsbak.h); it never
+    /* The always-on BRAM backup inside om_pgs_run, right after the library's Init (pgsbak.h); it never
      * stops the launch. user decision: the Kai/Rings import runs only on request (Manage saves' popup, menu side). */
     om_smpc_rtc(date);                                             /* "" when the clock was never set */
     env.backup = 1;
@@ -430,9 +380,8 @@ static int save_swap(const om_handoff *h, om_lerr *e)
     om_lclock_slow(1);
     rc = om_pgs_run(&env, h->savetool ? 0 : h->saves, h->slot, h->gid, &r);   /* a save tool: the general set */
     om_lclock_slow(0);
-    /* the game folder back, whatever the swap returned: s_emulate("out.desc") (step 6) is named from it. The very
-     * call step 2 made; done before anything else, so no path below (an error screen, the cheats, a notice) runs
-     * from /aether */
+    /* The very call step 2 made; done before anything else, so no path below (an error screen, the cheats,
+     * a notice) runs from /aether */
     {   /* always: the swap may have left /aether current even when it named its files absolutely (pgsrun.h) */
         int c = s_chdir(al(s_dir[0] ? s_dir : h->dir));
         if (c < 0 && !rc) {                        /* a swap that failed reports its own failure first (below) */
@@ -498,7 +447,7 @@ static void screens_stop(int cwx)
 /* the L1 harness's step-9 page (OM_HO_TEST_FAIL9): a CWX launch that fails at step 9 (l1_fail9), drawn without .lui */
 static om_boot_trace s_l1tr;
 static int l1_fail9(void)
-{   /* CWX's own wipe of High Work RAM (cwxboot.c stage 2: .lui and its fonts are gone), then a read that never ends */
+{
     volatile uint32_t *p;
     for (p = (volatile uint32_t *)0x06004000u; p < (volatile uint32_t *)0x06100000u; p++) *p = 0;
     memset(&s_l1tr, 0, sizeof s_l1tr);
@@ -589,9 +538,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         om_ls_line(2, "", 0);
         om_ls_bar(0, 0);
     }
-    if (test) {                  /* M6 Task 27b, emulator tier: Kai's whole path with one 0x01 code (l1_lbtest);
-                                            * 0.2: the JHL boot (B) arms it through the in-game-reset hook; never the
-                                            * menu disc */
+    if (test) {
         om_ch_file *f = (om_ch_file *)malloc(sizeof *f);          /* heap: the launcher's .bss is its floor */
         volatile const uint32_t *sw = (volatile const uint32_t *)OM_CT(OM_L1_SWEEP);
         uint16_t rw = *(volatile const uint16_t *)OM_L1_SWEEP_EN;
@@ -656,11 +603,6 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     om_igr_set_area(area);                                         /* the in-game reset's return (igr.h) */
     if (!om_lg_used)                                               /* else the eye's last frame stays up */
         om_txt_puts(0, 13, igr ? "IN GAME RESET: ON" : "IN GAME RESET: OFF", igr ? 1 : 0);   /* M6 Task 20a */
-    /* upstream fades out here (fadeout(0x20)). CWX keeps the screen on through its reads: with TVMD DISP = 0 the VDP2
-     * is "in the blank condition during the display interval" (VDP2_Manual.txt:1288-1289), so TVSTAT's VBLANK bit
-     * does not toggle and every om_txt_wait_vblank runs to its poll cap -- measured on Mednafen this session: the CWX
-     * self-boot sat 15 s black with the display off, 4.5 s with it on (HWF-76 (c)). The CWX hand-off's video reset
-     * blanks it. */
     if (!cwx)
         om_txt_display(0);
 #ifdef OM_L1_HARNESS

@@ -1,7 +1,4 @@
-/* menu/launcher/lmain.c -- LAUNCHER.BIN main. Spec §7.1 launch steps 3-4: run the launch; on failure HWRAM is
- * forfeit, so show the launcher's own error screen with two exits. The first thing it does is point VBR at the
- * launcher's own vector table (lvec.c); an exception lands in om_fail_screen too, so the exits are
- * reachable from an "EXC:" screen as well. BSD-3-Clause. */
+/* menu/launcher/lmain.c -- LAUNCHER.BIN main. BSD-3-Clause. */
 #include <string.h>
 #include "jhboot.h"
 #include "handoff.h"
@@ -33,8 +30,6 @@ static void hex(char *o, uint32_t v, int digits)
         *o++ = "0123456789ABCDEF"[(v >> (4 * digits)) & 15u];
 }
 
-/* The step-9 (BIOS boot) evidence, rows 20-23: what was read from FAD 150 before the region patch, and the CD-block
- * results around the BIOS call (hardware launch "Bad disc header", 2026-11-19). put: the row's place on the screen. */
 static void txt_row(int row, const char *l) { om_txt_puts(0, row, l, 0); }
 static void show_boot_trace(const om_boot_trace *t, void (*put)(int row, const char *l))
 {
@@ -72,9 +67,6 @@ static void show_boot_trace(const om_boot_trace *t, void (*put)(int row, const c
     }
     if (!t->cdc)
         return;
-    /* rows 26-27 (CWX, a LIBCD call failed): "C <code, decimal> B" + HIRQ CR1-CR4 just before that call, then
-     * "E <longest EHST wait, hex> A" + HIRQ CR1-CR4 at its failure. code = step * 100 - CdcErr (cdblk.h): 401 =
-     * GetdelSctData refused (CMDBUSY), 1xx CdSetCon, 2xx CdPlay, 3xx GetSctNum, 5xx DataReady, 6xx DataEnd. */
     for (i = 0; i < 2; i++) {
         const uint16_t *r = i ? t->cd_post : t->cd_pre;
         int k;
@@ -126,8 +118,8 @@ static void show_error_lg(const om_lerr *e)
     om_ls_line(1, "B or C: reset the console", om_lg_c.txt);
 }
 
-/* a CWX launch that failed at or after step 9 (High Work RAM, .lui with it, is gone): the orbiting logo over the eye's
- * last frame, from the VRAM stash (lorb.h), the message, then every trace row in the 8x8 font */
+/* A CWX launch that failed at or after step 9 (High Work RAM, .lui with it, is gone): the orbiting logo
+ * over the eye's last frame, from the VRAM stash (lorb.h), the message, then every trace row in the 8x8 font */
 static uint8_t s_orb;
 static void orb_row(int row, const char *l) { om_orb_mono(16, 130 + 9 * (row < 26 ? row - 20 : row - 22), l, om_lg_c.dim); }
 static void show_error_orb(const om_lerr *e)
@@ -318,9 +310,6 @@ void lmain(void)
     om_vec_install();
     if (ret)
         ret_run(area, &e);
-    /* a launch, the cheat editor, the save manager and the import keep the menu's last eye frame up until their screens
-     * continue it (no cut to black, no text: lgfx.h); a rejected block and the L1 harness's tests start on the text
-     * screen, whose rows below are its diagnostics */
     if (om_handoff_check(h) || (h->flags & (OM_HO_TEST_NO_SATIATOR | OM_HO_TEST_ERRSCREEN)))
         om_txt_init();
     om_smpc_pad_init();                                            /* display on: calibrate polls/line */

@@ -1,19 +1,4 @@
-/* menu/launcher/igr.c -- arming the in-game reset (M6 Task 20a; see igr.h for the chain, task-20a-report.md for
- * the BIOS evidence). Three pieces:
- *  - om_igr_install/uninstall (launcher, before/after the loadcd_boot loop): the BIOS copy vector 0x06000238;
- *  - om_igr_w (launcher .text, LWRAM): what the BIOS calls through that vector. The BIOS calls it only from
- *    loadcd_boot's last step (the save of 0x060002A0/0x06000380 before the warm re-init: descriptor {8, 0x06000D00,
- *    0x060002A0} then {0x10, 0x06000D20, 0x06000380}, ROM 0x19E8 on v1.00-v1.03), with r7 = the vector itself for
- *    the second call. It keeps r0-r7 and pr, arms once on the first descriptor, then tail-jumps to the BIOS routine;
- *  - the hook (section .igrhook, position-free: 0.2 stages it per boot where om_igr_place finds room, igr.h): its data
- *    long D_CELL is what 0x06002270 points at, so the security code's `mov.l @r2,r2; jsr @r2` lands on the hook. The
- *    hook copies the stub image to OM_IGR_STUB, then the guard image to OM_IGR_GUARD (igrguard.c; the BIOS re-init
- *    that would restore 0x060003C0 has already run), checks the sum of both against the one om_igr_w stored (after
- *    sealing the staged stub, om_igr_seal), sets 0x0600026C = the guard, arms Kai's block (cheats), puts 0x06002270
- *    back, and tail-jumps (jmp, pr untouched) to the eraser (.igrerase, at OM_IGR_ERASE), which zeroes the whole
- *    window -- IP bytes that were zero, or past the IP's end -- and jumps to the BIOS read at *(0x06000284). Writes go
- *    through the cached addresses: the SH-2 cache is write-through and updates hit lines, so no purge is needed.
- * BSD-3-Clause. */
+/* menu/launcher/igr.c -- arming the in-game reset. BSD-3-Clause. */
 #include <stdint.h>
 #include <string.h>
 #include "igr.h"
@@ -278,8 +263,7 @@ __asm__(
     "    or      r1,r0\n"
     "    mov     #-16,r2\n"
     "    and     r2,r0\n"
-    "    mov.l   r0,@r0\n"                   /* its line's associative purge, as cwxtail.c; the block needs none:
-                                              * the cache is write-through and updates the lines it hits */
+    "    mov.l   r0,@r0\n"
     "5:\n"
 #ifdef OM_L1_HARNESS
     /* the L1 sweep's canaries (l1sweep.h): after the re-init, before the 1st read, n spots of 400 B get a pattern */
@@ -322,8 +306,7 @@ __asm__(
     "23: .long   0x06009FC8\n"                /* l1sweep.h OM_L1_CANARY_TAB */
 #endif
     "    .align 2\n"
-    "___igr_data:\n"                         /* igr.c D_*: cell (= the hook), sum, on, stub image, Kai's step {dst,
-                                              * len, sum, master, trapa, vector, guard}, block image, window, longs */
+    "___igr_data:\n"
     "    .long   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0\n"
     "\n"
     "    .section .igrerase,\"ax\",@progbits\n"
