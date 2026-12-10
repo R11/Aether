@@ -1002,19 +1002,8 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     if (press & rep & (PER_DGT_KU | PER_DGT_KD)) pk |= OM_PK_REP;
     if (!(press & OM_ON_KEY_ROW) && s_u.dl == OM_DL_NONE && s_u.sc != OM_SC_NAME && s_u.sc != OM_SC_LIBRARY) {
         uint8_t n = om_ondraw_rows(&s_u, &s_l), p0 = om_ondraw_lobby_players(&s_l), s0 = s_u.sel;
-        if (s_u.sc == OM_SC_ROOM) {                         /* the room: its seats two to a row, then the names */
-            uint8_t st = s_u.room.g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : s_u.room.g.seats, x = s_u.sel;
-            if (x < st) {
-                if ((pk & OM_PK_UP) && x >= 2) x = (uint8_t)(x - 2);
-                if ((pk & OM_PK_DOWN)) x = x + 2u < st ? (uint8_t)(x + 2) : n > st ? st : x;
-                if ((pk & OM_PK_LEFT) && (x & 1u)) x--;
-                if ((pk & OM_PK_RIGHT) && !(x & 1u) && x + 1u < st) x++;
-            } else {
-                if (pk & (OM_PK_UP | OM_PK_LEFT)) x = x > st ? (uint8_t)(x - 1) : st ? (uint8_t)(st - 1) : x;
-                if ((pk & (OM_PK_DOWN | OM_PK_RIGHT)) && x + 1u < n) x++;
-            }
-            s_u.sel = x;
-        } else {
+        if (s_u.sc == OM_SC_ROOM) s_u.sel = om_onui_room_nav(&s_u, pk);   /* its seats, places and settings */
+        else {
             s_u.sel = om_onui_step(s_u.sel, n, pk);         /* the screen's rows (ondraw.c) */
         }
         if (s_u.sc == OM_SC_LOBBY && (pk & OM_PK_RIGHT) && s_u.sel < p0 && p0 + 1u < n) s_u.sel = p0;   /* players */
@@ -1024,9 +1013,10 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
     {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
-        uint8_t at = s_u.at_start, pop = s_u.pop_all;
+        uint8_t at = s_u.at_start, pop = s_u.pop_all, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1);
         om_onui_press(&s_u, pk);
         if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 1;
+        if (rs != (uint8_t)(s_u.room.priv | s_u.room.dmode << 1)) sfx = OM_ON_F_MOVE;   /* a room setting's Left / Right */
     }
     game_list();
     link_pressed(st0);

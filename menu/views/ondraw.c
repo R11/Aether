@@ -305,6 +305,47 @@ static int key_x(const char *row, int c)
     memcpy(p, row, (size_t)c); p[c] = 0;
     return c ? 68 + om_uf_width_tracked(&om_face_small, p, KEY_TR) + KEY_TR / 8 : 68;
 }
+/* the name field: a sprite a letter from glyphs uploaded once, never a texture rewritten while VDP1 may draw it */
+static uint16_t s_gofs[OM_KEY_LT + 1];                  /* each key's glyph texture (then '-'), VRAM offset / 8 */
+static uint8_t s_gok;
+static om_ut s_glut;
+static void name_glyphs(void)
+{
+    uint32_t at = OM_VRAM_NAMEG_A, end = OM_VRAM_NAMEG_A_END;
+    uint8_t px[16 / 2 * 18];
+    unsigned i;
+    for (i = 0; i <= OM_KEY_LT; i++) {
+        const om_glyph *g = &om_face_title.g[(i < OM_KEY_LT ? om_onui_keys[i] : '-') - 0x20];
+        unsigned w8 = (g->w + 7u) & ~7u, sw = (g->w + 1u) >> 1, r, n = w8 / 2u * g->h;
+        if (at + n > end) { at = OM_VRAM_NAMEG_B; end = OM_VRAM_NAMEG_B_END; }
+        memset(px, 0, sizeof px);
+        for (r = 0; r < g->h; r++) memcpy(px + r * (w8 / 2u), om_face_title.bits + g->off + r * sw, sw);
+        om_v1_write_bytes(at, px, n);
+        s_gofs[i] = (uint16_t)(at >> 3);
+        at += (n + 7u) & ~7u;
+    }
+    s_glut.lut = OM_VRAM_NAMEG_LUT;
+    s_glut.lut_ok = 0;
+    s_gok = 1;
+}
+static void name_field(const char *s, int x, int base, uint16_t bg)
+{   /* as om_uf_draw_tracked at track 16 (the cursor's x is measured the same way) */
+    int pen8 = 0, i;
+    if (!s_gok) name_glyphs();
+    om_ut_colors(&s_glut, c[C_TXT], bg, s_vis);
+    for (i = 0; s[i]; i++) {                             /* a name set elsewhere (RF-EMU) keeps its place: a letter
+                                                         * with no glyph here is a blank of its width */
+        const char *k = strchr(om_onui_keys, s[i]);
+        int j = k ? (int)(k - om_onui_keys) : s[i] == '-' ? OM_KEY_LT : -1;
+        const om_glyph *g;
+        if (s[i] < 0x20 || s[i] > 0x7E) continue;
+        g = &om_face_title.g[s[i] - 0x20];
+        if (i) pen8 += 16;
+        if (j >= 0 && g->w) om_v1_sprite(x + ((pen8 + 4) >> 3) + g->xoff, base + g->yoff, (uint32_t)s_gofs[j] << 3,
+                               (g->w + 7) & ~7, g->h, OM_VRAM_NAMEG_LUT, 0, ZZ(ZO_TXT));
+        pen8 += g->adv8;
+    }
+}
 static void naming(const om_onui *u)
 {
     static const char *const k_cap[4] = { "<", ">", "Delete", "Done" };
@@ -315,12 +356,7 @@ static void naming(const om_onui *u)
     crumb(ren ? "Settings " ARR " Online" : "Online" DOT "first time", 0);
     if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
     box(50, 64, 270, 87, nb, c[C_ACC2]);
-    if (s_next[K_T] < NT) {
-        om_ut *t = &s_t[s_next[K_T]++];
-        om_ut_text_tracked(t, OM_FACE_TITLE, u->edit, 16);
-        om_ut_colors(t, c[C_TXT], nb, s_vis);
-        om_ut_draw_base(t, 57, 82, 0, ZZ(ZO_TXT));
-    }
+    name_field(u->edit, 57, 82, nb);
     memcpy(p, u->edit, u->cur); p[u->cur] = 0;
     x = 57 + om_uf_width_tracked(&om_face_title, p, 16);
     rect(x, 68, x + 1, 84, c[C_ACC2], ZO_DECO);
@@ -566,7 +602,7 @@ static void cover(void)
 }
 
 static void head(const om_onui *u, const om_odlobby *l, const char *const *ch, int n)
-{   /* a room's head: the cover, the game, the chips (ROOM Public, INPUT DELAY ...) */
+{   /* a room's head: the cover, the game, the chips (IN ROOM 2 / 16, SAVE Host's) */
     int i;
     cover();
     pen(c[C_TXT], bgat(60, 54));
@@ -702,6 +738,34 @@ static void lists_mask(int top, int bottom)
     }
     if (y <= bottom) rect(201, y, 307, bottom, c[C_BOX], ZO_TXT);
 }
+/* the room's settings, the host's to change (onui.h OM_RROW_*), everyone's to read: option rows in the head's right
+ * column, the caption left and the value right as Aether's other option rows */
+static void setting(const om_onui *u, uint8_t row, const char *k, const char *v, int y)
+{
+    uint16_t f;
+    if (u->is_host && u->sel == row) f = selbar(200, y, 308, y + 14);
+    else rect(200, y, 308, y + 14, (f = mix(bgat(254, y + 7), BLACK, 120)), ZO_PANEL);
+    pen(c[C_ACC2], f);
+    tx(K_S, k, 204, y + 11);
+    pen(c[C_TXT], f);
+    s_al = 1;
+    tx(K_S, v, 304, y + 11);
+}
+
+/* the waiting area's button, on top of its panel as a seat is in its own: where A takes us (onui.c om_onui_wait_label) */
+#define WAIT_Y1 114
+static void wait_btn(const om_onui *u)
+{
+    const char *w = om_onui_wait_label(u);
+    uint16_t f;
+    if (!w) return;
+    if (u->sel == OM_RROW_WAIT) f = selbar(204, 102, 304, WAIT_Y1 - 1);
+    else rect(204, 102, 304, WAIT_Y1 - 1, (f = mix(c[C_BOX], c[C_ACC2], 34)), ZO_DECO);
+    pen(c[C_TXT], f);
+    s_al = 2;
+    tx(K_W, w, 254, WAIT_Y1 - 3);
+}
+
 /* our own place as a chiplet under the room's chips: YOU 2nd in line / YOU next up / YOU watching / YOU P3 */
 static void me_chip(const om_onui *u)
 {
@@ -721,27 +785,27 @@ static void me_chip(const om_onui *u)
 static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
-    const char *ch[8] = { "ROOM", 0, "DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
+    const char *ch[4] = { "IN ROOM", 0, "SAVE", "Host's" };
     char t[24], in[8];
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, n[3] = { 0, 0, 0 }, y, g, k0, i;
     int cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch = 79 / (rows ? rows : 1), cw, s, wr[3];
     uint8_t xs;
     int xm = om_onui_room_at(u, u->sel, &xs), sel = xs == 0xFFu ? xm : -1;
     om_od_num(cat(om_od_num(in, om_room_in_room(r)), " / "), OM_ROOM_SLOTS);   /* the helper's cap (ROOM_MEMBERS 16) */
-    ch[1] = r->priv ? "Private" : "Public";
-    ch[5] = in;
+    ch[1] = in;
     cat(cat(t, om_room_host(r)), "'s room");
     crumb("Online " ARR " ", t);
-    head(u, l, ch, 3);
-    if (om_room_in_room(r) > 1) chiplet(ch + 6, 308 - 12 - sw(ch[6]) - sw(ch[7]), 81);   /* SAVE */
+    head(u, l, ch, om_room_in_room(r) > 1 ? 2 : 1);       /* SAVE: with others in */
+    setting(u, OM_RROW_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
+    setting(u, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(r->dmode), 81);
     if (u->mv) {                                            /* the host's "Move to a seat": which seat */
         pen(c[C_AMB], bgat(80, 88));
-        s_clip = 150;
+        s_clip = 146;
         cat(cat(t, "Pick a seat for "), r->m[u->mv - 1].name);
         tx(K_W, t, 50, 93);
     } else if (u->news_n && u->news) {                      /* the room's news (onglue.c our_room), for a few seconds */
         pen(c[C_AMB], bgat(80, 88));
-        s_clip = 185;
+        s_clip = 146;                                       /* clear of the settings column */
         s_mq = 1;
         tx(K_W, u->news, 50, 93);
     } else
@@ -756,24 +820,25 @@ static void room(const om_onui *u, const om_odlobby *l)
         int cx = 16 + (s - 1) % cols * cw, cy = 114 + (s - 1) / cols * pitch;
         seat_cell(u, s, cx, cy, cx + cw - 4, cy + pitch - 2, xs == s - 1);
     }
-    wr[0] = n[2] ? 2 : 3; wr[1] = n[2] ? 2 : 3; wr[2] = 1;  /* rows a window: 3 + 3, or 2 + 2 + 1 with the invited */
+    wait_btn(u);
+    wr[0] = n[2] ? 1 : 2; wr[1] = n[2] ? 1 : 2; wr[2] = 1;  /* rows a window: 2 + 2, or 1 + 1 + 1 with the invited */
     if (!n[0]) { wr[1] += wr[0]; wr[0] = 0; }               /* an empty group gives its rows to the next */
     if (!n[1]) { wr[2 - !n[2]] += wr[1]; wr[1] = 0; }
     s_nwin = 0;
-    for (g = 0, k0 = 0, y = 102; g < 3; k0 += n[g++])
+    for (g = 0, k0 = 0, y = WAIT_Y1 + 3; g < 3; k0 += n[g++])
         if (n[g]) y += group_list(r, g, n[g], k0, y, wr[g], sel) + 3;
-    lists_mask(101, 194);                                   /* then the captions, in front of the masks */
+    lists_mask(WAIT_Y1 + 2, 194);                           /* then the captions, in front of the masks */
     pen(0, c[C_BOX]);
     om_od_num(cat(om_od_num(cat(t, "PLAYERS "), om_room_players(r)), " / "), (uint32_t)seats);
     caption(t, 18, 110);
-    for (g = 0, y = 102; g < 3; g++)
+    for (g = 0, y = WAIT_Y1 + 3; g < 3; g++)
         if (n[g]) {
             om_od_num(cat(cat(t, k_grp[g]), " "), (uint32_t)n[g]);
             pen(0, c[C_BOX]);
             caption(t, 204, y + 9);
             y += 15 + 11 * wr[g];
         }
-    if (!n[0] && !n[1] && !n[2]) { pen(c[C_DIM], c[C_BOX]); tx(K_W, "No one waiting", 206, 112); }
+    if (!n[0] && !n[1] && !n[2]) { pen(c[C_DIM], c[C_BOX]); tx(K_W, "No one waiting", 206, WAIT_Y1 + 13); }
 }
 
 /* --- dialogs and the help bubble ------------------------------------------------------------------------------- */
@@ -919,7 +984,6 @@ static void dialog(const om_onui *u, const om_odlobby *l)
             uint16_t bf = i == u->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
             pen(i == u->dl_sel ? c[C_TXT] : c[C_LIT], bf);
             tx(K_M, om_onui_ra_name(u->acts[i]), 102, yy + 11);
-            if (u->acts[i] == OM_RA_DELAY) { s_al = 1; tx(K_S, om_onui_dmode_name(u->room.dmode), 220, yy + 11); }
         }
         return;
     }
@@ -1071,6 +1135,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
             for (i = 0; i < k_n[k]; i++) { k_cls[k][i].key = 0; k_cls[k][i].lut_ok = 0; }
         for (i = 0; i < 7; i++) { s_bico[i] = 0; s_bdg[i].lut_ok = 0; }
         for (i = 0; i < 11; i++) { s_dg[i].key = 0; s_dg[i].lut_ok = 0; }
+        s_gok = 0;                                     /* the name glyphs and their LUT again */
         bands();
     }
     s_last = frame;

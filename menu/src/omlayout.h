@@ -50,6 +50,12 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_VRAM_LOGO           0x35640u               /* header logo, 40x25 RGB555 = 2,000 B, ..0x35E0F (was 32x22 at 0x36C20;
                                                          2026-11-25: the free gap up to FOOTLOGO holds the bigger mark;
                                                          0x35E10..0x3640F: VERTAG; 0x36410..0x3694F and 0x36C20..0x371FF free) */
+/* Aether Online's name field (ondraw.c): the 37 name keys' title-face glyphs, uploaded once into the free gaps */
+#define OM_VRAM_NAMEG_LUT      0x35440u
+#define OM_VRAM_NAMEG_A        0x36410u
+#define OM_VRAM_NAMEG_A_END    0x36950u
+#define OM_VRAM_NAMEG_B        0x36C20u
+#define OM_VRAM_NAMEG_B_END    0x37200u
 #define OM_VRAM_FOOTLOGO       0x36950u               /* the loading footer's logo, 24x15 RGB555 = 720 B, ends 0x36C1F */
 #define OM_VRAM_UI             0x37200u               /* Task 13a UI pool: text/icon textures + their LUTs (uitext.c) */
 #define OM_VRAM_UI_END         0x60000u               /* 167,424 B; LUTs on 0x20 boundaries (VDP1_Manual.txt 5.2) */

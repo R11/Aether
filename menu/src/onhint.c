@@ -46,7 +46,13 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         const om_member *x = m >= 0 ? &u->room.m[m] : 0;
         if (u->mv) return bar(out, 0, "AMove here\0BCancel\0");
         if (u->is_host) n = bar(out, 0, u->nogame ? "-SStart\0" : "+SStart\0");   /* no game: Start waits */
-        if (!x && seat != 0xFFu) {                         /* "A Take seat P3" */
+        if (u->is_host && u->sel >= OM_RROW_PRIV)          /* a room setting: A, Left or Right */
+            n = bar(out, n, "AChange\0");
+        else if (u->sel == OM_RROW_WAIT) {                 /* the waiting area's button: its own words */
+            const char *w = om_onui_wait_label(u);
+            if (w) n = bar(out, n, *w == 'W' ? "AWatch\0" : *w == 'J' ? "AJoin the line\0" : "ALeave the line\0");
+        }
+        else if (!x && seat != 0xFFu) {                         /* "A Take seat P3" */
             char *o;
             strcpy(t, "ATake seat P");
             o = t + strlen(t);
@@ -58,7 +64,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, x->queue ? "AWatch instead\0" : "AJoin the line\0");
         else if (x && !me && !u->is_host)
             n = bar(out, n, "APlayer card\0");
-        else if (me && !u->is_host)                        /* a guest's own seat: Watch, its one action */
+        else if (me)                                       /* our own seat: Watch, its one action */
             n = bar(out, n, "AWatch\0");
         else if (x)
             n = bar(out, n, !me && x->role == OM_RM_PLAYER ? "AMove\xE2\x80\xA6\0" : "AChoose\0");
@@ -75,7 +81,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_CONNECT:
         if (u->ret) return bar(out, 0, "BStay offline\0");   /* back from a room's game */
         return bar(out, 0, u->sess.st != OM_SS_OFF ? "BCancel\0" : "ATry again\0BBack\0");   /* a step failed */
-    case OM_SC_NAME: return bar(out, 0, "AType\0BDelete\0CCancel\0SDone\0");   /* the keyboard */
+    case OM_SC_NAME: return bar(out, 0, "AType\0BDelete\0XCancel\0SDone\0");   /* the keyboard */
     default:
         return bar(out, 0, "APick\0BBack\0");
     }
