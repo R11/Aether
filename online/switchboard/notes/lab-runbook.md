@@ -100,7 +100,7 @@ use now (`grep helper` on your sbemu.ini before this block shows them). `$LAB` m
 
 ## 4. Helper B, lab mode on (Mac, copying to the MiSTer)
 
-The MiSTer mounts its SD card `sync`: B writes its lab files on `/tmp` (tmpfs) as it runs, and END copies them to the
+The MiSTer mounts its SD card `sync`: B writes its lab files on `/tmp` (tmpfs) as it runs, and END moves them to the
 SD card (`--lab-keep`). The NetLink daemon splits `[helper] args` with Python's `str.split()`, not like a shell: no
 quotes, and no spaces in any path. A `netlink.ini` with no `args` (or `path`) line under `[helper]` gets one.
 
@@ -170,7 +170,7 @@ tail -f "$LAB"/A/S*/events.jsonl | grep --line-buffered -E '"ev": "(step_over|se
 
 | What | A (Mac) | B (MiSTer) |
 |---|---|---|
-| lab logs (events, results, check, seats, stamps, probes, gate.json, summary.json) | `$LAB/A/S<session>/` | `/tmp/sblab/out/S<session>/` while it runs; END copies it to `/media/fat/Scripts/.netlink/lab/out/S<session>/` |
+| lab logs (events, results, check, seats, stamps, probes.jsonl.gz, gate.json, summary.json) | `$LAB/A/S<session>/` | `/tmp/sblab/out/S<session>/` while it runs; END (or a stop) moves it to `/media/fat/Scripts/.netlink/lab/out/S<session>/` |
 | the disc's SD record | `$SD/aether/LAB/S<session>.LAB` | none (no Satiator: the helper's logs are the record) |
 | helper log | `$(cat "$SBEMU_DATA/current.txt")/mac/sbhelper.log` | `/media/fat/Scripts/.netlink/sbhelper.log` (the daemon's own is `netlink.log` beside it) |
 | S5 line traces | `$LAB/traces/` | `/tmp/sblab/traces/` |
@@ -187,8 +187,10 @@ cp "$SD"/aether/LAB/S*.LAB "$LAB/"
 ls -l "$LAB"/lab-*.tar.gz "$LAB"/S*.LAB "$LAB/fakemm.log"
 ```
 
-If the MiSTer rebooted since the run, `/tmp` is gone: bundle the copy END made instead
-(`--lab-dir /media/fat/Scripts/.netlink/lab/out`).
+An ended session is only in the `--lab-keep` folder (END moves it); the command above searches both.
+
+A session does not start, and `--lab-loop` stops, when either `--lab-dir` or `--lab-keep` has less than 1.5 GB free
+(the helper log says `no lab session` / `--lab-loop stops` with the figure).
 
 Post on #20, unchanged: `lab-A.tar.gz`, `lab-B.tar.gz`, the `S*.LAB` file(s), `fakemm.log`, and the commit from
 block 1 (drag the files into a comment). We analyse from there.
@@ -294,8 +296,8 @@ bundles); its numbers are only the emulators' comparison. Stop at the first tool
 - **The line:** both emulated modem legs are `14400,15` with the hold model. sbemu.ini's `line = 14400,15` (its
   default) becomes dlink's `--line 14400,15`, and dlink's `--line-model` is `hold` by default (sbemu has no setting
   for it, so nothing to set).
-- **Discs:** SBLINK at this branch's pin (`games.json`: Track 01 `a5afd3f96bbb9fb48f1455aad931d96d`, the same on
-  both fronts; build it with `LOBBY_VERSION=261204 LT_COMMIT=5d4c0ba bash build.sh`, or take the card files we post).
+- **Discs:** SBLINK at this branch's pin (`games.json`: Track 01 `b961dba4551a1339081ff1ab93deb582`, the same on
+  both fronts; build it with `LOBBY_VERSION=261204 LT_COMMIT=c7c0f2a bash build.sh`, or take the card files we post).
   The game discs are main 2212266's builds, not this branch's (block 1): on **Aether's front** (both Beetles) the
   pin's Aether column applies, SBWH4 `32EDF8AD` Track 01 `0c444afe8177222d69b711b4d9d778d0` and SBBOMB `20EB4DDD`
   `e7bb415d01d6aed4b93424cfb51030e4` (switchboard's front: `b5ced7392a8b96ebf12dbfbe439d81cc` and

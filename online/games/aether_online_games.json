@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "revision": 202612091840,
-  "switchboard": "c59346c",
+  "revision": 202612100111,
+  "switchboard": "441846c",
   "games": [
     {
       "match_id": "20EB4DDD",
@@ -48,7 +48,7 @@
         }
       ],
       "build": {
-        "name": "SBBOMB at switchboard c59346c",
+        "name": "SBBOMB at switchboard 441846c",
         "disc_track01_md5": "f7238a991575631d01b7f422808bbbe2",
         "track01_md5": "f7238a991575631d01b7f422808bbbe2"
       }
@@ -81,7 +81,7 @@
         }
       ],
       "build": {
-        "name": "SBDHL at switchboard c59346c",
+        "name": "SBDHL at switchboard 441846c",
         "disc_track01_md5": "119bed2c6fc100542e0d2c0bca651b67",
         "track01_md5": "90e97ce64ead2bf44052fded0021249c"
       },
@@ -128,7 +128,7 @@
         }
       ],
       "build": {
-        "name": "SBWH4 at switchboard c59346c",
+        "name": "SBWH4 at switchboard 441846c",
         "disc_track01_md5": "99aa8fc32557c01b7820d597572c31bf",
         "track01_md5": "75e5cb2696ed35ada019549a84235ee3"
       },
