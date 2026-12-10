@@ -118,6 +118,7 @@ static void om_cwx_stage(int igr, const om_chk_plan *chk)
     if (igr) {
         for (i = 0; i < len / 4u; i++)                          /* Task 20a's stub image, byte for byte */
             ((uint32_t *)__cwx_img)[i] = src[i];
+        om_igr_ret_patch((uint32_t *)__cwx_img);
         __cwx_res.dst = (uint32_t)__igr_stub_start;
         __cwx_res.len = len;
         __cwx_res.sum = om_igr_seal((uint32_t *)__cwx_img, len / 4u);   /* the guard's seal; the hook's sum */

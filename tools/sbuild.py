@@ -1127,8 +1127,12 @@ IGR_HOOK_MAX = 0x110                                 # launcher.ld's ASSERT, oms
 IGR_STUB_HW = ((0x25890000, 0x25890030), (0x25818000, 0x25818004), (0x25F80000, 0x25F80120),
                (0x25E7FFFE, 0x25E80000), (0x25B00400, 0x25B00402), (0x20100000, 0x20100080),
                (0x06002000, 0x06002001), (0x06001000, 0x0600100C), (0x3FFFF, 0x40000),
-               (0x06000034, 0x06000080))   # CD block, DATATRNS, VDP2, back color, SCSP MVOL, SMPC, the stack top, the
-# stub state (igrstub.c CTX), the BKTAU:BKTAL value, the cheat guard's home (read for a trip: OM_CHK_GUARD_HOME, 76 B)
+               (0x25D00004, 0x25D00006), (0x25FE0010, 0x25FE00A8), (0x20200000, 0x20200001),
+               (0x2027F000, 0x2027F008), (0x00200000, 0x00200001), (0x06000000, 0x06000001))
+# CD block, DATATRNS, VDP2, back color, SCSP MVOL, SMPC, the stack top, the stub state (igrstub.c CTX), the BKTAU:BKTAL
+# value; the return (igr.h OM_IGR_RET_*): VDP1 PTMR, SCU DMA/DSP/interrupt registers (never ASR0 0x25FE00B0), the body's
+# load address and the marker (cache-through), the launcher's entry, the BIOS VBR
+IGR_NEVER = (0x25FE00B0, 0x05FE00B0)                 # SCU ASR0, the A-bus set register: the NetLink call's (any build)
 IGR_HOOK_HW = ((0x0600026C, 0x06000270), (0x06002270, 0x06002274), (0x06000284, 0x06000288),
                (0x060003C0, 0x06000400))   # + SYS_EXECDMP's guard home (Astal; igrguard.c, HWF-80)
 IGR_GUARD, IGR_GUARD_END, IGR_SEAL = 0x060003C0, 0x06000400, 0xFFFFFFA5   # igr.h OM_IGR_GUARD / _END / OM_IGR_SEAL
@@ -1211,6 +1215,7 @@ def check_igr(syms: dict, stub: dict, hook: dict, l1: bool = False, erase: dict 
                                  + (((0x06009FC8, 0x0600A000),) if l1 else ()))):   # l1sweep.h's table
         bad = [hex(v) for v in f["lits"] if not allowed(v, own, extra)]
         need(not bad, f"{name} loads addresses outside itself and the allowed list: {bad}")
+        need(not any(v in IGR_NEVER for v in f["lits"]), f"{name} names the A-bus set register 0x25FE00B0")
         out = [(op, hex(t)) for op, t in f["direct"] if not own[0] <= t < own[1]]
         need(not out, f"{name} branches outside itself: {out}")
         need(f["indirect"] == 0, f"{name} uses bsrf/braf")
@@ -1668,7 +1673,10 @@ def check_lorb(syms: dict, obj: Path) -> None:
 LAUNCHER_OS = frozenset({"pgsrun.c"})
 
 
-def build_launcher(l1: bool = False) -> Path:
+IGR_TESTS = {"spin": 1, "sysres": 2, "neoff": 3}     # igrstub.c OM_IGR_TEST: the hardware ear tests, never shipped
+
+
+def build_launcher(l1: bool = False, igr_test: str | None = None) -> Path:
     """LAUNCHER.BIN: SGL-free LWRAM program (spec §7.1). Body linked at 0x00200000 by menu/launcher/launcher.ld;
     file = 4 KB OMSATLNC header (tools/omsat/lnchhdr.py) + body.
     l1=True: the copy only the L1 harness embeds, built with -DOM_L1_HARNESS into
@@ -1676,7 +1684,7 @@ def build_launcher(l1: bool = False) -> Path:
     from omsat.lnchhdr import make_header
     _clean_sgl_headers()
     _fold_sgl_libs()
-    out = LAUNCHER / ("out_l1" if l1 else "out")
+    out = LAUNCHER / ("out_l1" if l1 else f"out_igr_{igr_test}" if igr_test else "out")
     _fresh(out)
     srcs = [*(p for p in sorted(LAUNCHER.glob("*.c")) if p.name not in POPUP_ENGINES), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
             MSRC / "isodir.c", MSRC / "bupfile.c", MSRC / "sdwrite.c", MSRC / "pgsplan.c", MSRC / "gameid.c",
@@ -1695,6 +1703,7 @@ def build_launcher(l1: bool = False) -> Path:
     # savegen.c: M6 Task 24b, the add-only save folders' reader rule (the menu's slot status links it too)
     # yield.c: sdwrite.c's reads offer the menu's start-up screen a frame (yield.h); never set in the launcher
     lflags = LCFLAGS + ["-DOM_CD_DIAG"] + (["-DOM_L1_HARNESS"] if l1 else [])   # cdblk.c's error-screen registers
+    lflags += [f"-DOM_IGR_TEST={IGR_TESTS[igr_test]}"] if igr_test else []
     objs = _compile([s for s in srcs if s.name not in LAUNCHER_OS], out, lflags)
     objs += _compile([s for s in srcs if s.name in LAUNCHER_OS], out, lflags + ["-Os"])
     elf = out / "launcher.elf"
@@ -1713,6 +1722,9 @@ def build_launcher(l1: bool = False) -> Path:
     run([PFX + "objcopy", "-O", "binary", elf, out / "body.bin"])
     body = (out / "body.bin").read_bytes()
     check_launcher(nm_symbols(elf), hop_facts(hop), body, libc_sys=libc_sys, l1=l1)
+    end = nm_symbols(elf).get("___lnch_body_end")
+    if end is None or end - 0x00200000 != len(body):    # igr.c om_igr_ret_patch: the size the in-game reset reads back
+        raise SystemExit(f"___lnch_body_end {end} is not the body's end ({0x00200000 + len(body):#x})")
     igr = {sec: subprocess.run([PFX + "objdump", "-d", "-j", sec, str(elf)], check=True, capture_output=True,
                                text=True).stdout for sec in (".igrstub", ".igrhook", ".igrerase")}
     (out / "igr.dis").write_text(igr[".igrstub"] + igr[".igrhook"] + igr[".igrerase"])
@@ -1753,6 +1765,9 @@ def main() -> int:
     ap.add_argument("--app", action="store_true")
     ap.add_argument("--app-fake", action="store_true")
     ap.add_argument("--launcher", action="store_true")
+    ap.add_argument("--igr-test", choices=sorted(IGR_TESTS),
+                    help="with --launcher: the in-game reset stops after the emulation ends and spins, or issues SYSRES or "
+                         "NEOFF alone (menu/launcher/out_igr_<name>); hardware ear tests only")
     ap.add_argument("--sdtest", action="store_true",
                     help="M6 Task 21: with --app/--app-fake, the H2 test disc with the diagnostics SD stress page")
     ap.add_argument("--no-biglogo", action="store_true",
@@ -1763,7 +1778,7 @@ def main() -> int:
     elif a.app_fake:
         print("built", build_app(fake=True, no_biglogo=a.no_biglogo, sdtest=a.sdtest))
     elif a.launcher:
-        print("built", build_launcher())
+        print("built", build_launcher(igr_test=a.igr_test))
     elif a.spike:
         print("built", build(Path(a.spike).resolve(), Path(a.tracks).resolve() if a.tracks else None))
     else:

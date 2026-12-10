@@ -54,6 +54,7 @@ SECTIONS
         KEEP(*(.lui .lui.*)) *(.text .text.* .rodata .rodata.*)
         . = ALIGN(4); ___lui_end = .; } AT> lwram
     ___lui_lma = LOADADDR(.lui);
+    ___lnch_body_end = LOADADDR(.lui) + SIZEOF(.lui);   /* igr.c om_igr_ret_patch; sbuild.py checks it against body.bin */
     ___lui_longs = SIZEOF(.lui) / 4;
     /* .bss sits at the top, under the stack (__bss_base: tools/sbuild.py links twice, first to measure .bss), so the
      * heap runs from .lui's load image up to it */

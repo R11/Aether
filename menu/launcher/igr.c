@@ -23,7 +23,8 @@ _Static_assert(OM_CHK_MAX == 400u && OM_CHK_GUARD == 76u, "sbuild.py CHK_MAX / C
 
 extern char __igr_lma[], __igr_hook_start[], __igr_hook_end[], __igr_stub_start[], __igr_stub_end[], __igr_stub_lma[];
 extern char __igr_guard_start[], __igr_guard_end[], __igr_erase_start[], __igr_erase_end[], __igr_erase_lma[];
-extern char om_igr_bios_execdmp[];                 /* igrstub.c: a long in the stub image (VMA in its home) */
+extern char om_igr_bios_execdmp[], om_igr_ret[];   /* igrstub.c: longs in the stub image (VMA in its home) */
+extern char __lnch_body_end[];                     /* launcher.ld: the end of LAUNCHER.BIN's body (its load image) */
 extern char om_igr_hook[], __igr_data[];           /* the hook's entry and its data longs (OM_IGR_D_*), linked */
 void om_igr_w(void);
 #ifdef OM_L1_HARNESS
@@ -36,7 +37,16 @@ enum { D_CELL, D_SUM, D_ON, D_STUB, D_CHK, D_CHKSRC = D_CHK + 7, D_ERASE, D_ELON
 __attribute__((used)) static uint32_t s_orig238;   /* read by om_igr_w (asm) */
 static int s_installed, s_armed, s_igr;
 static const uint8_t *s_chsrc;
-static uint32_t s_chlen, s_chplace, s_chmaster, s_chtrapa, s_chvec, s_base;
+static uint32_t s_chlen, s_chplace, s_chmaster, s_chtrapa, s_chvec, s_base, s_area;
+
+void om_igr_set_area(uint8_t area) { s_area = area; }
+
+void om_igr_ret_patch(uint32_t *img)
+{
+    uint32_t *r = img + (uint32_t)(om_igr_ret - __igr_stub_start) / 4u;
+    r[0] = (uint32_t)(__lnch_body_end - (char *)OM_IGR_RET_LOAD);
+    r[1] = s_area;
+}
 
 #define HOOK_B ((uint32_t)(__igr_hook_end - __igr_hook_start))
 #define IMG_B  ((uint32_t)(__igr_stub_end - __igr_stub_start) + (uint32_t)(__igr_guard_end - __igr_guard_start))
@@ -85,6 +95,7 @@ void om_igr_w_arm(const uint32_t *d)
          * after this restores the same ROM value, and nothing of ours has written it yet in this boot */
         p[(uint32_t)(om_igr_bios_execdmp - __igr_stub_start) / 4u] =
             om_igr_bios_execdmp_of(*(volatile uint32_t *)OM_IGR_EXECDMP);
+        om_igr_ret_patch(p);
         (void)om_igr_seal(p, n);                                   /* what SYS_EXECDMP's guard checks (igrguard.c) */
         for (i = 0; i < IMG_B / 4u; i++)                           /* the hook sums stub + guard as it copies them */
             sum += p[i];

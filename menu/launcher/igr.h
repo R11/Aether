@@ -1,8 +1,8 @@
 /* menu/launcher/igr.h -- in-game reset ("soft reset") back to Aether (M6 Task 20a). The game's own Sega-standard
  * exit (A+B+C+Start at gameplay -> title, again at the title) calls the BIOS service SYS_EXECDMP through the pointer
- * at 0x0600026C; we point it at a small RAM stub that stops the Satiator's emulation and resets the console
- * (the igr=e sequence proven on hardware, progress.md "HARDWARE, igr=e round 2"). Technique: SAROO (tpunix,
- * GPL-3.0), PSKai (cafe-alpha, GPL-2.0); no code copied. Evidence for every address: task-20a-report.md.
+ * at 0x0600026C; we point it at a small RAM stub that stops the Satiator's emulation (the igr=e sequence proven on
+ * hardware, progress.md "HARDWARE, igr=e round 2") and goes back to LAUNCHER.BIN, or resets the console. Technique:
+ * SAROO (tpunix, GPL-3.0), PSKai (cafe-alpha, GPL-2.0); no code copied. Evidence for every address: task-20a-report.md.
  *
  * Arming chain (BIOS v1.00-v1.03 retail, measured in the ROM images):
  *  1. before the loadcd_boot loop the launcher sets the BIOS copy vector *(0x06000238) = om_igr_w (LWRAM);
@@ -54,6 +54,18 @@
  * the in-game reset). Pure; host-tested. */
 uint32_t om_igr_bios_execdmp_of(uint32_t v);
 
+/* The return without SYSRES (igrstub.c): the stub reads LAUNCHER.BIN's body (OM_IGR_RET_PATH, from file offset
+ * OM_IGR_RET_OFF) to OM_IGR_RET_LOAD, writes {OM_IGR_RET_MAGIC, area code} at OM_IGR_RET_MARK and jumps to the
+ * launcher, which then boots Aether itself (lmain.c). A stub armed with body size 0 resets the console as before. */
+#define OM_IGR_RET_LOAD     0x00200000u   /* OM_LAUNCHER_LOAD */
+#define OM_IGR_RET_MARK     0x0027F000u   /* OM_LW_HANDOFF: above the launcher's stack */
+#define OM_IGR_RET_MAGIC    0x4F4D5254u   /* "OMRT" */
+#define OM_IGR_RET_OFF      0x1000u       /* OM_LNCH_HDR */
+#define OM_IGR_RET_PATH_B   20u           /* strlen("/aether/LAUNCHER.BIN"), igrstub.c's om_igr_path */
+/* writes {body size, area} into a stub image (the longs at om_igr_ret) before it is sealed; om_igr_set_area first */
+void om_igr_set_area(uint8_t area);
+void om_igr_ret_patch(uint32_t *stub_img);
+
 /* om_igr_ip_check: why IGR cannot be armed for this IP (0 = it can). Pure; host-tested. */
 enum { OM_IGR_OK = 0, OM_IGR_E_OFF = 1, OM_IGR_E_HEADER = 2, OM_IGR_E_SECWORD = 3, OM_IGR_E_IPSIZE = 4,
        OM_IGR_E_CHEATS = 5 /* JHL: room for the cheats or the in-game reset, not both; the cheats won (jhboot.c) */ };
@@ -69,7 +81,7 @@ uint32_t om_igr_seal(uint32_t *img, uint32_t longs);
 void om_igr_guard(void);           /* the guard (igrguard.c); never returns on the Saturn */
 
 /* The stub's sequence, a plain function so a host test can run it against a fake register bank (IGR_HOST_TEST).
- * On the Saturn it never returns (SYSRES). */
+ * On the Saturn it never returns (the launcher, or SYSRES). */
 void om_igr_run(void);
 
 /* Launcher side (igr.c; not in host builds). */

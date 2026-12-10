@@ -68,6 +68,7 @@
 #include "l1gate.h"
 #include "l1sweep.h"
 #endif
+_Static_assert(!((OM_LSEQ_RETURN | OM_LSEQ_TRIP) & OM_HO_KNOWN_FLAGS), "a menu's block must never carry the return flags");
 
 #define SWAP_FRAMES 600                                           /* each half of the disc-swap wait: 10 s (HWF-11) */
 #define FRT_TIER (*(volatile uint8_t *)0xFFFFFE10u)                /* SH7604_Hardware.txt:12775 */
@@ -619,13 +620,18 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     pace_on(0);                                                    /* the pacer reads: no more from here */
     if (om_lg_on) om_lg_quiet();                                   /* no SD read once the disc is being emulated */
     step(5, "restore VDP1 snapshot");
-    om_restore_vdp1();
+    if (h->flags & OM_LSEQ_RETURN)
+        *(volatile uint16_t *)OM_CT(OM_VDP1_VRAM) = 0x8000u;      /* the snapshot is a game's now: an empty list */
+    else
+        om_restore_vdp1();
     if (!test) {
         step(6, "s_emulate");
         if ((rc = s_emulate(al(s_desc))) < 0) { s_emulate(al("")); return fail(e, 6, rc, "s_emulate failed", ""); }
         step(7, "waiting for disc swap");
         if (wait_present(0)) { s_emulate(al("")); return fail(e, 7, OM_CD_E_WAIT, "Disc never left", "timeout 10 s"); }
         if (wait_present(1)) { s_emulate(al("")); return fail(e, 7, OM_CD_E_WAIT, "Disc never arrived", "timeout 10 s"); }
+        if (h->flags & OM_LSEQ_TRIP)                               /* the folder the menu's trip probe reads */
+            (void)s_chdir(al(OM_LSEQ_TRIP_DIR));
         screens_stop(cwx);
         step(8, "s_mode(s_cdrom)");
         if ((rc = s_mode(s_cdrom)) != 0) {
@@ -640,6 +646,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     screens_stop(cwx);
     om_lui_ok = 0;                                                 /* .lui is gone from here on (lgfx.h) */
     step(9, cwx ? "boot (CWX)" : "boot (JHL)");                    /* M6 Task 17 */
+    om_igr_set_area(area);                                         /* the in-game reset's return (igr.h) */
     if (!om_lg_used)                                               /* else the eye's last frame stays up */
         om_txt_puts(0, 13, igr ? "IN GAME RESET: ON" : "IN GAME RESET: OFF", igr ? 1 : 0);   /* M6 Task 20a */
     /* upstream fades out here (fadeout(0x20)). CWX keeps the screen on through its reads: with TVMD DISP = 0 the VDP2

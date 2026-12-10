@@ -95,3 +95,27 @@ def test_the_eraser_loads_only_the_bios_read_vector():
     out = ERASE_OK + " 6009fac:\taf fe       \tbra\t6009700 <_om_igr_hook>\n"
     with pytest.raises(SystemExit, match=r"eraser branches"):
         sbuild.check_igr(syms, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK), erase=sbuild.igr_facts(out))
+
+
+RETURN_LITS = """
+ 6002806:\td2 4d       \tmov.l\t6002d04 <_om_igr_run+0x220>,r2\t! 25d00004
+ 6002808:\td2 4c       \tmov.l\t6002d0c <_om_igr_run+0x228>,r2\t! 25fe0010
+ 600280a:\tdd 3e       \tmov.l\t6002d1c <_om_igr_run+0x238>,r13\t! 20200000
+ 600280c:\td1 2e       \tmov.l\t6002d24 <_om_igr_run+0x240>,r1\t! 2027f000
+ 600280e:\td2 2c       \tmov.l\t6002d2c <_om_igr_run+0x248>,r2\t! 200000 <_lstart>
+ 6002810:\td1 2c       \tmov.l\t6002d30 <_om_igr_run+0x24c>,r1\t! 6000000
+"""
+
+
+def test_the_return_without_sysres_names_only_its_registers():
+    """the in-game reset's return (igrstub.c to_launcher): VDP1 PTMR, the SCU's DMA/DSP/interrupt registers, the body's
+    load address and marker in LWRAM, the launcher's entry and the BIOS VBR -- and never SCU ASR0, the A-bus set
+    register (0x25FE00B0) that the NetLink call depends on, in either cache alias"""
+    sbuild.check_igr(SYMS, sbuild.igr_facts(STUB_OK + RETURN_LITS), sbuild.igr_facts(HOOK_OK))
+    for asr0 in ("25fe00b0", "5fe00b0"):
+        leak = STUB_OK + f" 6002812:\td1 2c       \tmov.l\t6002d30 <_om_igr_run+0x24c>,r1\t! {asr0}\n"
+        with pytest.raises(SystemExit, match=r"0x25FE00B0|outside"):
+            sbuild.check_igr(SYMS, sbuild.igr_facts(leak), sbuild.igr_facts(HOOK_OK))
+    far = STUB_OK + " 6002812:\td1 2c       \tmov.l\t6002d30 <_om_igr_run+0x24c>,r1\t! 20240000\n"
+    with pytest.raises(SystemExit, match=r"outside"):                 # LWRAM elsewhere: not on the list
+        sbuild.check_igr(SYMS, sbuild.igr_facts(far), sbuild.igr_facts(HOOK_OK))
