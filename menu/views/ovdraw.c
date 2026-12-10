@@ -49,7 +49,7 @@ static const uint8_t k_glcap[GL_N] = { 72, 24, 32, 24, 80, 72, 64, 24 };   /* ea
  * (CWX, database: may fail)", 133 px; every other value fits OV_VALUE (116 px). test_ovpages checks the widths. */
 #define VAL_CAP(i) ((i) == 0 || (i) == GSLOT(OM_OGR_PAD) || (i) == GSLOT(OM_OGR_CHEATS) || (i) == GSLOT(OM_OGR_IGR) \
                     ? 256 : (i) == GSLOT(OM_OGR_LOADER) ? 136 : 120)
-static const uint8_t k_hintcap[4] = { 80, 96, 96, 88 };   /* the hint templates with their widest letter */
+static const uint8_t k_hintcap[4] = { 80, 96, 96, 88 };   /* the hint templates with their widest letter (and 4, 5) */
 /* the game panel's value slots are its rows' own, not their visible positions (2026-11-27: with the Disc row the panel
  * scrolls): row r below Launch keeps slot r - 1, so Pad's long note and Loader's value always get their wide slots */
 #define GSLOT(r) ((r) - 1)
@@ -96,6 +96,24 @@ __attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_alloc(void (*allo
     }
 }
 
+/* slots 0 and 1 hold one pair (Settings', Controls' or its wait's), rasterised only when the pair or the map changes */
+static uint8_t s_hpair = 0xFF;
+static om_remap s_hmap;
+static void hints01(uint8_t pair, const om_remap *m)
+{
+    char h[OM_OVHINT_MAX];
+    uint8_t i;
+    int rc = 0;
+    if (pair == s_hpair && !memcmp(m, &s_hmap, sizeof *m)) return;
+    for (i = 0; i < 2; i++) {
+        om_ovhint_text(h, (uint8_t)(pair + i), m);
+        rc |= om_ut_text(&s_hint[i], OM_FACE_SMALL, h, 0);
+    }
+    if (rc < 0) return;                                    /* refused by the frame's budget: again next frame */
+    s_hpair = pair;
+    s_hmap = *m;
+}
+
 __attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_prewarm(void)
 {
     static const char L[5] = { 'J', 'T', 'U', 'E', 'B' };
@@ -109,6 +127,7 @@ __attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_prewarm(void)
     for (i = 0; i < GL_N; i++) om_ut_text(&s_glabel[i], OM_FACE_SMALL, k_glabel[i], 0);
     om_remap_default(&d);
     om_ovdraw_hints(&d);
+    hints01(0, &d);
     for (i = 0; i < 5; i++) {
         om_ut_text(&s_rname[i], OM_FACE_SMALL, om_area_name(L[i]), 0);
         om_ut_flag(&s_rflag[i], om_flag_for(L[i]));
@@ -120,7 +139,7 @@ void om_ovdraw_hints(const om_remap *m)
     char h[OM_OVHINT_MAX];
     uint8_t i;
     om_ovhint_text(s_htxt_filter, 2, m);
-    for (i = 0; i < 4; i++) {
+    for (i = 2; i < 4; i++) {
         om_ovhint_text(h, i, m);
         om_ut_text(&s_hint[i], OM_FACE_SMALL, h, 0);
     }
@@ -288,7 +307,9 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
         default:                                               /* OM_OGR_RESET */
                             if (o->rcur) {                     /* the row's value slot holds the question */
                                 lab = &s_value[GSLOT(OM_OGR_RESET)];
-                                om_ut_text(lab, OM_FACE_SMALL, "Press A again", 0);
+                                char pa[] = "Press A again";
+                                pa[6] = om_act_letter(OM_ACT_OK);
+                                om_ut_text(lab, OM_FACE_SMALL, pa, 0);
                             }
                             break;
         }
@@ -332,6 +353,8 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
     }
     h0 = &s_hint[0];
     h1 = &s_hint[1];
+    if (kind != OM_OV_FILTER)                                      /* the Controls page borrows slots 0 and 1 */
+        hints01(kind == OM_OV_SETTINGS && o->page == OM_OVP_CONTROLS ? (o->bind ? 6 : 4) : 0, &s->pad);
     if (kind == OM_OV_GAME) {
         if (pg) draw_game(o, pg, dx, vis, fps, marquee, cx0, cx1);   /* folders.c always passes the data */
     } else if (kind == OM_OV_SETTINGS && o->page == OM_OVP_CONTROLS) {
@@ -343,10 +366,12 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
         isdef = !memcmp(&d, &s->pad, sizeof d);
         for (ridx = o->top; ridx < o->top + OM_OV_VIS && ridx < OM_OVC_COUNT; ridx++) {
             char lt[2];
+            const char *v = lt;
             lt[0] = om_btn_letter(ridx < OM_OVC_RESET ? s->pad.btn[om_ovc_act((uint16_t)ridx)] : 0);
             lt[1] = 0;
-            row(ridx - o->top, o->row == ridx, &s_clabel[ridx], ridx < OM_OVC_RESET ? lt : isdef ? "Done" : ARROW, dx,
-                vis, fps, marquee, cx0, cx1);
+            if (ridx == OM_OVC_RESET) v = isdef ? "Done" : ARROW;
+            else if (o->bind && o->row == ridx) v = "Press a button\xE2\x80\xA6";
+            row(ridx - o->top, o->row == ridx, &s_clabel[ridx], v, dx, vis, fps, marquee, cx0, cx1);
         }
         thumb(o->top, OM_OVC_COUNT, dx);
     } else if (kind == OM_OV_SETTINGS) {

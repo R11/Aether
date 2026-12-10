@@ -10,7 +10,8 @@ void om_overlay_open(om_overlay *o, uint8_t kind, uint16_t theme, uint16_t nthem
     o->kind = kind;
     o->defs = 0;
     o->row = o->top = o->count = 0;
-    o->rcur = o->dirty = o->dn = o->dsel = 0;
+    o->rcur = o->dirty = o->dn = o->dsel = o->bind = 0;
+    o->bindt = 0;
     o->page = OM_OVP_MAIN;
     o->theme = theme;
     o->ntheme = ntheme ? ntheme : 1;
@@ -40,15 +41,32 @@ static void move_row(om_overlay *o, uint16_t k, uint16_t n)
     follow(o);
 }
 
-/* the Controls page. Back returns to the main page, Start closes; the D-pad alone reaches and runs
+static int unbind(om_overlay *o)
+{
+    o->bind = 0;
+    return OM_OV_UNBIND;
+}
+
+/* the Controls page. Back returns to the main page, Start closes; A or Right on an action waits for its button: the
+ * next fresh A B C X Y Z L R binds it (a clash swaps), Start or the timeout cancels. The D-pad alone reaches and runs
  * "Reset all" (safety: a scrambled map can always be undone without a face button). */
 static int controls_key(om_overlay *o, uint16_t k, om_settings *s)
 {
-    int step = (k & OM_K_RIGHT) ? 1 : (k & OM_K_LEFT) ? -1 : 0;
+    if (o->bind) {
+        int b = OM_K_BTN_OF(k), m;
+        if (k & OM_K_START) return unbind(o);
+        if (b < 0) return 0;
+        o->bind = 0;
+        m = om_remap_assign(&s->pad, om_ovc_act(o->row), (uint8_t)b);
+        if (m < 0) return 0;                          /* its own button again: nothing moves */
+        o->dirty = 1;
+        o->moved = (uint8_t)m;
+        return OM_OV_PAD | (m != OM_ACT_INFO ? OM_OV_MOVED : 0);
+    }
     if (k & OM_K_START) return close_ov(o);
     if (k & OM_K_B) { o->page = OM_OVP_MAIN; o->row = OM_OVR_CONTROLS; o->top = 0; follow(o); return 0; }
     if (k & (OM_K_UP | OM_K_DOWN)) { move_row(o, k, OM_OVC_COUNT); return 0; }
-    if (!step && !(k & OM_K_A)) return 0;
+    if (!(k & (OM_K_A | OM_K_RIGHT))) return 0;
     if (o->row == OM_OVC_RESET) {
         om_remap d;
         om_remap_default(&d);
@@ -57,9 +75,41 @@ static int controls_key(om_overlay *o, uint16_t k, om_settings *s)
         o->dirty = 1;
         return OM_OV_PAD;
     }
-    om_remap_cycle(&s->pad, om_ovc_act(o->row), step < 0 ? -1 : 1);
-    o->dirty = 1;
-    return OM_OV_PAD;
+    o->bind = 1;
+    o->bindt = 0;
+    return 0;
+}
+
+int om_overlay_bind_wait(om_overlay *o, uint16_t vbl, uint16_t limit)
+{
+    if (!o->bind) return 0;
+    o->bindt = (uint16_t)(o->bindt + vbl > limit ? limit : o->bindt + vbl);
+    return o->bindt >= limit ? unbind(o) : 0;
+}
+
+uint16_t om_overlay_bind_btn(const om_overlay *o, uint16_t pressed, uint16_t repeated, const uint16_t mask[OM_BTN_COUNT])
+{
+    uint16_t fresh = (uint16_t)(pressed & ~repeated);
+    uint8_t b;
+    for (b = 0; o->page == OM_OVP_CONTROLS && b < OM_BTN_COUNT; b++)
+        if (fresh & mask[b]) return OM_K_BTN(b);
+    return 0;
+}
+
+int om_overlay_bind_tick(om_overlay *o, int was_waiting, uint32_t vb, uint32_t *vb_last, int is_pal)
+{
+    int f = 0;
+    if (!o->bind) return 0;
+    if (was_waiting) f = om_overlay_bind_wait(o, (uint16_t)(vb - *vb_last), is_pal ? 250 : 300);
+    *vb_last = vb;
+    return f;
+}
+
+int om_overlay_changed(const om_overlay *was, const om_overlay *now)
+{
+    om_overlay w = *was;
+    w.bindt = now->bindt;
+    return memcmp(&w, now, sizeof w) != 0;
 }
 
 static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
