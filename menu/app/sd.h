@@ -34,8 +34,9 @@ int om_sd_read_all(const char *path, void *dst, uint32_t cap, uint32_t *len);
 #define OM_PATH_ACTIVE   "/aether/SAVES/ACTIVE.TXT"  /* which game's saves BRAM holds (SPEC §5.17) */
 #define OM_PATH_PERGAME  "/aether/PERGAME.INI"    /* per-game choices (SPEC §5.14) */
 #define OM_PATH_PERGAME_BAK "/aether/PERGAME.BAK" /* a corrupt PERGAME.INI, kept before it is rewritten */
-/* 0.2, the cheat trip marker: after a trip the in-game reset leaves the Satiator's working folder in OM_TRIP_DIR
- * (igrstub.c: SYSRES clears every work RAM, the folder survives); the marker file in it is found by a relative open.
+/* 0.2, the cheat trip marker: after a trip the in-game reset's return leaves the Satiator's working folder in
+ * OM_TRIP_DIR (launcher lseq.c OM_LSEQ_TRIP: the menu's own boot clears work RAM, the folder survives); the marker file
+ * in it is found by a relative open.
  * The installer and the menu's setup run (psetup.c) make both. */
 #define OM_TRIP_DIR      "/aether/trip"
 #define OM_TRIP_MARK     "AETHER.TRP"
