@@ -401,6 +401,7 @@ static int io_init(void)
     c.on_frame = on_frame;
     c.advanced.use_irq = false;
     c.advanced.clock_ms = io_clock;
+    c.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&c) != SATURN_IO_OK) return -1;
     s_io = 1;
     return 0;

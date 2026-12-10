@@ -507,6 +507,7 @@ static agree_t session(bool master, const char* number, uint32_t* seed, char pee
     cfg.dial_number = number;
     cfg.dial_timeout_secs = master ? 40 : 150;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) { fail("INIT FAILED", ""); return AGREE_NO_CALL; }
 
     saturn_io_status_t st = saturn_io_connect();
@@ -672,6 +673,7 @@ static bool link_open(void)
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_ANSWER;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     if (saturn_io_open() != SATURN_IO_OK) { saturn_io_release(); return false; }
     g_open = true;
@@ -789,6 +791,7 @@ static bool helper_dial(void)
     cfg.dial_number = SB_HELPER_CODE;
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     cfg.advanced.clock_ms = dial_clock;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
