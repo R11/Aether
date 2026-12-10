@@ -17,6 +17,8 @@ LW = os.path.join(REPO, "helper", "labwire.py")
 NLC = os.path.join(REPO, "nlc.c")
 LTC = os.path.join(REPO, "linktest", "lt.c")
 LAB = {n: os.path.join(REPO, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
+SATRET = os.path.join(REPO, "satret.c")
+IGRKEEP = os.path.join(REPO, "igrkeep.c")
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -906,10 +908,23 @@ MUTATIONS = [
     (PY, "rooms: grace2: long names cut off", "        text = text if len(text) <= NEWS_MAX else line(False)\n", ""),
     (PY, "rooms: grace2: a new host says it again", "        r.away = {h for h in r.members if self.reconnecting(h)}    # a member made host",
      "        r.away = set()    # a member made host"),
+    (SATRET, "satret: the guard never taken", "    if (IGR_EXECDMP == IGR_GUARD) {", "    if (0) {"),
+    (SATRET, "satret: DCHG left set", "        SATC_HIRQ = (uint16_t)~HIRQ_DCHG;\n", ""),
+    (SATRET, "satret: no jump to the guard", "        JUMP(IGR_GUARD);\n    }\n    SCSP_MVOL",
+     "        ;\n    }\n    SCSP_MVOL"),
+    (IGRKEEP, "igrkeep: kept without the guard", "    if (REG32(IGR_EXECDMP_CELL) != IGR_GUARD_ADDR) return 0;\n", ""),
+    (IGRKEEP, "igrkeep: kept without the seal", "    igr_kept = s == IGR_SEAL;", "    igr_kept = 1;"),
+    (IGRKEEP, "igrkeep: the copy one long short", "    for (i = 0; i < IGR_STUB_LONGS; i++) s +=",
+     "    for (i = 1; i < IGR_STUB_LONGS; i++) s +="),
+    (IGRKEEP, "igrkeep: never hooked", "    return igr_kept && read == IGR_FLD ? IGR_RESTORE_ADDR : read;", "    return read;"),
+    (IGRKEEP, "igrkeep: any read hooked", "igr_kept && read == IGR_FLD ?", "igr_kept ?"),
+    (SATRET, "satret: the wrong cell", "#define IGR_EXECDMP REG32(0x0600026Cu)", "#define IGR_EXECDMP REG32(0x06000270u)"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
+LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
+LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 
 
 def main():
@@ -949,6 +964,10 @@ def main():
                 mods = ["test_room_rules"]
             elif what.startswith("status:"):
                 mods = ["test_status"]
+            elif what.startswith("igrkeep:"):
+                mods = ["test_igrkeep"]
+            elif what.startswith("satret:"):
+                mods = ["test_satret"]
             elif what.startswith("leave:"):
                 mods = ["test_leave"]
             elif what.startswith("notes:"):
