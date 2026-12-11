@@ -16,11 +16,51 @@ SBC = os.path.join(REPO, "sbc.c")
 LW = os.path.join(REPO, "helper", "labwire.py")
 NLC = os.path.join(REPO, "nlc.c")
 LTC = os.path.join(REPO, "linktest", "lt.c")
+MAINC = os.path.join(REPO, "main.c")
+LOBBYC = os.path.join(REPO, "lobby", "main.c")
+LINKC = os.path.join(REPO, "linktest", "main.c")
 LAB = {n: os.path.join(REPO, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(REPO, "satret.c")
 IGRKEEP = os.path.join(REPO, "igrkeep.c")
+SBDTE = os.path.join(REPO, "sbdte.c")
+# test_serial reads these from SB_REPO: a "serial:" mutation runs it on a copy of them.
+SERIAL_FILES = ["sbdte.h", "sbc.h", "main.c", "lobby/main.c", "linktest/main.c", "patches/common/lsnet.h"] + \
+    ["patches/%s/hook.c" % h for h in ("winter-heat", "bomberman", "die-hard", "guardian-heroes", "megamix", "death-tank")]
 
 MUTATIONS = [
+    (PY, "wrongrate: a plus in garbage is not counted", "                self.plus_run = self.plus_run + 1 if b == PLUS else 0\n",
+     "                self.plus_run = self.plus_run + 1\n"),
+    (PY, "dtediag: no check sum", "            if sum(m.group(0)[:-5]) & 0xFF != int(m.group(3), 16):\n                continue\n            body",
+     "            body"),
+    (PY, "dtediag: not logged", "        for line in c.setdefault(\"dte\", DteDiag()).feed(data):\n            log.info(",
+     "        for line in []:\n            log.info("),
+    (os.path.join(REPO, "sbdte.h"), "serial: the default is 28800", "#define SB_DTE_DEFAULT 8 ", "#define SB_DTE_DEFAULT 4 "),
+    (MAINC, "serial: the helper dial at the call's divisor", "fixed_baud_divisor = g_dte.div = SB_DTE_DEFAULT;",
+     "fixed_baud_divisor = g_dte.div;"),
+    (MAINC, "serial: no SBDTE line after HELLO", "        saturn_io_write_raw((const uint8_t*)dl, sb_dte_line(dl, &g_dte, 0));\n",
+     ""),
+    (MAINC, "serial: the hint read on every call", "        if (first) {                        /* a call from",
+     "        if (1) {                        /* a call from"),
+    (LOBBYC, "serial: the lobby knocks on the MiSTer", "            if (sb_dte_latches(saturn_io_get_uart(), g_dte.div)) sb_dte_read(&h);",
+     "            sb_dte_read(&h);"),
+    (LOBBYC, "serial: the lobby re-opens with a probe",
+     "if (link_init(SATURN_IO_MODE_ANSWER, 0) && saturn_io_open_at(&a) == SATURN_IO_OK) return true;",
+     "if (link_init(SATURN_IO_MODE_ANSWER, 0) && saturn_io_open() == SATURN_IO_OK) return true;"),
+    (LOBBYC, "serial: the lobby reads the hint before the call is known",
+     "    if (saturn_io_modem_dcd() == 1) {\n        if (first) {", "    sb_dte_t h0; sb_dte_read(&h0);\n    if (saturn_io_modem_dcd() == 1) {\n        if (first) {"),
+    (LINKC, "serial: the link test leaves a call up at the other divisor",
+     "        if (saturn_io_modem_dcd() == 1 && link_redivide(sb_dte_other(g_dte.div))) hang_up();\n", ""),
+    (LINKC, "serial: the link test re-attaches with its own loop", "if (sb_dte_reattach(hint, link_redivide, reattach_test, &g_dte.div)) return;",
+     "if (reattach_test() > 0) return;"),
+    (SBDTE, "dte: no fall back from a fast hint", "        if (i && d != SB_DTE_DEFAULT) {", "        if (0) {"),
+    (SBDTE, "dte: the second try at the other divisor", "        if (i && d != SB_DTE_DEFAULT) {\n            *used = d = SB_DTE_DEFAULT;",
+     "        if (i) {\n            *used = d = d == SB_DTE_FAST ? SB_DTE_DEFAULT : SB_DTE_FAST;"),
+    (SBDTE, "dte: any digit accepted", "(c == '4' || c == '8')", "(c >= '0')"),
+    (SBDTE, "dte: any latch is a rate", "    return dll == (uint8_t)div && dlm == (uint8_t)(div >> 8);", "    return true;"),
+    (SBDTE, "dte: LCR left with DLAB set", "    saturn_uart_reg_write(u, SATURN_UART_LCR, lcr);\n", ""),
+    (SBDTE, "dte: CD-ROM mode not restored",
+     "    satc_cd_mode();                         /* before", "    /* before"),
+    (SBDTE, "dte: a call that ended is tried again", "        if (r < 0) return 0;\n", ""),
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
@@ -934,6 +974,7 @@ LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
+LAB_ENV[SBDTE] = "SBDTE_UNDER_TEST"
 
 
 def main():
@@ -948,14 +989,31 @@ def main():
             if src.count(old) != 1:
                 print("STALE  %s: pattern found %d times" % (what, src.count(old)))
                 continue
-            dst = os.path.join(tmp, os.path.basename(path))
+            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+            if what.startswith("serial:"):
+                root = os.path.join(tmp, "serial")
+                shutil.rmtree(root, ignore_errors=True)
+                for rel in SERIAL_FILES:
+                    os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+                    shutil.copy(os.path.join(REPO, rel), os.path.join(root, rel))
+                dst = os.path.join(root, os.path.relpath(path, REPO))
+                env["SB_REPO"] = root
+            else:
+                dst = os.path.join(tmp, os.path.basename(path))
+                env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
             with open(dst, "w") as f:
                 f.write(src.replace(old, new))
-            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-            env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
-            if what.startswith("switch:"):
+            if what.startswith("dte:"):
+                mods = ["test_dte"]
+            elif what.startswith("serial:"):
+                mods = ["test_serial"]
+            elif what.startswith("wrongrate:"):
+                mods = ["test_sbhelper.WrongRate", "test_sbhelper.KeepLineWrongRate", "test_sbhelper.KeepReturnWrongRate"]
+            elif what.startswith("dtediag:"):
+                mods = ["test_sbhelper.DteLines"]
+            elif what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("ls:"):
                 mods = ["test_lockstep"]
