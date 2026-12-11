@@ -17,6 +17,7 @@
 #include "fatal.h"
 #include "sd.h"
 #include "pad.h"                            /* om_pad_remote: DEBUG.INI's remote pad */
+#include "onini.h"
 
 extern char __on_img_len[], __on_bss_start[], __on_bss_end[];
 static int n_init(void);
@@ -309,6 +310,7 @@ static void fk_cover(void)
 #include "onglue.h"
 #include <saturn_io/uart.h>
 #include "onatsync.h"
+#include "ondte.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
 saturn_io_at_state_t saturn_io_session_pump(void);
@@ -348,7 +350,9 @@ static uint32_t io_clock(void *user)
     return (*(volatile uint16_t *)0x25F80004u & 1u) ? g_frames * 20u : g_frames * 50u / 3u;   /* TVSTAT PAL bit */
 }
 
-static int io_init(void);
+static int io_init(uint8_t div);
+static saturn_io_uart_addr_t s_addr;
+static uint8_t s_div, s_src, s_ini_dte;     /* the UART's divisor; the SBDTE source; ONLINE.INI's dte at the open */
 
 static int io_open(void *ctx)
 {   /* the modem main.c powered: found where it answers (no SMPC), opened; 1: a call is up (DCD) */
@@ -362,10 +366,11 @@ static int io_open(void *ctx)
         ;
     if (r != SATURN_IO_DETECT_PRESENT) { why('N', 0, v0); return -1; }
     if ((st = saturn_io_open_at(&d.addr)) != SATURN_IO_OK) { why('O', st, v0); return -1; }
+    s_addr = d.addr;
     return saturn_io_modem_dcd() == 1;
 }
 
-static int io_init(void)
+static int io_init(uint8_t div)
 {
     saturn_io_config_t c = SATURN_IO_DEFAULTS;
     c.dial_number = OM_GLUE_CODE;
@@ -374,56 +379,141 @@ static int io_init(void)
     c.on_frame = on_frame;
     c.advanced.use_irq = false;
     c.advanced.clock_ms = io_clock;
-    c.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    c.advanced.fixed_baud_divisor = div;
     if (saturn_io_init(&c) != SATURN_IO_OK) return -1;
     s_io = 1;
+    s_div = div;
     return 0;
 }
 
-int om_nh_modem(void)
+int om_nh_redivide(uint8_t div)
+{   /* the same UART at another divisor: its known window, so no probe and no SMPC command */
+    if (!s_io) return -1;
+    saturn_io_release();
+    s_io = 0;
+    if (io_init(div) < 0) return -1;
+    return saturn_io_open_at(&s_addr) == SATURN_IO_OK ? 0 : -1;
+}
+uint8_t om_nh_div(void) { return s_div; }
+
+static void ini_load(om_onini *i)
 {
+    idx_close();
+    om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
+    om_onini_load(i);
+}
+static void ini_save(const om_onini *i)
+{
+    idx_close();
+    om_art_invalidate();
+    om_onini_save(i);
+}
+static uint8_t s_dte_due;                   /* a re-attach won at a divisor ONLINE.INI does not say: written when quiet */
+
+int om_nh_modem(void)
+{   /* opened at the default; a call left up is the dialler's divisor, ONLINE.INI's dte */
+    om_onini i;
     int r;
     om_nh_hangup();
     om_ondraw_why[0] = 0;
-    if (io_init() < 0) { why('I', 0, om_v2_vblanks()); return -1; }
-    if ((r = io_open(0)) < 0) om_nh_hangup();
+    if (io_init(OM_DTE_SLOW) < 0) { why('I', 0, om_v2_vblanks()); return -1; }
+    if ((r = io_open(0)) < 0) { om_nh_hangup(); return r; }
+    if (r == 1) {
+        ini_load(&i);
+        s_ini_dte = i.dte;
+        s_src = i.dte ? 'C' : 'D';
+        if (i.dte == OM_DTE_FAST && om_nh_redivide(OM_DTE_FAST) < 0) { om_nh_hangup(); return -1; }
+    }
     return r;
 }
 
+void om_nh_drop(void)
+{   /* +++ ATH0 to a call nobody answered on, at the UART's rate, then once at the other (as switchboard's discs) */
+    int k;
+    for (k = 0; k < 2 && s_io && saturn_io_modem_dcd() == 1; k++) {
+        uint32_t end;
+        if (k && om_nh_redivide(om_dte_other(s_div)) < 0) return;
+        nlc_escape();
+        (void)nlc_cmd("ATH0", 0, 0);
+        for (end = g_frames + 3u * g_fps; before(end) && saturn_io_modem_dcd() == 1;) { tick_quiet(); nlc_drain(); }
+    }
+}
+
 static om_atsync s_ats;
-static uint8_t s_ats_on, s_atn, s_atok;
-static char s_atl[8];
+static uint8_t s_ats_on, s_atn, s_atres, s_rate;
+static char s_atl[OM_ATI_MAX + 1u], s_ati[OM_ATI_MAX + 1u];
+static uint16_t s_pre;                      /* V-blanks from the first AT to the ATD */
+static uint32_t s_v0;
 
 static void at_lines(void)
-{   /* the modem's lines since the last frame: s_atok on an OK (or "0") */
+{   /* the modem's lines since the last frame: s_atres on OK or ERROR (or "0", "4"); the line after ATI0 is its text */
     uint8_t b[32];
     int n, i;
     while ((n = saturn_io_read_raw(b, sizeof b)) > 0)
         for (i = 0; i < n; i++) {
             if (b[i] != '\r' && b[i] != '\n') { if (s_atn < sizeof s_atl - 1u) s_atl[s_atn++] = (char)b[i]; continue; }
             s_atl[s_atn] = 0;
-            if (!strcmp(s_atl, "OK") || !strcmp(s_atl, "0")) s_atok = 1;
+            if (!strcmp(s_atl, "OK") || !strcmp(s_atl, "0")) s_atres = OM_ATS_OK;
+            else if (!strcmp(s_atl, "ERROR") || !strcmp(s_atl, "4")) s_atres = OM_ATS_ERROR;
+            else if (s_atn && om_atsync_ati(&s_ats) && !s_ati[0] && strcmp(s_atl, "ATI0")) om_dte_ati_keep(s_ati, s_atl);
             s_atn = 0;
         }
 }
 
-int om_nh_dial_begin(void)
-{   /* AT, then ATZ, each until OK (onatsync.h): a NetLink just hung up or powered may not answer yet */
+static int at_step(void)
+{
     const char *cmd;
     int r;
-    if (!s_ats_on) { om_atsync_begin(&s_ats, io_clock(0)); s_ats_on = 1; s_atn = s_atok = 0; }
     at_lines();
-    r = om_atsync_step(&s_ats, io_clock(0), s_atok, &cmd);
-    s_atok = 0;
+    r = om_atsync_step(&s_ats, io_clock(0), s_atres, &cmd);
+    s_atres = OM_ATS_NONE;
     if (cmd) {
         s_atn = 0;
         saturn_io_write_raw((const uint8_t *)cmd, (int)strlen(cmd));
         saturn_io_write_raw((const uint8_t *)"\r", 1);
     }
-    if (r == OM_ATS_WAIT) return 0;
+    return r;
+}
+
+int om_nh_dial_begin(void)
+{   /* AT, ATZ, ATI0 (onatsync.h), the divisor decided (ondte.h), AT again at a new one; dte= written before the ATD */
+    om_onini i;
+    char src;
+    uint8_t d;
+    int r;
+    if (!s_ats_on) {
+        om_atsync_begin(&s_ats, io_clock(0));
+        s_ats_on = 1; s_atn = s_atres = s_rate = 0; s_ati[0] = 0;
+        s_v0 = om_v2_vblanks();
+    }
+    if ((r = at_step()) == OM_ATS_WAIT) return 0;
+    ini_load(&i);
+    d = om_dte_decide(i.modem, s_ati, &src);
+    if (!s_rate && d != s_div) {
+        if (om_nh_redivide(d) < 0) return -1;
+        s_rate = 1;
+        om_atsync_begin_at(&s_ats, io_clock(0));
+        return 0;
+    }
+    if (s_rate && r == OM_ATS_LATE && s_div != OM_DTE_SLOW) {   /* no OK at the new rate: the default */
+        if (om_nh_redivide(OM_DTE_SLOW) < 0) return -1;
+        src = 'D';
+    }
+    s_src = (uint8_t)src;
+    if (i.dte != s_div) { i.dte = s_div; ini_save(&i); }
+    s_ini_dte = s_div;
+    s_pre = (uint16_t)(om_v2_vblanks() - s_v0);
     s_ats_on = 0;
-    saturn_io_session_begin(0);             /* the XBAND init line, then the dial */
+    saturn_io_session_begin(s_div);         /* the init line, then the dial, at the call's divisor */
     return 1;
+}
+
+void om_nh_report(uint8_t tries)
+{   /* after HELLO: the call's divisor (and, dialled here, the modem's ATI0) to the helper's log */
+    char t[OM_DTE_LINE_MAX];
+    saturn_io_write_raw((const uint8_t *)t, om_dte_line(t, s_div, (char)s_src, tries, tries ? 0 : s_pre));
+    if (!tries) saturn_io_write_raw((const uint8_t *)t, om_dte_ati_line(t, s_ati));
+    s_dte_due = s_div != s_ini_dte;
 }
 
 int om_nh_dial_step(void)
@@ -722,6 +812,13 @@ static void link_tick(void)
         s_checking = 0;
     }
     if (om_glue_quiet(&s_g)) {                             /* the card's reads: between POLLs only */
+        if (s_dte_due) {
+            om_onini i;
+            s_dte_due = 0;
+            ini_load(&i);
+            if (i.dte != s_div) { i.dte = s_div; ini_save(&i); }
+            s_ini_dte = s_div;
+        }
         if (s_hostq != 0xFFFFu) { uint16_t at = s_hostq; s_hostq = 0xFFFFu; host_now(at); }   /* its request: next tick */
         if (!s_cok && s_u.sess.st == OM_SS_ONLINE) cache_read();
         if (s_rt_miss) titles();
@@ -757,7 +854,7 @@ static void game_list(void)
 static uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunch(&s_g, game); }
 /* a launch that failed or was canceled left the call up (om_online_keep): it is dropped (the modem off), a known state;
  * going back to the room after a game is the next step's */
-static void link_drop(void) { if (io_init() == 0) om_nh_hangup(); }
+static void link_drop(void) { if (io_init(OM_DTE_SLOW) == 0) om_nh_hangup(); }
 static void online_ret_mark(void);
 static void link_exit(void)
 {
@@ -859,25 +956,27 @@ static uint32_t exit_hook(uint32_t f)
     return f;
 }
 
-/* Online settings' choices: "at_start=1\npop_all=0\n" (folders.c reads byte 9 at boot); a change is written on the
- * first frame no helper reply is due (prefs_due), as the card's other uses */
+/* Online settings' choices in /aether/ONLINE.INI (onini.h); a change is written on the first frame no helper reply is
+ * due (prefs_due), as the card's other uses */
 static uint8_t s_prefs;
 static void prefs_save(void)
 {
+    om_onini i;
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
-    char t[24] = "at_start=0\npop_all=0\n";
-    t[9] = (char)('0' + s_u.at_start);
-    t[19] = (char)('0' + s_u.pop_all);
-    om_sd_replace("/aether/ONLINE.INI", t, 21);
+    om_onini_load(&i);
+    i.at_start = s_u.at_start;
+    i.pop_all = s_u.pop_all;
+    i.modem = s_u.modem;
+    om_onini_save(&i);
 }
 #ifndef OMSAT_FAKECARD
 static void online_ret_mark(void)
 {
-    char t[28] = "at_start=0\npop_all=0\nret=1\n";
-    t[9] = (char)('0' + s_u.at_start);
-    t[19] = (char)('0' + s_u.pop_all);
+    om_onini i;
     om_art_invalidate();
-    om_sd_replace("/aether/ONLINE.INI", t, 27);
+    om_onini_load(&i);
+    i.ret = 1;
+    om_onini_save(&i);
 }
 #endif
 static void prefs_due(void)
@@ -886,12 +985,12 @@ static void prefs_due(void)
 }
 static void prefs_load(void)
 {
+    om_onini i;
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
-    char t[32];
-    uint32_t n;
-    if (om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n) || n < 20) return;
-    s_u.at_start = t[9] == '1';
-    s_u.pop_all = t[19] == '1';
+    if (om_onini_load(&i)) return;
+    s_u.at_start = i.at_start;
+    s_u.pop_all = i.pop_all;
+    s_u.modem = i.modem;
 }
 
 static int n_init(void)
@@ -973,9 +1072,9 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
     {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
-        uint8_t at = s_u.at_start, pop = s_u.pop_all, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1);
+        uint8_t at = s_u.at_start, pop = s_u.pop_all, md = s_u.modem, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1);
         om_onui_press(&s_u, pk);
-        if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 1;
+        if (at != s_u.at_start || pop != s_u.pop_all || md != s_u.modem) s_prefs = 1;
         if (rs != (uint8_t)(s_u.room.priv | s_u.room.dmode << 1)) sfx = OM_ON_F_MOVE;   /* a room setting's Left / Right */
     }
     game_list();

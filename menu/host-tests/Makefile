@@ -10,7 +10,7 @@ CFLAGS  := -std=gnu99 -Wall -Wextra -Werror -O1 -g -fsanitize=undefined -fno-san
 TESTS   := $(basename $(wildcard test_*.c))
 # sdwrite.c calls libsatiator, so it links only into the tests that bring a satiator fake
 # savegen.c (the save folders' reader rule) calls libsatiator too
-SRCS    := $(filter-out $(SRC)/sdwrite.c $(SRC)/savegen.c $(SRC)/impscan.c $(SRC)/cheatfile.c,$(wildcard $(SRC)/*.c))
+SRCS    := $(filter-out $(SRC)/sdwrite.c $(SRC)/savegen.c $(SRC)/impscan.c $(SRC)/cheatfile.c $(SRC)/onini.c,$(wildcard $(SRC)/*.c))
 SDW     := $(SRC)/sdwrite.c $(SRC)/savegen.c $(SRC)/impscan.c $(SRC)/cheatfile.c
 EXTRA_test_desc := ../launcher/cdparse.c ../launcher/cue2desc.c
 # upstream MPL code (Task 17) is compiled as-is: its warnings are reported but not fatal
@@ -39,6 +39,8 @@ EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
 # hardware report on 3c64908: 200 launch-panel open/close cycles, the SD side (art job, IP.BIN read, read-ahead)
 EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c
+# ONLINE.INI (onini.c) through the real sd.c: every key kept by each writer
+EXTRA_test_onini := $(SDW) ../app/sd.c $(SRC)/onini.c fake_satiator.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
 EXTRA_test_ptrip := $(SDW) ../app/sd.c ../app/info.c ../app/satfs.c ../pop/ptrip.c fake_satiator.c

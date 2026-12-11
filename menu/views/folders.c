@@ -27,6 +27,7 @@
 #include "marquee.h"
 #include "msgfmt.h"
 #include "omlayout.h"
+#include "onini.h"
 #include "online.h"
 #include "onsess.h"
 #include "overlay.h"
@@ -2529,13 +2530,10 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
  * after the game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). */
 static OM_COLD void online_ret(void)
 {
-    char b[32] = "at_start=0\npop_all=0\nret=1\n", o[32];
-    uint32_t n;
-    if (!om_sd_read_all("/aether/ONLINE.INI", o, sizeof o, &n) && n >= 20) {
-        b[9] = o[9];
-        b[19] = o[19];
-    }
-    om_sd_replace("/aether/ONLINE.INI", b, 27);
+    om_onini i;
+    om_onini_load(&i);
+    i.ret = 1;
+    om_onini_save(&i);
 }
 
 static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key)
@@ -2588,15 +2586,15 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
     om_istl_ready(s_ps.set.anim);                                  /* the interstitial hands over */
     om_istl_set_idle(0);
     {
-        char b[32];
+        om_onini i;
         uint32_t n;
         uint16_t key = 0;
         om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
-        if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10) {
-            key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
-            if (n >= 26 && b[25] == '1') {
-                b[25] = '0';
-                om_sd_replace("/aether/ONLINE.INI", b, n);
+        if (!om_onini_load(&i)) {
+            key = i.at_start ? OM_ON_KEY_AUTO : 0;
+            if (i.ret) {
+                i.ret = 0;
+                om_onini_save(&i);
                 key = OM_ON_KEY_BACK;
             }
         }

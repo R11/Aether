@@ -483,9 +483,9 @@ enum { RK_TEXT, RK_AVATAR };
 static uint16_t s_lbg;                                  /* a list on a panel: its fill (0: the background) */
 static const char *set_val(const om_onui *u, int i)
 {
-    static const char *const k[6] = { 0, 0, 0, ARR, ARR, "" };
+    static const char *const k[OM_ONUI_SET_ROWS] = { 0, 0, 0, 0, ARR, ARR, "" };
     return i == 0 ? (u->at_start ? "On" : "Off") : i == 1 ? u->me : i == 2 ? (u->pop_all ? "Everywhere" : "In Online")
-                                                                           : k[i];
+         : i == 3 ? (u->modem == 8 ? "14400" : u->modem == 4 ? "28800" : "Auto") : k[i];
 }
 
 static const char *peer_line(const om_odpeer *p, char *t)
@@ -498,7 +498,7 @@ static const char *peer_line(const om_odpeer *p, char *t)
 static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char *t)
 {   /* row i of the screen showing; 0: none */
     static const char *const k_set[OM_ONUI_SET_ROWS] = { "Go online at start", "Your name", "Invites pop up",
-                                                         "Connection test", "Online terms", "Disconnect" };
+                                                         "Modem speed", "Connection test", "Online terms", "Disconnect" };
     memset(r, 0, sizeof *r);
     switch (u->sc) {
     case OM_SC_PLAYER: {                                /* F2.3, F2.b1, F2.b2 */

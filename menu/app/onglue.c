@@ -3,6 +3,7 @@
 #include "onglue.h"
 #include "nlc.h"                           /* g_frames: the client's frame clock (the POLL's round trip) */
 #include <saturn_io/net.h>                 /* saturn_io_write_raw: the re-attach marker */
+#include "ondte.h"
 
 typedef char dm_agree[(int)SB_DM_ADAPTIVE == (int)OM_DM_ADAPTIVE && (int)SB_DM_FIXED == (int)OM_DM_FIXED &&
                       (int)SB_DM_BREAKS == (int)OM_DM_BREAKS ? 1 : -1];   /* the helper's delay modes */
@@ -192,7 +193,7 @@ static void lost(om_glue *g, om_onui *u)
     hang_up(g);
     emit(u, OM_LE_LINK_LOST, 0, 0);
     g->again = 1;
-    g->tries = g->no_reattach = 0;
+    g->tries = g->no_reattach = g->dte_try = 0;
     g->st = OM_GS_MODEM;
 }
 
@@ -409,7 +410,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     if (a.kind == OM_LA_CONNECT) {
         if (g->st != OM_GS_OFF) hang_up(g);
         g->st = OM_GS_MODEM;
-        g->again = g->tries = g->misses = g->no_reattach = 0;
+        g->again = g->tries = g->misses = g->no_reattach = g->dte_try = 0;
         return;
     }
     if (a.kind == OM_LA_DISCONNECT) {
@@ -511,23 +512,33 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     g->next_poll = frame;
 }
 
-static void hello(om_glue *g, om_onui *u)
+static void hello(om_glue *g, om_onui *u, uint32_t frame)
 {
     char name[13];
     bool ok;
+    uint8_t tries = g->reattach ? (uint8_t)(1u + g->dte_try) : 0;
     sbc_step = true;                                       /* one try a frame: the connect screen goes on */
     ok = sbc_hello_as(OM_GLUE_CAPS | (g->debug ? SB_CAP_DEBUG : 0u), 4, 0, OM_GLUE_TITLE, name);
     sbc_step = false;
     g->due = !ok && sbc_error == SB_E_PENDING;
     if (g->due) return;                                    /* unanswered: again next frame, its seq kept */
+    if (!ok && g->reattach && !g->dte_try && sbc_error != SB_E_CALL_ENDED && om_nh_div() != OM_DTE_SLOW &&
+        om_nh_redivide(OM_DTE_SLOW) == 0) {                /* the hint, then the default: never another rate */
+        g->dte_try = 1;
+        g->reattach = 1;
+        g->next_poll = frame + g_fps * 6u / 5u;
+        return;
+    }
     if (!ok && g->reattach) {
         g->reattach = 0;
         g->no_reattach = 1;
+        om_nh_drop();
         om_nh_hangup();
         g->st = OM_GS_MODEM;
         return;
     }
     g->reattach = 0;
+    if (ok) om_nh_report(tries);
     if (!ok || !(sbc_helper_caps & SB_CAP_ROOMS)) {
         fail(g, u, OM_STEP_LOBBY);                         /* no answer, or a helper too old for rooms */
         return;
@@ -580,6 +591,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         g->st = OM_GS_DIAL;
         if (r == 1 && !g->no_reattach) {
             g->reattach = 1;
+            g->dte_try = 0;
             g->next_poll = frame + g_fps * 6u / 5u;
             g->st = OM_GS_HELLO;
         }
@@ -601,8 +613,8 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
             saturn_io_write_raw(k_a5, 8);
             g->reattach = 2;
         }
-        hello(g, u);
-        g->next_poll = frame + 1u;                         /* the lobby at once */
+        hello(g, u, frame);
+        if (g->reattach != 1) g->next_poll = frame + 1u;   /* the lobby at once */
         break;
     case OM_GS_NAME:
     case OM_GS_ONLINE:

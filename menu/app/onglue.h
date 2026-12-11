@@ -18,11 +18,15 @@
 #define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
 
-int om_nh_modem(void);
+int om_nh_modem(void);                      /* 1: a call is up, the UART at ONLINE.INI's dte (its dialler's) */
 int om_nh_dial_begin(void);
 int om_nh_dial_step(void);
 void om_nh_hangup(void);
 int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
+int om_nh_redivide(uint8_t div);            /* the same call at another UART divisor: 0 done */
+uint8_t om_nh_div(void);
+void om_nh_drop(void);                      /* a call nobody answered on: +++ ATH0 at this divisor, then the other */
+void om_nh_report(uint8_t tries);           /* after HELLO: SBDTE (and SBATI); tries 0 dialled here, else re-attach's */
 
 /* A line is a disc when its id and seats are not 0 and it has the tab */
 #define OM_IDX_LINE  384u
@@ -58,6 +62,7 @@ typedef struct {
     uint8_t st, again, tries, misses;       /* again: reconnecting (RECONNECTED, not the checklist) */
     uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
     uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
+    uint8_t dte_try;                        /* the re-attach is at OM_DTE_SLOW after the hint's failed */
     uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
     char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
