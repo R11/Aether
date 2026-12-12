@@ -36,6 +36,10 @@ for u in aether-routes.timer aether-routes-check.service aether-routes.path aeth
         do_ rm -f "$UNITDIR/$u"
     fi
 done
+if [ -f "$UNITDIR/aether-sbhelper.service.d/hardening.conf" ]; then    # the helper's sandbox
+    do_ rm -f "$UNITDIR/aether-sbhelper.service.d/hardening.conf"
+    [ "$DRY" = 1 ] || rmdir "$UNITDIR/aether-sbhelper.service.d" 2>/dev/null || true
+fi
 do_ systemctl daemon-reload
 
 CHANGED=0

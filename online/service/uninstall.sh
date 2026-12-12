@@ -27,6 +27,10 @@ do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 if [ "$OS" = Linux ]; then
     do_ systemctl disable --now aether-sbhelper.service || true
     do_ rm -f "$UNIT"
+    if [ -f "$UNIT.d/hardening.conf" ]; then     # the helper's sandbox
+        do_ rm -f "$UNIT.d/hardening.conf"
+        [ "$DRY" = 1 ] || rmdir "$UNIT.d" 2>/dev/null || true
+    fi
     do_ systemctl daemon-reload
 else
     do_ launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || do_ launchctl unload "$PLIST" 2>/dev/null || true

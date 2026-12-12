@@ -627,7 +627,7 @@ def posix(p):
 
 
 STUBS = {
-    "systemctl": 'echo "systemctl $*" >> "$STUBLOG"\n',
+    "systemctl": 'echo "systemctl $*" >> "$STUBLOG"\n[ "$1" = show ] && echo "${STUB_MAINPID:-4242}"\nexit 0\n',
     "launchctl": 'echo "launchctl $*" >> "$STUBLOG"\n',
     "chown": 'echo "chown $*" >> "$STUBLOG"\n',
     "id": '[ "$1" = -u ] && { echo "${STUB_UID:-0}"; exit 0; }\nexec /usr/bin/id "$@"\n',
@@ -652,15 +652,23 @@ class Installers(unittest.TestCase):
         self.home = os.path.join(self.root, "home")
         self.units = os.path.join(self.root, "units")
         self.log = os.path.join(self.root, "stub.log")
+        self.proc = os.path.join(self.root, "proc")
         for d in (self.home, self.units):
             os.makedirs(d)
+        self.no_new_privs(1)
+
+    def no_new_privs(self, v):
+        """The running helper's /proc/<pid>/status as the installer reads it (the stub's MainPID is 4242)."""
+        os.makedirs(os.path.join(self.proc, "4242"), exist_ok=True)
+        with open(os.path.join(self.proc, "4242", "status"), "w", newline="\n") as f:
+            f.write("Name:\tpython3\nUmask:\t0022\nNoNewPrivs:\t%d\nSeccomp:\t0\n" % v)
 
     def tearDown(self):
         shutil.rmtree(self.root)
 
     def run_sh(self, script, *args, **env):
         e = dict(os.environ, AETHER_HOME=posix(self.home), AETHER_USER="pi", AETHER_UNITDIR=posix(self.units),
-                 STUBLOG=posix(self.log), AETHER_PYTHON=posix(sys.executable))
+                 STUBLOG=posix(self.log), AETHER_PYTHON=posix(sys.executable), AETHER_PROC=posix(self.proc))
         e.update(env)
         cmd = 'export PATH="%s:$PATH"; exec bash "%s" "$@"' % (posix(self.bin), posix(script))
         p = subprocess.run([BASH, "-c", cmd, "_"] + list(args), env=e, stdout=subprocess.PIPE,
@@ -672,7 +680,7 @@ class Installers(unittest.TestCase):
         for d, _, files in os.walk(self.root):
             for n in files:
                 p = os.path.join(d, n)
-                if p != self.log:
+                if p != self.log and not p.startswith(self.proc + os.sep):
                     with open(p, "rb") as f:
                         out[os.path.relpath(p, self.root)] = f.read()
         return out
@@ -755,6 +763,65 @@ class Installers(unittest.TestCase):
             self.assertEqual(f.read(), INI)
         self.assertFalse(os.path.exists(dest))
         self.assertEqual(os.listdir(self.units), [])
+
+    SANDBOX = ("NoNewPrivileges=yes", "ProtectSystem=strict", "PrivateTmp=yes", "ProtectKernelTunables=yes",
+               "ProtectKernelModules=yes", "ProtectControlGroups=yes", "RestrictSUIDSGID=yes", "LockPersonality=yes")
+
+    def sandbox(self):
+        return self.unit(os.path.join("aether-sbhelper.service.d", "hardening.conf"))
+
+    def assert_sandboxed(self, out):
+        conf = self.sandbox()
+        self.assertIsNotNone(conf, out)
+        self.assertTrue(conf.startswith("[Service]\n"), conf)
+        for line in self.SANDBOX + ("ReadWritePaths=%s" % posix(os.path.join(self.home, "aether-sbhelper")),):
+            self.assertIn(line + "\n", conf)
+        calls = self.calls()
+        self.assertLess(calls.index("daemon-reload"), calls.rindex("restart aether-sbhelper.service"))
+        self.assertIn("helper sandboxed (NoNewPrivs 1;", out)
+
+    def test_dreampi_sandbox(self):
+        """R11's drop-in: the helper writes only in its folder; kept once the running helper shows NoNewPrivs 1."""
+        self.dreampi()
+        out = self.dry_run_changes_nothing()
+        self.assertIn("would write %s" % posix(os.path.join(self.units, "aether-sbhelper.service.d", "hardening.conf")),
+                      out)
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 0, out)
+        self.assert_sandboxed(out)
+        rc, out = self.run_sh(os.path.join(DREAMPI, "uninstall.sh"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(os.listdir(self.units), [])
+
+    def test_dreampi_sandbox_rolled_back(self):
+        """The helper does not run sandboxed (an old systemd): the drop-in goes, the helper restarts without it, and
+        the installer says so."""
+        self.dreampi()
+        self.no_new_privs(0)
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 0, out)
+        self.assertIsNone(self.sandbox())
+        self.assertFalse(os.path.exists(os.path.join(self.units, "aether-sbhelper.service.d")))
+        self.assertIn("sandbox rolled back", out)
+        calls = self.calls()
+        self.assertGreater(calls.rindex("restart aether-sbhelper.service"), calls.rindex("daemon-reload"))
+        self.assertEqual(calls.count("restart aether-sbhelper.service"), 2)
+
+    def test_dreampi_sandbox_needs_the_service_active(self):
+        self.dreampi()
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"), STUB_MAINPID="0")
+        self.assertIsNone(self.sandbox())
+        self.assertIn("sandbox rolled back", out)
+
+    def test_dreampi_sandbox_keeps_other_drop_ins(self):
+        self.dreampi()
+        self.no_new_privs(0)
+        d = os.path.join(self.units, "aether-sbhelper.service.d")
+        os.makedirs(d)
+        with open(os.path.join(d, "local.conf"), "w") as f:
+            f.write("[Service]\nEnvironment=X=1\n")
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(sorted(os.listdir(d)), ["local.conf"])
 
     def test_dreampi_dry_run_lists_the_watchdog(self):
         self.dreampi()
@@ -842,6 +909,9 @@ class Installers(unittest.TestCase):
             f.write(r11_unit)
         with open(os.path.join(self.units, "aether-sbhelper.service"), "w") as f:
             f.write("ExecStart=old ours\n")
+        os.makedirs(os.path.join(self.units, "aether-sbhelper.service.d"))
+        with open(os.path.join(self.units, "aether-sbhelper.service.d", "hardening.conf"), "w") as f:
+            f.write("[Service]\nNoNewPrivileges=yes\n")
         out = self.dry_run_changes_nothing()
         self.assertIn("is reused", out)
         rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
@@ -850,6 +920,7 @@ class Installers(unittest.TestCase):
         self.assertIsNone(self.unit("aether-sbhelper.service"))
         self.assertIn("disable --now aether-sbhelper.service", self.calls())
         self.assertNotIn("restart aether-sbhelper", self.calls())
+        self.assertIsNone(self.sandbox())
         self.assertFalse(os.path.exists(os.path.join(self.home, "aether-sbhelper", "sbhelper.py")))
         with open(ini, "rb") as f:
             data = f.read()
@@ -888,6 +959,7 @@ class Installers(unittest.TestCase):
             unit = f.read()
         self.assertIn("aether_service.py run", unit)
         self.assertIn("enable --now aether-sbhelper.service", self.calls())
+        self.assert_sandboxed(out)
         with open(ini, "rb") as f:
             self.assertEqual(f.read().count(b"[server:7926]"), 1)
         rc, out = self.run_sh(os.path.join(HERE, "uninstall.sh"))

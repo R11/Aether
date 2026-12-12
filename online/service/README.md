@@ -8,6 +8,8 @@ SHA-256 matches the pin's, and the helper is restarted only while it is idle,
 never during a call or a game (it says which in `sbhelper_status.json`). If the new helper fails to start, the
 previous one (`sbhelper.py.prev`) is put back and that release is skipped. Logs: `aether_service.log` in the
 install folder; the last update check is in `aether_service_status.json`, and `aether_service.py status` prints it all.
+On Linux the service runs sandboxed (R11's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
+its install folder. The installer keeps it only if the running helper shows `NoNewPrivs: 1`, else removes it and says so.
 
 Updates follow Aether's pin. A second source, R11's helper on switchboard's `main` ahead of the pin (`run --source r11`,
 or `r11` in a file `update_source` beside the service), is off unless chosen: a new file is used only when its

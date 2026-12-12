@@ -46,6 +46,47 @@ fi
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
+# R11's sandbox for the helper (a drop-in): nothing outside $DEST is writable, no privilege can be gained. Kept only
+# when the running helper shows NoNewPrivs 1; otherwise it is removed and the helper restarted without it.
+SANDBOX=${UNIT:-}.d/hardening.conf
+SANDBOX_TEXT="[Service]
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$DEST
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+"
+sandbox_write() {
+    if [ "$DRY" = 1 ]; then say "would write $SANDBOX (the helper writes only in $DEST)"; return; fi
+    mkdir -p "$UNIT.d"
+    printf '%s' "$SANDBOX_TEXT" > "$SANDBOX"
+}
+sandbox_check() {      # after the helper's restart
+    [ "$DRY" = 1 ] && return
+    local pid i
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        pid=$(systemctl show -p MainPID --value aether-sbhelper.service 2>/dev/null || true)
+        if [ -n "$pid" ] && [ "$pid" != 0 ] && systemctl is-active --quiet aether-sbhelper.service &&
+           grep -Eq '^NoNewPrivs:[[:space:]]+1$' "${AETHER_PROC:-/proc}/$pid/status" 2>/dev/null; then
+            say "helper sandboxed (NoNewPrivs 1; writes only in $DEST)"
+            return
+        fi
+        sleep 1
+    done
+    rm -f "$SANDBOX"
+    rmdir "$UNIT.d" 2>/dev/null || true
+    systemctl daemon-reload
+    systemctl restart aether-sbhelper.service
+    say "helper sandbox rolled back: it did not run under it (NoNewPrivs not 1); the helper runs without it"
+}
+sandbox_remove() {
+    if [ -f "$SANDBOX" ]; then do_ rm -f "$SANDBOX"; [ "$DRY" = 1 ] || rmdir "$UNIT.d" 2>/dev/null || true; fi
+}
+
 # beside install.sh, or where they are in the repo
 SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../switchboard/helper/sbhelper.py   # the vendored switchboard helper
 THEME=$HERE/aether_theme.json; [ -f "$THEME" ] || THEME=$(dirname "$SB")/themes/aether.json  # its companion page's Aether look
@@ -89,6 +130,7 @@ if [ "$SHARED" = 1 ]; then
         do_ rm -f "$UNIT"
         say "our earlier aether-sbhelper.service is removed: one helper per household"
     fi
+    sandbox_remove
 else
     UNIT_TEXT="[Unit]
 Description=Aether Online helper (dial code 7926)
@@ -111,6 +153,7 @@ WantedBy=multi-user.target
     else say "companion page: off until this Pi has a home-network address (port 7926; never a public address)"; fi
     if [ "$DRY" = 1 ]; then say "would write $UNIT (--port $PORT --udp-port $PORT --room -1 --web-port 7926 --web-host auto)"
     else printf '%s' "$UNIT_TEXT" > "$UNIT"; fi
+    sandbox_write
 fi
 
 # 3. the routes guard: our blocks back at boot (before DreamPi reads the file) and after any rewrite of it
@@ -192,6 +235,7 @@ do_ systemctl enable --now aether-routes.timer
 if [ "$SHARED" = 0 ]; then
     do_ systemctl enable aether-sbhelper.service
     do_ systemctl restart aether-sbhelper.service
+    sandbox_check
 fi
 if [ "$CHANGED" = 1 ]; then
     if [ "$DRY" = 1 ]; then say "would restart dreampi.service if no call is up"
