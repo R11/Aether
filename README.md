@@ -143,7 +143,7 @@ Everyone in a room needs the same online disc, watchers too. Guardian Heroes nee
 - A Saturn NetLink or XBAND modem, and the Satiator with Aether 0.3.
 - A DreamPi (or a PC running the NetLink tunnel) with the Aether helper, installed by the Card Manager (see [Set up the helper](#set-up-the-helper)). Aether dials **7926**, the same number as R11's switchboard.
 - Your own disc image of each online game, turned into its online disc by the Card Manager.
-- Most home routers need nothing set up. If other players can't link to you, forward UDP port 20011 to your DreamPi (or the PC running the helper).
+- Most home routers need nothing set up. If other players can't link to you, forward UDP port 20011 to your DreamPi (or the PC running the helper). Forward nothing else: never 22 (SSH) or 1998. Give the DreamPi SSH keys or a changed password.
 
 ### Set up the helper
 
