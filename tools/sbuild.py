@@ -1191,10 +1191,11 @@ def check_igr_entry(syms: dict, body: bytes) -> None:
         return sh2_guard_run(bytes(code), s0, {("w", 0x25890008): hirq}, steps=200)
     st = run(bios, 0x0021)
     need(st["pc"] == bios and not st["smpc"], f"lid exit: went to {st['pc']} ({st['why']}), not the BIOS's {bios:#x}")
+    run_at = syms.get("_om_igr_run")
     for what, rec, hirq in (("A+B+C+Start", bios, 0x0001), ("CWX (not recorded)", 0, 0x0021)):
-        st = run(rec, hirq)
-        need(st["pc"] is None and "0x400b" in st["why"],
-             f"{what}: the entry left for {st['pc']} or stopped elsewhere ({st['why']}), not the reset's jsr")
+        st = run(rec, hirq)   # the entry jumps to om_igr_run (no rts there); the model stops at its first instruction
+        need(st["pc"] is None and run_at is not None and st["why"].endswith(f" at {run_at:#x}"),
+             f"{what}: the entry left for {st['pc']} or stopped elsewhere ({st['why']}), not om_igr_run's first byte")
     print(f"check_igr_entry: lid exit (DCHG) -> the recorded BIOS SYS_EXECDMP; A+B+C+Start or none recorded -> the "
           f"in-game reset", flush=True)
 

@@ -88,6 +88,12 @@ extern char om_igr_path[];
 #define LINE_POLLS  0x100000u          /* backstop only: 6 lines are about 380 us */
 #define READ_B      2048u              /* satiator.h S_MAXBUF */
 #define OP(x)       ((uint32_t)(int16_t)(x))   /* a command word sign-extended: a 2-byte literal (CR1-CR4 are 16-bit) */
+/* TEMPORARY (igr.h OM_IGR_STAGE_COLOURS, R11 #20 2026-12-12): the back screen names the stage; imm8 colours (mov #) */
+#if OM_IGR_STAGE_COLOURS
+#define STAGE(c)    W16(BKCOLOR, (uint16_t)(c))
+#else
+#define STAGE(c)    ((void)0)
+#endif
 
 /* The stub's state lives at a fixed address in the ST-040 master-stack range (HWF-20), below the stub's own stack
  * (r15 = 0x06002000): the stub must fit the 1,352 B logo area. */
@@ -199,6 +205,7 @@ static IGR_TEXT void smpc(uint8_t cmd)
 /* SYSRES, again every frame until the console resets (a busy SMPC must not leave the stub spinning) */
 static IGR_ONCE void sysres(void)
 {
+    STAGE(OM_IGR_COL_SYSRES);
 #ifdef IGR_HOST_TEST
     int t;
     for (t = 0; t < 5; t++)
@@ -208,11 +215,11 @@ static IGR_ONCE void sysres(void)
         smpc(SMPC_SYSRES);
 }
 
-/* Only the back screen, black: every NBG/RBG off, sprites at priority 0, no color calculation or offset, display on */
+/* Only the back screen, black (red with the stage colours): every NBG/RBG off, sprites at priority 0, no color calculation or offset, display on */
 static IGR_ONCE void screen(void)
 {
     W32(BKTAU, (BKCOLOR - 0x25E00000u) >> 1);  /* BKTAU:BKTAL as one long: word address 0x3FFFF, BKCLMD 0 */
-    W16(BKCOLOR, 0);
+    W16(BKCOLOR, OM_IGR_STAGE_COLOURS ? OM_IGR_COL_CD : 0);
     W16(BGON, 0);
     W32(PRISA, 0);                     /* PRISA, PRISB */
     W32(PRISA + 4u, 0);                /* PRISC, PRISD */
@@ -228,6 +235,7 @@ static IGR_ONCE int to_launcher(void)
     uint32_t n = om_igr_ret[0], dst = LW_BODY, got, fd;
     if (!n)
         return -1;                     /* not armed with a body size */
+    STAGE(OM_IGR_COL_LOAD);
     W16(VDP1_PTMR, 0);
     W32(SCU_D0EN, 0);
     W32(SCU_D0EN + 0x20u, 0);
@@ -252,8 +260,12 @@ static IGR_ONCE int to_launcher(void)
     (void)call(OP(0xA100u) | fd, 0, 0);                                             /* s_close */
     if (n)
         return -1;
-    W32(LW_MARK, OM_IGR_RET_MAGIC);
-    W32(LW_MARK + 4u, om_igr_ret[1]);
+    n = LW_MARK;
+#ifndef IGR_HOST_TEST
+    __asm__("" : "+r"(n));             /* one base for both longs: one pool literal (room for the stage colours) */
+#endif
+    W32(n, OM_IGR_RET_MAGIC);
+    W32(n + 4u, om_igr_ret[1]);
 #ifdef IGR_HOST_TEST
     W8(CCR, 0x11u);
     igr_t_jump(0x06000000u, OM_IGR_RET_LOAD);
@@ -280,6 +292,7 @@ IGR_TEXT void om_igr_run(void)
     (void)exec(0x11FFu, OP(0xFFFFu), 0x00FFFFFFu, 0);      /* Seek to FAD 0xFFFFFF = pause (CDDA) */
     (void)exec(0x48FCu, 0, 0, ESEL);                   /* Reset Selector, all */
     c->fcap = CAP_FLAG;
+    STAGE(OM_IGR_COL_SAT);
     if (exec(OP(0xE000u), 0x0000u, 0x00C105E7u, EFLS) != -1) {   /* -1: no Satiator answered */
         if (exec(0x0100u, 0, 0, 0) == 0 && (R16(CR3) & 0xFFu) == 2u)
             (void)exec(0x0400u, 0x0001u, 0x040Fu, 0);
@@ -330,9 +343,7 @@ __asm__(
     "    ldc     r0,sr\n"
     "    mov.l   1f,r15\n"
     "    mov.l   2f,r0\n"
-    "    jsr     @r0\n"
-    "    nop\n"
-    "3:  bra     3b\n"
+    "    jmp     @r0\n"                      /* om_igr_run has no rts: it jumps to the launcher or resets */
     "    nop\n"
     "    .align 2\n"
     "1:  .long   0x06002000\n"

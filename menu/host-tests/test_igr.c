@@ -25,6 +25,7 @@ static struct {
     uint32_t dt[MAXLOG]; int ndt;
     uint8_t smpc_w[MAXLOG][2]; int nsmpc;     /* (register offset, value) */
     uint16_t colors[MAXLOG]; int ncolor;
+    int col_cmd[MAXLOG], col_ev[MAXLOG], col_sysres[MAXLOG];   /* commands, event counter, SYSRESes at each paint */
     uint8_t sf;
     uint32_t tv_at_sysres[16]; int nsysres;
     uint16_t last_hclr, bgon, bktau, bktal;
@@ -186,7 +187,12 @@ void igr_t_wr16(uint32_t a, uint16_t v)
     case 0x25F800ECu: case 0x25F800F0u: case 0x25F800F2u: case 0x25F800F4u: case 0x25F800F6u: case 0x25F80110u:
         if (v) { printf("FAIL nonzero write %04x to %08x\n", v, a); exit(2); }
         return;
-    case 0x25E7FFFEu: if (F.ncolor < MAXLOG) F.colors[F.ncolor++] = v; return;
+    case 0x25E7FFFEu:
+        if (F.ncolor < MAXLOG) {
+            F.col_cmd[F.ncolor] = F.ncmd; F.col_ev[F.ncolor] = ++F.ev; F.col_sysres[F.ncolor] = F.nsysres;
+            F.colors[F.ncolor++] = v;
+        }
+        return;
     case 0x25B00400u: F.scsp = v; return;
     case 0x25D00004u: F.vdp1_ptmr = v ? -1 : 1; return;
     }
@@ -295,10 +301,41 @@ static void check_screen(void)
     CHECK_INT(F.bktau, 3); CHECK_INT(F.bktal, 0xFFFF);           /* back color at VRAM 0x7FFFE, one color */
     CHECK_INT(F.tvmd & 0x8000u, 0x8000u);
     CHECK_INT(F.tvmd & 0x7FFFu, 0x0001u);
-    CHECK_INT(F.ncolor, 1);
-    CHECK_INT(F.colors[0], 0);                                    /* black */
+    CHECK(F.ncolor >= 1);
+    CHECK_INT(F.colors[0], OM_IGR_STAGE_COLOURS ? OM_IGR_COL_CD : 0);   /* red (B), else black */
+    CHECK_INT(F.col_cmd[0], 0);                                   /* before the first CD command */
     CHECK_INT(F.scsp & 0x000Fu, 0);                               /* master volume 0 */
     CHECK_INT(F.scsp & 0xFFF0u, 0x0200u);                         /* the rest of the register kept */
+}
+
+/* B (R11 #20 2026-12-12, TEMPORARY): the back screen per stage -- red from screen() (the CD quiesce), light blue just
+ * before the first Satiator command (E000), cyan once armed for LAUNCHER.BIN's load (before the DMA stop), white just
+ * before the first SYSRES. Off (OM_IGR_STAGE_COLOURS 0): the one black write, as before. */
+enum { P_RETURN, P_NOT_ARMED, P_NO_SATIATOR, P_LOAD_FAIL };
+static void check_colours(int path)
+{
+    static const uint16_t seq[4][4] = {
+        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_LOAD },
+        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_SYSRES },
+        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_SYSRES },
+        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_LOAD, OM_IGR_COL_SYSRES },
+    };
+    int n = path == P_LOAD_FAIL ? 4 : 3, i;
+    if (!OM_IGR_STAGE_COLOURS) {
+        CHECK_INT(F.ncolor, 1);
+        CHECK_INT(F.colors[0], 0);
+        return;
+    }
+    CHECK_INT(F.ncolor, n);
+    for (i = 0; i < n && i < F.ncolor; i++) CHECK_INT(F.colors[i], seq[path][i]);
+    if (F.ncolor < n) return;
+    CHECK_INT(F.col_cmd[0], 0);                             /* red: before the quiesce's first command */
+    CHECK_INT(F.col_cmd[1], NQUIET);                        /* light blue: after the quiesce, before E000 */
+    CHECK_INT(F.cmd[NQUIET][0], 0xE000);
+    if (path == P_RETURN || path == P_LOAD_FAIL)            /* cyan: before the DMA stop and the open */
+        CHECK(F.col_ev[2] < F.ev_dma && F.ev_dma);
+    for (i = 0; i < n; i++) CHECK_INT(F.col_sysres[i], 0);  /* every paint before the first SYSRES */
+    if (path != P_RETURN) CHECK_INT(F.col_cmd[n - 1], F.ncmd);   /* white: after the last command */
 }
 
 /* the fallback: SYSRES only (SF = 1, COMREG = 0DH), retried every frame, each in the window after V-BLANK-IN */
@@ -458,6 +495,7 @@ int main(void)
     om_igr_run();
     check_return(5000);
     check_screen();
+    check_colours(P_RETURN);
     reset_fake(1, 5, 0);                            /* a body that is not whole longs: the last word's spare bytes */
     card_file(4097, 4097);
     om_igr_run();
@@ -475,6 +513,7 @@ int main(void)
     check_screen();
     CHECK_INT(F.nscu, 0); CHECK_INT(F.vdp1_ptmr, 0);
     check_sysres(0, 0);
+    check_colours(P_NOT_ARMED);                     /* never cyan: nothing to load */
     CHECK(frames_to_sysres() <= 5u);                /* nothing waits to a cap: SYSRES within a few frames */
 
     /* the card has no LAUNCHER.BIN: s_open answers FR_NO_FILE; no close, SYSRES */
@@ -485,6 +524,7 @@ int main(void)
     CHECK_INT(F.ncmd, NQUIET + NWANT + 3);
     CHECK_INT(F.closed, 0);
     check_failed_return();
+    check_colours(P_LOAD_FAIL);
 
     /* a LAUNCHER.BIN shorter than the one that armed the stub (the card changed): the read comes up short */
     reset_fake(1, 5, 0);
@@ -492,6 +532,7 @@ int main(void)
     om_igr_run();
     CHECK_INT(F.closed, 1);
     check_failed_return();
+    check_colours(P_LOAD_FAIL);
     /* ... longer: the last read brings more than is left */
     reset_fake(1, 5, 0);
     card_file(6000, 5000);
@@ -515,6 +556,7 @@ int main(void)
     om_igr_run();
     CHECK_INT(F.closed, 1);
     check_failed_return();
+    check_colours(P_LOAD_FAIL);
 
     /* Hulk (2026-11-25, intermittent): a busy Satiator -- the stop's MPED after 200 frames, the disc gone 20 frames
      * later. Each Satiator step waits for its own answer; the return only after the disc has gone. */
@@ -568,6 +610,7 @@ int main(void)
     CHECK_INT(F.cmd[NQUIET][0], 0xE000);
     check_screen();
     check_sysres(0, 0);
+    check_colours(P_NO_SATIATOR);
     CHECK(frames_to_sysres() <= 115u);              /* idle 10 + 4 x 10 + E000 60 */
 
     /* the BIOS's own SYS_EXECDMP, recorded for a lid exit only when it points into the BIOS ROM */
