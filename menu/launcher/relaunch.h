@@ -31,6 +31,7 @@ typedef struct {
     int (*run)(const char *image);            /* om_run_launch of the menu disc in "/" */
     int (*sysres)(void);
     void (*say)(const char *what, int rc);
+    int (*resenab)(void);                     /* SMPC RESENAB: Reset -> NMI -> the launcher's error screen (R11 #20 C) */
 } om_return_ops;
 int om_return(const om_return_ops *o);        /* returns only if SYSRES failed too: its rc */
 #define OM_RET_CLK_E_VEC (-70)                /* the BIOS's clock-change slots do not look like its own: not called */

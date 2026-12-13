@@ -284,6 +284,9 @@ void om_fail_screen(const om_lerr *first)
 /* the in-game reset's return (igrstub.c, no SYSRES: the NetLink call stays up): Aether launched as exit A does */
 static int ret_sndoff(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(0x07); }   /* SNDOFF, in the INTBACK window */
 static int ret_sysres(void) { (void)om_smpc_pad(); return om_smpc_sysres(); }
+/* R11 #20 2026-12-12 (C): RESENAB (the power-on default is RESDISA, SMPC_Manual.txt:1354-1375), in the INTBACK window;
+ * om_smpc_cmd_b waits SF clear before and after. Not undone: a good boot of autoboot.iso leaves it on. */
+static int ret_resenab(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(OM_SMPC_RESENAB); }
 /* A 704/352-mode game leaves the SMPC clock at 28 MHz and the BIOS boot of autoboot.iso zeroes SYS_GETSYSCK, so Aether's
  * slInitSystem skips the change and VDP2's 320 mode runs off the wrong clock: the screen shakes (2026-12-11). The change
  * through the boot ROM (ST-169-R1 p.31: never CKCHG320 directly), master SH-2 only, SR still all masked from the stub.
@@ -315,7 +318,7 @@ static void ret_screen(void)
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {
     static const om_return_ops ops = { ret_clock, ret_screen, ret_sndoff, rl_cd_stop, file_exists, rl_run, ret_sysres,
-                                       rl_say };
+                                       rl_say, ret_resenab };
     const volatile uint32_t *g = (const volatile uint32_t *)OM_CHK_GUARD_HOME;   /* read before step 4's SYS_SETSINT */
     s_area = area;
     s_rl_flags = OM_LSEQ_RETURN;
