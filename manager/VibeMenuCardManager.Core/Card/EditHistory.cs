@@ -32,6 +32,8 @@ public sealed class EditSnapshot
     public required List<BucketMove> BucketMoves;
     public required List<PendingAdd> PendingAdds;
     public required List<Online.PendingOnlineDisc> PendingOnlineDiscs;
+    /// <summary>The staged Aether Online renames (immutable records).</summary>
+    public required List<Online.OnlineRenameItem> OnlineRenames;
 }
 
 public sealed class EditHistory
@@ -64,6 +66,7 @@ public sealed class EditHistory
         BucketMoves = [.. load.BucketMoves],
         PendingAdds = [.. load.PendingAdds],
         PendingOnlineDiscs = [.. load.PendingOnlineDiscs],
+        OnlineRenames = [.. load.OnlineRenames],
     };
 
     static PerGameEntry Copy(PerGameEntry e) => new() { Id = e.Id, Title = e.Title, Loader = e.Loader, Saves = e.Saves, Slot = e.Slot, Cheats = e.Cheats, Igr = e.Igr };
@@ -87,6 +90,7 @@ public sealed class EditHistory
         load.BucketMoves = [.. s.BucketMoves];
         load.PendingAdds = [.. s.PendingAdds];
         load.PendingOnlineDiscs = [.. s.PendingOnlineDiscs];
+        load.OnlineRenames = [.. s.OnlineRenames];
     }
 
     /// <summary>Call before making a change: pushes the current state onto the undo stack (capped at MaxLevels,

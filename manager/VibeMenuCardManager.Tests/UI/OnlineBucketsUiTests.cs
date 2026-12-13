@@ -461,4 +461,142 @@ public class OnlineBucketNamesAndWorkTests
         }
         finally { MainWindow.LeavePathOverrideForTests = null; CardBackup.RootOverrideForTests = null; }
     }
+
+    // ---------------- the one-time offer to rename Aether Online discs to their names (OnlineRename) ----------------
+
+    const string Gh = Online.OnlineRenameTests.GhName, Wh = Online.OnlineRenameTests.WhName;
+
+    /// <summary>A card with Guardian Heroes under its code name (SBGH) and, when `skipped`, Winter Heat under its code
+    /// name in a folder with a second .cue (skipped: "its folder holds more than one .cue").</summary>
+    static string RenameCard(TempCard t, bool gh = true, bool skipped = true, bool ghNamed = false)
+    {
+        string root = Online.OnlineRenameTests.NewCard(t);
+        if (gh) Online.OnlineRenameTests.Disc(root, ghNamed ? Gh : "SBGH", ghNamed ? Gh : "SBGH SWITCHBOARD", Online.OnlineRenameTests.Gh, "GUARDIAN HEROES");
+        if (skipped)
+        {
+            Online.OnlineRenameTests.Disc(root, "SBWH", "SBWH SWITCHBOARD", Online.OnlineRenameTests.Wh, "WINTER HEAT 4P");
+            File.WriteAllText(Path.Combine(root, "AetherOnlineGames", "SBWH", "other.cue"), "FILE \"x.bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n");
+        }
+        return root;
+    }
+
+    /// <summary>Opens `root` in a window with the feed, answering the offer with `answer`; returns (times asked, last title,
+    /// last text) after `then` runs.</summary>
+    static async Task<(int Asked, string? Title, string? Text)> OpenForRenames(string root, string leave, Func<bool> answer, Func<MainWindow, Task>? then = null, int opens = 1)
+    {
+        MainWindow.LeavePathOverrideForTests = leave;
+        int asked = 0;
+        string? title = null, text = null;
+        try
+        {
+            await HeadlessApp.Run(async () =>
+            {
+                var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(true) };
+                w.AllowFixedVolumeForTests(VolumeResolver.Resolve(root).Id!);
+                w.SetOnlineListForTests(Online.OnlineRenameTests.Feed());
+                w.YesNoPrompt = (_, ti, tx) => { asked++; title = ti; text = tx; return Task.FromResult(answer()); };
+                w.Show();
+                for (int i = 0; i < opens; i++)
+                {
+                    w.OpenCard(root);
+                    await w.OnlineScanTaskForTests!;
+                    await w.OfferOnlineRenames();      // (OpenCard's own offer may still be running: either way, asked once)
+                }
+                if (then != null) await then(w);
+                return 0;
+            });
+        }
+        finally { MainWindow.LeavePathOverrideForTests = null; }
+        return (asked, title, text);
+    }
+
+    [Fact]
+    public async Task Code_named_online_discs_are_offered_their_names_with_the_skipped_ones_and_why()
+    {
+        using var card = new TempCard();
+        using var app = new TempCard();
+        string root = RenameCard(card);
+        var (asked, title, text) = await OpenForRenames(root, Path.Combine(app.Dir, "leave.json"), () => false);
+        Assert.Equal(1, asked);
+        Assert.Equal("Rename 1 online game to its new name?", title);
+        Assert.Equal("Rename 1 online game to its new name?\n\n" +
+                     $"SBGH -> {Gh}\n\n" +
+                     "Not renamed:\nSBWH: its folder holds more than one .cue\n\n" +
+                     "Nothing is renamed until you click Save changes.", text);
+    }
+
+    [Fact]
+    public async Task No_is_remembered_for_that_card_and_another_card_is_still_asked()
+    {
+        using var card = new TempCard();
+        using var app = new TempCard();
+        string root = RenameCard(card, skipped: false);
+        string leave = Path.Combine(app.Dir, "leave.json");
+        var (asked, _, _) = await OpenForRenames(root, leave, () => false, async w =>
+        {
+            Assert.Empty(w.Load!.OnlineRenames);
+            await Task.CompletedTask;
+        }, opens: 2);
+        Assert.Equal(1, asked);                          // the second open did not ask
+        (asked, _, _) = await OpenForRenames(root, leave, () => false);
+        Assert.Equal(0, asked);                          // nor a new window (kept on this PC)
+        // the same "no" under another card's key: this card is asked again
+        var all = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(leave))!;
+        var mine = Assert.Single(all);
+        File.WriteAllText(leave, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, List<string>> { ["another card"] = mine.Value }));
+        (asked, _, _) = await OpenForRenames(root, leave, () => false);
+        Assert.Equal(1, asked);
+        Assert.True(Directory.Exists(Path.Combine(root, "AetherOnlineGames", "SBGH")));
+    }
+
+    [Fact]
+    public async Task Yes_stages_the_renames_and_nothing_is_written_before_Save_changes()
+    {
+        using var card = new TempCard();
+        using var app = new TempCard();
+        using var backups = new TempCard();
+        string root = RenameCard(card);
+        var before = card.Manifest();
+        CardBackup.RootOverrideForTests = backups.Dir;
+        try
+        {
+            var (asked, _, _) = await OpenForRenames(root, Path.Combine(app.Dir, "leave.json"), () => true, async w =>
+            {
+                Assert.Equal([new Core.Online.OnlineRenameItem("AetherOnlineGames/SBGH", "AetherOnlineGames/" + Gh, null)], w.Load!.OnlineRenames);
+                Assert.Equal(before, card.Manifest());   // staged only
+                w.UndoLast();
+                Assert.Empty(w.Load!.OnlineRenames);     // one Ctrl+Z takes it back
+                await w.OfferOnlineRenames();            // (a yes is not remembered: asked again, yes again)
+                Assert.Single(w.Load!.OnlineRenames);
+                Assert.Equal(before, card.Manifest());
+                await w.SaveChanges();
+            });
+            Assert.Equal(2, asked);
+        }
+        finally { CardBackup.RootOverrideForTests = null; }
+        Assert.True(File.Exists(Path.Combine(root, "AetherOnlineGames", Gh, Gh + ".cue")));
+        Assert.False(Directory.Exists(Path.Combine(root, "AetherOnlineGames", "SBGH")));
+        Assert.True(Directory.Exists(Path.Combine(root, "AetherOnlineGames", "SBWH")));    // skipped: left as it was
+    }
+
+    [Fact]
+    public async Task A_card_with_nothing_to_rename_asks_nothing()
+    {
+        using var named = new TempCard();
+        using var none = new TempCard();
+        using var app = new TempCard();
+        string leave = Path.Combine(app.Dir, "leave.json");
+        Assert.Equal(0, (await OpenForRenames(RenameCard(named, skipped: false, ghNamed: true), leave, () => true)).Asked);
+        Assert.Equal(0, (await OpenForRenames(RenameCard(none, gh: false, skipped: false), leave, () => true)).Asked);
+    }
+
+    [Fact]
+    public async Task Only_skipped_games_ask_nothing()
+    {
+        using var card = new TempCard();
+        using var app = new TempCard();
+        var (asked, _, _) = await OpenForRenames(RenameCard(card, gh: false), Path.Combine(app.Dir, "leave.json"), () => true,
+            w => { Assert.Empty(w.Load!.OnlineRenames); return Task.CompletedTask; });
+        Assert.Equal(0, asked);
+    }
 }

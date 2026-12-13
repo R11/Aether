@@ -15,11 +15,11 @@ namespace VibeMenuCardManager.Tests.Online;
 
 public class OnlineRenameTests
 {
-    const uint Gh = 0x1234ABCD, Wh = 0x0BADF00D;
-    const string GhName = "Guardian Heroes (Aether)", WhName = "Winter Heat (Aether)";
+    internal const uint Gh = 0x1234ABCD, Wh = 0x0BADF00D;
+    internal const string GhName = "Guardian Heroes (Aether)", WhName = "Winter Heat (Aether)";
     const uint Date = 20261213;
 
-    static OnlineGames Feed() => new()
+    internal static OnlineGames Feed() => new()
     {
         Origin = "test",
         Games =
@@ -29,7 +29,7 @@ public class OnlineRenameTests
         ],
     };
 
-    static string NewCard(TempCard t)
+    internal static string NewCard(TempCard t)
     {
         Directory.CreateDirectory(Path.Combine(t.Dir, "aether"));
         File.WriteAllBytes(Path.Combine(t.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), Date));
@@ -38,7 +38,7 @@ public class OnlineRenameTests
 
     /// <summary>A switchboard disc in AetherOnlineGames/&lt;folder&gt;: &lt;files&gt;.cue, "&lt;files&gt; (Track 01).bin" (the
     /// payload) and "&lt;files&gt; (Track 02).bin" (or .wav, its FILE line WAVE), and a BOX.TGA.</summary>
-    static string Disc(string root, string folder, string files, uint id, string title, bool wave = false)
+    internal static string Disc(string root, string folder, string files, uint id, string title, bool wave = false)
     {
         string dir = Path.Combine(root, "AetherOnlineGames", folder);
         string made = OnlineDiscFixture.Make(dir, "tmp", id, title);

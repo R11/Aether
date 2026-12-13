@@ -448,9 +448,16 @@ public sealed partial class MainWindow
                     if (IsBucketView(_activeView)) RefreshGameList(); else UpdateStatusCounts();
                 }
                 finally { done.TrySetResult(); }
-                if (gen == _onlineScanGen && Directory.Exists(Path.Combine(root, OnlineBuckets.OldHomebrewFolder.Replace('/', Path.DirectorySeparatorChar))))
-                    _ = OfferHomebrewMigration();
+                if (gen == _onlineScanGen) _ = OfferOnCardOpen(root);
             }), TaskScheduler.Default);
+    }
+
+    /// <summary>The card's one-time offers, one after the other: the old homebrew folder's move, then the online renames.</summary>
+    async Task OfferOnCardOpen(string root)
+    {
+        if (Directory.Exists(Path.Combine(root, OnlineBuckets.OldHomebrewFolder.Replace('/', Path.DirectorySeparatorChar))))
+            await OfferHomebrewMigration();
+        await OfferOnlineRenames();
     }
 
     /// <summary>Detected online discs that are not in their bucket (planned paths; "Leave it here" ones left out).</summary>
@@ -741,6 +748,49 @@ public sealed partial class MainWindow
         Stage();
         load.BucketMoves.AddRange(moves);
         AfterBucketChange($"Staged: /{OnlineBuckets.OldHomebrewFolder} moves into /{OnlineBuckets.HomebrewFolder} at Save changes.");
+    }
+
+    /// <summary>The "no" to renaming the Aether Online discs, kept in the same per-card store as "Leave it here" (a key
+    /// no card path can be).</summary>
+    const string NoOnlineRenames = "?online-renames";
+    Task? _renameOffer;
+
+    /// <summary>A card with Aether Online discs not under their names (OnlineRename.Plan): asks once, listing each
+    /// rename and each skipped game with why (yes stages the renames; no is remembered for this card on this PC; each
+    /// game is still renamed by its next update). Nothing is renamed before Save changes. Only skipped games: no ask.
+    /// A second call while one is asking waits for it.</summary>
+    public Task OfferOnlineRenames() =>
+        _renameOffer is { IsCompleted: false } running ? running : (_renameOffer = OfferOnlineRenamesNow());
+
+    async Task OfferOnlineRenamesNow()
+    {
+        if (Load is not { Problem: null } load || LeaveSet().Contains(NoOnlineRenames)) return;
+        var feed = OnlineList;
+        IReadOnlyList<Core.Online.OnlineRenameItem> plan;
+        try { plan = await Task.Run(() => Core.Online.OnlineRename.Plan(load.Root, feed)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        if (!ReferenceEquals(Load, load)) return;                                   // another card since
+        var renames = plan.Where(i => i.Skip == null && !load.OnlineRenames.Any(s => string.Equals(s.OldFolder, i.OldFolder, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (renames.Count == 0) return;
+        static string Leaf(string p) => p[(p.LastIndexOf('/') + 1)..];
+        string q = renames.Count == 1 ? "Rename 1 online game to its new name?" : $"Rename {renames.Count} online games to their new names?";
+        var text = new System.Text.StringBuilder(q).Append("\n\n");
+        text.AppendJoin("\n", renames.Select(i => i.OldFolder == i.NewFolder ? $"{Leaf(i.NewFolder)} (its files)" : $"{Leaf(i.OldFolder)} -> {Leaf(i.NewFolder)}"));
+        var skipped = plan.Where(i => i.Skip != null).ToList();
+        if (skipped.Count > 0) text.Append("\n\nNot renamed:\n").AppendJoin("\n", skipped.Select(i => $"{Leaf(i.OldFolder)}: {i.Skip}"));
+        text.Append("\n\nNothing is renamed until you click Save changes.");
+        bool yes = await Ask2(q, text.ToString());
+        if (!ReferenceEquals(Load, load)) return;
+        if (!yes)
+        {
+            LeaveSet().Add(NoOnlineRenames);
+            SaveLeaveSet();
+            Status.Text = "Online games keep their names for now (each is renamed when it is updated).";
+            return;
+        }
+        Stage();
+        Core.Online.OnlineRename.Stage(load, renames);
+        AfterBucketChange($"Staged: {renames.Count} online game(s) renamed at Save changes.");
     }
 
     public async Task MoveSelectedTo()
