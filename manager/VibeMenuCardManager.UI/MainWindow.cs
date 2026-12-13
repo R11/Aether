@@ -3056,6 +3056,7 @@ public sealed partial class MainWindow : Window
         Busy(true);
         var done = new List<string>();
         var failed = new List<string>();
+        var notes = new List<string>();          // a leftover old disc the write left untouched
         try
         {
             using var http = UpdateHttp();
@@ -3066,7 +3067,7 @@ public sealed partial class MainWindow : Window
                 report?.Invoke(f, "Patching...", null);
                 try
                 {
-                    var made = await Core.Online.OnlinePatcher.MakeAsync(http, fs, f, default, OnlinePatchSources());
+                    var made = await Core.Online.OnlinePatcher.MakeAsync(http, fs, f, default, OnlinePatchSources(), n => { lock (notes) notes.Add(n); });
                     done.Add(f.Game.Title);
                     report?.Invoke(f, "Made: " + made.Folder, true);
                 }
@@ -3088,7 +3089,8 @@ public sealed partial class MainWindow : Window
         finally { Busy(false); }
         if (done.Count > 0) OpenCard(root);
         Status.Text = (done.Count > 0 ? $"Made {string.Join(", ", done)} in /{OnlineIndex.Folder}." : "No disc was made.") +
-                      (failed.Count > 0 ? " Not made: " + string.Join("; ", failed) : "");
+                      (failed.Count > 0 ? " Not made: " + string.Join("; ", failed) : "") +
+                      (notes.Count > 0 ? " Note: " + string.Join("; ", notes.Distinct()) : "");
     }
 
     // ----- No card open -----

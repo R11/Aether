@@ -563,7 +563,7 @@ public static partial class OnlinePatcher
 
     /// <summary>Gets the patch, checks it and the source, applies it and writes the disc to the card at once.</summary>
     public static async Task<OnlineDiscMade> MakeAsync(HttpClient http, Saves.CardFs fs, OnlineSourceFound found, CancellationToken token = default,
-                                                       PatchSources? sources = null)
+                                                       PatchSources? sources = null, Action<string>? note = null)
     {
         if (SameGameOnCard(fs.Root, found.Game.MatchId) is string other)
             throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
@@ -572,7 +572,7 @@ public static partial class OnlinePatcher
         try
         {
             var d = await PrepareAsync(http, found, temp, token, sources, CardNames(fs.Root)).ConfigureAwait(false);
-            await Task.Run(() => WriteDisc(fs, d, written, token), token).ConfigureAwait(false);
+            await Task.Run(() => WriteDisc(fs, d, written, token, note), token).ConfigureAwait(false);
             string folder = "/" + d.To;
             return new OnlineDiscMade(d.Game, folder, folder + "/" + Path.GetFileName(d.To) + ".cue",
                                       [.. written.Skip(1).Select(Path.GetFileName).OfType<string>()]);

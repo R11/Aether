@@ -706,6 +706,24 @@ public class OnlineUpdateTests
         Assert.Empty(notes);
     }
 
+    [Fact]
+    public async Task Make_now_reports_a_leftover_old_disc_it_leaves_untouched()
+    {
+        using var card = new TempCard(); using var pc = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        string aside = Path.Combine(online, OnlinePatcher.ReplacedPrefix + Old);
+        Directory.Move(Path.Combine(online, Old), aside);
+        var before = Snapshot(aside);
+        Directory.CreateDirectory(Path.Combine(online, Old));
+        File.WriteAllText(Path.Combine(online, Old, "notes.txt"), "mine");
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var notes = new List<string>();
+        await OnlinePatcher.MakeAsync(new HttpClient(s.Http), new CardFs(s.Card), found, default, null, notes.Add);
+        Assert.Equal(before, Snapshot(aside));
+        Assert.Contains(OnlinePatcher.ReplacedPrefix + Old, Assert.Single(notes), StringComparison.Ordinal);   // RED: not passed on
+    }
+
     static void CopyDir(string from, string to)
     {
         Directory.CreateDirectory(to);
