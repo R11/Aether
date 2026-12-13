@@ -298,4 +298,160 @@ public class OnlineRenameTests
         Assert.True(File.Exists(Path.Combine(root, "AetherOnlineGames", GhName, GhName + " (Track 02).wav")));
         Assert.Empty(OnlineRename.Plan(root, Feed()));
     }
+
+    // Review of the display-names work (2026-12-13): a card pulled at ANY move of a two-game rename. Guardian Heroes: every
+    // name new (folder, tracks, cue). Winter Heat: its cue already under the new name, its folder and tracks not (the old
+    // and new .cue share a name). At each cut, the half-moved card opens with every game still a favourite, still in
+    // Recently played, still with its title and match override; the next save puts every file back byte for byte under its
+    // ORIGINAL name, and FAVS.TXT, RECENT.TXT, USEREDIT.INI's [MATCH] and LIBRARY.IDX's title overrides are as they were.
+    const string GhOld = "AetherOnlineGames/SBGH/SBGH SWITCHBOARD.cue", WhOld = "AetherOnlineGames/SBWH/" + WhName + ".cue";
+    /// <summary>Winter Heat's card name (OnlineNames): WhName but for its case, so its old .cue is "the same name" on FAT.</summary>
+    static readonly string WhNew = OnlineNames.For(Feed().Games[1]);
+
+    static string TwoGameCard(TempCard t)
+    {
+        string root = NewCard(t);
+        Disc(root, "SBGH", "SBGH SWITCHBOARD", Gh, "GUARDIAN HEROES", wave: true);
+        string wh = Disc(root, "SBWH", "SBWH SWITCHBOARD", Wh, "WINTER HEAT 4P");
+        File.Move(wh, Path.Combine(Path.GetDirectoryName(wh)!, WhName + ".cue"));
+        var load = CardEditSession.Load(root, Date);
+        foreach (var r in load.Rows)
+        {
+            bool gh = r.Path == GhOld;
+            Assert.True(gh || r.Path == WhOld, r.Path);
+            r.Favorite = true;
+            r.TitleOverride = gh ? "My Heroes" : "My Heat";
+            r.MatchOverride = gh ? "T-11111" : "T-22222";
+        }
+        CardEditSession.Apply(new CardFs(root), load, Date, null, CancellationToken.None, onlineGames: Feed());
+        File.WriteAllText(Path.Combine(root, "aether", "RECENT.TXT"), $"{WhOld}\n{GhOld}\n");
+        return root;
+    }
+
+    static Dictionary<string, string> TitleOverrides(string root) =>
+        LibraryIndex.Read(File.ReadAllBytes(Path.Combine(root, "aether", "LIBRARY.IDX"))).Entries
+                    .Where(e => e.TitleOverride != "").ToDictionary(e => e.Path, e => e.TitleOverride);
+
+    static Dictionary<string, string> Matches(string root) =>
+        MatchOverrides.Parse(File.ReadAllText(Path.Combine(root, "aether", "USEREDIT.INI")));
+
+    [Fact]
+    public void A_card_pulled_at_any_move_of_a_two_game_rename_keeps_every_file_and_every_favourite_recent_and_override()
+    {
+        int cuts = 0;
+        for (int k = 1; ; k++)
+        {
+            using var t = new TempCard();
+            string root = TwoGameCard(t);
+            var games = Games(t);
+            string favs = File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT"));
+            string recent = File.ReadAllText(Path.Combine(root, "aether", "RECENT.TXT"));
+            var titles = TitleOverrides(root);
+            var matches = Matches(root);
+            Assert.Equal(new Dictionary<string, string> { [GhOld] = "My Heroes", [WhOld] = "My Heat" }, titles);
+            Assert.Equal(new Dictionary<string, string> { [GhOld] = "T-11111", [WhOld] = "T-22222" }, matches);
+            Assert.Equal($"{GhOld}\n{WhOld}\n", favs);
+
+            var load = CardEditSession.Load(root, Date);
+            OnlineRename.Stage(load, OnlineRename.Plan(root, Feed()));
+            Assert.Equal(2, load.OnlineRenames.Count);
+            // the card goes at the k-th move: that rename and every one after it fails (the undo's too), so the journal stays
+            int n = 0;
+            bool pulled = false;
+            var fs = new CardFs(root)
+            {
+                BeforeRename = to =>
+                {
+                    if (!pulled && !to.StartsWith('/') && ++n >= k) pulled = true;
+                    if (pulled) throw new IOException("card pulled");
+                },
+            };
+            try { CardEditSession.Apply(fs, load, Date, null, CancellationToken.None, onlineGames: Feed()); }
+            catch (ApplyStoppedException) { }
+            if (!pulled) break;                                                   // k is past the last move: every cut is done
+            cuts++;
+            if (!File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)))
+            {   // nothing had moved: the save was undone whole on the spot
+                Assert.Equal(games, Games(t).Where(r => !r.Path.EndsWith(".cue.tmp", StringComparison.Ordinal)).ToList());
+                Assert.Equal(favs, File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")));
+                continue;
+            }
+
+            // the half-moved card: each game still seen, each row a favourite with its overrides
+            var again = CardEditSession.Load(root, Date);
+            Assert.NotNull(again.PendingRecovery);
+            Assert.Contains(again.Rows, r => r.Path.Contains("SBGH", StringComparison.Ordinal) || r.Path.Contains(GhName, StringComparison.Ordinal));
+            Assert.Contains(again.Rows, r => r.Path.Contains("SBWH", StringComparison.Ordinal) || r.Path.Contains(WhNew + "/", StringComparison.Ordinal));
+            foreach (var r in again.Rows)
+            {
+                bool gh = r.Path.Contains("SBGH", StringComparison.Ordinal) || r.Path.Contains(GhName, StringComparison.Ordinal);
+                Assert.True(r.Favorite, $"cut {k}: {r.Path} lost its favourite");
+                Assert.Equal(gh ? "My Heroes" : "My Heat", r.TitleOverride);
+                Assert.Equal(gh ? "T-11111" : "T-22222", r.MatchOverride);
+            }
+            // no rename is offered while it is put back
+            Assert.Empty(OnlineRename.Plan(root, Feed()));
+
+            CardEditSession.Apply(new CardFs(root), again, Date, null, CancellationToken.None, onlineGames: Feed());
+            Assert.False(File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)));
+            Assert.Equal(games, Games(t).Where(r => !r.Path.EndsWith(".cue.tmp", StringComparison.Ordinal)).ToList());
+            // every favourite kept (a save writes FAVS.TXT in the card scan's order, as every save does)
+            Assert.Equal(favs.Split('\n').Order(), File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")).Split('\n').Order());
+            Assert.Equal(recent, File.ReadAllText(Path.Combine(root, "aether", "RECENT.TXT")));
+            Assert.Equal(titles, TitleOverrides(root));
+            Assert.Equal(matches, Matches(root));
+        }
+        Assert.True(cuts >= 10, $"only {cuts} cut points");
+    }
+
+    [Fact]
+    public void The_two_game_rename_runs_to_the_end_with_every_favourite_recent_and_override_following()
+    {
+        using var t = new TempCard();
+        string root = TwoGameCard(t);
+        var load = CardEditSession.Load(root, Date);
+        OnlineRename.Stage(load, OnlineRename.Plan(root, Feed()));
+        CardEditSession.Apply(new CardFs(root), load, Date, null, CancellationToken.None, onlineGames: Feed());
+        string gh = $"AetherOnlineGames/{GhName}/{GhName}.cue", wh = $"AetherOnlineGames/{WhNew}/{WhNew}.cue";
+        Assert.Equal($"{gh}\n{wh}\n", File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")));
+        Assert.Equal($"{wh}\n{gh}\n", File.ReadAllText(Path.Combine(root, "aether", "RECENT.TXT")));
+        Assert.Equal(new Dictionary<string, string> { [gh] = "My Heroes", [wh] = "My Heat" }, TitleOverrides(root));
+        Assert.Equal(new Dictionary<string, string> { [gh] = "T-11111", [wh] = "T-22222" }, Matches(root));
+        // Winter Heat's old cue (same name as the new one) kept as .bak, its new cue naming the renamed tracks
+        string dir = Path.Combine(root, "AetherOnlineGames", WhNew);
+        Assert.True(File.Exists(Path.Combine(dir, WhName + ".cue.bak")));
+        Assert.Contains($"FILE \"{WhNew} (Track 01).bin\"", File.ReadAllText(Path.Combine(dir, WhNew + ".cue")), StringComparison.Ordinal);
+        Assert.Empty(OnlineRename.Plan(root, Feed()));
+    }
+
+    [Fact]
+    public void A_folder_only_rename_moves_the_folder_and_sets_no_cue_aside()
+    {
+        using var t = new TempCard();
+        string root = NewCard(t);
+        Disc(root, "SBGH", GhName, Gh, "GUARDIAN HEROES");
+        // an earlier rename's .bak in the folder does not stop it either
+        File.WriteAllText(Path.Combine(root, "AetherOnlineGames", "SBGH", GhName + ".cue.bak"), "old");
+        var before = Files(Path.Combine(root, "AetherOnlineGames", "SBGH"));
+        var load = CardEditSession.Load(root, Date);
+        var item = Assert.Single(OnlineRename.Plan(root, Feed()));
+        Assert.Null(item.Skip);
+        OnlineRename.Stage(load, [item]);
+        CardEditSession.Apply(new CardFs(root), load, Date, null, CancellationToken.None, onlineGames: Feed());
+        Assert.Equal(before, Files(Path.Combine(root, "AetherOnlineGames", GhName)));       // the same files, no second .bak
+    }
+
+    [Fact]
+    public void A_disc_loose_in_AetherOnlineGames_is_skipped_with_its_reason()
+    {
+        using var t = new TempCard();
+        string root = NewCard(t);
+        Disc(root, "SBGH", "SBGH SWITCHBOARD", Gh, "GUARDIAN HEROES");
+        string loose = Path.Combine(root, "AetherOnlineGames");
+        foreach (var f in Directory.GetFiles(Path.Combine(loose, "SBGH"))) File.Move(f, Path.Combine(loose, Path.GetFileName(f)));
+        Directory.Delete(Path.Combine(loose, "SBGH"));
+        var i = Assert.Single(OnlineRename.Plan(root, Feed()));
+        Assert.Equal("AetherOnlineGames/.", i.OldFolder);
+        Assert.Equal("its disc is not in a folder of its own (it sits loose in AetherOnlineGames)", i.Skip);
+    }
 }

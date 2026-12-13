@@ -5,13 +5,18 @@
 // ones that can be renamed on the card's staged changes, and Save changes runs them as one more MovePlan beside the
 // disc-set organize and the online buckets (CardEditSession.MovePlans): the same journal (/aether/DISCSET.JNL), the same
 // undo on a failure, the same put-back by the next save when a card is pulled part-way.
-// Moves only, all inside the card: each track renamed in its folder, then the folder. The .cue's new text is the only
-// write: it goes on the card as "<name>.cue.tmp" before the journal (a file the card scan and ONLINE.IDX never read),
-// and the journal's moves set the old .cue aside as "<old>.cue.bak" (kept, nothing is deleted) and move the .tmp in as
-// "<name>.cue", so a journal put back always gives the old disc whole. Every file in the folder is checked after the
-// moves, size and md5 against what it was before (the .cue against its new text); any difference undoes the save.
+// Moves only, all inside the card: the folder first, then each track renamed inside it, so the put-back (one pass, last
+// step first, DiscSetOrganizer.Recovery) finds every step's files where that step left them. The .cue's new text is the
+// only write: it goes on the card as "<name>.cue.tmp" before the journal (a file the card scan and ONLINE.IDX never
+// read); the journal moves it in as "<name>.cue" and then sets the old .cue aside as "<old>.cue.bak" (kept, nothing is
+// deleted; by way of "<old> (old).cue" when the new .cue takes its name), so the folder never holds no .cue, and a
+// journal "cue" line tells the put-back the new .cue is the old disc (its favourite, recent and overrides kept). A .cue
+// already under its name with its text stays. A journal put back always gives the old disc whole. Every file in the
+// folder is checked after the moves, size and md5 against what it was before (the .cue against its new text); any
+// difference undoes the save. Nothing is offered while a cut save's journal is on the card.
 // A game is skipped, with its reason, when its cue is not one FILE per track, its folder holds another .cue, a file its
-// cue names is missing, or anything would land on a name already on the card (never moved onto, never numbered).
+// cue names is missing, its disc sits loose in AetherOnlineGames (no folder of its own), or anything would land on a name
+// already on the card (never moved onto, never numbered).
 using System.Security.Cryptography;
 using System.Text;
 using VibeMenuCardManager.Core.Card;
@@ -34,12 +39,16 @@ public static class OnlineRename
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>One disc's rename, read from the card: its .cue, the new .cue text and (old, new) for each track file.</summary>
-    sealed record Disc(string Folder, string NewFolder, string Cue, string NewCue, IReadOnlyList<(string From, string To)> Files);
+    /// <param name="NewCue">the new .cue's text (null: the .cue stays as it is, name and text).</param>
+    /// <param name="Mid">the name the old .cue takes on its way to .bak when the new .cue has its name (else null).</param>
+    sealed record Disc(string Folder, string NewFolder, string Cue, string? NewCue, string? Mid, IReadOnlyList<(string From, string To)> Files);
 
     /// <summary>The card's online discs the feed knows (by match id) that are not under their names, each with its new
     /// folder or why it is skipped. A disc already under its name is not listed.</summary>
     public static IReadOnlyList<OnlineRenameItem> Plan(string root, OnlineGames feed)
     {
+        // a cut save's journal on the card: nothing is offered until the next save puts it back
+        if (DiscSetOrganizer.ReadJournal(root) != null) return [];
         var discs = OnlineUpdates.CardDiscs(root);
         var found = new List<(string Folder, string Name)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -52,6 +61,11 @@ public static class OnlineRename
         {
             string name = Same(Name(folder), baseName) ? baseName : OnlineNames.Unique(baseName, names);
             names.Add(name);
+            if (Name(folder) == ".")
+            {
+                o.Add(new OnlineRenameItem(folder, folder, "its disc is not in a folder of its own (it sits loose in AetherOnlineGames)"));
+                continue;
+            }
             var (disc, skip) = Read(root, folder, name);
             if (disc == null && skip == null) continue;                  // already under its name
             o.Add(new OnlineRenameItem(folder, Join(Dir(folder), name), skip));
@@ -86,12 +100,25 @@ public static class OnlineRename
             return (null, $"a folder named {name} is already on the card");
         foreach (var (from, to) in r.Files)
             if (!Same(from, to) && Has(to)) return (null, $"a file named {to} is already in its folder");
-        if (!Same(cue, newCue) && Has(newCue)) return (null, $"a file named {newCue} is already in its folder");
-        if (Has(cue + ".bak")) return (null, $"a file named {cue}.bak is already in its folder");
+        // the .cue already under its name with its text: it stays (a folder-only rename sets nothing aside)
+        bool cueStays = Same(cue, newCue) && text == r.Cue;
+        // the new .cue taking the old one's name: the old one goes to .bak by way of a name of its own, so the folder
+        // always holds a .cue the card scan sees
+        string? mid = !cueStays && Same(cue, newCue) ? Path.GetFileNameWithoutExtension(cue) + " (old).cue" : null;
+        var made = new List<string>();
+        if (!cueStays)
+        {
+            if (!Same(cue, newCue) && Has(newCue)) return (null, $"a file named {newCue} is already in its folder");
+            if (Has(cue + ".bak")) return (null, $"a file named {cue}.bak is already in its folder");
+            if (mid != null && Has(mid)) return (null, $"a file named {mid} is already in its folder");
+            made.Add(newCue);
+            made.Add(cue + ".bak");
+            if (mid != null) made.Add(mid);
+        }
         string After(string n) => r.Files.Where(f => Same(f.From, n)).Select(f => f.To).FirstOrDefault() ?? n;
-        foreach (var n in entries.Select(n => Join(newFolder, After(n))).Append(Join(newFolder, newCue)))
+        foreach (var n in entries.Select(After).Concat(made).Select(n => Join(newFolder, n)))
             if (Encoding.UTF8.GetByteCount(n) > 255) return (null, $"{n} would be longer than the 255 bytes a card path can have");
-        return (new Disc(folder, newFolder, cue, r.Cue, r.Files), null);
+        return (new Disc(folder, newFolder, cue, cueStays ? null : r.Cue, mid, r.Files), null);
     }
 
     /// <summary>Puts the games that can be renamed on the card's staged changes (Save changes renames them).</summary>
@@ -101,9 +128,9 @@ public static class OnlineRename
             if (!load.OnlineRenames.Any(s => Same(s.OldFolder, i.OldFolder))) load.OnlineRenames.Add(i);
     }
 
-    /// <summary>The moves Save changes runs for the staged renames, read again from the card: per game, each track file
-    /// renamed, the old .cue set aside as .cue.bak, the new .cue (written before the journal as .cue.tmp) moved in, then
-    /// the folder. `taken`: destinations other plans of the same save use.</summary>
+    /// <summary>The moves Save changes runs for the staged renames, read again from the card: per game, the folder, each
+    /// track file renamed in it, the new .cue (written before the journal as .cue.tmp) moved in, then the old .cue set
+    /// aside as .cue.bak. `taken`: destinations other plans of the same save use.</summary>
     public static MovePlan Moves(string root, IReadOnlyList<OnlineRenameItem> items, ISet<string>? taken = null)
     {
         var plan = new MovePlan { SetName = SetName, VerifyMd5 = true };
@@ -115,14 +142,34 @@ public static class OnlineRename
             if (d == null) continue;                                       // under its name already
             if (!Same(d.NewFolder, item.NewFolder)) { plan.Errors.Add($"{item.OldFolder}: its new folder is not {item.NewFolder} any more"); continue; }
             if (taken?.Contains(d.NewFolder) == true || !dests.Add(d.NewFolder)) { plan.Errors.Add($"two moves would land on {d.NewFolder}"); continue; }
-            string f = d.Folder, name = Name(d.NewFolder), tmp = Join(f, name + ".cue.tmp");
+            // the folder first, then each file inside it: a journal put back in one pass (last step first) finds each
+            // step's files where that step left them
+            string f = d.Folder, nf = d.NewFolder, name = Name(nf);
+            if (!Same(f, nf)) plan.Steps.Add(new MoveStep("move", f, nf));
             foreach (var (from, to) in d.Files)
-                if (!Same(from, to)) plan.Steps.Add(new MoveStep("move", Join(f, from), Join(f, to)));
-            plan.Steps.Add(new MoveStep("move", Join(f, d.Cue), Join(f, d.Cue + ".bak")));
-            plan.Steps.Add(new MoveStep("move", tmp, Join(f, name + ".cue")));
-            if (!Same(f, d.NewFolder)) plan.Steps.Add(new MoveStep("move", f, d.NewFolder));
-            plan.PreWrites.Add((tmp, Encoding.Latin1.GetBytes(d.NewCue)));
-            plan.Images[Join(f, d.Cue)] = Join(d.NewFolder, name + ".cue");
+                if (!Same(from, to)) plan.Steps.Add(new MoveStep("move", Join(nf, from), Join(nf, to)));
+            if (d.NewCue != null)
+            {
+                string cue = Join(nf, d.Cue), newCue = Join(nf, name + ".cue"), bak = Join(nf, d.Cue + ".bak"), tmp = Join(nf, name + ".cue.tmp");
+                // not a move: the journal's record that the new .cue is this disc (the put-back maps it to the old .cue,
+                // so FAVS.TXT, RECENT.TXT and the overrides keep the game; a Card Manager before this ignores the line)
+                plan.Steps.Add(new MoveStep(DiscSetOrganizer.CueKind, cue, newCue));
+                // the new .cue in before the old one goes aside: the folder never holds no .cue
+                if (d.Mid != null)
+                {
+                    string mid = Join(nf, d.Mid);
+                    plan.Steps.Add(new MoveStep("move", cue, mid));
+                    plan.Steps.Add(new MoveStep("move", tmp, newCue));
+                    plan.Steps.Add(new MoveStep("move", mid, bak));
+                }
+                else
+                {
+                    plan.Steps.Add(new MoveStep("move", tmp, newCue));
+                    plan.Steps.Add(new MoveStep("move", cue, bak));
+                }
+                plan.PreWrites.Add((Join(f, name + ".cue.tmp"), Encoding.Latin1.GetBytes(d.NewCue)));
+            }
+            plan.Images[Join(f, d.Cue)] = Join(nf, d.NewCue != null ? name + ".cue" : d.Cue);
         }
         return plan;
     }

@@ -268,7 +268,7 @@ public static class CardEditSession
         // still name the old ones -- each row is looked up by the path the recovery puts it back to
         var journal = DiscSetOrganizer.ReadJournal(root);
         var recovery = journal != null ? DiscSetOrganizer.Recovery(root, journal) : null;
-        string Was(string p) => recovery?.Remap(p) ?? p;
+        string Was(string p) => recovery == null ? p : recovery.Images.TryGetValue(p, out var q) ? q : recovery.Remap(p);
         var overrideByPath = lib?.Entries.Where(e => e.TitleOverride != "").ToDictionary(e => e.Path, e => e.TitleOverride)
                               ?? new Dictionary<string, string>();
 
@@ -900,7 +900,8 @@ public static class CardEditSession
 
             token.ThrowIfCancellationRequested();
             fs.Verify();
-            var matchOverrides = MatchOverrides(load).ToDictionary(kv => Map(kv.Key), kv => kv.Value);
+            // two rows can be one disc on a card cut part-way through a rename (its old and new .cue): one line each
+            var matchOverrides = MatchOverrides(load).GroupBy(kv => Map(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
             var discSets = Formats.DiscSetOverrides.Remap(load.DiscSets, Map);
             string userEditText = Formats.UserEdits.Write(load.UserEdits) + Formats.MatchOverrides.Write(matchOverrides) +
                                   Formats.DiscSetOverrides.Write(discSets);
@@ -912,7 +913,8 @@ public static class CardEditSession
             token.ThrowIfCancellationRequested();
             fs.Verify();
             meter?.Step("Rebuilding Aether's game list (GAMES.DB, LIBRARY.IDX, ART.PAK)", 0);
-            var overrides = load.Rows.Where(r => !r.Removed).ToDictionary(r => Map(r.Path), r => r.TitleOverride);
+            var overrides = load.Rows.Where(r => !r.Removed).GroupBy(r => Map(r.Path))
+                                .ToDictionary(g => g.Key, g => g.Select(r => r.TitleOverride).FirstOrDefault(o => o != "") ?? "");
             var rb = CardRebuilder.Run(load.Root, date, load.GamesDbBytes, load.ArtPak, overrides, load.UserEdits, matchOverrides, coverPack,
                                        discSets.Count > 0 ? discSets : null);
             WriteTracked("/aether/GAMES.DB", rb.GamesDb);

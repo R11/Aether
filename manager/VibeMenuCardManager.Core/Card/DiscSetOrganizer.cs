@@ -51,6 +51,9 @@ public sealed class MovePlan
 public static class DiscSetOrganizer
 {
     public const string Journal = "aether/DISCSET.JNL";
+    /// <summary>A journal line that moves nothing: "cue&lt;TAB&gt;old .cue&lt;TAB&gt;new .cue" (OnlineRename), the new .cue
+    /// being the same disc as the old one. A put-back maps the new .cue's path to where the old one goes back to.</summary>
+    public const string CueKind = "cue";
     static readonly char[] Bad = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
     static string Dir(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
@@ -268,7 +271,7 @@ public static class DiscSetOrganizer
         {
             string h = H(root, s.From);
             if (Directory.Exists(h)) foreach (var f in Directory.EnumerateFiles(h, "*", SearchOption.AllDirectories)) yield return f;
-            else if (!plan.PreWrites.Any(w => w.Path == s.From)) yield return h;     // a PreWrite is not on the card yet
+            else if (File.Exists(h)) yield return h;     // a PreWrite, or a file in a folder an earlier step moves, is not there yet
         }
     }
 
@@ -291,22 +294,44 @@ public static class DiscSetOrganizer
         {
             if (line == "" || line[0] == '#') continue;
             var f = line.Split('\t');
-            if (f.Length == 3 && f[0] is "mkdir" or "move") o.Add(new MoveStep(f[0], f[1], f[2]));
+            if (f.Length == 3 && f[0] is "mkdir" or "move" or CueKind) o.Add(new MoveStep(f[0], f[1], f[2]));
         }
         return o;
     }
 
     /// <summary>The plan that undoes an interrupted organize: each journal step in reverse, only where the card shows it
-    /// was done (a move whose destination is there and whose source is not; a folder it made).</summary>
+    /// was done (a move whose destination is there and whose source is not; a folder it made). Each step is checked
+    /// against the card as the put-back's earlier moves leave it (a name a later step took again, a folder moved back).
+    /// A CueKind line maps its new .cue to where its old .cue goes back to (Images), for FAVS.TXT and the overrides.</summary>
     public static MovePlan Recovery(string root, IReadOnlyList<MoveStep> journal)
     {
         var plan = new MovePlan { SetName = "an interrupted organize" };
+        static bool Under(string p, string x) =>
+            Same(p, x) || (p.Length > x.Length && p[x.Length] == '/' && p.StartsWith(x, StringComparison.OrdinalIgnoreCase));
+        // is `p` there once the moves planned so far are done: traced back through them to the card as it is
+        bool at(string p)
+        {
+            for (int k = plan.Steps.Count - 1; k >= 0; k--)
+            {
+                var m = plan.Steps[k];
+                if (m.Kind != "move") continue;
+                if (Under(p, m.To)) p = m.From + p[m.To.Length..];
+                else if (Under(p, m.From)) return false;
+            }
+            return File.Exists(H(root, p)) || Directory.Exists(H(root, p));
+        }
         for (int i = journal.Count - 1; i >= 0; i--)
         {
             var s = journal[i];
-            bool at(string p) => File.Exists(H(root, p)) || Directory.Exists(H(root, p));
             if (s.Kind == "move" && at(s.To) && !at(s.From)) plan.Steps.Add(new MoveStep("move", s.To, s.From));
             else if (s.Kind == "mkdir" && Directory.Exists(H(root, s.To))) plan.Steps.Add(new MoveStep("rmdir", "", s.To));
+            else if (s.Kind == CueKind)
+            {   // the old .cue's path before every step ahead of this line: where the put-back leaves it
+                string p = s.From;
+                for (int j = i - 1; j >= 0; j--)
+                    if (journal[j] is { Kind: "move" } m && Under(p, m.To)) p = m.From + p[m.To.Length..];
+                plan.Images[s.To] = p;
+            }
         }
         return plan;
     }
