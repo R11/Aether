@@ -193,6 +193,9 @@ public sealed class CardLoad
     /// <summary>The online buckets (OnlineBuckets): staged moves into, out of and between the bucket folders, written
     /// by Save changes as one more MovePlan beside the disc-set organize, in order.</summary>
     public List<BucketMove> BucketMoves = [];
+    /// <summary>Aether Online discs staged to be renamed to their names (OnlineRename), written by Save changes as one
+    /// more MovePlan after the online buckets'.</summary>
+    public List<Online.OnlineRenameItem> OnlineRenames = [];
     /// <summary>The online buckets: disc images from the PC staged to be copied onto the card at Save changes.</summary>
     public List<PendingAdd> PendingAdds = [];
     /// <summary>Aether Online discs made from the user's images ("Make Aether Online discs"), patched already and
@@ -452,6 +455,10 @@ public static class CardEditSession
         if (load.BucketMoves.Count > 0)
             o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.XbandFolder}, Aether Online): " +
                   "files are MOVED on the card, not copied, nothing is deleted, your saves stay where they are; a PC backup of your saves and settings is taken first");
+        if (load.OnlineRenames.Count > 0)
+            o.Add($"rename {load.OnlineRenames.Count} Aether Online game(s) to their names ({string.Join(", ", load.OnlineRenames.Take(5).Select(r => "/" + r.OldFolder + " -> /" + r.NewFolder))}" +
+                  (load.OnlineRenames.Count > 5 ? ", ..." : "") + "): files are MOVED on the card, not copied, nothing is deleted (the old .cue is kept as .cue.bak), " +
+                  "each file's size and md5 checked after the move, your saves stay where they are; a PC backup of your saves and settings is taken first");
         if (load.PendingAdds.Count > 0)
             o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
                   string.Join(", ", load.PendingAdds.Take(5).Select(a => "/" + a.To)) + (load.PendingAdds.Count > 5 ? ", ..." : ""));
@@ -474,7 +481,7 @@ public static class CardEditSession
     public static bool HasChanges(CardLoad load) =>
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
-        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
+        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
         || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
@@ -531,11 +538,14 @@ public static class CardEditSession
             var taken = new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase);
             o.Add(OnlineBuckets.Plan(root, load.BucketMoves, taken));
         }
+        if (load.OnlineRenames.Count > 0)
+            o.Add(Online.OnlineRename.Moves(root, load.OnlineRenames,
+                                           new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase)));
         return o;
     }
 
     /// <summary>True when this save moves anything on the card (a disc-set organize or the online buckets).</summary>
-    public static bool Moves(CardLoad load) => load.DiscSets.Any(s => s.Organize && !s.Split) || load.BucketMoves.Count > 0;
+    public static bool Moves(CardLoad load) => load.DiscSets.Any(s => s.Organize && !s.Split) || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0;
 
     /// <param name="meter">detailed progress: the moves, the covers and settings, the rebuild. Every step can be
     /// cancelled: a cancel undoes whatever this save had written.</param>
@@ -547,7 +557,8 @@ public static class CardEditSession
         var replacedAside = new List<string>();     // updated online discs' old folders, deleted once the save is done
         var plans = new List<MovePlan>();
         bool journalOurs = false;
-        string Map(string p) { foreach (var pl in plans) p = pl.Remap(p); return p; }
+        // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)
+        string Map(string p) { foreach (var pl in plans) p = pl.Images.TryGetValue(p, out var q) ? q : pl.Remap(p); return p; }
         try
         {
             // Disc sets first: an interrupted organize put back, or this save's organizes, each a plan of renames on
@@ -572,6 +583,17 @@ public static class CardEditSession
                 var todo = MovePlans(fs.Root, load);
                 if (todo.FirstOrDefault(p => !p.Ok) is MovePlan bad)
                     throw new IOException($"move {bad.SetName}: {string.Join("; ", bad.Errors)}");
+                // files a plan's moves put in place (a renamed disc's new .cue, as .cue.tmp), then each file such a
+                // plan moves read (size, md5) for the check after the moves; all before the journal
+                foreach (var (path, data) in todo.SelectMany(p => p.PreWrites))
+                {
+                    token.ThrowIfCancellationRequested();
+                    fs.Verify();
+                    string host = fs.Host("/" + path);
+                    undo.Add(() => { try { File.Delete(host); } catch (IOException) { } });
+                    fs.WriteReplace("/" + path, data);
+                }
+                var verify = todo.Where(p => p.VerifyMd5 && p.Steps.Count > 0).Select(p => Online.OnlineRename.Snapshot(fs.Root, p)).ToList();
                 if (todo.Any(p => p.Steps.Count > 0))
                 {
                     token.ThrowIfCancellationRequested();
@@ -587,6 +609,12 @@ public static class CardEditSession
                     report.Steps.Add(plan.SetFolder != "" ? $"ORGANIZED: {plan.SetName} in /{plan.SetFolder} ({plan.Moves} move(s))"
                                                           : $"MOVED: {plan.SetName} ({plan.Moves} move(s))");
                 }
+                foreach (var snap in verify)
+                {
+                    token.ThrowIfCancellationRequested();
+                    Online.OnlineRename.Verify(fs.Root, snap);
+                }
+                if (verify.Count > 0) report.Steps.Add($"VERIFIED: {verify.Sum(v => v.Count)} moved file(s), size and md5");
                 // the set's new folder is its row in the menu: with no art of its own and no set cover chosen, it takes
                 // a copy of its first disc's BOX.TGA as FOLDER.TGA (a small file; the discs keep their own covers)
                 foreach (var plan in todo.Where(p => p.Steps.Count > 0 && p.SetFolder != ""))

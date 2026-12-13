@@ -33,6 +33,30 @@ public class OnlineNamesTests
         Assert.DoesNotContain("SBGH", got);
         Assert.Contains("\r\n", got);                       // line endings kept
     }
+
+    [Fact]
+    public void A_rename_keeps_each_FILE_type_and_extension_in_a_mixed_BINARY_and_WAVE_cue()
+    {
+        var cue = "FILE \"SBGH SWITCHBOARD (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n" +
+                  "FILE \"Guardian Heroes (USA) (Track 02).wav\" WAVE\r\n  TRACK 02 AUDIO\r\n    PREGAP 00:02:00\r\n    INDEX 01 00:00:00\r\n" +
+                  "FILE \"Guardian Heroes (USA) (Track 03).bin\" BINARY\r\n  TRACK 03 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n";
+        var got = OnlineNames.RenameCue(cue, "Guardian Heroes (Aether)");
+        Assert.NotNull(got);
+        Assert.Equal(cue.Replace("SBGH SWITCHBOARD", "Guardian Heroes (Aether)").Replace("Guardian Heroes (USA)", "Guardian Heroes (Aether)"), got!.Value.Cue);
+        Assert.Equal([("SBGH SWITCHBOARD (Track 01).bin", "Guardian Heroes (Aether) (Track 01).bin"),
+                      ("Guardian Heroes (USA) (Track 02).wav", "Guardian Heroes (Aether) (Track 02).wav"),
+                      ("Guardian Heroes (USA) (Track 03).bin", "Guardian Heroes (Aether) (Track 03).bin")], got.Value.Files);
+        Assert.Equal("Guardian Heroes (Aether) (Track 02).wav", OnlineNames.TrackFile("Guardian Heroes (Aether)", 2, ".wav"));
+    }
+
+    [Theory]
+    [InlineData("FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2352\n  TRACK 02 AUDIO\n")]                                  // two tracks in one FILE
+    [InlineData("FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2352\nFILE \"b.bin\" BINARY\n  TRACK 03 AUDIO\n")]           // a track number skipped
+    [InlineData("FILE \"a.bin\" BINARY\nFILE \"b.bin\" BINARY\n  TRACK 01 MODE1/2352\n")]                            // a FILE with no track
+    [InlineData("FILE \"sub\\a.bin\" BINARY\n  TRACK 01 MODE1/2352\n")]                                               // a file in another folder
+    [InlineData("FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2352\nFILE \"A.BIN\" BINARY\n  TRACK 02 AUDIO\n")]           // one file named twice
+    [InlineData("REM nothing here\n")]
+    public void A_cue_not_one_FILE_per_track_is_not_renamed(string cue) => Assert.Null(OnlineNames.RenameCue(cue, "X (Aether)"));
 }
 
 static class TestGames

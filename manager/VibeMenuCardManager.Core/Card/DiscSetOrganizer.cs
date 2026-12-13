@@ -26,6 +26,11 @@ public sealed class MovePlan
     public List<string> Errors = [];
     /// <summary>Each image's path after the plan (images the plan does not move are absent).</summary>
     public Dictionary<string, string> Images = new(StringComparer.Ordinal);
+    /// <summary>Files Save changes writes before the journal, for the steps to move into place (OnlineRename: a disc's
+    /// new .cue as "&lt;name&gt;.cue.tmp"); each removed again if the save is undone.</summary>
+    public List<(string Path, byte[] Data)> PreWrites = [];
+    /// <summary>Every file the plan moves is checked after the moves, size and md5 against before (OnlineRename).</summary>
+    public bool VerifyMd5;
 
     public bool Ok => Errors.Count == 0;
     public int Moves => Steps.Count(s => s.Kind == "move");
@@ -263,7 +268,7 @@ public static class DiscSetOrganizer
         {
             string h = H(root, s.From);
             if (Directory.Exists(h)) foreach (var f in Directory.EnumerateFiles(h, "*", SearchOption.AllDirectories)) yield return f;
-            else yield return h;
+            else if (!plan.PreWrites.Any(w => w.Path == s.From)) yield return h;     // a PreWrite is not on the card yet
         }
     }
 
