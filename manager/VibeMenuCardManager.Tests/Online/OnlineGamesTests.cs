@@ -9,6 +9,13 @@ namespace VibeMenuCardManager.Tests.Online;
 
 public class OnlineGamesTests
 {
+    /// <summary>A feed game as AetherFeed.Load builds one (SBGH, one Track 01), with this title.</summary>
+    public static OnlineGame Sample(string title) =>
+        new(0x00000007, title, [title], 2, 2, 1, "lockstep", "Guardian Heroes (USA)",
+            [new OnlineBase("MK-81035", "U", "", "Guardian Heroes (USA)", null, 2352000, 0)], [],
+            "Guardian Heroes (USA)", false, "untested", new string('b', 32), [new AetherFeedTrack(1, new string('a', 32), 2352000)],
+            new string('e', 64), "SBGH", "v0.1", "Initial Release");
+
     static string Game(string id, string title, int seats, int min, int per, string folder) =>
         $$"""{"match_id":"{{id}}","title":"{{title}}","title_keys":["{{title}}"],"seats":{{seats}},"min_players":{{min}},"per_saturn":{{per}},"mode":"lockstep","folder":"{{folder}}"}""";
 
