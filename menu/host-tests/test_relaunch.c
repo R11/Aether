@@ -21,7 +21,8 @@ static int f_emu(void) { add("E"); return emu_rc; }
 static int f_chdir(void) { add("C"); return chdir_rc; }
 static int f_exists(const char *p) { (void)p; return has_iso; }
 /* the launch's boot hand-off (jhboot.c boot_disc, just before om_boot_handover): run_ret is what om_run_launch passes,
- * (h->flags & OM_LSEQ_RETURN) != 0 -- set by ret_run for the return's launch, 0 for every other launch */
+ * (h->flags & OM_LSEQ_RETURN) != 0 -- set by ret_run for the return's launch, 0 for every other launch -- and the mode
+ * the return read first (om_ret_resd): the Reset button put back as it was, RESDISA only when it was off */
 static int run_ret, resdisa_rc, n_resdisa, said_resdisa;
 static uint8_t resdisa_cmd;
 static int f_cmd_b(uint8_t cmd) { add("D"); resdisa_cmd = cmd; n_resdisa++; return resdisa_rc; }
@@ -30,7 +31,7 @@ static int f_run(const char *image)
 {
     add("L");
     ran_image = image;
-    (void)om_ret_boot_resdisa(run_ret, f_cmd_b, f_bsay);
+    (void)om_ret_boot_resdisa(run_ret, om_ret_resd(), f_cmd_b, f_bsay);
     return run_rc;
 }
 static int f_sysres(void) { add("R"); return sysres_rc; }
@@ -52,6 +53,11 @@ static int clock_rc, screen_up, say_before_screen, said_clock_rc;
  * the return goes on */
 static int resenab_rc, said_resenab_rc;
 static int f_resenab(void) { add("N"); return resenab_rc; }
+/* review 2026-12-13 (restore, don't force): the Reset button's mode read FIRST (om_smpc_resd: 0 on, 1 off, < 0 not
+ * read), before the clock change (SYS_CHGSYSCK's US entry 0x060006B0 issues RESENAB, universal-cheat-engine.md:152)
+ * and before C's RESENAB; Reset was on before C on Mednafen (HWF-72 "RESET WAS ON") */
+static int resd_rc, said_resd_rc;
+static int f_resd(void) { add("Q"); return resd_rc; }
 static int f_clock(void) { add("K"); return clock_rc; }
 static void f_screen(void) { add("T"); screen_up = 1; }
 static void f_rsay(const char *w, int rc)
@@ -60,14 +66,17 @@ static void f_rsay(const char *w, int rc)
     if (!screen_up) say_before_screen++;
     if (rc && rc == clock_rc) said_clock_rc++;
     if (rc && rc == resenab_rc) said_resenab_rc++;
+    if (rc && rc == resd_rc) said_resd_rc++;
 }
-static const om_return_ops rops = { f_clock, f_screen, f_sndoff, f_cd_stop, f_exists, f_run, f_sysres, f_rsay, f_resenab };
+static const om_return_ops rops = { f_clock, f_screen, f_sndoff, f_cd_stop, f_exists, f_run, f_sysres, f_rsay, f_resenab,
+                                    f_resd };
 
 static void reset(void)
 {
     trace[0] = 0;
     clock_rc = screen_up = say_before_screen = said_clock_rc = 0;
     resenab_rc = said_resenab_rc = 0;
+    resd_rc = said_resd_rc = 0;                    /* Reset on (HWF-72) */
     memset(mode_rc, 0, sizeof mode_rc);
     n_mode = emu_rc = chdir_rc = 0;
     run_ret = resdisa_rc = n_resdisa = said_resdisa = 0;
@@ -138,9 +147,8 @@ int main(void)
     run_ret = 1;
     sndoff_rc = 0;
     rc = om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLDR");                 /* RESENAB twice, then RESDISA at the boot hand-off */
-    CHECK_INT(n_resdisa, 1);
-    CHECK_INT(resdisa_cmd, 0x1A);
+    CHECK_STR(trace, "QKTNOSNLR");                 /* the mode read, RESENAB twice; Reset was on: left on */
+    CHECK_INT(n_resdisa, 0);
     CHECK_INT(said_resdisa, 0);
     CHECK_INT(say_before_screen, 0);
     CHECK_STR(ran_image, "autoboot.iso");
@@ -150,7 +158,7 @@ int main(void)
     has_iso = 0;
     sndoff_rc = -63;                               /* the SMPC busy: said, and the launch goes on */
     om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLDR");
+    CHECK_STR(trace, "QKTNOSNLR");
     CHECK_INT(say_before_screen, 0);
     CHECK_STR(ran_image, "autoboot.cue");
     /* the clock not changed (the BIOS slots refused): said once the screen is up, and the return goes on */
@@ -158,7 +166,7 @@ int main(void)
     run_ret = 1;
     clock_rc = OM_RET_CLK_E_VEC;
     om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLDR");
+    CHECK_STR(trace, "QKTNOSNLR");
     CHECK_INT(say_before_screen, 0);
     CHECK_INT(said_clock_rc, 1);
     /* the SMPC busy at RESENAB (OM_SMPC_E_BUSY): said both times, and the return goes on to the launch */
@@ -167,36 +175,63 @@ int main(void)
     run_ret = 1;
     resenab_rc = -63;
     rc = om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLDR");
+    CHECK_STR(trace, "QKTNOSNLR");
     CHECK_INT(said_resenab_rc, 2);
     CHECK_INT(say_before_screen, 0);
+    CHECK_INT(rc, -99);
+    /* Reset was off before the return: RESDISA once (0x1A) at the boot hand-off, nothing said */
+    reset();
+    run_ret = 1;
+    resd_rc = 1;
+    rc = om_return(&rops);
+    CHECK_STR(trace, "QKTNOSNLDR");
+    CHECK_INT(n_resdisa, 1);
+    CHECK_INT(resdisa_cmd, 0x1A);
+    CHECK_INT(said_resdisa, 0);
+    CHECK_INT(rc, -99);
+    /* the mode not read (the SMPC busy): Reset left on (C's state), nothing said about the read, no RESDISA */
+    reset();
+    run_ret = 1;
+    resd_rc = -77;
+    rc = om_return(&rops);
+    CHECK_STR(trace, "QKTNOSNLR");
+    CHECK_INT(n_resdisa, 0);
+    CHECK_INT(said_resd_rc, 0);
+    CHECK_INT(said_resdisa, 0);
     CHECK_INT(rc, -99);
     /* RESDISA refused (the SMPC busy, OM_SMPC_E_BUSY): said once, and the boot goes on (the launch's own result) */
     reset();
     run_ret = 1;
+    resd_rc = 1;
     resdisa_rc = -63;
     rc = om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLDR");
+    CHECK_STR(trace, "QKTNOSNLDR");
     CHECK_INT(n_resdisa, 1);
     CHECK_INT(said_resdisa, 1);
     CHECK_INT(rc, -99);
-    CHECK_INT(om_ret_boot_resdisa(1, f_cmd_b, f_bsay), -63);
+    CHECK_INT(om_ret_boot_resdisa(1, 1, f_cmd_b, f_bsay), -63);
     /* exit A after a failed launch is not a return from a game: no clock change, no RESENAB, no RESDISA there */
     reset();
     om_relaunch(&ops);
     CHECK(strchr(trace, 'K') == NULL);
     CHECK(strchr(trace, 'N') == NULL);
     CHECK(strchr(trace, 'D') == NULL);
+    CHECK(strchr(trace, 'Q') == NULL);
     CHECK_INT(n_resdisa, 0);
-    /* a normal launch (not a return): no SMPC command at the hand-off, nothing said, 0 */
+    /* a normal launch (not a return): no SMPC command at the hand-off whatever the mode, nothing said, 0 */
     reset();
     resdisa_rc = -63;
-    CHECK_INT(om_ret_boot_resdisa(0, f_cmd_b, f_bsay), 0);
+    CHECK_INT(om_ret_boot_resdisa(0, 1, f_cmd_b, f_bsay), 0);
+    CHECK_INT(om_ret_boot_resdisa(0, 0, f_cmd_b, f_bsay), 0);
+    CHECK_INT(om_ret_boot_resdisa(0, -63, f_cmd_b, f_bsay), 0);
     CHECK_INT(n_resdisa, 0);
     CHECK_INT(said_resdisa, 0);
-    /* the return's hand-off, the SMPC idle: RESDISA once, nothing said, 0 */
+    /* the return's hand-off: RESDISA only when the mode read was off (1); on (0) or unread (< 0): nothing */
     reset();
-    CHECK_INT(om_ret_boot_resdisa(1, f_cmd_b, f_bsay), 0);
+    CHECK_INT(om_ret_boot_resdisa(1, 0, f_cmd_b, f_bsay), 0);
+    CHECK_INT(om_ret_boot_resdisa(1, -63, f_cmd_b, f_bsay), 0);
+    CHECK_INT(n_resdisa, 0);
+    CHECK_INT(om_ret_boot_resdisa(1, 1, f_cmd_b, f_bsay), 0);
     CHECK_INT(n_resdisa, 1);
     CHECK_INT(resdisa_cmd, 0x1A);
     CHECK_INT(said_resdisa, 0);

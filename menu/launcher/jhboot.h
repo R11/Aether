@@ -25,7 +25,8 @@ const om_boot_trace *om_boot_last(void);      /* the last om_boot_disc's trace (
 const char *om_region_string(uint8_t area_code);
 /* Its status is updated: OM_CHS_NOHOOK when the hook cannot go in (the IP), OM_CHS_NOTSUP / _ERR from
  * om_chk_arm_jhl. */
-/* is_return: the in-game reset's return (OM_LSEQ_RETURN): RESDISA just before the BIOS hand-off (relaunch.h) */
+/* is_return: the in-game reset's return (OM_LSEQ_RETURN): the Reset button's mode put back just before the BIOS
+ * hand-off (RESDISA only if it was off; relaunch.h om_ret_boot_resdisa) */
 int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk, int is_return);
 const char *om_boot_strerror(int rc);
 /* Supplied by the caller (lseq.c): called once, just before the first loadcd_boot call, to hand the

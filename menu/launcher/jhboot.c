@@ -178,9 +178,9 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    if ((igr && tr->igr != OM_IGR_OK) || (chk && chk->status == OM_CHS_NOHOOK))
        igr_off_notice(igr && tr->igr != OM_IGR_OK ? tr->igr : -1, chk && chk->status == OM_CHS_NOHOOK);
    // the return (R11 #20 C): its RESENAB served up to here (Reset -> NMI -> the launcher's error screen); from the
-   // hand-off on an NMI reaches only the BIOS's dummy, and the menu must not run with Reset live: RESDISA, the
-   // power-on default (SMPC_Manual.txt:1354-1375). A normal launch issues nothing.
-   (void)om_ret_boot_resdisa(is_return, om_smpc_cmd_b, boot_say);
+   // hand-off on, the Reset button as the return found it: RESDISA only if it was off then (om_ret_resd, read before
+   // the clock change); on or unread, left on. A normal launch issues nothing.
+   (void)om_ret_boot_resdisa(is_return, om_ret_resd(), om_smpc_cmd_b, boot_say);
    om_boot_handover();
    do {
        ret = (*bios_loadcd_boot)();

@@ -50,9 +50,14 @@ int om_ret_trip(uint32_t guard0, uint32_t saved, uint16_t master_now)
     return guard0 == OM_RET_GUARD0 && master_now == (uint16_t)(saved >> 16);
 }
 
+static int s_ret_resd = -1;                   /* Reset's mode as the return found it: 0 on, 1 off, < 0 unread */
+int om_ret_resd(void) { return s_ret_resd; }
+
 int om_return(const om_return_ops *o)
 {
-    int rc, clk = o->clock320();              /* before any VDP write: the change resets VDP1/VDP2/SCU/SCSP (ST-169-R1) */
+    int rc, clk;
+    s_ret_resd = o->resd();                   /* first: the clock change (BIOS 0x060006B0) and C's RESENAB set it */
+    clk = o->clock320();                      /* before any VDP write: it resets VDP1/VDP2/SCU/SCSP (ST-169-R1) */
     o->screen();
     if (clk)
         o->say("SYSTEM CLOCK NOT CHANGED", clk);
@@ -78,11 +83,11 @@ int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after)
     return entry >= 0x06000000u && entry < 0x06001000u && clock && clock < 0x80000u && after && after < 0x80000u;
 }
 
-int om_ret_boot_resdisa(int ret, int (*cmd_b)(uint8_t cmd), void (*say)(const char *what, int rc))
+int om_ret_boot_resdisa(int ret, int resd, int (*cmd_b)(uint8_t cmd), void (*say)(const char *what, int rc))
 {
     int rc;
-    if (!ret)
-        return 0;                             /* a normal launch: the Reset button is as the menu left it */
+    if (!ret || resd != 1)
+        return 0;                             /* a normal launch, or Reset was on (or unread): left on */
     if ((rc = cmd_b(OM_SMPC_RESDISA)) != 0)
         say("RESET BUTTON STILL ON", rc);
     return rc;
