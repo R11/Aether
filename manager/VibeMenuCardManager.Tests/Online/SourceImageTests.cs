@@ -64,7 +64,7 @@ public class SourceImageTests
             """;
         var list = ListFixture.Parse(json, "test")!;
         string sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(patch));     // a feed game's
-        return new Game(new OnlineGames { Games = [.. list.Games.Select(g => g with { PatchSha256 = sha })], Origin = "test" }, source, target, patch);
+        return new Game(new OnlineGames { Games = [.. list.Games.Select(g => g with { PatchSha256 = sha, DisplayName = "Saturn Bomberman (Aether)" })], Origin = "test" }, source, target, patch);
     }
 
     static FakeHttp Serve(byte[] patch) =>
@@ -83,21 +83,21 @@ public class SourceImageTests
         var found = Assert.Single(OnlinePatcher.Find(g.List, images));
         var made = await OnlinePatcher.MakeAsync(new HttpClient(Serve(g.Patch)), new CardFs(card), found);
         Assert.Equal(before, Hashes(images));                                       // the user's files: only read
-        return Path.Combine(card, "AetherOnlineGames", "Saturn Bomberman (USA)");
+        return Path.Combine(card, "AetherOnlineGames", "Saturn Bomberman (Aether)");
     }
 
     /// <summary>The made disc: Track 01 the target, Tracks 02 and 03 the audio, a cue whose INDEXes are each file's own.</summary>
     static void AssertMade(string dir, Game g)
     {
-        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(dir, "Saturn Bomberman (USA) (Track 01).bin")));
-        string cue = File.ReadAllText(Path.Combine(dir, "Saturn Bomberman (USA).cue"));
-        var img = SourceImage.Open(Path.Combine(dir, "Saturn Bomberman (USA).cue"))!;
+        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(dir, "Saturn Bomberman (Aether) (Track 01).bin")));
+        string cue = File.ReadAllText(Path.Combine(dir, "Saturn Bomberman (Aether).cue"));
+        var img = SourceImage.Open(Path.Combine(dir, "Saturn Bomberman (Aether).cue"))!;
         Assert.Equal(3, img.Tracks.Count);
         Assert.Equal(g.Target.Length, img.Track1.Length);
         Assert.Equal(Audio2, File.ReadAllBytes(img.Tracks[1].File));
         Assert.Equal(Audio3, File.ReadAllBytes(img.Tracks[2].File));
         Assert.Contains("  TRACK 02 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n", cue);
-        Assert.Equal(["Saturn Bomberman (USA) (Track 01).bin", "Saturn Bomberman (USA) (Track 02).bin", "Saturn Bomberman (USA) (Track 03).bin", "Saturn Bomberman (USA).cue"],
+        Assert.Equal(["Saturn Bomberman (Aether) (Track 01).bin", "Saturn Bomberman (Aether) (Track 02).bin", "Saturn Bomberman (Aether) (Track 03).bin", "Saturn Bomberman (Aether).cue"],
                      Directory.GetFiles(dir).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList());
     }
 
@@ -172,7 +172,7 @@ public class SourceImageTests
             else
             {
                 await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(Serve(g.Patch)), new CardFs(card), found));
-                Assert.False(Directory.Exists(Path.Combine(card, "AetherOnlineGames", "Saturn Bomberman (USA)")));
+                Assert.False(Directory.Exists(Path.Combine(card, "AetherOnlineGames", "Saturn Bomberman (Aether)")));
             }
         }
     }
@@ -201,10 +201,12 @@ public class SourceImageTests
         var found = Assert.Single(OnlinePatcher.Find(g.List, Path.Combine(t.Dir, "images")));
         Assert.Equal("TOSEC US", MakeOnlineWindow.MatchLabel(found));
         string made = await Make(Path.Combine(t.Dir, "images"), g, Path.Combine(t.Dir, "card"));
-        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 01).bin")));
-        string cue = File.ReadAllText(Path.Combine(made, "Saturn Bomberman (USA).cue"));
+        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (Aether) (Track 01).bin")));
+        string cue = File.ReadAllText(Path.Combine(made, "Saturn Bomberman (Aether).cue"));
         Assert.Contains("TRACK 01 MODE1/2352", cue);
         Assert.Contains("WAVE", cue);
+        Assert.Contains("FILE \"Saturn Bomberman (Aether) (Track 02).wav\" WAVE", cue);      // the game's name, the track's own type
+        Assert.True(File.Exists(Path.Combine(made, "Saturn Bomberman (Aether) (Track 03).wav")));
         Assert.Contains("PREGAP 00:02:00", cue);
     }
 
@@ -245,8 +247,8 @@ public class SourceImageTests
         var found = Assert.Single(OnlinePatcher.Find(g.List, Path.Combine(t.Dir, "images")));
         Assert.Equal("TOSEC US", MakeOnlineWindow.MatchLabel(found));
         string made = await Make(Path.Combine(t.Dir, "images"), g, Path.Combine(t.Dir, "card"));
-        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 01).bin")));
-        Assert.Contains("TRACK 01 MODE1/2352", File.ReadAllText(Path.Combine(made, "Saturn Bomberman (USA).cue")));
+        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (Aether) (Track 01).bin")));
+        Assert.Contains("TRACK 01 MODE1/2352", File.ReadAllText(Path.Combine(made, "Saturn Bomberman (Aether).cue")));
 
         // a bare .iso (no cue) matches too, and a JP TOSEC name reads as such
         using var t2 = new TempCard();

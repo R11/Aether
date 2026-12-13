@@ -4,8 +4,9 @@
 // a TOSEC .iso rebuilt as raw Mode 1 sectors); the patch (the one kept from an earlier download, else the feed's .bps,
 // never anything else, never a game image; used only when its sha256 is the feed's and its own CRC32, source and target
 // agree) is applied, the source's and the result's checksums checked, and the disc written to the card's
-// AetherOnlineGames/<folder>/ split as Redump's: the patched Track 01 under the patch's file name, every other track its
-// own file (a split one copied, a merged one's cut out), and <folder>.cue naming them. The user's files are only read.
+// AetherOnlineGames/<name>/ split as Redump's, <name> the game's (OnlineNames: the feed's display_name, " (2)" when another
+// folder on the card has it): "<name> (Track 01).bin" the patched Track 01, every other track its own "<name> (Track NN)"
+// file (a split one copied, a merged one's cut out), and <name>.cue naming them. The user's files are only read.
 // Nothing is written over: a folder (or the same game under another folder) already on the card is refused; the disc is
 // written in a hidden folder and named only once whole. ONLINE.IDX is the caller's to refresh after. A game the folder
 // has no match for gets a note: a .chd (convert it first) or the other region's release of the game.
@@ -272,7 +273,7 @@ public static partial class OnlinePatcher
     /// and keeps the patched Track 01 in `tempDir` (never beside the user's image): the disc, ready to be written to the
     /// card (WriteDisc; Save changes stages it). `sources` null: the app's embedded patches, nothing kept.</summary>
     public static async Task<PendingOnlineDisc> PrepareAsync(HttpClient http, OnlineSourceFound found, string tempDir, CancellationToken token = default,
-                                                             PatchSources? sources = null)
+                                                             PatchSources? sources = null, ISet<string>? taken = null)
     {
         var (game, patch, bps) = await GetPatchAsync(http, found.Game, found.Patch, sources ?? PatchSources.Feed(null), token).ConfigureAwait(false);
         var img = ImageOf(found);
@@ -289,15 +290,20 @@ public static partial class OnlinePatcher
         if (game.TargetMd5 is string want && !string.Equals(Md5(target), want, StringComparison.OrdinalIgnoreCase))
             throw new OnlinePatchException($"the patched Track 01 is not the disc the feed lists for {game.Title}: nothing was written");
 
-        // every other track its own file: a split one under its own name, a merged one's cut out under the game's
+        // the card's name for the game (OnlineNames: the feed's display_name), unique among the card's folders (`taken`)
+        string cardName = OnlineNames.Unique(OnlineNames.For(game), taken ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        string track1Name = OnlineNames.TrackFile(cardName, 1);
+        // every other track its own file, "<name> (Track NN)": a split one copied, a merged one's cut out; a whole file
+        // that is not BINARY (a TOSEC .wav) keeps its own extension, as its cue type says
         var names = new Dictionary<int, string>();
         var others = new List<(ImageTrack Track, string Name)>();
         foreach (var t in img.Tracks.Skip(1))
         {
-            if (!t.WholeFile && !t.FileType.Equals("BINARY", StringComparison.OrdinalIgnoreCase))
+            bool binary = t.FileType.Equals("BINARY", StringComparison.OrdinalIgnoreCase);
+            if (!t.WholeFile && !binary)
                 throw new OnlinePatchException($"{Path.GetFileName(t.File)} ({t.FileType}) holds several tracks: convert the image to .cue/.bin first");
-            string name = t.WholeFile ? Path.GetFileName(t.File) : $"{game.Folder} (Track {t.No:00}).bin";
-            if (name.Equals(patch.File, StringComparison.OrdinalIgnoreCase) || names.ContainsValue(name))
+            string name = binary ? OnlineNames.TrackFile(cardName, t.No) : $"{cardName} (Track {t.No:00}){Path.GetExtension(t.File)}";
+            if (name.Equals(track1Name, StringComparison.OrdinalIgnoreCase) || names.ContainsValue(name))
                 throw new OnlinePatchException($"the image has two tracks called {name}");
             names[t.No] = name;
             others.Add((t, name));
@@ -306,7 +312,7 @@ public static partial class OnlinePatcher
         string temp = Path.Combine(tempDir, $"{Guid.NewGuid():N}.bin");
         await File.WriteAllBytesAsync(temp, target, token).ConfigureAwait(false);
         string label = found.Label;
-        return new PendingOnlineDisc(game, Card.OnlineIndex.Folder + "/" + game.Folder, temp, patch.File, others, img.MadeCue(patch.File, names),
+        return new PendingOnlineDisc(game, Card.OnlineIndex.Folder + "/" + cardName, temp, track1Name, others, img.MadeCue(track1Name, names),
                                      found.Source, label, target.LongLength + others.Sum(o => o.Track.Length));
     }
 
@@ -350,7 +356,7 @@ public static partial class OnlinePatcher
                 mine.Add(Path.Combine(making, name));
                 SourceImage.CopyTrack(t, Path.Combine(making, name), token);
             }
-            string cue = Path.Combine(making, d.Game.Folder + ".cue");
+            string cue = Path.Combine(making, Path.GetFileName(d.To) + ".cue");
             mine.Add(cue);
             File.WriteAllText(cue, d.Cue, Encoding.Latin1);
             // verified before anything on the card changes: the written Track 01 is the feed's (its md5), read back
@@ -414,6 +420,22 @@ public static partial class OnlinePatcher
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>The names of the card's AetherOnlineGames folders (hidden ones, ".making-", ".replaced-", backups, left
+    /// out), case-insensitive as FAT is: what a new disc's name must not take (OnlineNames.Unique).</summary>
+    public static ISet<string> CardNames(string root)
+    {
+        var o = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string online = Path.Combine(root, Card.OnlineIndex.Folder);
+        try
+        {
+            if (Directory.Exists(online))
+                foreach (var d in Directory.EnumerateFileSystemEntries(online))
+                    if (Path.GetFileName(d) is { Length: > 0 } n && n[0] != '.') o.Add(n);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return o;
+    }
+
     /// <summary>The card folder ("AetherOnlineGames/&lt;folder&gt;") of a disc already on the card with this match id, under
     /// any folder name (hidden backup folders left out, as ONLINE.IDX does), or null.</summary>
     public static string? SameGameOnCard(string root, uint matchId)
@@ -434,17 +456,16 @@ public static partial class OnlinePatcher
     public static async Task<OnlineDiscMade> MakeAsync(HttpClient http, Saves.CardFs fs, OnlineSourceFound found, CancellationToken token = default,
                                                        PatchSources? sources = null)
     {
-        string folder = "/" + Card.OnlineIndex.Folder + "/" + found.Game.Folder;
-        if (!fs.Absent(folder)) throw new OnlinePatchException($"{folder} is already on the card: nothing was written");
         if (SameGameOnCard(fs.Root, found.Game.MatchId) is string other)
             throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
         string temp = Path.Combine(Path.GetTempPath(), "aether-online-" + Guid.NewGuid().ToString("N"));
         var written = new List<string>();
         try
         {
-            var d = await PrepareAsync(http, found, temp, token, sources).ConfigureAwait(false);
+            var d = await PrepareAsync(http, found, temp, token, sources, CardNames(fs.Root)).ConfigureAwait(false);
             await Task.Run(() => WriteDisc(fs, d, written, token), token).ConfigureAwait(false);
-            return new OnlineDiscMade(d.Game, folder, folder + "/" + d.Game.Folder + ".cue",
+            string folder = "/" + d.To;
+            return new OnlineDiscMade(d.Game, folder, folder + "/" + Path.GetFileName(d.To) + ".cue",
                                       [.. written.Skip(1).Select(Path.GetFileName).OfType<string>()]);
         }
         catch

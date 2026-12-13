@@ -23,6 +23,7 @@ namespace VibeMenuCardManager.Tests.Online;
 public class OnlineUpdateTests
 {
     const string Old = "Saturn Bomberman (USA)";
+    const string New = "SATURN BOMBERMAN (Aether)";              // the game's name on the card (its title + " (Aether)")
 
     static string Md5(byte[] b) => Convert.ToHexStringLower(MD5.HashData(b));
 
@@ -106,14 +107,14 @@ public class OnlineUpdateTests
         Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), wrong, []));
         Assert.Equal(before, Directory.GetFiles(Path.Combine(online, Old)).Select(File.ReadAllBytes).ToList());
         Assert.Equal([Old], Directory.GetDirectories(online).Select(Path.GetFileName).Where(n => !n!.StartsWith('.')));
-        // verified: the old disc is replaced in place (the guard lets the update through)
+        // verified: the old disc is replaced by the new one under the game's name (the guard lets the update through)
         var written = new List<string>();
         string? aside = OnlinePatcher.WriteDisc(new CardFs(s.Card), d, written);
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, Old, Old + " (Track 01).bin")));
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));     // under its name
         Assert.Equal(OnlinePatcher.ReplacedPrefix + Old, Path.GetFileName(aside));                        // the old disc, hidden,
         Assert.Equal(before, Directory.GetFiles(aside!).Select(File.ReadAllBytes).ToList());               // until the save is done
         Directory.Delete(aside!, true);
-        Assert.Equal([Old], Directory.GetDirectories(online).Select(Path.GetFileName));
+        Assert.Equal([New], Directory.GetDirectories(online).Select(Path.GetFileName));
     }
 
     // A power cut between "old -> .replaced-X" and ".making-X -> X" leaves the old disc only in .replaced-X: the next write
@@ -180,7 +181,7 @@ public class OnlineUpdateTests
             Assert.Contains("1 online game has an update", r.status);
             Assert.Equal(("Update available: v0.2 - Faster start", "Update"), (r.first.Text, r.first.Button));
             Assert.True(r.remembered);                                          // kept for the next update
-            Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", Old, Old + " (Track 01).bin")));
+            Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", New, New + " (Track 01).bin")));
             Assert.Equal(0, r.Updates);                                         // the save rewrote ONLINE.MAN (here a fake disc: none)
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
@@ -272,7 +273,7 @@ public class OnlineUpdateTests
                 return (made, w.Status.Text ?? "");
             });
             Assert.StartsWith("Saved", saved);
-            Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", Old, Old + " (Track 01).bin")));
+            Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", New, New + " (Track 01).bin")));
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
 

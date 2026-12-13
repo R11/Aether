@@ -14,7 +14,9 @@ namespace VibeMenuCardManager.Tests.Online;
 
 public class OnlinePatcherTests
 {
-    const string PatchFile = "SBBOMB (Track 01).bin";
+    const string PatchFile = "SBBOMB (Track 01).bin";           // the feed's file name: not the card's
+    const string Name = "Saturn Bomberman (Aether)";            // the feed's display_name: the card's folder and files
+    const string T1 = Name + " (Track 01).bin";
     static readonly string PatchUrl = AetherFeed.Base + "patches/sbbomb.bps";
 
     sealed record Setup(string Card, string Images, string Source, byte[] Target, byte[] Patch, OnlineGames Games);
@@ -44,7 +46,8 @@ public class OnlinePatcherTests
     /// <summary>The list's games as the feed gives them: each with its patch's sha256.</summary>
     static OnlineGames WithSha(OnlineGames list, byte[] patch) => new()
     {
-        Games = [.. list.Games.Select(g => g with { PatchSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(patch)) })],
+        Games = [.. list.Games.Select(g => g with { PatchSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(patch)),
+                                                    DisplayName = g.Folder == "SBBOMB" ? Name : g.DisplayName })],
         Origin = list.Origin,
     };
 
@@ -63,14 +66,17 @@ public class OnlinePatcherTests
         var http = Serve(s.Patch);
         var made = await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found);
         Assert.Equal([PatchUrl], http.Asked);
-        string dir = Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB");
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(dir, PatchFile)));
-        Assert.Equal(TempCard.DataBytes(3, 2352 * 4), File.ReadAllBytes(Path.Combine(dir, "Saturn Bomberman (USA) (Track 02).bin")));
-        Assert.Equal($"FILE \"{PatchFile}\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n" +
-                     "FILE \"Saturn Bomberman (USA) (Track 02).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n",
-                     File.ReadAllText(Path.Combine(dir, "SBBOMB.cue")));
-        Assert.Equal("/AetherOnlineGames/SBBOMB/SBBOMB.cue", made.Cue);
-        Assert.Equal(["E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n"], OnlineIndex.Lines(s.Card, s.Games));
+        // the card's folder and files take the game's name (the feed's display_name), never the disc code or the patch's file
+        string dir = Path.Combine(s.Card, "AetherOnlineGames", Name);
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(dir, T1)));                   // Track 01: the feed's target, unchanged
+        Assert.Equal(TempCard.DataBytes(3, 2352 * 4), File.ReadAllBytes(Path.Combine(dir, Name + " (Track 02).bin")));
+        Assert.Equal($"FILE \"{T1}\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n" +
+                     $"FILE \"{Name} (Track 02).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n",
+                     File.ReadAllText(Path.Combine(dir, Name + ".cue")));
+        Assert.Equal([Name + " (Track 01).bin", Name + " (Track 02).bin", Name + ".cue"], Directory.GetFiles(dir).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal($"/AetherOnlineGames/{Name}", made.Folder);
+        Assert.Equal($"/AetherOnlineGames/{Name}/{Name}.cue", made.Cue);
+        Assert.Equal([$"E5C67C32 10 2 2 AetherOnlineGames/{Name}/\tSATURN BOMBERMAN\n"], OnlineIndex.Lines(s.Card, s.Games));
         // the user's image is untouched, and a second run never writes over the disc
         Assert.Equal(found.Patch.SourceCrc, Bps.Crc(File.ReadAllBytes(s.Source)));
         await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(Serve(s.Patch)), new CardFs(s.Card), found));
@@ -99,7 +105,7 @@ public class OnlinePatcherTests
         b[100] ^= 1;
         File.WriteAllBytes(s.Source, b);
         await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(Serve(s.Patch)), new CardFs(s.Card), found));
-        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB")));
+        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames", Name)));
     }
 
     [Fact]
@@ -116,7 +122,7 @@ public class OnlinePatcherTests
         var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found));
         Assert.Contains("/AetherOnlineGames/Saturn Bomberman (USA)", e.Message);
         Assert.Empty(http.Asked);
-        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB")));
+        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames", Name)));
         // a hidden backup folder (a card swap's) does not count
         Directory.Move(Path.Combine(s.Card, "AetherOnlineGames", "Saturn Bomberman (USA)"), Path.Combine(s.Card, "AetherOnlineGames", ".Saturn Bomberman (USA).bak"));
         Assert.Null(OnlinePatcher.SameGameOnCard(s.Card, found.Game.MatchId));
@@ -140,7 +146,7 @@ public class OnlinePatcherTests
         Assert.ThrowsAny<IOException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), d, written));
         // no Unwrite: the card is gone, nothing could be cleaned
         string online = Path.Combine(s.Card, "AetherOnlineGames");
-        Assert.False(Directory.Exists(Path.Combine(online, "SBBOMB")));               // RED before: a half disc here
+        Assert.False(Directory.Exists(Path.Combine(online, Name)));                   // RED before: a half disc here
         Assert.All(Directory.EnumerateDirectories(online), x => Assert.StartsWith(".", Path.GetFileName(x)));
         Assert.Empty(Core.Card.OnlineIndex.Lines(s.Card));
         Assert.Null(OnlinePatcher.SameGameOnCard(s.Card, found.Game.MatchId));
@@ -148,9 +154,45 @@ public class OnlinePatcherTests
         File.WriteAllBytes(track2, keep);
         var again = new List<string>();
         OnlinePatcher.WriteDisc(new CardFs(s.Card), d, again);
-        Assert.Equal(["SBBOMB"], Directory.EnumerateDirectories(online).Select(Path.GetFileName));
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, "SBBOMB", PatchFile)));
-        Assert.All(again, p => Assert.StartsWith(Path.Combine(online, "SBBOMB"), p));     // the undo list names the final paths
+        Assert.Equal([Name], Directory.EnumerateDirectories(online).Select(Path.GetFileName));
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, Name, T1)));
+        Assert.All(again, p => Assert.StartsWith(Path.Combine(online, Name), p));     // the undo list names the final paths
+    }
+
+    // The card's name for a game is unique among its folders: another game's (or the user's) folder already called that
+    // keeps its name, and the disc goes to "<name> (2)".
+    [Fact]
+    public async Task A_folder_of_the_name_holding_something_else_gets_the_disc_beside_it_as_name_2()
+    {
+        using var t = new TempCard();
+        var s = Make(t);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        string other = Path.Combine(online, Name);
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "notes.txt"), "mine");
+        var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
+        var made = await OnlinePatcher.MakeAsync(new HttpClient(Serve(s.Patch)), new CardFs(s.Card), found);
+        Assert.Equal($"/AetherOnlineGames/{Name} (2)", made.Folder);
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, Name + " (2)", Name + " (2) (Track 01).bin")));
+        Assert.Equal(["notes.txt"], Directory.GetFiles(other).Select(f => Path.GetFileName(f)));   // untouched
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(other, "notes.txt")));
+    }
+
+    // A folder of the disc's name appearing between Make and the write (Save changes): refused, nothing written over.
+    [Fact]
+    public async Task A_folder_of_the_name_that_appears_before_the_write_is_refused()
+    {
+        using var t = new TempCard();
+        var s = Make(t);
+        var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(Serve(s.Patch)), found, Path.Combine(t.Dir, "work"), default, null,
+                                                 OnlinePatcher.CardNames(s.Card));
+        Assert.Equal("AetherOnlineGames/" + Name, d.To);
+        string there = Path.Combine(s.Card, "AetherOnlineGames", Name);
+        Directory.CreateDirectory(there);
+        File.WriteAllText(Path.Combine(there, "x.txt"), "x");
+        Assert.Contains("already on the card", Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), d, [])).Message);
+        Assert.Equal(["x.txt"], Directory.GetFiles(there).Select(f => Path.GetFileName(f)));
     }
 
     [Fact]
@@ -218,14 +260,14 @@ public class OnlinePatcherTests
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(patch) } : new HttpResponseMessage(HttpStatusCode.NotFound));
         await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, src);
         Assert.Equal([AetherFeed.Base + "patches/new-game.bps"], http.Asked);
-        Assert.Equal(target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "NEWGAME", PatchFile)));
+        Assert.Equal(target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SATURN BOMBERMAN (Aether)", "SATURN BOMBERMAN (Aether) (Track 01).bin")));
         Assert.Equal(patch, AetherFeed.KeptPatch(kept, found.Game));                      // kept by its sha256
         // offline afterwards: the kept patch, no request
         Directory.Delete(Path.Combine(s.Card, "AetherOnlineGames"), true);
         var off = Offline();
         await OnlinePatcher.MakeAsync(new HttpClient(off), new CardFs(s.Card), found, default, src);
         Assert.Empty(off.Asked);
-        Assert.Equal(target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "NEWGAME", PatchFile)));
+        Assert.Equal(target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SATURN BOMBERMAN (Aether)", "SATURN BOMBERMAN (Aether) (Track 01).bin")));
         // a kept copy that no longer verifies is passed over, and offline with nothing else that is an error
         File.WriteAllBytes(Path.Combine(kept, AetherFeed.PatchDir, found.Game.PatchSha256 + ".bps"), Flip(patch, 40));
         Directory.Delete(Path.Combine(s.Card, "AetherOnlineGames"), true);

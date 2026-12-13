@@ -307,26 +307,27 @@ public sealed partial class MainWindow
     public async Task<(bool Ok, string Message)> StageOnlineDisc(Core.Online.OnlineSourceFound found)
     {
         if (Load is not { Problem: null } load) return (false, "Open an Aether card first.");
-        string to = OnlineIndex.Folder + "/" + found.Game.Folder;
         // an update replaces the disc on the card (after it verifies, at Save); a card with no ONLINE.MAN: its disc's Track 01
         // is read once here (OnlineUpdates.Check)
         var (update, upToDate) = await Task.Run(() => Core.Online.OnlineUpdates.Check(found.Game, load.Root));
         if (upToDate) return (false, $"{OnlineName(found.Game)} on the card is already up to date ({found.Game.Version}): nothing was made.");
-        if (update == null && Directory.Exists(Path.Combine(load.Root, OnlineIndex.Folder, found.Game.Folder)))
-            return (false, $"/{to} is already on the card: nothing was made (remove it first to make it again).");
         if (update == null && Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)
             return (false, $"This game is already on the card in /{other}: nothing was made (remove it first to make it again).");
-        if (load.PendingOnlineDiscs.Any(d => string.Equals(d.To, to, StringComparison.OrdinalIgnoreCase) || d.Game.MatchId == found.Game.MatchId))
-            return (false, $"/{to} is staged already: click Save changes to write it.");
+        if (load.PendingOnlineDiscs.FirstOrDefault(d => d.Game.MatchId == found.Game.MatchId) is { } same)
+            return (false, $"/{same.To} is staged already: click Save changes to write it.");
+        // the disc's folder: the game's name (OnlineNames), unique among the card's folders and the discs staged already
+        var taken = Core.Online.OnlinePatcher.CardNames(load.Root);
+        foreach (var p in load.PendingOnlineDiscs) taken.Add(Path.GetFileName(p.To));
         Core.Online.PendingOnlineDisc disc;
         try
         {
             using var http = UpdateHttp();
-            disc = await Core.Online.OnlinePatcher.PrepareAsync(http, found, OnlineWorkDir(), default, OnlinePatchSources());
+            disc = await Core.Online.OnlinePatcher.PrepareAsync(http, found, OnlineWorkDir(), default, OnlinePatchSources(), taken);
         }
         catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException)
         { return (false, "Not made: " + e.Message); }
         if (update != null) disc = disc with { Replaces = update.Folder };
+        string to = disc.To;
         RememberImage(found.Game, found.Source);
         Stage();
         load.PendingOnlineDiscs.Add(disc);

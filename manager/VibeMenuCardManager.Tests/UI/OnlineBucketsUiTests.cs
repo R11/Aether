@@ -279,9 +279,9 @@ public class OnlineBucketsUiTests
             Assert.Equal("Saturn Bomberman is ready in Aether Online", msgs[3]);
             Assert.Equal(1, staged);
             Assert.StartsWith("Saved:", status);
-            string made = Path.Combine(card.Dir, "AetherOnlineGames", "Saturn Bomberman (USA)");
-            Assert.Equal(target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 01).bin")));
-            Assert.Equal(audio, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 02).bin")));
+            string made = Path.Combine(card.Dir, "AetherOnlineGames", "SATURN BOMBERMAN (Aether)");
+            Assert.Equal(target, File.ReadAllBytes(Path.Combine(made, "SATURN BOMBERMAN (Aether) (Track 01).bin")));
+            Assert.Equal(audio, File.ReadAllBytes(Path.Combine(made, "SATURN BOMBERMAN (Aether) (Track 02).bin")));
             Assert.Equal(raw, File.ReadAllBytes(Path.Combine(dir, "SB.bin"))[..raw.Length]);                    // the user's image: only read
             Assert.True(File.Exists(Path.Combine(card.Dir, "AetherOnlineGames", "FOLDER.PNG")));                  // the bucket's art came with it
             // (ONLINE.IDX lists a disc by its Aether payload, which this synthetic one has none of: OnlineIndexTests)
