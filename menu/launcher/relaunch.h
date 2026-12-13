@@ -35,6 +35,11 @@ typedef struct {
 } om_return_ops;
 int om_return(const om_return_ops *o);        /* returns only if SYSRES failed too: its rc */
 #define OM_RET_CLK_E_VEC (-70)                /* the BIOS's clock-change slots do not look like its own: not called */
+/* The return's boot hand-off (jhboot.c boot_disc, just before om_boot_handover; ret = h->flags & OM_LSEQ_RETURN): the
+ * Reset button back off (SMPC RESDISA, the power-on default) once the return's RESENAB has served its window, so the
+ * menu never runs with Reset raising NMIs. cmd_b is om_smpc_cmd_b (SF idle checked, bounded). 0 (not a return, or
+ * taken), else its rc, said once; the boot goes on either way. */
+int om_ret_boot_resdisa(int ret, int (*cmd_b)(uint8_t cmd), void (*say)(const char *what, int rc));
 /* SYS_CHGSYSCK's slots: *0x06000320 (the entry), *0x06000328 (the clock routine), *0x0600032C (the SCU set-up after it) */
 int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after);
 #endif

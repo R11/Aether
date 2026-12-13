@@ -5,6 +5,9 @@
 #include "igr.h"
 #include "lgfx.h"
 #include "om_fmt.h"
+#include "msgfmt.h"
+#include "relaunch.h"
+#include "smpcpad.h"
 
 extern const uint8_t asm_cheat_bootstrap_ihr[], asm_cheatcodes_hdlr_ram[];   /* kai/*.s, verbatim (as cwxboot.c) */
 static uint8_t s_chimg[OM_CHK_STAGE] __attribute__((aligned(4)));             /* until loadcd_boot's hook copies it */
@@ -126,10 +129,28 @@ static void igr_off_notice(int why, int nocheat)
    om_txt_display(0);
 }
 
+/* the return's RESDISA refused (relaunch.c om_ret_boot_resdisa): said for 1.5 s, then the boot goes on; failure only */
+static void boot_say(const char *what, int rc)
+{
+   char line[41];
+   int t;
+   if (!om_txt_ready || om_lg_used) {
+       om_txt_init();
+       om_lg_used = 0;
+   }
+   om_msg_rc(line, sizeof line, what, "", rc);
+   om_txt_clear();
+   om_txt_puts(1, 12, line, 2);
+   om_txt_display(1);
+   for (t = 0; t < 90; t++)
+       om_txt_wait_vblank();
+   om_txt_display(0);
+}
+
 static om_boot_trace s_last_trace;
 const om_boot_trace *om_boot_last(void) { return &s_last_trace; }
 
-static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk)
+static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk, int is_return)
 {
    int ret, cheats;
    int (**bios_loadcd_boot)(void) = (int (**)(void))0x06000288;
@@ -156,6 +177,10 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    }
    if ((igr && tr->igr != OM_IGR_OK) || (chk && chk->status == OM_CHS_NOHOOK))
        igr_off_notice(igr && tr->igr != OM_IGR_OK ? tr->igr : -1, chk && chk->status == OM_CHS_NOHOOK);
+   // the return (R11 #20 C): its RESENAB served up to here (Reset -> NMI -> the launcher's error screen); from the
+   // hand-off on an NMI reaches only the BIOS's dummy, and the menu must not run with Reset live: RESDISA, the
+   // power-on default (SMPC_Manual.txt:1354-1375). A normal launch issues nothing.
+   (void)om_ret_boot_resdisa(is_return, om_smpc_cmd_b, boot_say);
    om_boot_handover();
    do {
        ret = (*bios_loadcd_boot)();
@@ -170,11 +195,11 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    return ret;
 }
 
-int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk)
+int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk, int is_return)
 {  // the trace is written live into s_last_trace, so the error screen of an exception (the user's Reset, an NMI)
    // during the boot shows how far it got: auth status, loops, the last loadcd_boot answer (the step-9 return hang,
    // 2026-12-10: its NMI screen's trace rows were all zero because the copy came only after boot_disc returned)
-   int ret = boot_disc(region_string, &s_last_trace, igr, chk);
+   int ret = boot_disc(region_string, &s_last_trace, igr, chk, is_return);
    s_last_trace.boot_rc = ret;
    s_last_trace.hirq = om_cd_hirq();
    s_last_trace.peri = om_cd_peri();

@@ -699,6 +699,13 @@ def check_launcher_sshoff(disasm: str) -> None:
     for boot, b in boots.items():
         need(b is None or at < b, f"om_smpc_sshoff is not called before {boot[1:]} in om_run_launch")
     print("check_launcher_sshoff: om_run_launch -> om_smpc_sshoff before " + " and ".join(b[1:] for b, i in boots.items() if i is not None), flush=True)
+    # R11 #20 C: the return's RESDISA (relaunch.c om_ret_boot_resdisa) just before the JHL boot's hand-off to the BIOS
+    jh = f.get("_boot_disc") or f.get("_om_boot_disc")
+    need(jh is not None, "no boot_disc / om_boot_disc in launcher.elf")
+    rd, ho = first(jh, "_om_ret_boot_resdisa"), first(jh, "_om_boot_handover")
+    need(rd is not None and ho is not None and rd < ho,
+         "boot_disc does not call om_ret_boot_resdisa before om_boot_handover")
+    print("check_launcher_sshoff: boot_disc -> om_ret_boot_resdisa before om_boot_handover", flush=True)
 
 
 def check_ip_objects(paths) -> None:

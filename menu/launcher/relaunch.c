@@ -1,6 +1,7 @@
 /* menu/launcher/relaunch.c -- see relaunch.h. BSD-3-Clause. */
 #include "relaunch.h"
 #include "igr.h"
+#include "smpcpad.h"
 
 #define SAT_ETIMEDOUT_RC (-20)                /* satiator.h SAT_ETIMEDOUT */
 #define EMU_OFF_OK_RC (-6)
@@ -75,4 +76,14 @@ int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after)
     if ((entry | clock | after) & 1u)
         return 0;
     return entry >= 0x06000000u && entry < 0x06001000u && clock && clock < 0x80000u && after && after < 0x80000u;
+}
+
+int om_ret_boot_resdisa(int ret, int (*cmd_b)(uint8_t cmd), void (*say)(const char *what, int rc))
+{
+    int rc;
+    if (!ret)
+        return 0;                             /* a normal launch: the Reset button is as the menu left it */
+    if ((rc = cmd_b(OM_SMPC_RESDISA)) != 0)
+        say("RESET BUTTON STILL ON", rc);
+    return rc;
 }

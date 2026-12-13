@@ -613,8 +613,9 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     if (cwx)
         rc = om_cwx_boot(&tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);                                /* returns only on failure (cwxboot.h) */
     else
-        rc = om_boot_disc(region, &tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);   /* om_boot_handover runs
-                                                                    * inside, before loadcd_boot; 0.2: JHL cheats too */
+        rc = om_boot_disc(region, &tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0,
+                          (h->flags & OM_LSEQ_RETURN) != 0);       /* om_boot_handover runs inside, before loadcd_boot
+                                                                    * (a return: RESDISA just before it); 0.2: JHL cheats too */
     set_sr_mask(15);                                               /* back to the launcher's state (all masked) */
     om_vec_install();
     om_txt_display(1);

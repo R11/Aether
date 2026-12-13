@@ -20,7 +20,19 @@ static int f_mode(void) { add("M"); return mode_rc[n_mode < 8 ? n_mode++ : 7]; }
 static int f_emu(void) { add("E"); return emu_rc; }
 static int f_chdir(void) { add("C"); return chdir_rc; }
 static int f_exists(const char *p) { (void)p; return has_iso; }
-static int f_run(const char *image) { add("L"); ran_image = image; return run_rc; }
+/* the launch's boot hand-off (jhboot.c boot_disc, just before om_boot_handover): run_ret is what om_run_launch passes,
+ * (h->flags & OM_LSEQ_RETURN) != 0 -- set by ret_run for the return's launch, 0 for every other launch */
+static int run_ret, resdisa_rc, n_resdisa, said_resdisa;
+static uint8_t resdisa_cmd;
+static int f_cmd_b(uint8_t cmd) { add("D"); resdisa_cmd = cmd; n_resdisa++; return resdisa_rc; }
+static void f_bsay(const char *w, int rc) { (void)w; if (rc && rc == resdisa_rc) said_resdisa++; }
+static int f_run(const char *image)
+{
+    add("L");
+    ran_image = image;
+    (void)om_ret_boot_resdisa(run_ret, f_cmd_b, f_bsay);
+    return run_rc;
+}
 static int f_sysres(void) { add("R"); return sysres_rc; }
 static void f_say(const char *w, int rc) { (void)w; (void)rc; }
 
@@ -58,6 +70,8 @@ static void reset(void)
     resenab_rc = said_resenab_rc = 0;
     memset(mode_rc, 0, sizeof mode_rc);
     n_mode = emu_rc = chdir_rc = 0;
+    run_ret = resdisa_rc = n_resdisa = said_resdisa = 0;
+    resdisa_cmd = 0;
     run_rc = -1;                                   /* om_run_launch returns only on failure */
     sysres_rc = -99;                               /* SYSRES returns only on failure */
     has_iso = 1;
@@ -121,40 +135,71 @@ int main(void)
     /* the return: the clock to 320 mode, the text screen, SNDOFF, the menu disc (iso, else cue), SYSRES only when its
      * launch came back (a failure) */
     reset();
+    run_ret = 1;
     sndoff_rc = 0;
     rc = om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLR");
+    CHECK_STR(trace, "KTNOSNLDR");                 /* RESENAB twice, then RESDISA at the boot hand-off */
+    CHECK_INT(n_resdisa, 1);
+    CHECK_INT(resdisa_cmd, 0x1A);
+    CHECK_INT(said_resdisa, 0);
     CHECK_INT(say_before_screen, 0);
     CHECK_STR(ran_image, "autoboot.iso");
     CHECK_INT(rc, -99);
     reset();
+    run_ret = 1;
     has_iso = 0;
     sndoff_rc = -63;                               /* the SMPC busy: said, and the launch goes on */
     om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLR");
+    CHECK_STR(trace, "KTNOSNLDR");
     CHECK_INT(say_before_screen, 0);
     CHECK_STR(ran_image, "autoboot.cue");
     /* the clock not changed (the BIOS slots refused): said once the screen is up, and the return goes on */
     reset();
+    run_ret = 1;
     clock_rc = OM_RET_CLK_E_VEC;
     om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLR");
+    CHECK_STR(trace, "KTNOSNLDR");
     CHECK_INT(say_before_screen, 0);
     CHECK_INT(said_clock_rc, 1);
     /* the SMPC busy at RESENAB (OM_SMPC_E_BUSY): said both times, and the return goes on to the launch */
     reset();
     sndoff_rc = 0;
+    run_ret = 1;
     resenab_rc = -63;
     rc = om_return(&rops);
-    CHECK_STR(trace, "KTNOSNLR");
+    CHECK_STR(trace, "KTNOSNLDR");
     CHECK_INT(said_resenab_rc, 2);
     CHECK_INT(say_before_screen, 0);
     CHECK_INT(rc, -99);
-    /* exit A after a failed launch is not a return from a game: no clock change, no RESENAB there */
+    /* RESDISA refused (the SMPC busy, OM_SMPC_E_BUSY): said once, and the boot goes on (the launch's own result) */
+    reset();
+    run_ret = 1;
+    resdisa_rc = -63;
+    rc = om_return(&rops);
+    CHECK_STR(trace, "KTNOSNLDR");
+    CHECK_INT(n_resdisa, 1);
+    CHECK_INT(said_resdisa, 1);
+    CHECK_INT(rc, -99);
+    CHECK_INT(om_ret_boot_resdisa(1, f_cmd_b, f_bsay), -63);
+    /* exit A after a failed launch is not a return from a game: no clock change, no RESENAB, no RESDISA there */
     reset();
     om_relaunch(&ops);
     CHECK(strchr(trace, 'K') == NULL);
     CHECK(strchr(trace, 'N') == NULL);
+    CHECK(strchr(trace, 'D') == NULL);
+    CHECK_INT(n_resdisa, 0);
+    /* a normal launch (not a return): no SMPC command at the hand-off, nothing said, 0 */
+    reset();
+    resdisa_rc = -63;
+    CHECK_INT(om_ret_boot_resdisa(0, f_cmd_b, f_bsay), 0);
+    CHECK_INT(n_resdisa, 0);
+    CHECK_INT(said_resdisa, 0);
+    /* the return's hand-off, the SMPC idle: RESDISA once, nothing said, 0 */
+    reset();
+    CHECK_INT(om_ret_boot_resdisa(1, f_cmd_b, f_bsay), 0);
+    CHECK_INT(n_resdisa, 1);
+    CHECK_INT(resdisa_cmd, 0x1A);
+    CHECK_INT(said_resdisa, 0);
 
     /* the BIOS slots SYS_CHGSYSCK goes through (SEGA_SYS.H: *0x06000320; the US ROM's entry at 0xCB0 calls *0x06000328,
      * the clock routine, then *0x0600032C, the SCU set-up the boot path installs): called only when they look like the
