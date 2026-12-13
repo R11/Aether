@@ -411,6 +411,7 @@ public class OnlineRenameTests
         string root = TwoGameCard(t);
         var load = CardEditSession.Load(root, Date);
         OnlineRename.Stage(load, OnlineRename.Plan(root, Feed()));
+        Assert.Empty(PreSaveChecks.Run(root, load, null, long.MaxValue));      // no file the moves make reads as one in use
         CardEditSession.Apply(new CardFs(root), load, Date, null, CancellationToken.None, onlineGames: Feed());
         string gh = $"AetherOnlineGames/{GhName}/{GhName}.cue", wh = $"AetherOnlineGames/{WhNew}/{WhNew}.cue";
         Assert.Equal($"{gh}\n{wh}\n", File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")));

@@ -332,7 +332,7 @@ public class OnlineUpdateTests
 
     // An update copies the old folder's own files, never a renamed disc's set-aside .cue (.cue.bak) or a new .cue not moved in (.cue.tmp).
     [Fact]
-    public async Task An_update_leaves_a_cue_bak_and_a_cue_tmp_behind()
+    public async Task An_update_leaves_a_cue_bak_a_cue_tmp_and_a_marker_behind()
     {
         using var card = new TempCard();
         using var pc = new TempCard();
@@ -341,6 +341,7 @@ public class OnlineUpdateTests
         string online = Path.Combine(s.Card, "AetherOnlineGames");
         File.WriteAllText(Path.Combine(online, Old, "SBBOMB.cue.bak"), "FILE \"SBBOMB (Track 01).bin\" BINARY\r\n");
         File.WriteAllText(Path.Combine(online, Old, New + ".cue.tmp"), "FILE \"x.bin\" BINARY\r\n");
+        File.WriteAllText(Path.Combine(online, Old, OnlinePatcher.ReplacedMarker), "Elsewhere");       // a marker a put-back left
         File.WriteAllBytes(Path.Combine(online, Old, "BOX.TGA"), TempCard.DataBytes(5, 64));
         var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
         var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,

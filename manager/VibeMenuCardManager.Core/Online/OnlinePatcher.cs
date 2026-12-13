@@ -415,7 +415,8 @@ public static partial class OnlinePatcher
         var files = Directory.GetFiles(dir);
         // a renamed disc's old .cue set aside (.cue.bak) and a new .cue never moved in (.cue.tmp) are its disc too
         disc.UnionWith(files.Select(f => Path.GetFileName(f)).Where(n => n.EndsWith(".cue.bak", StringComparison.OrdinalIgnoreCase) ||
-                                                                         n.EndsWith(".cue.tmp", StringComparison.OrdinalIgnoreCase)));
+                                                                         n.EndsWith(".cue.tmp", StringComparison.OrdinalIgnoreCase) ||
+                                                                         n.Equals(ReplacedMarker, StringComparison.OrdinalIgnoreCase)));
         foreach (var cue in files.Where(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
         {
             disc.Add(Path.GetFileName(cue));
