@@ -330,14 +330,16 @@ public static partial class OnlinePatcher
         // ONLINE.MAN and the duplicate check skip hidden folders), and the next make of the game clears the leftover
         string final = fs.Host(folder);
         string parent = Path.GetDirectoryName(final)!, making = Path.Combine(parent, MakingPrefix + Path.GetFileName(final));
-        // an update's old disc left aside: put back when its folder is gone (a power cut between the two moves), else
-        // dropped (the save it belonged to finished, or was undone with the new disc in place)
+        // an update's old disc left aside: dropped when its folder, or the new folder its marker names, is there (the
+        // save it belonged to finished, was undone with the new disc in place, or was cut after the new disc took its
+        // name), else put back (a power cut between the two moves)
         foreach (var left in Directory.Exists(parent) ? Directory.EnumerateDirectories(parent, ReplacedPrefix + "*").ToList() : [])
             try
             {
                 string home = Path.Combine(parent, Path.GetFileName(left)[ReplacedPrefix.Length..]);
-                if (Directory.Exists(home)) Directory.Delete(left, recursive: true);
-                else Directory.Move(left, home);
+                if (Directory.Exists(home) || (MarkedNew(left) is string n && Directory.Exists(Path.Combine(parent, n))))
+                    Directory.Delete(left, recursive: true);
+                else PutBack(left, home);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (Directory.Exists(making)) Directory.Delete(making, recursive: true);
@@ -385,8 +387,14 @@ public static partial class OnlinePatcher
                 string old = fs.Host("/" + d.Replaces);
                 aside = Path.Combine(Path.GetDirectoryName(old)!, ReplacedPrefix + Path.GetFileName(old));
                 Directory.Move(old, aside);                 // the old disc kept, hidden, until the whole save succeeds
-                try { Directory.Move(making, final); }
-                catch { Directory.Move(aside, old); aside = null; throw; }
+                try
+                {
+                    // the new folder's name, in the hidden one: a cut after the new folder takes it drops the old disc
+                    // (as the save would), never puts it back beside the new one
+                    File.WriteAllText(Path.Combine(aside, ReplacedMarker), Path.GetFileName(final), new UTF8Encoding(false));
+                    Directory.Move(making, final);
+                }
+                catch { PutBack(aside, old); aside = null; throw; }
             }
             else Directory.Move(making, final);
         }
@@ -405,6 +413,9 @@ public static partial class OnlinePatcher
     {
         var disc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = Directory.GetFiles(dir);
+        // a renamed disc's old .cue set aside (.cue.bak) and a new .cue never moved in (.cue.tmp) are its disc too
+        disc.UnionWith(files.Select(f => Path.GetFileName(f)).Where(n => n.EndsWith(".cue.bak", StringComparison.OrdinalIgnoreCase) ||
+                                                                         n.EndsWith(".cue.tmp", StringComparison.OrdinalIgnoreCase)));
         foreach (var cue in files.Where(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
         {
             disc.Add(Path.GetFileName(cue));
@@ -416,6 +427,26 @@ public static partial class OnlinePatcher
 
     /// <summary>The hidden folder an update keeps the old disc in until the save is done (".replaced-&lt;folder&gt;").</summary>
     public const string ReplacedPrefix = ".replaced-";
+
+    /// <summary>The file in a ".replaced-" folder naming the new disc's folder (written before that folder takes its name).</summary>
+    public const string ReplacedMarker = ".aether-replaced-by";
+
+    /// <summary>The folder name a ".replaced-" folder's marker gives (null: none, or not a plain folder name).</summary>
+    static string? MarkedNew(string aside)
+    {
+        string m = Path.Combine(aside, ReplacedMarker);
+        if (!File.Exists(m)) return null;
+        string n = File.ReadAllText(m, Encoding.UTF8).Trim();
+        return n.Length == 0 || n is "." or ".." || n.IndexOfAny(['/', '\\', ':']) >= 0 ? null : n;
+    }
+
+    /// <summary>An update's old disc moved back from its ".replaced-" folder to `home`, its marker removed.</summary>
+    public static void PutBack(string aside, string home)
+    {
+        Directory.Move(aside, home);
+        try { File.Delete(Path.Combine(home, ReplacedMarker)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     /// <summary>The hidden folder a disc is written in before it takes its name (".making-&lt;folder&gt;").</summary>
     public const string MakingPrefix = ".making-";

@@ -679,7 +679,7 @@ public static class CardEditSession
                     if (Online.OnlinePatcher.WriteDisc(fs, d, written, token) is string aside)
                     {   // an update: the old disc comes back if the save is undone, and goes once the save is done
                         string old = fs.Host("/" + d.Replaces);
-                        undo.Add(() => { Online.OnlinePatcher.Unwrite(written); try { Directory.Move(aside, old); } catch (IOException) { } });
+                        undo.Add(() => { Online.OnlinePatcher.Unwrite(written); try { Online.OnlinePatcher.PutBack(aside, old); } catch (IOException) { } });
                         replacedAside.Add(aside);
                     }
                     report.Steps.Add($"ONLINE DISC: /{d.To}");

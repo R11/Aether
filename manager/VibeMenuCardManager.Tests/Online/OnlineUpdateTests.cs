@@ -112,7 +112,9 @@ public class OnlineUpdateTests
         string? aside = OnlinePatcher.WriteDisc(new CardFs(s.Card), d, written);
         Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));     // under its name
         Assert.Equal(OnlinePatcher.ReplacedPrefix + Old, Path.GetFileName(aside));                        // the old disc, hidden,
-        Assert.Equal(before, Directory.GetFiles(aside!).Select(File.ReadAllBytes).ToList());               // until the save is done
+        Assert.Equal(before, Directory.GetFiles(aside!).Where(f => Path.GetFileName(f) != OnlinePatcher.ReplacedMarker)   // until the save is done
+                                                       .Select(File.ReadAllBytes).ToList());
+        Assert.Equal(New, File.ReadAllText(Path.Combine(aside!, OnlinePatcher.ReplacedMarker)));            // with the new folder's name
         Directory.Delete(aside!, true);
         Assert.Equal([New], Directory.GetDirectories(online).Select(Path.GetFileName));
     }
@@ -153,7 +155,8 @@ public class OnlineUpdateTests
         Assert.Equal(notes, File.ReadAllBytes(Path.Combine(dir, "notes.txt")));
         Assert.Contains(Path.Combine(dir, "BOX.TGA"), written);                               // the save's undo removes the copy
         // the card: the old folder as it was (set aside), the new one added, nothing else changed
-        var after = Snapshot(s.Card).Where(kv => !kv.Key.StartsWith("AetherOnlineGames/" + New + "/", StringComparison.Ordinal))
+        var after = Snapshot(s.Card).Where(kv => !kv.Key.StartsWith("AetherOnlineGames/" + New + "/", StringComparison.Ordinal) &&
+                                                 !kv.Key.EndsWith("/" + OnlinePatcher.ReplacedMarker, StringComparison.Ordinal))
                                     .ToDictionary(kv => kv.Key.Replace("AetherOnlineGames/" + OnlinePatcher.ReplacedPrefix + Old + "/", "AetherOnlineGames/" + Old + "/"), kv => kv.Value);
         Assert.Equal(before.OrderBy(kv => kv.Key, StringComparer.Ordinal), after.OrderBy(kv => kv.Key, StringComparer.Ordinal));
         Assert.Equal(OnlinePatcher.ReplacedPrefix + Old, Path.GetFileName(aside));
@@ -207,6 +210,117 @@ public class OnlineUpdateTests
             Assert.Equal(("AetherOnlineGames/" + New, "AetherOnlineGames/" + New), (to, replaces));   // RED before: "... (2)"
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
+    }
+
+    // Review of the display-names work (2026-12-13): an update to a new name whose save is cut after the new folder took its
+    // name (old .replaced-Old, new New): the next write drops .replaced-Old (as the finished save would have), and never
+    // moves it back beside New as a second copy of the game.
+    [Fact]
+    public async Task An_update_to_a_new_name_cut_before_the_save_ends_is_not_put_back_beside_the_new_disc()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
+        Assert.Equal("AetherOnlineGames/" + New, d.To);
+        string aside = OnlinePatcher.WriteDisc(new CardFs(s.Card), d, [])!;            // the cut: the save never drops it
+        Assert.True(Directory.Exists(aside));
+        var newDisc = Snapshot(Path.Combine(online, New));
+        // the next write on the card (here one that stops at its md5 check, after the leftovers are seen to)
+        var wrong = d with { Game = d.Game with { TargetMd5 = new string('0', 32) }, Replaces = "AetherOnlineGames/" + New };
+        Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), wrong, []));
+        Assert.Equal([New], Directory.GetDirectories(online).Select(Path.GetFileName).Where(n => !n!.StartsWith('.')));   // RED: Old back beside it
+        Assert.False(Directory.Exists(aside));
+        Assert.Equal(newDisc, Snapshot(Path.Combine(online, New)));
+    }
+
+    // Cut after the old folder is set aside (its marker written) but before the new folder takes its name: the old disc is
+    // put back whole, the marker gone.
+    [Fact]
+    public async Task An_old_disc_set_aside_with_its_marker_but_no_new_folder_is_put_back_without_the_marker()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        var before = Snapshot(Path.Combine(online, Old));
+        string aside = Path.Combine(online, OnlinePatcher.ReplacedPrefix + Old);
+        Directory.Move(Path.Combine(online, Old), aside);
+        File.WriteAllText(Path.Combine(aside, OnlinePatcher.ReplacedMarker), New);          // the cut
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir) with { Replaces = "AetherOnlineGames/" + Old };
+        var wrong = d with { Game = d.Game with { TargetMd5 = new string('0', 32) } };
+        Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), wrong, []));
+        Assert.Equal(before, Snapshot(Path.Combine(online, Old)));
+        Assert.False(Directory.Exists(aside));
+    }
+
+    // The marker cannot be written (here a folder holds its name): the old folder moved back as it was, nothing replaced.
+    [Fact]
+    public async Task A_marker_that_cannot_be_written_puts_the_old_disc_back()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        Directory.CreateDirectory(Path.Combine(online, Old, OnlinePatcher.ReplacedMarker));
+        var before = Snapshot(Path.Combine(online, Old));
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
+        var written = new List<string>();
+        Assert.ThrowsAny<Exception>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), d, written));
+        OnlinePatcher.Unwrite(written);
+        Assert.Equal([Old], Directory.GetDirectories(online).Select(Path.GetFileName).Where(n => !n!.StartsWith('.')));
+        Assert.Equal(before, Snapshot(Path.Combine(online, Old)));
+        Assert.True(Directory.Exists(Path.Combine(online, Old, OnlinePatcher.ReplacedMarker)));
+    }
+
+    // A save with an update undone (a write after it fails): the old disc back as it was, no marker left in it.
+    [Fact]
+    public async Task An_undone_update_puts_the_old_disc_back_as_it_was()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        var before = Snapshot(Path.Combine(online, Old));
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
+        var load = CardEditSession.Load(s.Card, 20261211);
+        load.PendingOnlineDiscs.Add(d);
+        var fs = new CardFs(s.Card) { FailWrite = "/aether/FAVS.TXT.NEW" };
+        Assert.ThrowsAny<IOException>(() => CardEditSession.Apply(fs, load, 20261211, null, CancellationToken.None, onlineGames: s.List));
+        Assert.Equal([Old], Directory.GetDirectories(online).Select(Path.GetFileName));
+        Assert.Equal(before, Snapshot(Path.Combine(online, Old)));
+    }
+
+    // An update copies the old folder's own files, never a renamed disc's set-aside .cue (.cue.bak) or a new .cue not moved in (.cue.tmp).
+    [Fact]
+    public async Task An_update_leaves_a_cue_bak_and_a_cue_tmp_behind()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        File.WriteAllText(Path.Combine(online, Old, "SBBOMB.cue.bak"), "FILE \"SBBOMB (Track 01).bin\" BINARY\r\n");
+        File.WriteAllText(Path.Combine(online, Old, New + ".cue.tmp"), "FILE \"x.bin\" BINARY\r\n");
+        File.WriteAllBytes(Path.Combine(online, Old, "BOX.TGA"), TempCard.DataBytes(5, 64));
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
+        OnlinePatcher.WriteDisc(new CardFs(s.Card), d, []);
+        Assert.Equal(["BOX.TGA", New + " (Track 01).bin", New + ".cue"],
+                     Directory.GetFiles(Path.Combine(online, New)).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToList());
     }
 
     // A power cut between "old -> .replaced-X" and ".making-X -> X" leaves the old disc only in .replaced-X: the next write
