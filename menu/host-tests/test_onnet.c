@@ -78,6 +78,14 @@ static uint32_t s_a5_at;                                       /* the frame the 
 static int s_mg_total, s_mg_n, s_mg_bad;                       /* MY_GAMES as it came: the total, the games */
 static uint32_t s_mg_id[64];
 static char s_mg_title[64][25];
+/* the lobby's rows (s_nrows > 0), paged 5 at a time as sbhelper.py pages them. A roster client (SB_CAP_ROSTER in its
+ * HELLO and our WELCOME) gets the gen after the trailer and a ping per row; its POLL holding s_rgen gets no rows */
+static int s_nrows, s_roster_client, s_last_rows, s_load_page1;    /* s_load_page1: a POLL past page 0 gets a LOAD */
+static uint8_t s_rgen = 1, s_rgen_after_p0;                        /* the gen moves to s_rgen_after_p0 after page 0 */
+static uint16_t s_rping[16];
+static char s_rname[16][13];
+static uint8_t s_poll_b[512][3];
+static int s_poll_n[512];
 
 static void reply(uint8_t type, uint8_t seq, const uint8_t *body, int n)
 {
@@ -110,6 +118,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     switch (type) {
     case SB_T_HELLO:
         memcpy(s_hello, b, (size_t)n); s_hello_n = n;
+        s_roster_client = n >= 5 && ((uint32_t)b[1] << 24 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 8 | b[4])
+                                    & s_caps & SB_CAP_ROSTER;
         r[k++] = SB_VERSION;
         r[k++] = (uint8_t)(s_caps >> 24); r[k++] = (uint8_t)(s_caps >> 16); r[k++] = (uint8_t)(s_caps >> 8);
         r[k++] = (uint8_t)s_caps;
@@ -123,7 +133,10 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_POLL:
         s_touched = n >= 2 ? b[1] : 0xFFu;
+        s_poll_n[s_polls < 512 ? s_polls : 511] = n;
+        memcpy(s_poll_b[s_polls < 512 ? s_polls : 511], b, (size_t)(n < 3 ? n : 3));
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
+        if (s_load_page1 && b[0]) { s_load_page1 = 0; s_load = 1; }
         if (s_load) {                                      /* a LOAD instead of the STATE */
             r[0] = (uint8_t)(s_load_game >> 24); r[1] = (uint8_t)(s_load_game >> 16);
             r[2] = (uint8_t)(s_load_game >> 8); r[3] = (uint8_t)s_load_game; r[4] = s_load_why; k = 5;
@@ -131,6 +144,25 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             k += lenstr(r + k, "RUDGER");
             if (!s_load_sticky) s_load = 0;
             reply(SB_T_LOAD, seq, r, k);
+            break;
+        }
+        if (s_nrows) {
+            int i, start = b[0], rows = s_nrows - start < 5 ? s_nrows - start : 5;
+            if (s_roster_client && !start && n >= 3 && b[2] && b[2] == s_rgen) rows = 0;
+            r[0] = 0; r[1] = (uint8_t)rows; k = 2;
+            for (i = 0; i < rows; i++, k += 20) {
+                r[k] = (uint8_t)(10 + start + i); r[k + 1] = SB_W_MENU;
+                memcpy(r + k + 8, s_rname[start + i], strlen(s_rname[start + i]));
+            }
+            r[k++] = (uint8_t)s_nrows; r[k++] = (uint8_t)(rows ? start : 0); r[k++] = SB_LB_IN; r[k++] = 0;
+            k += 6;
+            r[k++] = s_rooms_gen; r[k++] = s_room_gen; r[k++] = 0xFF;
+            if (s_roster_client) r[k++] = s_rgen;
+            else r[k++] = (uint8_t)rows;
+            for (i = 0; i < rows; i++) { r[k++] = (uint8_t)(s_rping[start + i] >> 8); r[k++] = (uint8_t)s_rping[start + i]; }
+            s_last_rows = rows;
+            if (!start && s_rgen_after_p0) { s_rgen = s_rgen_after_p0; s_rgen_after_p0 = 0; }
+            reply(SB_T_STATE, seq, r, k);
             break;
         }
         r[0] = 0; r[1] = 0;                                /* flags, rows */
@@ -246,6 +278,7 @@ static void reset(const char *name)
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
+    s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
@@ -259,12 +292,12 @@ static void go_online(void)
 
 static void connect(void)
 {
-    static const uint8_t hello[] = { SB_VERSION, 0, 0, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
+    static const uint8_t hello[] = { SB_VERSION, 0, 0x08, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
     reset("GARY");
     go_online();
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1);
-    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x435F (PINGS), AETHER */
+    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x8435F (PINGS, ROSTER), AETHER */
     CHECK_INT(s_name_n, 5); CHECK(!memcmp(s_name, "\x04GARY", 5));
     CHECK_INT(om_glue_players(&g), 4);                            /* the 3 others in STATE, and us */
     {   /* a POLL at least every 2 s (120 frames at 60 Hz) */
@@ -1442,7 +1475,7 @@ static void load_outside_room(void)
 }
 
 /* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
- * fields in SGL's bit order. Without it: caps 0x435F, and the first failure ends the connect */
+ * fields in SGL's bit order. Without it: caps 0x8435F, and the first failure ends the connect */
 static void debug_mode(void)
 {
     int k;
@@ -1567,6 +1600,120 @@ static void lost_call_room_held(void)
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
 }
 
+/* --- the lobby roster gen (SB_CAP_ROSTER, switchboard 02e3bc9) --------------------------------------------- */
+static const uint16_t k_steps[8] = { 50, 120, 250, 500, 1000, 2000, 65534, 50 };
+
+static void rows_set(int n, uint8_t gen)
+{
+    int i;
+    s_nrows = n; s_rgen = gen;
+    for (i = 0; i < n; i++) { snprintf(s_rname[i], sizeof s_rname[i], "P%02d", i); s_rping[i] = k_steps[i % 8]; }
+}
+
+/* om_glue lists every row with the helper's name and ping */
+static int rows_shown(int n)
+{
+    om_glue_row r;
+    int i, ok = om_glue_players(&g) == n + 1;
+    for (i = 0; i < n; i++)
+        ok = ok && om_glue_peer(&g, u.me, 0, i + 1, &r) && !strcmp(r.name, s_rname[i]) && r.ping == s_rping[i];
+    return ok;
+}
+
+/* frames until POLL number `from` has come; returns it */
+static int next_poll(int from)
+{
+    int k;
+    for (k = 0; k < 300 && s_polls <= from; k++) frames(1);
+    return from;
+}
+
+static void roster_held(void)
+{
+    int p;
+    reset("GARY"); rows_set(3, 7);                                 /* (a) a roster helper, one page */
+    go_online();
+    CHECK_INT(s_poll_n[0], 3);
+    CHECK_INT(s_poll_b[0][0], 0); CHECK_INT(s_poll_b[0][2], 0);   /* the first POLL holds no gen */
+    CHECK_INT(s_last_rows, 3); CHECK(rows_shown(3));               /* stepped pings, read without a count */
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_n[p], 3); CHECK_INT(s_poll_b[p][0], 0); CHECK_INT(s_poll_b[p][2], 7);
+    CHECK_INT(s_last_rows, 0);                                     /* the gen stood: no rows, start 0 */
+    CHECK(rows_shown(3)); CHECK_INT(om_glue_players(&g), 4);
+    CHECK(s_poll_at[p] - s_poll_at[p - 1] >= OM_GLUE_POLL);
+    snprintf(s_rname[1], sizeof s_rname[1], "MAYU"); s_rping[1] = 2000; s_rgen = 8;   /* a change: read in full */
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][2], 7); CHECK_INT(s_last_rows, 3); CHECK(rows_shown(3));
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][2], 8); CHECK_INT(s_last_rows, 0);
+    u.act.kind = OM_LA_DISCONNECT; frames(1);                      /* (c) a new call: its first POLL offers 0 */
+    CHECK_INT(g.state.roster_gen, 8);                              /* still held in the state, from the old call */
+    om_onui_init(&u, "GARY");
+    p = s_polls;
+    go_online();
+    CHECK(s_polls > p); CHECK_INT(s_poll_n[p], 3); CHECK_INT(s_poll_b[p][2], 0);
+    CHECK_INT(s_last_rows, 3); CHECK(rows_shown(3));
+}
+
+static void roster_old_helper(void)
+{
+    int p;
+    reset("GARY"); rows_set(4, 7);                                 /* (b) a helper without the cap: the old exchange */
+    s_caps = (SB_CAPS & ~SB_CAP_ROSTER) | SB_CAP_MENU | SB_CAP_ROOMS;
+    go_online();
+    CHECK((s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4]) & SB_CAP_ROSTER);   /* we still say it */
+    CHECK_INT(s_poll_n[0], 2); CHECK_INT(s_last_rows, 4);
+    CHECK(rows_shown(4));                                          /* pings after their count */
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_n[p], 2); CHECK_INT(s_last_rows, 4); CHECK(rows_shown(4));
+}
+
+static void roster_pages(void)
+{
+    int p;
+    reset("GARY"); rows_set(8, 3); s_rgen_after_p0 = 4;            /* (d) the gen moved between the pass's pages */
+    go_online();
+    CHECK_INT(s_polls, 2); CHECK_INT(s_poll_b[1][0], 5); CHECK_INT(s_poll_n[1], 3);
+    CHECK_INT(s_poll_b[1][2], 0);                                  /* later pages offer no gen */
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][0], 0); CHECK_INT(s_poll_b[p][2], 0);   /* the pass saw 3 then 4: none held */
+    frames(2);
+    CHECK_INT(s_polls, p + 2); CHECK_INT(s_last_rows, 3); CHECK(rows_shown(8));
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][2], 4); CHECK_INT(s_last_rows, 0);       /* a pass of 4 on both pages: held */
+    frames(2);
+    CHECK_INT(s_polls, p + 1);                                     /* one POLL for the whole lobby */
+    {   /* sbc_poll itself: a held gen is offered on page 0 only */
+        sb_start_t st;
+        sb_load_t ld;
+        uint8_t nx;
+        p = s_polls;
+        CHECK_INT(sbc_poll_menu(&g.state, &st, &ld, 5, false, &nx), 1);
+        CHECK_INT(s_poll_n[p], 3); CHECK_INT(s_poll_b[p][0], 5); CHECK_INT(s_poll_b[p][2], 0);
+        CHECK_INT(g.state.roster_gen, 4);
+    }
+    snprintf(s_rname[6], sizeof s_rname[6], "RT12"); s_rgen = 5;   /* (e) a change; page 1's POLL gets a LOAD */
+    s_load_page1 = 1;
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][2], 4); CHECK_INT(s_last_rows, 5);       /* page 0 read, page 1 not */
+    frames(2);
+    CHECK_INT(s_polls, p + 2); CHECK_INT(g.state.roster_gen, 0);
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][0], 0); CHECK_INT(s_poll_b[p][2], 0);   /* the half pass held nothing: read in full */
+    frames(2);
+    CHECK_INT(s_polls, p + 2); CHECK_INT(s_last_rows, 3); CHECK(rows_shown(8));
+    p = next_poll(s_polls);
+    CHECK_INT(s_poll_b[p][2], 5); CHECK_INT(s_last_rows, 0);
+}
+
+static void roster_five_rows(void)
+{
+    reset("GARY"); rows_set(5, 1);                                 /* (f) gen 1, a full page: five pings, 126 bytes */
+    go_online();
+    CHECK_INT(s_last_rows, 5); CHECK(rows_shown(5));
+    CHECK_INT(g.state.peer[4].ping, 1000);
+}
+
 int main(void)
 {
     at_waits();
@@ -1608,5 +1755,9 @@ int main(void)
     lost_call_in_room_then_load();
     helper_restart_call_kept_room_gone();
     lost_call_room_held();
+    roster_held();
+    roster_old_helper();
+    roster_pages();
+    roster_five_rows();
     return th_done("test_onnet");
 }
