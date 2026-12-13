@@ -683,7 +683,7 @@ public static class CardEditSession
                     token.ThrowIfCancellationRequested();
                     var written = new List<string>();
                     undo.Add(() => Online.OnlinePatcher.Unwrite(written));
-                    if (Online.OnlinePatcher.WriteDisc(fs, d, written, token) is string aside)
+                    if (Online.OnlinePatcher.WriteDisc(fs, d, written, token, n => { report.Steps.Add($"NOTE: {n}"); progress?.Invoke($"NOTE: {n}"); }) is string aside)
                     {   // an update: the old disc comes back if the save is undone, and goes once the save is done
                         string old = fs.Host("/" + d.Replaces);
                         undo.Add(() => { Online.OnlinePatcher.Unwrite(written); try { Online.OnlinePatcher.PutBack(aside, old); } catch (IOException) { } });

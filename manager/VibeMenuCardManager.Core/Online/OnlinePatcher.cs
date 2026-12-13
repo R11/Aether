@@ -318,7 +318,8 @@ public static partial class OnlinePatcher
 
     /// <summary>Writes a prepared disc into its new folder on the card (never over an existing one); `written` gets each
     /// file and the folder as they are made, for the caller's undo.</summary>
-    public static string? WriteDisc(Saves.CardFs fs, PendingOnlineDisc d, List<string> written, CancellationToken token = default)
+    public static string? WriteDisc(Saves.CardFs fs, PendingOnlineDisc d, List<string> written, CancellationToken token = default,
+                                   Action<string>? note = null)
     {
         string folder = "/" + d.To;
         bool Replaced(string cardFolder) => d.Replaces != null && string.Equals(cardFolder.Trim('/'), d.Replaces.Trim('/'), StringComparison.OrdinalIgnoreCase);
@@ -330,14 +331,22 @@ public static partial class OnlinePatcher
         // ONLINE.MAN and the duplicate check skip hidden folders), and the next make of the game clears the leftover
         string final = fs.Host(folder);
         string parent = Path.GetDirectoryName(final)!, making = Path.Combine(parent, MakingPrefix + Path.GetFileName(final));
-        // an update's old disc left aside: dropped when its folder, or the new folder its marker names, is there (the
-        // save it belonged to finished, was undone with the new disc in place, or was cut after the new disc took its
-        // name), else put back (a power cut between the two moves)
+        // an update's old disc left aside: dropped only when the folder that holds the game instead (its own name back in
+        // place, else the new folder its marker names) holds a complete disc of the same game (CompleteDiscOf); its own
+        // name taken by anything else: left where it is and reported (never deleted, never moved over); else put back
+        // (a power cut between the two moves, or a marked new folder that is not the game's whole disc)
         foreach (var left in Directory.Exists(parent) ? Directory.EnumerateDirectories(parent, ReplacedPrefix + "*").ToList() : [])
             try
             {
                 string home = Path.Combine(parent, Path.GetFileName(left)[ReplacedPrefix.Length..]);
-                if (Directory.Exists(home) || (MarkedNew(left) is string n && Directory.Exists(Path.Combine(parent, n))))
+                string? product = DiscProduct(left);
+                if (Directory.Exists(home))
+                {
+                    if (CompleteDiscOf(home, product)) Directory.Delete(left, recursive: true);
+                    else note?.Invoke($"{Path.GetFileName(left)} kept: {Path.GetFileName(home)} is on the card but is not its complete disc " +
+                                      "(remove one of them by hand)");
+                }
+                else if (MarkedNew(left) is string n && CompleteDiscOf(Path.Combine(parent, n), product))
                     Directory.Delete(left, recursive: true);
                 else PutBack(left, home);
             }
@@ -439,6 +448,45 @@ public static partial class OnlinePatcher
         if (!File.Exists(m)) return null;
         string n = File.ReadAllText(m, Encoding.UTF8).Trim();
         return n.Length == 0 || n is "." or ".." || n.IndexOfAny(['/', '\\', ':']) >= 0 ? null : n;
+    }
+
+    /// <summary>The single .cue in `dir` (null: none, or more than one).</summary>
+    static string? OnlyCue(string dir)
+    {
+        if (!Directory.Exists(dir)) return null;
+        var cues = Directory.GetFiles(dir).Where(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)).ToList();
+        return cues.Count == 1 ? cues[0] : null;
+    }
+
+    /// <summary>The product number in the IP of the Track 01 of `dir`'s single .cue (null: unreadable).</summary>
+    static string? DiscProduct(string dir)
+    {
+        try
+        {
+            return OnlyCue(dir) is string cue && Disc.SystemIdReader.ReadImage(cue)?.Product is { Length: > 0 } p ? p : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>`dir` holds a complete disc of the game whose product number is `product`: exactly one .cue, which reads;
+    /// every file it names there and not empty (a BINARY one a whole number of 2352-byte sectors); its Track 01's
+    /// product number `product`. False in any doubt (a null product included).</summary>
+    static bool CompleteDiscOf(string dir, string? product)
+    {
+        if (product == null || OnlyCue(dir) is not string cue || SourceImage.Open(cue) is not { } img) return false;
+        try
+        {
+            foreach (var f in Disc.SystemIdReader.CueFiles(File.ReadAllText(cue, Encoding.Latin1)))
+                if (!File.Exists(Path.Combine(dir, f)) || new FileInfo(Path.Combine(dir, f)).Length == 0) return false;
+            foreach (var t in img.Tracks)
+            {
+                long size = new FileInfo(t.File).Length;
+                if (t.Length <= 0 || size <= 0) return false;
+                if (t.FileType.Equals("BINARY", StringComparison.OrdinalIgnoreCase) && !t.Iso && size % 2352 != 0) return false;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        return string.Equals(DiscProduct(dir), product, StringComparison.Ordinal);
     }
 
     /// <summary>An update's old disc moved back from its ".replaced-" folder to `home`, its marker removed.</summary>
