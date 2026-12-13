@@ -74,7 +74,7 @@ public class SwitchboardManifestTests
         // the pin's file is schema 2: both fronts' md5s for every disc, all built at its commit (SBDAY and SBDEC too)
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("8d6a1c2", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.Equal("128973a", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x =>
         {
             Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!);
