@@ -1,6 +1,6 @@
 # manager/golden/sources.txt -- SHA-256 (LF line endings) of the console import's sources at the pin.
 # Written by run_golden.sh; checked by SaveImporterGoldenTests against the working tree.
-pinned 1d297c3
+pinned 5e3abf2
 cb48eacaedca18fede9f8e1e7034578363eff92018bc5f0f96572d0c6b0572ce menu/launcher/pgsbak.c
 a5f129d13337c014e1b2bcd22bd178d4bd81b688e09efe9315955954d7ad0cd4 menu/launcher/pgsbak.h
 b52a9647a86a214676b81f6aecbee6d328c6da9170895739c8e9e5e03973a340 menu/launcher/pgsrun.c
