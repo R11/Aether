@@ -455,9 +455,10 @@ public static class CardEditSession
         if (load.BucketMoves.Count > 0)
             o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.XbandFolder}, Aether Online): " +
                   "files are MOVED on the card, not copied, nothing is deleted, your saves stay where they are; a PC backup of your saves and settings is taken first");
-        if (load.OnlineRenames.Count > 0)
-            o.Add($"rename {load.OnlineRenames.Count} Aether Online game(s) to their names ({string.Join(", ", load.OnlineRenames.Take(5).Select(r => "/" + r.OldFolder + " -> /" + r.NewFolder))}" +
-                  (load.OnlineRenames.Count > 5 ? ", ..." : "") + "): files are MOVED on the card, not copied, nothing is deleted (the old .cue is kept as .cue.bak), " +
+        var renames = OnlineRenamesToRun(load);
+        if (renames.Count > 0)
+            o.Add($"rename {renames.Count} Aether Online game(s) to their names ({string.Join(", ", renames.Take(5).Select(r => "/" + r.OldFolder + " -> /" + r.NewFolder))}" +
+                  (renames.Count > 5 ? ", ..." : "") + "): files are MOVED on the card, not copied, nothing is deleted (the old .cue is kept as .cue.bak), " +
                   "each file's size and md5 checked after the move, your saves stay where they are; a PC backup of your saves and settings is taken first");
         if (load.PendingAdds.Count > 0)
             o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
@@ -538,14 +539,20 @@ public static class CardEditSession
             var taken = new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase);
             o.Add(OnlineBuckets.Plan(root, load.BucketMoves, taken));
         }
-        if (load.OnlineRenames.Count > 0)
-            o.Add(Online.OnlineRename.Moves(root, load.OnlineRenames,
+        if (OnlineRenamesToRun(load) is { Count: > 0 } renames)
+            o.Add(Online.OnlineRename.Moves(root, renames,
                                            new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase)));
         return o;
     }
 
     /// <summary>True when this save moves anything on the card (a disc-set organize or the online buckets).</summary>
-    public static bool Moves(CardLoad load) => load.DiscSets.Any(s => s.Organize && !s.Split) || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0;
+    public static bool Moves(CardLoad load) => load.DiscSets.Any(s => s.Organize && !s.Split) || load.BucketMoves.Count > 0 || OnlineRenamesToRun(load).Count > 0;
+
+    /// <summary>The staged online renames Save changes runs: a game with an update staged too is left to the update,
+    /// which writes its disc under its name itself (its old folder set aside, BOX.TGA kept).</summary>
+    public static List<Online.OnlineRenameItem> OnlineRenamesToRun(CardLoad load) =>
+        [.. load.OnlineRenames.Where(r => !load.PendingOnlineDiscs.Any(d => d.Replaces != null &&
+                                          string.Equals(d.Replaces.Trim('/'), r.OldFolder, StringComparison.OrdinalIgnoreCase)))];
 
     /// <param name="meter">detailed progress: the moves, the covers and settings, the rebuild. Every step can be
     /// cancelled: a cancel undoes whatever this save had written.</param>
