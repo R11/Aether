@@ -359,6 +359,18 @@ public static partial class OnlinePatcher
             string cue = Path.Combine(making, Path.GetFileName(d.To) + ".cue");
             mine.Add(cue);
             File.WriteAllText(cue, d.Cue, Encoding.Latin1);
+            // an update: the old folder's BOX.TGA and any other file that is not its disc come along, copied (the old
+            // folder itself is only set aside below, as it was)
+            if (d.Replaces != null && Directory.Exists(fs.Host("/" + d.Replaces)))
+                foreach (var f in NotDisc(fs.Host("/" + d.Replaces)))
+                {
+                    token.ThrowIfCancellationRequested();
+                    string to = Path.Combine(making, Path.GetFileName(f));
+                    if (File.Exists(to)) continue;                  // the new disc's own file of that name stays
+                    fs.Verify();
+                    mine.Add(to);
+                    File.Copy(f, to);
+                }
             // verified before anything on the card changes: the written Track 01 is the feed's (its md5), read back
             if (d.Game.TargetMd5 is string want)
             {
@@ -385,6 +397,21 @@ public static partial class OnlinePatcher
         }
         written.AddRange(mine.Select(p => p == making ? final : Path.Combine(final, Path.GetFileName(p))));
         return aside;
+    }
+
+    /// <summary>The files in a disc's folder that are not its disc (BOX.TGA, notes, ...): every file but its .cue files
+    /// and the files they name.</summary>
+    static List<string> NotDisc(string dir)
+    {
+        var disc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = Directory.GetFiles(dir);
+        foreach (var cue in files.Where(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
+        {
+            disc.Add(Path.GetFileName(cue));
+            foreach (var l in File.ReadAllText(cue, Encoding.Latin1).Split('\n'))
+                if (FileLine().Match(l.TrimEnd('\r')) is { Success: true } m) disc.Add(Path.GetFileName(m.Groups[2].Value));
+        }
+        return [.. files.Where(f => !disc.Contains(Path.GetFileName(f)))];
     }
 
     /// <summary>The hidden folder an update keeps the old disc in until the save is done (".replaced-&lt;folder&gt;").</summary>
@@ -421,8 +448,9 @@ public static partial class OnlinePatcher
     }
 
     /// <summary>The names of the card's AetherOnlineGames folders (hidden ones, ".making-", ".replaced-", backups, left
-    /// out), case-insensitive as FAT is: what a new disc's name must not take (OnlineNames.Unique).</summary>
-    public static ISet<string> CardNames(string root)
+    /// out), case-insensitive as FAT is: what a new disc's name must not take (OnlineNames.Unique). `except`: an update's
+    /// old folder ("AetherOnlineGames/&lt;folder&gt;"), which the new disc may take (it is set aside first).</summary>
+    public static ISet<string> CardNames(string root, string? except = null)
     {
         var o = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string online = Path.Combine(root, Card.OnlineIndex.Folder);
@@ -433,6 +461,7 @@ public static partial class OnlinePatcher
                     if (Path.GetFileName(d) is { Length: > 0 } n && n[0] != '.') o.Add(n);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (except != null) o.Remove(except.TrimEnd('/')[(except.TrimEnd('/').LastIndexOf('/') + 1)..]);
         return o;
     }
 

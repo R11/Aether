@@ -31,15 +31,15 @@ public class OnlineUpdateTests
     /// feed's newer patch (version v0.2) for it.</summary>
     sealed record Setup(string Card, string Cue, byte[] Target, OnlineGames List, VibeMenuCardManager.Tests.Update.FakeHttp Http);
 
-    static Setup Make(TempCard card, TempCard pc, string version = "v0.2", bool manifest = true)
+    static Setup Make(TempCard card, TempCard pc, string version = "v0.2", bool manifest = true, string oldName = Old)
     {
         Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261211));
-        string oldDir = Path.Combine(card.Dir, "AetherOnlineGames", Old);
-        OnlineDiscFixture.Make(oldDir, Old, 0x20EB4DDD, "SATURN BOMBERMAN");
+        string oldDir = Path.Combine(card.Dir, "AetherOnlineGames", oldName);
+        OnlineDiscFixture.Make(oldDir, oldName, 0x20EB4DDD, "SATURN BOMBERMAN");
         string oldT1 = Directory.GetFiles(oldDir, "*(Track 01).bin").Single();
         if (manifest) File.WriteAllText(Path.Combine(card.Dir, "aether", OnlineManifest.Name),
-            $$"""{"format":1,"discs":[{"disc":"SBBOMB","match_id":"20EB4DDD","track01":"AetherOnlineGames/{{Old}}/{{Path.GetFileName(oldT1)}}","track01_md5":"{{Md5(File.ReadAllBytes(oldT1))}}"}]}""");
+            $$"""{"format":1,"discs":[{"disc":"SBBOMB","match_id":"20EB4DDD","track01":"AetherOnlineGames/{{oldName}}/{{Path.GetFileName(oldT1)}}","track01_md5":"{{Md5(File.ReadAllBytes(oldT1))}}"}]}""");
         var raw = new byte[2352 * 40];
         for (int s = 0; s < 40; s++) Mode1Sector.Build(s, new byte[2048].Select((_, i) => (byte)(i + s)).ToArray(), raw.AsSpan(s * 2352, 2352));
         string dir = Path.Combine(pc.Dir, "Saturn Bomberman (USA) (1S)");
@@ -115,6 +115,98 @@ public class OnlineUpdateTests
         Assert.Equal(before, Directory.GetFiles(aside!).Select(File.ReadAllBytes).ToList());               // until the save is done
         Directory.Delete(aside!, true);
         Assert.Equal([New], Directory.GetDirectories(online).Select(Path.GetFileName));
+    }
+
+    /// <summary>Every file on the card: its path from the card's root ('/'), its md5.</summary>
+    static Dictionary<string, string> Snapshot(string root) =>
+        Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                 .ToDictionary(f => Path.GetRelativePath(root, f).Replace('\\', '/'), f => Md5(File.ReadAllBytes(f)), StringComparer.Ordinal);
+
+    // Display names (2026-12-13): an update writes the disc under the game's name; the old folder goes aside as before
+    // (.replaced-, dropped once the save is done); its BOX.TGA and any other file that is not the disc come along, copied;
+    // nothing else on the card changes.
+    [Fact]
+    public async Task An_update_writes_the_disc_under_the_games_name_with_the_old_folders_BOX_TGA_and_nothing_else_changes()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        byte[] box = TempCard.DataBytes(7, 4096), notes = Encoding.ASCII.GetBytes("my notes");
+        File.WriteAllBytes(Path.Combine(online, Old, "BOX.TGA"), box);
+        File.WriteAllBytes(Path.Combine(online, Old, "notes.txt"), notes);
+        OnlineDiscFixture.Make(Path.Combine(online, "Other Game"), "Other Game", 0x0BADF00D, "OTHER");      // another game: untouched
+        var before = Snapshot(s.Card);
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
+        Assert.Equal("AetherOnlineGames/" + New, d.To);
+        var written = new List<string>();
+        string aside = OnlinePatcher.WriteDisc(new CardFs(s.Card), d, written)!;
+        // the new disc under the name, Track 01 the feed's, BOX.TGA and the other file copied (the old disc's own files not)
+        string dir = Path.Combine(online, New);
+        Assert.Equal(["BOX.TGA", New + " (Track 01).bin", New + ".cue", "notes.txt"],
+                     Directory.GetFiles(dir).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(dir, New + " (Track 01).bin")));
+        Assert.Equal(box, File.ReadAllBytes(Path.Combine(dir, "BOX.TGA")));
+        Assert.Equal(notes, File.ReadAllBytes(Path.Combine(dir, "notes.txt")));
+        Assert.Contains(Path.Combine(dir, "BOX.TGA"), written);                               // the save's undo removes the copy
+        // the card: the old folder as it was (set aside), the new one added, nothing else changed
+        var after = Snapshot(s.Card).Where(kv => !kv.Key.StartsWith("AetherOnlineGames/" + New + "/", StringComparison.Ordinal))
+                                    .ToDictionary(kv => kv.Key.Replace("AetherOnlineGames/" + OnlinePatcher.ReplacedPrefix + Old + "/", "AetherOnlineGames/" + Old + "/"), kv => kv.Value);
+        Assert.Equal(before.OrderBy(kv => kv.Key, StringComparer.Ordinal), after.OrderBy(kv => kv.Key, StringComparer.Ordinal));
+        Assert.Equal(OnlinePatcher.ReplacedPrefix + Old, Path.GetFileName(aside));
+    }
+
+    // A disc already under its name (renamed before, or a second update) is replaced in its own folder, not beside it as "(2)".
+    [Fact]
+    public async Task An_update_of_a_disc_already_under_its_name_stays_in_its_folder()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc, oldName: New);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        File.WriteAllBytes(Path.Combine(online, New, "BOX.TGA"), TempCard.DataBytes(9, 512));
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + New)) with { Replaces = "AetherOnlineGames/" + New };
+        Assert.Equal("AetherOnlineGames/" + New, d.To);                                       // RED before: "... (2)"
+        string aside = OnlinePatcher.WriteDisc(new CardFs(s.Card), d, [])!;
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));
+        Assert.Equal(TempCard.DataBytes(9, 512), File.ReadAllBytes(Path.Combine(online, New, "BOX.TGA")));   // kept (was lost before)
+        Assert.Equal(OnlinePatcher.ReplacedPrefix + New, Path.GetFileName(aside));
+        Assert.Equal([New], Directory.GetDirectories(online).Select(Path.GetFileName).Where(n => !n!.StartsWith('.')));
+    }
+
+    [Fact]
+    public async Task One_click_update_of_a_disc_already_under_its_name_stages_it_in_its_own_folder()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        using var backups = new TempCard();
+        using var settings = new TempCard();
+        var s = Make(card, pc, oldName: New);
+        CardBackup.RootOverrideForTests = backups.Dir;
+        UiSettings.PathOverrideForTests = Path.Combine(settings.Dir, "ui-settings.json");
+        try
+        {
+            var (to, replaces) = await HeadlessApp.Run(async () =>
+            {
+                var w = Win(s, work);
+                w.Show();
+                w.OpenCard(s.Card);
+                w.RememberImage(s.List.Games[0], s.Cue);
+                w.MakeOnlinePrompt = async (_, m) => { m.SelectGame("SATURN BOMBERMAN"); await m.UpdateNow(); };
+                await w.MakeOnlineDiscs();
+                var staged = w.Load!.PendingOnlineDiscs.Single();
+                return (staged.To, staged.Replaces);
+            });
+            Assert.Equal(("AetherOnlineGames/" + New, "AetherOnlineGames/" + New), (to, replaces));   // RED before: "... (2)"
+        }
+        finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
     }
 
     // A power cut between "old -> .replaced-X" and ".making-X -> X" leaves the old disc only in .replaced-X: the next write

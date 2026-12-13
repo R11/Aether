@@ -315,8 +315,9 @@ public sealed partial class MainWindow
             return (false, $"This game is already on the card in /{other}: nothing was made (remove it first to make it again).");
         if (load.PendingOnlineDiscs.FirstOrDefault(d => d.Game.MatchId == found.Game.MatchId) is { } same)
             return (false, $"/{same.To} is staged already: click Save changes to write it.");
-        // the disc's folder: the game's name (OnlineNames), unique among the card's folders and the discs staged already
-        var taken = Core.Online.OnlinePatcher.CardNames(load.Root);
+        // the disc's folder: the game's name (OnlineNames), unique among the card's folders and the discs staged already;
+        // an update's old folder is set aside at Save, its BOX.TGA and other non-disc files copied into the new one
+        var taken = Core.Online.OnlinePatcher.CardNames(load.Root, update?.Folder);     // an update may take its old folder's name
         foreach (var p in load.PendingOnlineDiscs) taken.Add(Path.GetFileName(p.To));
         Core.Online.PendingOnlineDisc disc;
         try
