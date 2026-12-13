@@ -42,7 +42,7 @@ public class AetherFeedLoadTests
     static readonly byte[] Bp = Patch(Src, Tgt);
 
     static string Feed(string sha) => $$"""
-        {"format":1,"games":[{"disc":"SBWH4","title":"WINTER HEAT 4P","match_id":"5AD43FB7","seats":4,"min_players":2,
+        {"format":1,"games":[{"disc":"SBWH4","title":"WINTER HEAT 4P","display_name":"Winter Heat (Aether)","match_id":"5AD43FB7","seats":4,"min_players":2,
           "players_per_saturn":1,"aether_ready":true,"aether_compat":1,
           "source":{"release":"Winter Heat (USA)","product":"MK-81129","region":"U","tracks":[{"track":1,"md5":"{{Hex(MD5.HashData(Src))}}","size":{{Src.Length}}},
                                                             {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":2352}]},
@@ -76,6 +76,7 @@ public class AetherFeedLoadTests
         Assert.Equal(("MK-81129", "U"), (b.Product, b.Region));       // the retail disc's IP.BIN (R11's feed b167b9c): covers and names
         Assert.Equal(Hex(MD5.HashData(Tgt)), g.TargetMd5);
         Assert.Equal(2, g.Tracks!.Count);
+        Assert.Equal("Winter Heat (Aether)", g.DisplayName);     // the feed's display_name rides on the game
         // offline: the kept feed and patch, nothing fetched
         var off = new FakeHttp(_ => throw new HttpRequestException("offline"));
         var kept = await AetherFeed.LoadAsync(new HttpClient(off), t.Dir);

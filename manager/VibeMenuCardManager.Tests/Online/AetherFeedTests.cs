@@ -9,9 +9,9 @@ namespace VibeMenuCardManager.Tests.Online;
 public class AetherFeedTests
 {
     static string Entry(string disc, string id, bool ready = true, int compat = 1, string hardware = "untested", string? bps = null,
-                        string target = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") =>
+                        string target = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", string? title = null, string? displayName = null) =>
         $$"""
-        {"disc":"{{disc}}","title":"GAME {{disc}}","match_id":"{{id}}","seats":4,"min_players":2,"players_per_saturn":1,
+        {"disc":"{{disc}}","title":"{{title ?? "GAME " + disc}}",{{(displayName is null ? "" : "\"display_name\":\"" + displayName + "\",")}}"match_id":"{{id}}","seats":4,"min_players":2,"players_per_saturn":1,
          "aether_ready":{{(ready ? "true" : "false")}},"aether_compat":{{compat}},
          "source":{"release":"Game {{disc}} (USA)","tracks":[{"track":1,"md5":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":2352000},
                                                           {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":23520}]},
@@ -58,6 +58,21 @@ public class AetherFeedTests
         Assert.Contains(f.Notes, n => n.StartsWith("SBA: not ready", StringComparison.Ordinal));
         Assert.Contains(f.Notes, n => n.StartsWith("SBB: needs another Card Manager", StringComparison.Ordinal));
         Assert.Equal(4, f.Notes.Count);
+    }
+
+    [Fact]
+    public void Parses_display_name_and_keeps_it_on_the_game()
+    {   // switchboard main 7a0fee9: every disc carries display_name, "<plain retail title> (Aether)"
+        var json = Feed(Entry("SBGH", "00000007", title: "GUARDIAN HEROES", displayName: "Guardian Heroes (Aether)"));
+        var g = AetherFeed.Parse(json)!.Offered.Single();
+        Assert.Equal("Guardian Heroes (Aether)", g.DisplayName);
+    }
+
+    [Fact]
+    public void Missing_display_name_is_null()
+    {
+        var g = AetherFeed.Parse(Feed(Entry("SBGH", "00000007", title: "GUARDIAN HEROES")))!.Offered.Single();
+        Assert.Null(g.DisplayName);
     }
 
     [Fact]
