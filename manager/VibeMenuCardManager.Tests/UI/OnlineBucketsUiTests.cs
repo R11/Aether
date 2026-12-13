@@ -519,8 +519,7 @@ public class OnlineBucketNamesAndWorkTests
         var (asked, title, text) = await OpenForRenames(root, Path.Combine(app.Dir, "leave.json"), () => false);
         Assert.Equal(1, asked);
         Assert.Equal("Rename 1 online game to its new name?", title);
-        Assert.Equal("Rename 1 online game to its new name?\n\n" +
-                     $"SBGH -> {Gh}\n\n" +
+        Assert.Equal($"SBGH -> {Gh}\n\n" +
                      "Not renamed:\nSBWH: its folder holds more than one .cue\n\n" +
                      "Nothing is renamed until you click Save changes.", text);
     }

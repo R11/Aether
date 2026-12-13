@@ -774,7 +774,7 @@ public sealed partial class MainWindow
         if (renames.Count == 0) return;
         static string Leaf(string p) => p[(p.LastIndexOf('/') + 1)..];
         string q = renames.Count == 1 ? "Rename 1 online game to its new name?" : $"Rename {renames.Count} online games to their new names?";
-        var text = new System.Text.StringBuilder(q).Append("\n\n");
+        var text = new System.Text.StringBuilder();
         text.AppendJoin("\n", renames.Select(i => i.OldFolder == i.NewFolder ? $"{Leaf(i.NewFolder)} (its files)" : $"{Leaf(i.OldFolder)} -> {Leaf(i.NewFolder)}"));
         var skipped = plan.Where(i => i.Skip != null).ToList();
         if (skipped.Count > 0) text.Append("\n\nNot renamed:\n").AppendJoin("\n", skipped.Select(i => $"{Leaf(i.OldFolder)}: {i.Skip}"));
