@@ -309,16 +309,17 @@ static void check_screen(void)
 }
 
 /* B (R11 #20 2026-12-12, TEMPORARY): the back screen per stage -- red from screen() (the CD quiesce), light blue just
- * before the first Satiator command (E000), cyan once armed for LAUNCHER.BIN's load (before the DMA stop), white just
- * before the first SYSRES. Off (OM_IGR_STAGE_COLOURS 0): the one black write, as before. */
+ * before the first Satiator command (E000), green once armed for LAUNCHER.BIN's load (before the DMA stop; it was cyan
+ * 0xFFE0, which looks like the light blue on a TV), white just before the first SYSRES. The values as literals, so a
+ * changed igr.h colour fails here. Off (OM_IGR_STAGE_COLOURS 0): the one black write, as before. */
 enum { P_RETURN, P_NOT_ARMED, P_NO_SATIATOR, P_LOAD_FAIL };
 static void check_colours(int path)
 {
     static const uint16_t seq[4][4] = {
-        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_LOAD },
-        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_SYSRES },
-        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_SYSRES },
-        { OM_IGR_COL_CD, OM_IGR_COL_SAT, OM_IGR_COL_LOAD, OM_IGR_COL_SYSRES },
+        { 0x001F, 0xFF80, 0x0200 },                         /* red, light blue, green */
+        { 0x001F, 0xFF80, 0xFFFF },                         /* red, light blue, white */
+        { 0x001F, 0xFF80, 0xFFFF },
+        { 0x001F, 0xFF80, 0x0200, 0xFFFF },
     };
     int n = path == P_LOAD_FAIL ? 4 : 3, i;
     if (!OM_IGR_STAGE_COLOURS) {
@@ -332,7 +333,7 @@ static void check_colours(int path)
     CHECK_INT(F.col_cmd[0], 0);                             /* red: before the quiesce's first command */
     CHECK_INT(F.col_cmd[1], NQUIET);                        /* light blue: after the quiesce, before E000 */
     CHECK_INT(F.cmd[NQUIET][0], 0xE000);
-    if (path == P_RETURN || path == P_LOAD_FAIL)            /* cyan: before the DMA stop and the open */
+    if (path == P_RETURN || path == P_LOAD_FAIL)            /* green: before the DMA stop and the open */
         CHECK(F.col_ev[2] < F.ev_dma && F.ev_dma);
     for (i = 0; i < n; i++) CHECK_INT(F.col_sysres[i], 0);  /* every paint before the first SYSRES */
     if (path != P_RETURN) CHECK_INT(F.col_cmd[n - 1], F.ncmd);   /* white: after the last command */
@@ -513,7 +514,7 @@ int main(void)
     check_screen();
     CHECK_INT(F.nscu, 0); CHECK_INT(F.vdp1_ptmr, 0);
     check_sysres(0, 0);
-    check_colours(P_NOT_ARMED);                     /* never cyan: nothing to load */
+    check_colours(P_NOT_ARMED);                     /* never green: nothing to load */
     CHECK(frames_to_sysres() <= 5u);                /* nothing waits to a cap: SYSRES within a few frames */
 
     /* the card has no LAUNCHER.BIN: s_open answers FR_NO_FILE; no close, SYSRES */
