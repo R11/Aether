@@ -27,9 +27,10 @@
 #define SB_CAP_DEBUG   0x00010000u    /* helper: it may send PAD (--debug-remote); client: it merges PAD into its pad */
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
+#define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
-#define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_DEBUG)
+#define SB_CAPS (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER | SB_CAP_DEBUG)
 
 enum { SB_T_HELLO = 0x01, SB_T_WELCOME = 0x02, SB_T_BYE = 0x03, SB_T_SET_NAME = 0x10, SB_T_MY_GAME = 0x11,
        SB_T_POLL = 0x12, SB_T_STATE = 0x13, SB_T_TITLE_Q = 0x14, SB_T_TITLE = 0x15, SB_T_GAMES_Q = 0x16,
@@ -39,6 +40,7 @@ enum { SB_T_HELLO = 0x01, SB_T_WELCOME = 0x02, SB_T_BYE = 0x03, SB_T_SET_NAME = 
        SB_T_LOAD = 0x38, SB_T_ROOMS_Q = 0x40, SB_T_ROOMS = 0x41, SB_T_ROOM_Q = 0x42, SB_T_ROOM = 0x43,
        SB_T_ROOM_DO = 0x44, SB_T_SAVE_PUT = 0x45, SB_T_SAVE_Q = 0x46, SB_T_SAVE = 0x47, SB_T_PAD = 0x60,
        SB_T_OK = 0x7E, SB_T_ERROR = 0x7F };
+enum { SB_SAVE_OWN = 2 };   /* SAVE's has: the shared save is this console's (1: another's) */
 
 enum { SB_E_NONE = 0, SB_E_VERSION = 1, SB_E_BAD_NAME = 2, SB_E_NEED_HELLO = 3, SB_E_BAD_BODY = 4,
        SB_E_STORE = 5, SB_E_NO_PEER = 6, SB_E_NO_LINKS = 7, SB_E_FULL = 8, SB_E_OTHER_GAME = 9, SB_E_BUSY = 10,
@@ -83,6 +85,7 @@ typedef struct {
     uint8_t   lobby, partner, want_flags, games_gen;  /* partner: its idx (0: none); want_flags 1: loading here */
     uint32_t  want;                  /* the game we and the partner start next (0: none) */
     sb_peer_t peer[SB_MAX_PEERS];
+    uint8_t   roster_gen, roster_hello, pass_gen;   /* SB_CAP_ROSTER: the rows' gen (0: none), on which HELLO */
 } sb_state_t;
 
 /* START's master byte for a lockstep session: the seed then carries the seats (helper LS_MAGIC). */
@@ -201,10 +204,17 @@ void sbc_reattach_marker(void);
 bool sbc_hello(uint32_t game, const char* title, char name_out[13]);
 /* The same for any client: a menu client adds SB_CAP_LOADS_DISCS. */
 bool sbc_hello_as(uint32_t caps, int tries, uint32_t game, const char* title, char name_out[13]);
+/* sbc_hello_as plus the disc ids after the title: disc[0] the game's files (the payload on), disc[1] all of
+ * XBAND.BIN. Helpers before them ignore the extra bytes. */
+bool sbc_hello_disc(uint32_t caps, int tries, uint32_t game, const char* title, const uint32_t disc[2],
+                    char name_out[13]);
+/* CRC-32 (zlib's) of n bytes, 0 taken as 1: the helper reads 0 as no id. */
+uint32_t sbc_disc_id(const uint8_t* p, uint32_t n);
 bool sbc_set_name(const char* name);
 bool sbc_my_game(uint32_t game, const char* title);
 /* 0: failed; 1: *st holds the helper's STATE (rows from start); 2: *start is a START (answer it with sbc_go).
- * touched: a button was pressed since the last POLL (the helper's idle timer). Returns the next page's start in *next. */
+ * touched: a button was pressed since the last POLL (the helper's idle timer). Returns the next page's start in *next.
+ * *st must be what the last call left (or zeroed): with SB_CAP_ROSTER on both sides, unchanged rows are not resent. */
 int  sbc_poll(sb_state_t* st, sb_start_t* start, uint8_t page, bool touched, uint8_t* next);
 /* As sbc_poll, plus 3: *load holds a LOAD (only a client with SB_CAP_LOADS_DISCS is sent one). */
 int  sbc_poll_menu(sb_state_t* st, sb_start_t* start, sb_load_t* load, uint8_t page, bool touched, uint8_t* next);
@@ -237,8 +247,9 @@ int  sbc_room_do(uint8_t op, uint8_t a, uint32_t b);     /* -1: refused (sbc_err
 int  sbc_room_wait(bool yes);                  /* join (or leave) the wait line: SB_RO_WAIT / SB_RO_UNWAIT */
 /* Our save for this disc, in pieces (n 0: there is none). Helpers with SB_CAP_SAVE. */
 bool sbc_save_put(const uint8_t* save, int n);
-/* The session's shared save into out: its length, or -1 when the session has none (or no answer). */
-int  sbc_save_get(uint8_t* out, int max);
+/* The session's shared save into out: its length, or -1 when the session has none (or no answer); *own: it is this
+ * console's own (we are the lockstep host). */
+int  sbc_save_get(uint8_t* out, int max, bool* own);
 /* PAD's body (seq u8, pad u16 in smpcpad.h's bit order, fields u8), from a control frame or the link test's LT_CTRL:
  * held for that many fields, only while the helper's WELCOME said SB_CAP_DEBUG; a repeated seq is ignored. */
 void sbc_pad_in(const uint8_t* body, int n);
