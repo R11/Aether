@@ -18,3 +18,36 @@ def test_the_kit_builds_with_the_pinned_games_jsons_version_and_commit(tmp_path)
     env = sbdiscs._env(tmp_path, None)
     sb = sbdiscs.manifest()["switchboard"]
     assert (env["LOBBY_VERSION"], env["LT_COMMIT"]) == (sb["version"], sb["commit"]) == ("261214", "1b52444")
+
+
+def test_make_reads_each_disc_where_mkonline_writes_it_with_mkmanifests_own_reader(tmp_path, monkeypatch):
+    """switchboard 1b52444: mkonline.py writes OUT/AetherOnlineGames/<Title> (Aether)/ and mkmanifest.py reads a disc with
+    read() (entry() and its FRONT=aether md5 are gone); a disc is the pin's by its one track01_md5."""
+    import ast
+    import re
+    import subprocess
+    vendored = sbdiscs.VENDORED
+    defs = {n.name for n in ast.parse((vendored / "mkmanifest.py").read_text(encoding="utf-8")).body
+            if isinstance(n, ast.FunctionDef)}
+    card_dir = re.search(r'(?m)^CARD_DIR = "([^"]+)"', (vendored / "mkonline.py").read_text(encoding="utf-8")).group(1)
+    work = tmp_path / "work"
+    (work / "switchboard" / "build").mkdir(parents=True)
+    (work / "switchboard" / "build" / "switchboard.bin").write_bytes(b"x")
+    monkeypatch.setattr(sbdiscs, "copy_tree", lambda w: w / "switchboard")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "made", None))
+    want = sbdiscs.entry_of("SBGH")
+    calls, md5s = [], [want["track01_md5"]]
+
+    def py(sb, code, *args):
+        calls.append((code, args))
+        return json.dumps({k: want[k] for k in ("disc", "match_id", "method", "disc_title")} | {"track01_md5": md5s[0]})
+    monkeypatch.setattr(sbdiscs, "_py", py)
+    made = sbdiscs.make([("SBGH", tmp_path / "gh.cue")], tmp_path / "out", work=work)
+    assert [d["track01_md5"] for d in made] == [want["track01_md5"]] and "front" not in made[0]
+    code, args = calls[0]
+    fn = re.search(r"mkmanifest\.(\w+)\(", code).group(1)
+    assert fn in defs, "mkmanifest.%s is not in the vendored mkmanifest.py" % fn
+    assert args == (str(tmp_path / "out" / card_dir), "SBGH")
+    md5s[0] = "0" * 32                                 # not the pin's: refused
+    with pytest.raises(sbdiscs.DiscError, match="track01_md5"):
+        sbdiscs.make([("SBGH", tmp_path / "gh.cue")], tmp_path / "out2", work=work)
