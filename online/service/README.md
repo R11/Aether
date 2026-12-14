@@ -2,18 +2,18 @@
 
 The helper is R11's switchboard helper as Aether vendors it (`../switchboard/helper/sbhelper.py`, and its page theme
 `themes/aether.json`). It runs under `aether_service.py`, which starts it at boot or log-on, starts it again if it
-stops, and checks once an hour for a new `sbhelper.py`: the `helper` in Aether's switchboard pin
-(`../switchboard.json` on GitHub's `main`), switchboard's helper at the pinned commit. A new helper is used only if its
-SHA-256 matches the pin's, and the helper is restarted only while it is idle,
+stops, and checks every 15 minutes for a new `sbhelper.py` on R11's switchboard `main`, so a helper fix reaches every
+install without an Aether release. A new file is used only when its git blob SHA matches GitHub's for that commit, it
+serves this Aether (AETHER_COMPAT), it compiles, and it says idle when started alone on spare loopback ports; the
+helper is restarted only while it is idle,
 never during a call or a game (it says which in `sbhelper_status.json`). If the new helper fails to start, the
 previous one (`sbhelper.py.prev`) is put back and that release is skipped. Logs: `aether_service.log` in the
 install folder; the last update check is in `aether_service_status.json`, and `aether_service.py status` prints it all.
 On Linux the service runs sandboxed (R11's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
 its install folder. The installer keeps it only if the running helper shows `NoNewPrivs: 1`, else removes it and says so.
 
-Updates follow Aether's pin. A second source, R11's helper on switchboard's `main` ahead of the pin (`run --source r11`,
-or `r11` in a file `update_source` beside the service), is off unless chosen: a new file is used only when its
-git blob SHA matches GitHub's for that commit, it compiles, and it says idle when started alone on spare loopback ports.
+To follow Aether's pin instead (the `helper` in `../switchboard.json` on Aether's `main`, checked by SHA-256), run
+`run --source aether`, or put `aether` in a file `update_source` beside the service.
 
 | Where | Install | Remove |
 |---|---|---|

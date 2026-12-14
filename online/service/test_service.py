@@ -1112,11 +1112,13 @@ class R11Source(unittest.TestCase):
         self.assertEqual(svc.git_blob_sha(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
         self.assertEqual(svc.git_blob_sha(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
 
-    def test_off_by_default(self):
-        self.assertEqual(svc.configured_source(self.dir), "aether")
-        self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.Updater)
+    def test_r11_by_default(self):
+        """The user, 2026-12-14: the helper follows R11's main as the games follow his feed, with no Aether release."""
+        self.assertEqual(svc.configured_source(self.dir), "r11")
+        self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.R11Updater)
         self.assertNotIsInstance(svc.updater_for("aether", self.dir), svc.R11Updater)
-        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"someone-else", "aether")):
+        self.assertEqual(svc.CHECK_S, 900)          # 4 checks an hour: 8 of GitHub's 60 unauthenticated requests
+        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"someone-else", "r11")):
             with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
                 f.write(word)
             self.assertEqual(svc.configured_source(self.dir), want)
@@ -1275,7 +1277,7 @@ class ServiceStatus(unittest.TestCase):
         self.assertEqual(st["routes"]["last_check"], 5.0)
         self.assertEqual((st["service"]["result"], st["service"]["room"], st["service"]["source"]),
                          ("no manifest", "-1", "aether"))
-        self.assertEqual(st["source"], "aether")
+        self.assertEqual(st["source"], "r11")          # the configured default (no update_source file)
         out = subprocess.check_output([sys.executable, os.path.join(HERE, "aether_service.py"), "status", "--dir", d])
         self.assertEqual(json.loads(out.decode())["helper_version"], 7)
 

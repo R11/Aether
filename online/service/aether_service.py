@@ -14,7 +14,7 @@ at the commit Aether pins) as a service, and keeps it current.
                                                          restarted when a route was put back and no call is up
   python3 aether_service.py status [--dir DIR]           what the Card Manager's setup shows, as JSON
 
-run starts the helper, starts it again if it stops, and once an hour reads Aether's switchboard pin on GitHub
+run starts the helper, starts it again if it stops, and every 15 minutes checks for a new helper: by default R11's main (r11, below); with update_source "aether", it reads Aether's switchboard pin on GitHub
 (online/switchboard.json: its "helper" names the version, SHA-256 and URL of switchboard's helper at the pinned commit,
 the file Aether vendors as online/switchboard/helper/sbhelper.py). A new sbhelper.py is downloaded, checked against
 that SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
@@ -22,9 +22,9 @@ helper is restarted only while its status file (sbhelper_status.json) says idle,
 helper that stops, or says nothing for HEALTH_S seconds, is rolled back (and why is logged), and that release is not
 tried again. Each check is written to aether_service_status.json.
 
-Where updates come from (run --source, else the one word in update_source beside this file, else "aether"):
-  aether  the helper at Aether's switchboard pin (above). The default.
-  r11     R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), ahead of Aether's pin. A new file is used only when its git blob SHA matches the one GitHub's API gives for
+Where updates come from (run --source, else the one word in update_source beside this file, else "r11"):
+  aether  the helper at Aether's switchboard pin (above).
+  r11     The default. R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), ahead of Aether's pin. A new file is used only when its git blob SHA matches the one GitHub's API gives for
           that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
           spare loopback ports, it must say idle within SELFTEST_S seconds.
 Python 3.5+, stdlib only.
@@ -52,11 +52,11 @@ STATUS_FILE = "sbhelper_status.json"     # written by sbhelper.py beside its sta
 REFUSED = "sbhelper.refused"             # the SHA-256 of a release that was rolled back
 SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Card Manager's setup reads it)
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
-SOURCE_FILE = "update_source"            # one word beside this file: aether (default) or r11
+SOURCE_FILE = "update_source"            # one word beside this file: r11 (default) or aether
 SOURCES = ("aether", "r11")
 # the default: our pin (v0.3, re-pinned to R11's sync). It becomes "r11" (R11's main, through incompatible()) once R11's
 # main holds the proven helper and carries AETHER_COMPAT (user decision 2026-12-10): this one line
-DEFAULT_SOURCE = "aether"
+DEFAULT_SOURCE = "r11"
 # R11's switchboard helper on his main branch: the r11 source, ahead of Aether's pin
 R11_REPO = "R11/switchboard"
 R11_BRANCH = "main"
@@ -71,7 +71,7 @@ SELFTEST_S = 20
 AETHER_SATURN_VERSION = 5
 AETHER_HELPER_MIN = 7
 AETHER_COMPAT = 1
-CHECK_S = 3600
+CHECK_S = 900
 HEALTH_S = 30
 BACKOFF_S = 5
 TICK_S = 2
