@@ -6,7 +6,8 @@
 # --netlink-dir: the folder holding netlink.py (a PC tunnel); its netlink_config.ini gets the [server:7926] block
 # (an old [server:199469] block of ours is repointed to the same helper; a 7926 route not ours is left as it is).
 # It adds ~/aether-sbhelper/ (sbhelper.py, aether_service.py) and the service aether-sbhelper (net.aether.sbhelper on
-# a Mac), which runs the helper and updates it hourly, never in a call or a game. uninstall.sh undoes all of it.
+# a Mac), which runs the helper and updates it from R11's switchboard every 15 minutes, never in a call or a game.
+# uninstall.sh undoes all of it.
 set -euo pipefail
 
 DRY=0

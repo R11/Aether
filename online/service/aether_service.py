@@ -59,8 +59,8 @@ SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Ca
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
 SOURCE_FILE = "update_source"            # one word beside this file: r11 (default) or aether
 SOURCES = ("aether", "r11")
-# the default: our pin (v0.3, re-pinned to R11's sync). It becomes "r11" (R11's main, through incompatible()) once R11's
-# main holds the proven helper and carries AETHER_COMPAT (user decision 2026-12-10): this one line
+# the default (the user, 2026-12-14): R11's main, through incompatible(), so a helper fix reaches every install without
+# an Aether release; "aether" (Aether's pin) only when an update_source file says so
 DEFAULT_SOURCE = "r11"
 # R11's switchboard helper on his main branch: the r11 source, ahead of Aether's pin
 R11_REPO = "R11/switchboard"
@@ -1019,7 +1019,7 @@ def main(argv=None):
     r.add_argument("--dir", default=here)
     r.add_argument("--manifest", default=MANIFEST_URL)
     r.add_argument("--source", choices=SOURCES, help="where updates come from (default: the word in %s beside this "
-                   "file, else aether)" % SOURCE_FILE)
+                   "file, else r11)" % SOURCE_FILE)
     st = sub.add_parser("status")
     st.add_argument("--dir", default=here)
     ad = sub.add_parser("add-dial-code")

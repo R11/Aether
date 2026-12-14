@@ -238,7 +238,7 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.Equal("-1", st.Room);
         Assert.Equal("current", st.UpdateResult);
         Assert.StartsWith("Routes OK, restored at ", st.RoutesText);
-        Assert.Equal("aether", st.Source);
+        Assert.Equal("r11", st.Source);                             // the service's default, as its status says
 
         var checks = await s.TestAsync();
         Assert.Equal(["The helper is running", "Dial code 7926 is in place", "The companion page answers", "The matchmaker is reachable"], checks.Select(c => c.Title));

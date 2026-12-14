@@ -170,7 +170,7 @@ public sealed class FakePi : ISshConnector
         """;
 
     public string StatusJson => Installed
-        ? $$"""{"helper": {"pid": 812, "state": "idle", "t": 1796290000.5, "version": 7}, "helper_version": 7, "routes": {"helper": "ours", "last_check": 1796291000.0, "last_restore": 1796289000.0, "ok": true, "restored": ["add [server:7926] -> 127.0.0.1:20011"]}, "service": {"args": ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1", "--web-port", "{{PagePort}}", "--web-host", "auto"], "last_check": 1796290500.0, "result": "current", "room": "-1", "source": "aether"}, "source": "aether"}"""
+        ? $$"""{"helper": {"pid": 812, "state": "idle", "t": 1796290000.5, "version": 7}, "helper_version": 7, "routes": {"helper": "ours", "last_check": 1796291000.0, "last_restore": 1796289000.0, "ok": true, "restored": ["add [server:7926] -> 127.0.0.1:20011"]}, "service": {"args": ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1", "--web-port", "{{PagePort}}", "--web-host", "auto"], "last_check": 1796290500.0, "result": "current", "room": "-1", "source": "r11"}, "source": "r11"}"""
         : "";
 
     CommandResult Answer(string cmd, byte[]? stdin)

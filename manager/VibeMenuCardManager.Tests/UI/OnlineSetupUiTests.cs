@@ -289,9 +289,12 @@ public class OnlineSetupUiTests
             Assert.StartsWith("-1", w.RoomValue.Text);
             Assert.StartsWith("Routes OK, restored at ", w.RoutesValue.Text);
             Assert.EndsWith("(up to date)", w.UpdateValue.Text);
-            Assert.Equal("Aether (this project)", w.SourceValue.Text);
-            Assert.False(w.R11Toggle.IsEnabled);
-            Assert.False(w.R11Toggle.IsChecked);
+            Assert.Equal("R11's switchboard helper", w.SourceValue.Text);
+            Assert.False(w.R11Toggle.IsEnabled);                     // shows what the service does; not a choice here
+            Assert.True(w.R11Toggle.IsChecked);
+            Assert.Contains("every 15 minutes", w.R11Note.Text);
+            Assert.Contains("between games", w.R11Note.Text);
+            Assert.DoesNotContain("after the switch", w.R11Note.Text + w.R11Title.Text);
             Assert.Equal("ready", r.States.Last());
 
             await w.ShowLog();

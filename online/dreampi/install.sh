@@ -6,8 +6,8 @@
 # It only ADDS what is missing; DreamPi's own files and services are never edited:
 #   - a 7926 route that is not ours (R11's switchboard installer writes one) or R11's sbhelper.service: that helper
 #     is reused, and ours is not run beside it (an old aether-sbhelper.service of ours is removed);
-#   - otherwise ~/aether-sbhelper/ and the service aether-sbhelper (our helper; aether_service.py updates it hourly,
-#     never in a call or a game; see ../service/README.md);
+#   - otherwise ~/aether-sbhelper/ and the service aether-sbhelper (our helper; aether_service.py updates it from R11's
+#     switchboard every 15 minutes, never in a call or a game; see ../service/README.md);
 #   - our [server:7926] block in netlink_config.ini, and our old [server:199469] block (Aether's number before,
 #     for discs made then) repointed to the same helper. Other sections are left as they are; a dated backup is
 #     kept before each change;

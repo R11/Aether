@@ -36,7 +36,7 @@ private networks. On a Mac, `python3` comes with the Command Line Tools or Homeb
 The helper answers dial code 7926 on 127.0.0.1:20011 and waits in the matchmaker's lobby room -1, as R11's
 switchboard helper does, so Aether and switchboard discs share one helper. When R11's helper is already on a DreamPi
 (a `[server:7926]` route that is not ours, or `sbhelper.service`), `../dreampi/install.sh` reuses it and runs none of
-ours; Aether's own additions (pings, going back to Aether after a room's game, hourly updates) then wait for R11's
+ours; Aether's own additions (pings, going back to Aether after a room's game, its own update checks) then wait for R11's
 helper to take them. A `[server:199469]` block of ours (Aether's number before) is pointed at the same helper, for
 discs made with it. netlink.py rebuilds `netlink_config.ini` from its upstream copy when that copy is newer; on a
 DreamPi, `aether-routes.path` puts our blocks back after every change to the file and at boot, and leaves every
@@ -74,7 +74,14 @@ tunnel starts again on them, and those files are not tried again (`AETHER_REFUSE
 puts dial code 7926 back before every start. A tunnel or other user setup that is not the Card Manager's own is never
 updated.
 
-## Releasing a new helper
+## A new helper
 
-After changing `sbhelper.py`, run `python online/service/aether_service.py manifest` and commit `RELEASE.json` with it
-(the tests fail while it is stale). Helpers in the field pick it up within an hour of it reaching `main`.
+No Aether release is needed for a helper fix. By default every install follows R11's switchboard `main`: once a new
+`helper/sbhelper.py` lands there, each service picks it up at its next 15-minute check, after its blob SHA, its
+AETHER_COMPAT, a compile and the self-test check out, and swaps it in only between games. A helper that would no longer
+serve this Aether build (`incompatible()`) is left alone, and the running one stays.
+
+Aether's own pin stays as an opt-in (`update_source` saying `aether`, or `run --source aether`): `python -m omsat.sbvendor`
+re-pins `../switchboard.json` and the vendored copy, and those installs pick it up once it reaches Aether's `main`. A
+Card Manager setup (Install or Update helper) installs the helper this build carries; the service then moves on to R11's
+`main` by itself.

@@ -1168,6 +1168,17 @@ class R11Source(unittest.TestCase):
         self.assertEqual(svc.configured_source(self.dir, "r11"), "r11")
         self.assertIsInstance(svc.updater_for("r11", self.dir), svc.R11Updater)
 
+    def test_no_text_says_updates_follow_aethers_pin_by_default_or_hourly(self):
+        """c79e58f8 made R11's main the default, checked every 15 minutes: what the service and its installers say."""
+        out = subprocess.check_output([sys.executable, os.path.join(HERE, "aether_service.py"), "run", "--help"])
+        self.assertIn(b"else r11", out.replace(b"\r\n", b" ").replace(b"\n", b" "))
+        for f in (os.path.join(HERE, "aether_service.py"), os.path.join(HERE, "README.md"),
+                  os.path.join(HERE, "install.sh"), os.path.join(HERE, "install.ps1"), os.path.join(DREAMPI, "install.sh")):
+            with open(f, encoding="utf-8") as fh:
+                text = fh.read()
+            for stale in ("hourly", "within an hour", "the default: our pin", "RELEASE.json", "aether_service.py manifest"):
+                self.assertNotIn(stale, text, "%s: %s" % (os.path.basename(f), stale))
+
     def test_verified_then_swapped(self):
         good = HDR + b"print('ok')\n"
         self.assertEqual(self.up(Gh(good)).check(lambda: False), "swapped")
