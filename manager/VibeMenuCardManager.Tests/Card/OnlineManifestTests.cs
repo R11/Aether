@@ -180,6 +180,21 @@ public class OnlineManifestTests
     }
 
     [Fact]
+    public void The_aether_build_carries_a_numbered_beta()
+    {
+        using var t = new TempCard();
+        string iso = Path.Combine(t.Dir, "autoboot.iso");
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0junk Aether 0.3 007dafb beta1\0"));
+        Assert.Equal("0.3-beta1-007dafb", OnlineManifest.BuildOfIso(iso));
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0Aether 0.3 007dafb-dirty 2026-11-30 beta12\0"));
+        Assert.Equal("0.3-beta12-007dafb", OnlineManifest.BuildOfIso(iso));
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0Aether 0.3 dev beta2\0"));
+        Assert.Equal("0.3-beta2-dev", OnlineManifest.BuildOfIso(iso));
+        File.WriteAllBytes(iso, Encoding.ASCII.GetBytes("\0Aether 0.3 007dafb betaX\0"));
+        Assert.Equal("0.3-007dafb", OnlineManifest.BuildOfIso(iso));
+    }
+
+    [Fact]
     public void The_shipped_pin_reads_its_schema()
     {
         Assert.Contains(SwitchboardManifest.Embedded.Schema, SwitchboardManifest.Schemas);

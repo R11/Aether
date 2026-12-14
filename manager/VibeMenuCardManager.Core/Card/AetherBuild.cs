@@ -14,7 +14,7 @@ namespace VibeMenuCardManager.Core.Card;
 public static partial class AetherBuild
 {
     /// <summary>A build made without a git id says "dev" (version.h); ReleaseAssembler.BuildOf wants a commit.</summary>
-    [GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* dev(?![0-9A-Za-z])")] private static partial Regex DevRe();
+    [GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* dev(?![0-9A-Za-z])(?: beta[1-9][0-9]?(?![0-9A-Za-z]))?")] private static partial Regex DevRe();
 
     /// <summary>The image's whole build string ("Aether 0.1 007dafb 2026-11-30", "Aether 0.1 dev"); null when it has none
     /// or cannot be read.</summary>

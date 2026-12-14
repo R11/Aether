@@ -66,6 +66,24 @@ public class AppUpdateTests
         Assert.Null(AppUpdate.AssetFor(r, "win-arm64"));     // not in this release
     }
 
+    [Fact]
+    public async Task A_beta_releases_package_is_found_by_its_beta_name()
+    {
+        // package.ps1 -Beta: AetherCardManager-<ver>-betaN-<rid>.zip / .tar.gz, the tag's version still 0.3
+        var fake = new FakeHttp(_ => Ok(Latest("v0.3-beta1", ("AetherCardManager-0.3-beta1-win-x64.zip", 10),
+                                               ("AetherCardManager-0.3-beta1-linux-x64.tar.gz", 11), ("Aether-0.3-beta1-release-files.zip", 12))));
+        var r = (await AppUpdate.LatestAsync(new HttpClient(fake)))!;
+        Assert.Equal("0.3", r.Version);
+        Assert.Equal("AetherCardManager-0.3-beta1-win-x64.zip", AppUpdate.AssetFor(r, "win-x64")!.Name);
+        Assert.Equal("AetherCardManager-0.3-beta1-linux-x64.tar.gz", AppUpdate.AssetFor(r, "linux-x64")!.Name);
+        Assert.Null(AppUpdate.AssetFor(r, "win-arm64"));
+        Assert.Null(AppUpdate.AssetFor(r, "osx-arm64"));
+        // another version's package or a look-alike name is never taken
+        var odd = r with { Assets = [new("AetherCardManager-0.30-beta1-win-x64.zip", "u", 1), new("AetherCardManager-0.3-betaX-win-x64.zip", "u", 1),
+                                     new("AetherCardManager-0.3-beta1-win-x64.zip.sig", "u", 1)] };
+        Assert.Null(AppUpdate.AssetFor(odd, "win-x64"));
+    }
+
     static (ReleaseInfo R, Func<HttpRequestMessage, HttpResponseMessage> Serve) Release(byte[] pkg, string sums, long? size = null)
     {
         string name = "AetherCardManager-0.2-win-x64.zip";

@@ -126,4 +126,33 @@ public class BuildUpdateTests
         Assert.Equal(VibeMenuCardManager.Core.About.Credits.Version, me.Version);
         Assert.NotNull(me.Commit);   // git's short SHA in a checkout (Directory.Build.targets)
     }
+
+    [Fact]
+    public void A_numbered_beta_reads_from_version_json_and_shows_as_0_3_beta_N()
+    {
+        var b = BuildInfo.FromJson($$"""{"version":"0.3","beta":1,"build":"{{New}}","commit":"bbbbbbb","prerelease":true}""")!;
+        Assert.Equal(("0.3", 1, "0.3 beta 1"), (b.Version, b.Beta, b.DisplayVersion));
+        var plain = BuildInfo.FromJson(VersionJson(New, false))!;
+        Assert.Equal((0, "0.1"), (plain.Beta, plain.DisplayVersion));
+        Assert.Equal(0, BuildInfo.FromJson("""{"version":"0.3","beta":"x"}""")!.Beta);
+    }
+
+    [Fact]
+    public void The_running_build_carries_the_committed_beta_number()
+    {
+        // Directory.Build.props reads manager/release/BETA when package.ps1 passes no -p:AetherBeta
+        string file = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "release", "BETA");
+        int n = int.Parse(File.ReadAllText(file).Trim());
+        var me = BuildInfo.Running();
+        Assert.Equal(n, me.Beta);
+        Assert.Equal(n > 0 ? $"{me.Version} beta {n}" : me.Version, me.DisplayVersion);
+    }
+
+    [Fact]
+    public async Task A_later_beta_of_the_same_version_is_offered_to_an_earlier_one()
+    {
+        var beta1 = new BuildInfo("0.1", Mid, "aaaaaaa", Prerelease: true, Beta: 1);
+        var http = Serve(null, [Rel("v0.1-beta2", true, New)], new() { ["v0.1-beta2"] = (New, true) });
+        Assert.Equal("v0.1-beta2", (await Check(http, beta1)).Newer?.Tag);
+    }
 }

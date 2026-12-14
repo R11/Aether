@@ -10,7 +10,8 @@ using System.Text.RegularExpressions;
 namespace VibeMenuCardManager.Core.Update;
 
 /// <param name="Stamp">the UTC build time, yyyyMMdd.HHmm; null when unknown (a Debug build, an older release).</param>
-public sealed partial record BuildInfo(string Version, string? Stamp, string? Commit, bool Prerelease)
+/// <param name="Beta">the numbered beta (manager/release/BETA, package.ps1 -Beta), 0 for none.</param>
+public sealed partial record BuildInfo(string Version, string? Stamp, string? Commit, bool Prerelease, int Beta = 0)
 {
     public const string AssetName = "version.json";
 
@@ -20,13 +21,13 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
     static string? CleanCommit(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     /// <summary>"0.1+20261127.1532.c33b131" (either part may be missing: "0.1+.c33b131", "0.1+20261127.1532.", "0.1").</summary>
-    public static BuildInfo FromInformationalVersion(string info, bool prerelease)
+    public static BuildInfo FromInformationalVersion(string info, bool prerelease, int beta = 0)
     {
         int plus = info.IndexOf('+');
         string version = plus < 0 ? info : info[..plus];
         string meta = plus < 0 ? "" : info[(plus + 1)..];
         var m = Regex.Match(meta, @"^(\d{8}\.\d{4})?\.?(.*)$");
-        return new BuildInfo(version, CleanStamp(m.Groups[1].Value), CleanCommit(m.Groups[2].Value), prerelease);
+        return new BuildInfo(version, CleanStamp(m.Groups[1].Value), CleanCommit(m.Groups[2].Value), prerelease, CleanBeta(beta));
     }
 
     /// <summary>This app's own build (Core's assembly carries the same identity as every project of the build).</summary>
@@ -34,12 +35,17 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
     {
         var asm = typeof(BuildInfo).Assembly;
         string info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? About.Credits.Version;
-        bool pre = !string.Equals(asm.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "AetherPrerelease")?.Value,
-                                  "false", StringComparison.OrdinalIgnoreCase);
-        return FromInformationalVersion(info, pre);
+        string? Meta(string key) => asm.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value;
+        bool pre = !string.Equals(Meta("AetherPrerelease"), "false", StringComparison.OrdinalIgnoreCase);
+        return FromInformationalVersion(info, pre, int.TryParse(Meta("AetherBeta"), out int b) ? b : 0);
     }
 
-    /// <summary>A release's version.json ({"version","build","commit","prerelease"}), else null.</summary>
+    static int CleanBeta(int n) => n is > 0 and <= 99 ? n : 0;
+
+    /// <summary>"0.3 beta 1" for a numbered beta, else the version.</summary>
+    public string DisplayVersion => Beta > 0 ? $"{Version} beta {Beta}" : Version;
+
+    /// <summary>A release's version.json ({"version","beta","build","commit","prerelease"}; "beta" only on a beta), else null.</summary>
     public static BuildInfo? FromJson(string json)
     {
         try
@@ -49,7 +55,8 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
             if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("version", out var v) || v.GetString() is not string ver) return null;
             string? S(string k) => r.TryGetProperty(k, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
             bool pre = r.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True;
-            return new BuildInfo(ver, CleanStamp(S("build")), CleanCommit(S("commit")), pre);
+            int beta = r.TryGetProperty("beta", out var n) && n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out int bn) ? CleanBeta(bn) : 0;
+            return new BuildInfo(ver, CleanStamp(S("build")), CleanCommit(S("commit")), pre, beta);
         }
         catch (JsonException) { return null; }
     }

@@ -36,8 +36,8 @@ public sealed record AssembledRelease(string Dir, IReadOnlyList<(string File, st
 
 public static partial class ReleaseAssembler
 {
-    [System.Text.RegularExpressions.GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?")]
-    private static partial System.Text.RegularExpressions.Regex BuildRe();
+    [System.Text.RegularExpressions.GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: beta[1-9][0-9]?(?![0-9A-Za-z]))?")]
+    private static partial System.Text.RegularExpressions.Regex BuildRe();   // a numbered beta's " beta<N>" is part of the build
 
     /// <summary>The image's build string ("Aether 0.1 ba8a8cd 2026-11-19") and its commit, from the first 4 MB (where the
     /// menu's first program sits, as CardTarget reads it); nulls when there is none.</summary>

@@ -49,8 +49,10 @@ public static partial class OnlineManifest
     public const int Max = 4096;
     public const int Format = 1;
 
-    [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})")] private static partial Regex BuildRe();
-    [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) dev(?![0-9A-Za-z])")] private static partial Regex DevRe();
+    // a numbered beta's " beta<N>" follows the build id (menu/src/version.h OM_BETA_WORD): "<version>-beta<N>-<commit>"
+    [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")] private static partial Regex BuildRe();
+    [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) dev(?![0-9A-Za-z])(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")] private static partial Regex DevRe();
+    static string BetaOf(Group g) => g.Success ? "-beta" + g.Value : "";
 
     /// <summary>"&lt;version&gt;-&lt;commit&gt;" (or "&lt;version&gt;-dev") from an autoboot.iso's build string (its first 4 MB,
     /// as ReleaseAssembler.BuildOf); null when it has none or cannot be read.</summary>
@@ -63,15 +65,19 @@ public static partial class OnlineManifest
             int n;
             using (var f = File.OpenRead(iso)) n = f.ReadAtLeast(buf, buf.Length, throwOnEndOfStream: false);
             string text = Encoding.Latin1.GetString(buf, 0, n);
-            if (BuildRe().Match(text) is { Success: true } m) return $"{m.Groups[1].Value}-{m.Groups[2].Value}";
-            return DevRe().Match(text) is { Success: true } d ? $"{d.Groups[1].Value}-dev" : null;
+            if (BuildRe().Match(text) is { Success: true } m) return $"{m.Groups[1].Value}{BetaOf(m.Groups[3])}-{m.Groups[2].Value}";
+            return DevRe().Match(text) is { Success: true } d ? $"{d.Groups[1].Value}{BetaOf(d.Groups[2])}-dev" : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The card's Aether build, else this app's (its version and commit).</summary>
-    public static string AetherBuildOf(string card) =>
-        BuildOfIso(Path.Combine(card, "autoboot.iso")) ?? $"{About.Credits.Version}-{Update.BuildInfo.Running().Commit ?? "dev"}";
+    public static string AetherBuildOf(string card)
+    {
+        if (BuildOfIso(Path.Combine(card, "autoboot.iso")) is string b) return b;
+        var me = Update.BuildInfo.Running();
+        return $"{About.Credits.Version}{(me.Beta > 0 ? "-beta" + me.Beta : "")}-{me.Commit ?? "dev"}";
+    }
 
     sealed record Found(string Disc, string MatchId, string Track01, string Md5, string? Front, string[] Parts, bool Either = false);
 

@@ -64,4 +64,19 @@ public class AetherBuildTests
         Assert.Equal("0.1", CardTarget.Inspect(card.Dir, []).VibeMenuVersion);
         Assert.Equal(("0.1", "7699725 2026-11-28"), (Diag.AetherVersion, Diag.AetherBuild));
     }
+
+    [Fact]
+    public void A_numbered_beta_is_part_of_the_reported_build_and_the_short_version_stays()
+    {
+        // menu/src/version.h OM_BETA_WORD: " beta<N>" after the build id
+        using var card = new TempCard();
+        Iso(card.Dir, "Aether 0.3 007dafb beta1");
+        Assert.Equal("Aether 0.3 007dafb beta1 (/autoboot.iso)", AetherBuild.ForCard(card.Dir, null));
+        Assert.Equal(("Aether 0.3 007dafb beta1", "007dafb"), ReleaseAssembler.BuildOf(Path.Combine(card.Dir, "autoboot.iso")));
+        Assert.Equal("0.3", CardTarget.Inspect(card.Dir, []).VibeMenuVersion);
+        Iso(card.Dir, "Aether 0.3 007dafb 2026-11-30 beta12");
+        Assert.Equal("Aether 0.3 007dafb 2026-11-30 beta12 (/autoboot.iso)", AetherBuild.ForCard(card.Dir, null));
+        Iso(card.Dir, "Aether 0.3 dev beta2");
+        Assert.Equal("Aether 0.3 dev beta2 (/autoboot.iso)", AetherBuild.ForCard(card.Dir, null));
+    }
 }

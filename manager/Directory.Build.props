@@ -16,10 +16,14 @@
   <PropertyGroup>
     <AetherBuild Condition="'$(AetherBuild)' == '' And '$(Configuration)' == 'Release'">$([System.DateTime]::UtcNow.ToString('yyyyMMdd.HHmm'))</AetherBuild>
     <AetherPrerelease Condition="'$(AetherPrerelease)' == ''">true</AetherPrerelease>
+    <!-- the numbered beta (About: "0.3 beta 1"): package.ps1 passes -p:AetherBeta (0 on -Final); else release/BETA -->
+    <AetherBeta Condition="'$(AetherBeta)' == '' And Exists('$(MSBuildThisFileDirectory)release/BETA')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)release/BETA').Trim())</AetherBeta>
+    <AetherBeta Condition="'$(AetherBeta)' == ''">0</AetherBeta>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InformationalVersion>$(Version)+$(AetherBuild).$(AetherCommit)</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="AetherPrerelease" Value="$(AetherPrerelease)" />
+    <AssemblyMetadata Include="AetherBeta" Value="$(AetherBeta)" />
   </ItemGroup>
 </Project>

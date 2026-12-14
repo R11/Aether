@@ -172,14 +172,16 @@ public static class AppUpdate
     public static ReleaseInfo? Newer(ReleaseInfo? latest, string current) =>
         latest != null && AppVersion.Compare(latest.Version, current) > 0 ? latest : null;
 
-    /// <summary>The package this platform installs in place (package.ps1: AetherCardManager-&lt;ver&gt;-&lt;rid&gt;.zip on
-    /// Windows, .tar.gz on Linux); null on macOS (the .app zip is installed by the user: the release page opens) or when
+    /// <summary>The package this platform installs in place (package.ps1: AetherCardManager-&lt;ver&gt;[-beta&lt;N&gt;]-&lt;rid&gt;.zip
+    /// on Windows, .tar.gz on Linux); null on macOS (the .app zip is installed by the user: the release page opens) or when
     /// the release lacks it.</summary>
     public static ReleaseAsset? AssetFor(ReleaseInfo r, string rid)
     {
-        string? name = rid.StartsWith("win-", StringComparison.Ordinal) ? $"AetherCardManager-{r.Version}-{rid}.zip"
-                     : rid.StartsWith("linux-", StringComparison.Ordinal) ? $"AetherCardManager-{r.Version}-{rid}.tar.gz" : null;
-        return name == null ? null : r.Assets.FirstOrDefault(a => a.Name == name);
+        string? ext = rid.StartsWith("win-", StringComparison.Ordinal) ? ".zip"
+                    : rid.StartsWith("linux-", StringComparison.Ordinal) ? ".tar.gz" : null;
+        if (ext == null) return null;
+        var name = new Regex("^AetherCardManager-" + Regex.Escape(r.Version) + "(?:-beta[1-9][0-9]?)?-" + Regex.Escape(rid) + Regex.Escape(ext) + "$");
+        return r.Assets.FirstOrDefault(a => name.IsMatch(a.Name));
     }
 
     /// <summary>SHA256SUMS.txt ("&lt;hex&gt;  &lt;name&gt;" lines, sha256sum's format): the hash for `name`, else null.</summary>

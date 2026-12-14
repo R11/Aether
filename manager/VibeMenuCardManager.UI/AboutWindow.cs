@@ -27,6 +27,7 @@ public sealed class AboutWindow : Window
     public readonly TextBlock RepoLink;
     /// <summary>"Build 2026-11-27 15:32 UTC · c33b131 · pre-release" under the version (hidden when unknown).</summary>
     public readonly TextBlock BuildLine;
+    public readonly TextBlock VersionLine;
 
     /// <summary>Tests click the link this way, rather than constructing a synthetic pointer event.</summary>
     public void ClickRepoLink() => OpenUrl(RepoUrl);
@@ -68,7 +69,9 @@ public sealed class AboutWindow : Window
         RepoLink.PointerPressed += (_, _) => OpenUrl(RepoUrl);
         list.Children.Add(CreatedByLine);
         list.Children.Add(RepoLink);
-        list.Children.Add(new TextBlock { Text = $"{Credits.Product} {Credits.Version}", FontSize = 20, FontWeight = FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 10, 0, 0) });
+        // "Aether Card Manager 0.3 beta 1" on a numbered beta (BuildInfo.Beta, manager/release/BETA)
+        VersionLine = new TextBlock { Text = $"{Credits.Product} {VibeMenuCardManager.Core.Update.BuildInfo.Running().DisplayVersion}", FontSize = 20, FontWeight = FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 10, 0, 0) };
+        list.Children.Add(VersionLine);
         // the build identity (Directory.Build.props): which build of this version this is, for updates and bug reports
         BuildLine = new TextBlock { Text = VibeMenuCardManager.Core.Update.BuildInfo.Running().Describe(), FontSize = 12, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
         BuildLine.IsVisible = BuildLine.Text != "";

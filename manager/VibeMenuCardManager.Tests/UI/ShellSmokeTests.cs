@@ -191,4 +191,19 @@ public class ShellSmokeTests
         }
         finally { AboutWindow.OpenUrl = prevOpen; }
     }
+
+    [Fact]
+    public async Task The_about_dialog_names_the_numbered_beta()
+    {
+        string? line = await HeadlessApp.Run(() =>
+        {
+            var a = new AboutWindow();
+            a.Show();
+            a.Close();
+            return Task.FromResult(a.VersionLine.Text);
+        });
+        var me = VibeMenuCardManager.Core.Update.BuildInfo.Running();
+        Assert.Equal($"{Credits.Product} {me.DisplayVersion}", line);
+        Assert.Equal(me.Beta > 0 ? $"{Credits.Version} beta {me.Beta}" : Credits.Version, me.DisplayVersion);
+    }
 }
