@@ -314,6 +314,42 @@
    "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
   },
   {
+   "disc": "SBCOTTON",
+   "title": "COTTON BOOMERANG",
+   "display_name": "Cotton Boomerang (Aether)",
+   "match_id": "1CD04323",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Magical Night Dreams - Cotton Boomerang (Japan)",
+    "product": "T-9906G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "b84b0a35d3e4dec786862cb12e7a36bd",
+      "size": 34948368
+     },
+     {
+      "track": 2,
+      "md5": "a0504ac125aabae3312a9f61d0becd00",
+      "size": 3880800
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "499f901a41f856479ea99edf84d75ba2",
+    "bps": "patches/SBCOTTON.bps",
+    "bps_sha256": "51206eef54ac8f0344191d6c2e749ab23a385b02c3e2481ddc88373e3759b887"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release"
+  },
+  {
    "disc": "SBDAY",
    "title": "DAYTONA USA CE",
    "display_name": "Daytona USA Circuit Edition (Aether)",
@@ -2107,13 +2143,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b6cdf9a579a5bd195937124d867188d8",
+    "track01_md5": "1b85f807f58124093d37df4881156704",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "a59ceaba42d1c51f46d80dc96277a5c52d39ed5dcf4ebca9585471e1a8d25f5e"
+    "bps_sha256": "4aa43609a6aca45b04116b80a3f893382d8aea2a0c824af504f58416ef550f71"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.3",
+   "changes": "Clone spawns whenever his slot is empty"
   },
   {
    "disc": "SBPB3",
@@ -3243,13 +3279,13 @@
     ]
    },
    "target": {
-    "track01_md5": "869d69db635b253580f64d6cd9ae5cc8",
+    "track01_md5": "b2d879e46c9293d12379ca1faf140347",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "b1d745aa83f28234da8fff7dc3b1beb594775f98ff73bde3c5f50553a7b6c591"
+    "bps_sha256": "25633d903b6ef9d7e1707422835fa9f13505dcbbf8927319663507fca4b60735"
    },
    "hardware": "untested",
-   "version": "v0.1",
-   "changes": "Initial Release"
+   "version": "v0.2",
+   "changes": "Rebuilt for the single switchboard image"
   },
   {
    "disc": "SBWH4",
