@@ -263,6 +263,19 @@ public sealed class LocalSetup : ISetupTarget
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
     }
 
+    /// <summary>aether_service.py's configured_source: the word in update_source beside it when it is one it knows,
+    /// else its default (SetupStatus.DefaultSource).</summary>
+    public static string UpdateSource(string serviceDir)
+    {
+        try
+        {
+            var p = Path.Combine(serviceDir, "update_source");
+            var w = File.Exists(p) ? File.ReadAllText(p).Trim().ToLowerInvariant() : "";
+            return w is "aether" or "r11" ? w : SetupStatus.DefaultSource;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return SetupStatus.DefaultSource; }
+    }
+
     public Task<SetupStatus> StatusAsync(CancellationToken ct = default)
     {
         if (!Directory.Exists(InstallDir))
@@ -277,6 +290,7 @@ public sealed class LocalSetup : ISetupTarget
             ["helper"] = helper.ValueKind == JsonValueKind.Object ? helper : null,
             ["service"] = service.ValueKind == JsonValueKind.Object ? service : null,
             ["routes"] = NetlinkDir != null ? new Dictionary<string, object> { ["ok"] = RouteInPlace() } : null,
+            ["source"] = UpdateSource(InstallDir),
         };
         var st = SetupStatus.Parse(JsonSerializer.Serialize(obj), Alive(helper), false, _lan());
         if (st.PageUrl != null) PageUrl = st.PageUrl;

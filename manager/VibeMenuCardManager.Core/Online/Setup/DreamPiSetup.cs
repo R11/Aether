@@ -37,7 +37,10 @@ public sealed class SetupStatus
     public DateTimeOffset? RoutesRestored { get; init; }
     public DateTimeOffset? UpdateChecked { get; init; }
     public string? UpdateResult { get; init; }
-    public string Source { get; init; } = "aether";
+    /// <summary>Where the helper's updates come from: "r11" (R11's switchboard main, aether_service.py's DEFAULT_SOURCE)
+    /// or "aether" (Aether's pin, only when an update_source file says so).</summary>
+    public string Source { get; init; } = DefaultSource;
+    public const string DefaultSource = "r11";
     public string? PageUrl { get; init; }
     public string? Error { get; init; }
 
@@ -88,7 +91,7 @@ public sealed class SetupStatus
                 RoutesOk = routes.ValueKind == JsonValueKind.Object && routes.TryGetProperty("ok", out var ok) ? ok.ValueKind == JsonValueKind.True : null,
                 RoutesChecked = Time(routes, "last_check"), RoutesRestored = Time(routes, "last_restore"),
                 UpdateChecked = Time(svc, "last_check"), UpdateResult = Str(svc, "result"),
-                Source = Str(r, "source") ?? "aether", PageUrl = page,
+                Source = Str(r, "source") ?? DefaultSource, PageUrl = page,
             };
         }
         catch (JsonException)

@@ -144,7 +144,8 @@ public sealed class OwnTunnelSetup : ISetupTarget
     {
         if (!Installed) return Task.FromResult(new SetupStatus { Installed = false, Error = "Aether Online is not installed in " + _root + "." });
         bool up = _listening(SetupChecks.HelperPort);
-        return Task.FromResult(new SetupStatus { Installed = true, Running = up, RoutesOk = true, State = up ? "running" : "stopped" });
+        return Task.FromResult(new SetupStatus { Installed = true, Running = up, RoutesOk = true, State = up ? "running" : "stopped",
+                                                    Source = LocalSetup.UpdateSource(OwnTunnel.HelperDir(_root)) });
     }
 
     public async Task<List<SetupCheck>> TestAsync(CancellationToken ct = default)

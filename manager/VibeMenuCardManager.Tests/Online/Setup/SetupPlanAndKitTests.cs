@@ -168,6 +168,23 @@ public sealed class LocalSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task Updates_come_from_R11_unless_update_source_says_aether()
+    {
+        // aether_service.py DEFAULT_SOURCE since c79e58f8: the setup shows what the service does
+        Assert.Equal("r11", new SetupStatus().Source);
+        Assert.Equal("r11", SetupStatus.Parse("{\"helper_version\": 7}", true, false, null).Source);
+        Assert.Equal("aether", SetupStatus.Parse("{\"source\": \"aether\"}", true, false, null).Source);
+        Assert.Contains("DEFAULT_SOURCE = \"" + new SetupStatus().Source + "\"", File.ReadAllText(Repo.P("online/service/aether_service.py")));
+        HelperUp();
+        using var s = new LocalSetup(new FakeRunner((_, _, _) => new(0, "", "")), new LocalOptions(LocalOs.Windows, _root, "py", null));
+        Assert.Equal("r11", (await s.StatusAsync()).Source);
+        File.WriteAllText(Path.Combine(Home, "update_source"), "AETHER\n");             // chosen by hand on this PC
+        Assert.Equal("aether", (await s.StatusAsync()).Source);
+        File.WriteAllText(Path.Combine(Home, "update_source"), "someone-else\n");       // unknown: the service's default
+        Assert.Equal("r11", (await s.StatusAsync()).Source);
+    }
+
+    [Fact]
     public async Task Update_helper_over_an_older_install_runs_this_builds_service_and_writes_no_update_source()
     {
         // the user, 2026-12-14: the service only changes through a setup run, so Update helper must put this build's in
