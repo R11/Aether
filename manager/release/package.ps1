@@ -8,7 +8,13 @@
 # Run from anywhere; always resolves paths from the repo root.
 #
 # Usage (PowerShell, repo root or anywhere):
-#   pwsh manager/release/package.ps1 [-Rids win-x64,linux-x64] [-SkipMenuBuild] [-OutDir build/dist] [-Final] [-Build yyyyMMdd.HHmm]
+#   pwsh manager/release/package.ps1 [-Rids win-x64,linux-x64] [-SkipMenuBuild] [-OutDir build/dist] [-Final | -Beta] [-Build yyyyMMdd.HHmm]
+#
+# Numbered betas: manager/release/BETA holds the beta number (0: none). -Beta cuts the next one: it writes N+1 there and
+# commits that file alone ("Aether <ver> beta N") before HEAD is exported, so the menu (the startup tag, the build string
+# ONLINE.MAN's aether_build reads), the Card Manager (About), version.json ("beta"), the asset names
+# (Aether-<ver>-betaN-release-files.zip, AetherCardManager-<ver>-betaN-<rid>.zip) and the release name all say beta N.
+# Without -Beta the committed number is used as it is (release.yml's jobs); -Final builds no beta.
 #
 # -Final marks a normal (non-pre-release) release; without it the build is a pre-release. Either way every package's
 # Card Manager carries this run's build identity (version, UTC build time, commit, pre-release or not) and the run
@@ -20,7 +26,7 @@
 # build/dist_release/ (or produces a release folder with no autoboot.iso/LAUNCHER.BIN, which CardPipeline.CheckRelease refuses --
 # useful only for iterating on the .NET publish/packaging steps themselves, never for a real release).
 #
-# Beside them, Aether-<ver>-release-files.zip holds the release folder as plain files with a pinned tools/ for the
+# Beside them, Aether-<ver>[-betaN]-release-files.zip holds the release folder as plain files with a pinned tools/ for the
 # command line (section 4a); it is in SHA256SUMS.txt with the rest.
 #
 # Every package bundles: the release folder (autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
@@ -29,7 +35,7 @@
 # Core/Art/TitleRenderer.cs DefaultFontPath) -- all next to the exe, so a packaged Prepare SD Card finds them with no
 # setup (MainWindow's constructor auto-fills ReleasePath from "release" next to the exe).
 #
-# Nothing here is committed: build/ is gitignored, and this writes only under build/.
+# Nothing here is committed but -Beta's manager/release/BETA: build/ is gitignored, and this writes only under build/.
 
 param(
     [string[]]$Rids = @("win-x64", "win-arm64", "osx-arm64", "osx-x64", "linux-x64", "linux-arm64"),
@@ -39,6 +45,7 @@ param(
     # only straightforward on an ubuntu runner) -- used as-is, skipping the whole release-folder assembly section.
     [string]$ReleaseDirOverride,
     [switch]$Final,
+    [switch]$Beta,
     [ValidatePattern('^\d{8}\.\d{4}$')]
     [string]$Build = [DateTime]::UtcNow.ToString("yyyyMMdd.HHmm")
 )
@@ -50,13 +57,29 @@ Set-Location $Root
 function Section($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 function Warn($msg) { Write-Warning $msg }
 
+$Version = "0.3"   # Aether Card Manager's own version (Credits.Version); never bumped except on the user's say-so (0.2: 2026-11-30)
+$BetaFile = "manager/release/BETA"
+if ($Beta -and $Final) { throw "-Beta and -Final: a final release is no beta" }
+$BetaN = [int]((Get-Content -Raw (Join-Path $Root $BetaFile)).Trim())
+if ($Beta) {
+    $BetaN++
+    if ($BetaN -gt 99) { throw "beta ${BetaN}: the menu's startup tag has room for 1..99 (menu/src/version.h)" }
+    [System.IO.File]::WriteAllText((Join-Path $Root $BetaFile), "$BetaN`n", [System.Text.Encoding]::ASCII)
+    git add -- "$BetaFile"
+    git commit -m "Aether $Version beta $BetaN" -- "$BetaFile"
+    if ($LASTEXITCODE -ne 0) { throw "could not commit $BetaFile (beta $BetaN)" }
+}
+if ($Final) { $BetaN = 0 }
+# the version as the names and the release say it: "0.3-beta1" / "0.3", "Aether 0.3 beta 1" / "Aether 0.3"
+$Tag = if ($BetaN -gt 0) { "$Version-beta$BetaN" } else { $Version }
+$ReleaseName = if ($BetaN -gt 0) { "Aether $Version beta $BetaN" } else { "Aether $Version" }
 $Sha = (git rev-parse --short=7 HEAD).Trim()
 $Dirty = [bool](git status --porcelain -uno)
 if ($Dirty) { Warn "working tree has uncommitted changes to tracked files; packaging HEAD (git archive) regardless -- the dirty files are not in the package" }
-$Version = "0.3"   # Aether Card Manager's own version (Credits.Version); never bumped except on the user's say-so (0.2: 2026-11-30)
 $Prerelease = -not $Final
 # the build identity every publish below embeds (Directory.Build.props) and version.json repeats
-$Identity = @("-p:AetherBuild=$Build", "-p:AetherCommit=$Sha", "-p:AetherPrerelease=$($Prerelease.ToString().ToLowerInvariant())")
+$Identity = @("-p:AetherBuild=$Build", "-p:AetherCommit=$Sha", "-p:AetherPrerelease=$($Prerelease.ToString().ToLowerInvariant())",
+              "-p:AetherBeta=$BetaN")
 
 $ExportDir = Join-Path $Root "build/dist_src"
 $ReleaseDir = Join-Path $Root "build/dist_release"
@@ -113,9 +136,10 @@ if (-not $SkipMenuBuild) {
     Push-Location $ExportDir
     try {
         $env:OM_BUILD_ID = $Sha
-        & docker run --rm -e OM_BUILD_ID -v "${ExportDir}:/work" -w /work omsat-build python3 tools/sbuild.py --launcher
+        $env:OM_BETA = "$BetaN"    # tools/sbuild.py: the beta on the startup tag and after the build id (0: none)
+        & docker run --rm -e OM_BUILD_ID -e OM_BETA -v "${ExportDir}:/work" -w /work omsat-build python3 tools/sbuild.py --launcher
         if ($LASTEXITCODE -ne 0) { throw "sbuild.py --launcher failed (exit $LASTEXITCODE)" }
-        & docker run --rm -e OM_BUILD_ID -v "${ExportDir}:/work" -w /work omsat-build python3 tools/sbuild.py --app
+        & docker run --rm -e OM_BUILD_ID -e OM_BETA -v "${ExportDir}:/work" -w /work omsat-build python3 tools/sbuild.py --app
         if ($LASTEXITCODE -ne 0) { throw "sbuild.py --app failed (exit $LASTEXITCODE)" }
     } finally { Pop-Location }
     Copy-Item (Join-Path $ExportDir "menu/app/out/autoboot.iso") (Join-Path $ReleaseDir "autoboot.iso")
@@ -276,7 +300,7 @@ function UnixPack([string[]]$ArgList) {
 #     menu/src/onterms.txt (TERMS.TXT). The buckets' folder art goes to tools/data/online_art (omsat/buckets.py).
 # =========================================================================================================
 Section "Release files (command line)"
-$RfName = "Aether-$Version-release-files"
+$RfName = "Aether-$Tag-release-files"
 $RfDir = Join-Path $PkgRoot "relfiles/$RfName"
 New-Item -ItemType Directory -Force -Path $RfDir | Out-Null
 Copy-Item $ReleaseDir (Join-Path $RfDir "release") -Recurse -Force
@@ -292,7 +316,7 @@ Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/
 Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $RfDir "LICENSES") -Recurse -Force
 Copy-Item $NoticePath (Join-Path $RfDir "NOTICE.txt")
 $rfReadme = @"
-Aether $Version release files (build $Build, commit $Sha)
+$ReleaseName release files (build $Build, commit $Sha)
 
 release/   Aether's files: autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
            the compat tables, CHEATS.PAK, GAMES.DB and jp_titles.json
@@ -359,11 +383,11 @@ foreach ($rid in $Rids) {
     Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $pkg "LICENSES") -Recurse -Force
 
     if ($tgtWin) {
-        $zipPath = Join-Path $DistDir "AetherCardManager-$Version-$rid.zip"
+        $zipPath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.zip"
         Compress-Archive -Path "$pkg/*" -DestinationPath $zipPath -Force
         $Results += [pscustomobject]@{ Rid = $rid; Kind = "zip"; Path = $zipPath }
     } elseif ($tgtLinux) {
-        $tgzPath = Join-Path $DistDir "AetherCardManager-$Version-$rid.tar.gz"
+        $tgzPath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.tar.gz"
         UnixPack @("tar", $pkg, $tgzPath)    # <rid>/ at the top, as AppUpdate.Stage lifts it
         $Results += [pscustomobject]@{ Rid = $rid; Kind = "tar.gz"; Path = $tgzPath }
         $appimagetool = Get-Command appimagetool -ErrorAction SilentlyContinue
@@ -390,7 +414,7 @@ exec "`${HERE}/AetherCardManager" "`$@"
 "@ | Set-Content -Encoding UTF8 -NoNewline (Join-Path $appDirPath "AppRun")
             & chmod +x (Join-Path $appDirPath "AppRun") (Join-Path $appDirPath "AetherCardManager")
             $arch = if ($rid -eq "linux-arm64") { "aarch64" } else { "x86_64" }
-            $appImagePath = Join-Path $DistDir "AetherCardManager-$Version-$rid.AppImage"
+            $appImagePath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.AppImage"
             $env:ARCH = $arch
             & appimagetool $appDirPath $appImagePath
             $Results += [pscustomobject]@{ Rid = $rid; Kind = "AppImage"; Path = $appImagePath }
@@ -429,7 +453,7 @@ exec "`${HERE}/AetherCardManager" "`$@"
 </plist>
 "@
         [System.IO.File]::WriteAllText((Join-Path $appDir "Contents/Info.plist"), ($plist -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding $false))
-        $zipPath = Join-Path $DistDir "AetherCardManager-$Version-$rid.zip"
+        $zipPath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.zip"
         UnixPack @("zip", $appDir, $zipPath)
         $Results += [pscustomobject]@{ Rid = $rid; Kind = "zip (.app, unsigned)"; Path = $zipPath }
     }
@@ -437,7 +461,10 @@ exec "`${HERE}/AetherCardManager" "`$@"
 
 # version.json: this run's build identity, the update check's answer to "is that release a newer build of my version?"
 $versionPath = Join-Path $DistDir "version.json"
-$versionJson = [ordered]@{ version = $Version; build = $Build; commit = $Sha; prerelease = $Prerelease } | ConvertTo-Json -Compress
+$vj = [ordered]@{ version = $Version }
+if ($BetaN -gt 0) { $vj.beta = $BetaN }
+$vj.build = $Build; $vj.commit = $Sha; $vj.prerelease = $Prerelease
+$versionJson = $vj | ConvertTo-Json -Compress
 [System.IO.File]::WriteAllText($versionPath, "$versionJson`n", [System.Text.Encoding]::ASCII)
 $Results += [pscustomobject]@{ Rid = "all"; Kind = "version"; Path = $versionPath }
 
@@ -455,4 +482,5 @@ foreach ($r in $Results) {
     $size = (Get-Item $r.Path).Length
     Write-Host ("{0,-14} {1,-10} {2,12:N0} B  {3}" -f $r.Rid, $r.Kind, $size, $r.Path)
 }
-Write-Host "`nNothing here was committed (build/ is gitignored)."
+Write-Host "`nRelease name: $ReleaseName"
+Write-Host "Nothing here was committed (build/ is gitignored)$(if ($Beta) { "; $BetaFile was committed as beta $BetaN (not pushed)" })."

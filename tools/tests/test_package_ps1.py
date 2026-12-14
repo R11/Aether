@@ -110,7 +110,7 @@ def test_the_Linux_and_macOS_archives_are_written_with_Unix_modes():
     assert re.search(r'UnixPack @\("tar", \$pkg, \$tgzPath\)', t), "the Linux .tar.gz is not written by unixpack.py"
     assert re.search(r'UnixPack @\("zip", \$appDir, \$zipPath\)', t), "the macOS .app zip is not written by unixpack.py"
     assert "tar -czf" not in t and "Compress-Archive -Path $appDir" not in t
-    assert '"AetherCardManager-$Version-$rid.zip"' in t and '-app.zip"' not in t and "& hdiutil" not in t
+    assert '"AetherCardManager-$Tag-$rid.zip"' in t and '-app.zip"' not in t and "& hdiutil" not in t
     assert '$UnixPack = Join-Path $ExportDir "manager/release/unixpack.py"' in t, "unixpack.py is not run from the clean export"
 
 
@@ -151,7 +151,7 @@ def test_unixpack_modes_and_archives(tmp_path):
 
 def test_the_release_files_zip_is_made_from_the_clean_export_and_summed():
     t = _text()
-    i = t.index('$RfName = "Aether-$Version-release-files"')
+    i = t.index('$RfName = "Aether-$Tag-release-files"')
     block = t[i:t.index("$Results +=", i) + 200]
     # the release folder, and tools/ pinned to this commit: copied from $ExportDir (git archive), never the working tree
     assert 'Copy-Item $ReleaseDir (Join-Path $RfDir "release")' in block

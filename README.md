@@ -240,7 +240,7 @@ You can remap the buttons in Settings > Controls: press A or Right on an action,
 
 ## Command line
 
-Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
+Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** (a beta's is named like Aether-0.3-beta1-release-files.zip) from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
 
 **Prepare a card, or update Aether on it.** This builds the game list and covers, then installs the menu, like **Prepare SD Card for Aether**. On a card that has Aether already, your settings, saves, favourites, edits, disc sets and covers are kept. Add `--covers-zip <the Rings cover zip>` or `--art-cache <a folder>` (looks covers up online) to give new games covers.
 
