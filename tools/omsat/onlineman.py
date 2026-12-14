@@ -12,7 +12,7 @@ making discs. Replaced whole. The Card Manager's Core/Card/OnlineManifest.cs wri
 One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most MAX bytes:
     {"format":1,"front":..,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
     front               "aether" or "switchboard", the front the discs were built with (below)
-    aether_build        <version>-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
+    aether_build        <version>[-beta<N>]-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
                         gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
     switchboard_commit  the commit the pinned games.json says its discs were built from (its "switchboard" "commit",
                         what lab mode's gate compares it with); the pin (sbvendor.short) when it names none.

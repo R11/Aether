@@ -6,7 +6,7 @@
 //
 // One compact JSON object (no spaces, no newline), printable-ASCII paths, at most Max bytes:
 //     {"format":1,"front":..,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
-// front: "aether" or "switchboard", the front the discs were built with; aether_build: <version>-<commit> from the card's
+// front: "aether" or "switchboard", the front the discs were built with; aether_build: <version>[-beta<N>]-<commit> from the card's
 // /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
 // the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
 // with; the pin, SwitchboardManifest.Commit, when it names none) and games_json_schema its games.json's; written: UTC yyyy-MM-ddTHH:mm:ssZ. discs: each
