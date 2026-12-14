@@ -74,7 +74,7 @@ public sealed class OwnTunnelSetup : ISetupTarget
         if (_legacy != null) steps.Add(("legacy", $"Remove the earlier install: the \"{LegacyHelper.Task}\" logon task and {Path.Combine(_legacy, "aether-sbhelper")} (any NetLink settings file it changed gets its own settings back)"));
         steps.Add(("python", $"Download {PyName} (python.org's own package, checked) into {BundledPython.Dir(_root)}"));
         steps.Add(("tunnel", "Download eaudunord's NetLink tunnel (the latest, checked) into " + OwnTunnel.TunnelDir(_root)));
-        steps.Add(("config", "Add dial code 7926 to the tunnel's own settings"));
+        steps.Add(("config", "Add dial code 7926 to the tunnel's own settings (settings already there are kept)"));
         steps.Add(("packages", "Install the tunnel's packages (" + string.Join(", ", OwnTunnel.Packages) + ") into its own Python"));
         steps.Add(("helper", "Copy the Aether Online helper into " + OwnTunnel.HelperDir(_root)));
         return steps;
@@ -125,7 +125,7 @@ public sealed class OwnTunnelSetup : ISetupTarget
                 _upstreamConfig = (await OwnTunnel.InstallFilesAsync(_http, _root, ct)).UpstreamConfig;
                 return null;
             case "config":
-                OwnTunnel.WriteConfig(_root, _upstreamConfig ?? "");
+                OwnTunnel.WriteConfigIfNew(_root, _upstreamConfig ?? "");
                 return null;
             case "packages":
                 await OwnTunnel.PrepareVenvAsync(_run, BundledPython.Exe(_root), _root, ct);

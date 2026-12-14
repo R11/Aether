@@ -966,6 +966,49 @@ class Installers(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.tree(), before)
 
+    KEPT = {"netlink_player.txt": b"Gary\n", "sbhelper_state.json": b'{"room": 3}\n',
+            "aether_service_status.json": b'{"result": "current"}\n', "routes_status.json": b'{"ok": true}\n'}
+
+    def update_over_an_older_install(self, install):
+        """Update helper over an install from before (the user, 2026-12-14): this build's aether_service.py goes in and
+        the service is restarted with it; no update_source is written (the service's default, R11's main, applies), one
+        written by hand stays; the player's name and the helper's state stay."""
+        dest = os.path.join(self.home, "aether-sbhelper")
+        os.makedirs(dest)
+        with open(os.path.join(dest, "aether_service.py"), "wb") as f:
+            f.write(b'DEFAULT_SOURCE = "aether"\n')                           # an older service
+        for n, b in self.KEPT.items():
+            with open(os.path.join(dest, n), "wb") as f:
+                f.write(b)
+        rc, out = install()
+        self.assertEqual(rc, 0, out)
+        with open(os.path.join(HERE, "aether_service.py"), "rb") as a, \
+                open(os.path.join(dest, "aether_service.py"), "rb") as b:
+            self.assertEqual(b.read(), a.read())
+        self.assertIn("restart aether-sbhelper.service", self.calls())
+        self.assertFalse(os.path.exists(os.path.join(dest, svc.SOURCE_FILE)))
+        for n, b in self.KEPT.items():
+            with open(os.path.join(dest, n), "rb") as f:
+                self.assertEqual(f.read(), b, n)
+        with open(os.path.join(dest, svc.SOURCE_FILE), "wb") as f:
+            f.write(b"aether\n")
+        rc, out = install()
+        self.assertEqual(rc, 0, out)
+        with open(os.path.join(dest, svc.SOURCE_FILE), "rb") as f:
+            self.assertEqual(f.read(), b"aether\n")
+
+    def test_dreampi_update_over_an_older_install(self):
+        self.dreampi()
+        self.update_over_an_older_install(lambda: self.run_sh(os.path.join(DREAMPI, "install.sh")))
+
+    def test_linux_pc_update_over_an_older_install(self):
+        nl = os.path.join(self.root, "tunnel")
+        os.makedirs(nl)
+        with open(os.path.join(nl, "netlink_config.ini"), "wb") as f:
+            f.write(INI)
+        self.update_over_an_older_install(lambda: self.run_sh(os.path.join(HERE, "install.sh"), "--netlink-dir",
+                                                              posix(nl)))
+
     def test_mac(self):
         nl = os.path.join(self.root, "tunnel")
         os.makedirs(nl)

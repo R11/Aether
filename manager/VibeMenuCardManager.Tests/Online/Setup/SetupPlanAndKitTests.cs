@@ -168,6 +168,34 @@ public sealed class LocalSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_helper_over_an_older_install_runs_this_builds_service_and_writes_no_update_source()
+    {
+        // the user, 2026-12-14: the service only changes through a setup run, so Update helper must put this build's in
+        // (it follows R11's main by default); an update_source file is a choice made by hand and is never written here
+        string nl = Tunnel();
+        Directory.CreateDirectory(Home);
+        File.WriteAllText(Path.Combine(Home, "aether_service.py"), "DEFAULT_SOURCE = \"aether\"\n");
+        byte[]? service = null;
+        var run = new FakeRunner((_, args, _) =>
+        {
+            if (!args.Contains("-DryRun"))
+            {
+                service = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(args[4])!, "aether_service.py"));
+                HelperUp();
+                File.WriteAllText(Path.Combine(nl, "netlink_config.ini"), "[server:7926]\n");
+            }
+            return new(0, "aether-install: done\n", "");
+        });
+        using var s = new LocalSetup(run, new LocalOptions(LocalOs.Windows, _root, @"C:\Python312\python.exe", nl), delay: (_, _) => Task.CompletedTask);
+        Assert.True(await s.InstallAsync(new Steps()));
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/service/aether_service.py")), service);   // what install.ps1 copies over the old one
+        Assert.Contains("DEFAULT_SOURCE = \"r11\"", Encoding.UTF8.GetString(service!));
+        Assert.DoesNotContain(run.Ran, r => r.Args.Concat(r.Env.Keys).Concat(r.Env.Values).Any(a => a.Contains("update_source")));
+        foreach (var script in new[] { "online/service/install.ps1", "online/service/install.sh", "online/dreampi/install.sh" })
+            Assert.DoesNotContain("update_source", File.ReadAllText(Repo.P(script)));
+    }
+
+    [Fact]
     public async Task Windows_previews_with_DryRun_then_installs_with_the_chosen_folder_and_Python()
     {
         string nl = Tunnel();

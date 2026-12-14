@@ -125,6 +125,35 @@ public class OwnTunnelSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_helper_over_an_older_install_gets_this_builds_service_and_keeps_the_players_things()
+    {
+        Assert.True(await Make(Runner(), Net()).InstallAsync(new Steps()));
+        string helper = Path.Combine(Root, "helper"), ini = Path.Combine(Root, "tunnel", "netlink_config.ini");
+        File.WriteAllText(Path.Combine(helper, "aether_service.py"), "# an older service: DEFAULT_SOURCE = \"aether\"\n");
+        var mine = File.ReadAllText(ini) + "\n[server:5551234]\nname = my own\nhost = 10.0.0.2\nport = 9\n";   // the player's own entry
+        File.WriteAllText(ini, mine);
+        var kept = new Dictionary<string, string>
+        {
+            ["netlink_player.txt"] = "Gary\n", ["sbhelper_state.json"] = "{\"room\": 3}\n",
+            ["aether_service_status.json"] = "{\"result\": \"current\"}\n", ["sbhelper.refused"] = "ab\n",
+        };
+        foreach (var (n, t) in kept) File.WriteAllText(Path.Combine(helper, n), t);
+
+        Assert.True(await Make(Runner(), Net()).InstallAsync(new Steps()));
+
+        Assert.Equal("kit:kit/service/aether_service.py", File.ReadAllText(Path.Combine(helper, "aether_service.py")));
+        Assert.False(File.Exists(Path.Combine(helper, "update_source")));            // none written: the service's default applies
+        foreach (var (n, t) in kept) Assert.Equal(t, File.ReadAllText(Path.Combine(helper, n)));
+        Assert.Equal(mine, File.ReadAllText(ini));                                     // the settings file is the player's now
+
+        File.WriteAllText(Path.Combine(helper, "update_source"), "aether\n");          // a choice someone made by hand stays
+        File.Delete(ini);                                                              // and a missing settings file is made again
+        Assert.True(await Make(Runner(), Net()).InstallAsync(new Steps()));
+        Assert.Equal("aether\n", File.ReadAllText(Path.Combine(helper, "update_source")));
+        Assert.Contains("[server:7926]", File.ReadAllText(ini));
+    }
+
+    [Fact]
     public async Task A_failed_step_stops_there_and_says_why()
     {
         var run = Runner();

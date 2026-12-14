@@ -137,6 +137,20 @@ public sealed class DreamPiSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_helper_sends_this_builds_service_and_never_an_update_source()
+    {
+        // install.sh copies the kit's aether_service.py over an older one and restarts the helper with it (online/service
+        // test_service.py Installers.test_dreampi_update_over_an_older_install); nothing here writes update_source
+        using var s = await Trusted();
+        Assert.True(await s.InstallAsync(new Steps()));
+        var svc = _pi.Uploaded("aether_service.py")!;
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/service/aether_service.py")), svc);
+        Assert.Contains("DEFAULT_SOURCE = \"r11\"", Encoding.UTF8.GetString(svc));
+        Assert.DoesNotContain(_pi.Commands, c => c.Contains("update_source", StringComparison.Ordinal));
+        Assert.DoesNotContain(_pi.Uploads, u => u.Path.Contains("update_source", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_page_port_comes_from_the_installer_never_assumed()
     {
         _pi.PagePort = "7926";

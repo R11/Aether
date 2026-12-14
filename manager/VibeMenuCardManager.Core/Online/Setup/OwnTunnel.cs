@@ -114,6 +114,15 @@ public static class OwnTunnel
         WriteAtomic(Path.Combine(dir, ConfigName), new UTF8Encoding(false).GetBytes(body + "\n\n" + ServerBlock));
     }
 
+    /// <summary>A setup run (a new install, Update helper, Repair): the first time, WriteConfig from eaudunord's default;
+    /// after that the file is the player's and netlink.py's (it merges newer upstream defaults itself), so only the dial
+    /// code is checked (EnsureDialCode) and everything else in it stays as it is.</summary>
+    public static void WriteConfigIfNew(string root, string upstreamIni)
+    {
+        if (File.Exists(Path.Combine(TunnelDir(root), ConfigName))) EnsureDialCode(root);
+        else WriteConfig(root, upstreamIni);
+    }
+
     /// <summary>Checks the dial code in the tunnel's CURRENT netlink_config.ini (netlink.py's own update rewrites
     /// that file): when there is exactly one [server:7926] going to 127.0.0.1:20011 with handler transparent, the
     /// file is not touched at all; otherwise it is put right the way WriteConfig does it, every other entry kept.

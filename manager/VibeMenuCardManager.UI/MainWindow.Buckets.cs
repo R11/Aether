@@ -198,7 +198,7 @@ public sealed partial class MainWindow
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
                 var got = await Core.Online.Setup.OwnTunnel.InstallFilesAsync(http, root, ct);
-                Core.Online.Setup.OwnTunnel.WriteConfig(root, got.UpstreamConfig);
+                Core.Online.Setup.OwnTunnel.WriteConfigIfNew(root, got.UpstreamConfig);
                 await Core.Online.Setup.OwnTunnel.PrepareVenvAsync(new Core.Online.Setup.ProcessRunner(), python, root, ct);
                 return got;
             },
