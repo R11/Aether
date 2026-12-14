@@ -146,6 +146,8 @@ class Bomberman:
     STEP = 0x06029364
     PAD_BITS = ((0x80, "right"), (0x20, "down"), (0x40, "left"), (0x10, "up"), (0x02, "c"))
     boot_modem = {"absent": True}       # the stock disc's NetLink launcher would show its menu
+    # SIMTIME_BOMB_FLOW=story: START, GAME MODE, NORMAL GAME, 2 PLAYER GAME (seat 2 is player 2)
+    STORY = [("START", 200), ("A", 200), ("A", 200), ("DOWN", 30), ("A", 600, "stage")]
 
     def __init__(self, sim):
         import bomb10
@@ -154,12 +156,13 @@ class Bomberman:
         self.sbdisc = Path(os.environ.get("SIMTIME_SBBOMB", "/tmp/sbonline-wh4/SBBOMB/SBBOMB.cue"))
         sym = _sym(self.d)
         assert sym["_hook_getper"] == self.HOOK_BASE
-        self.hook, self.hook_step, self.S = _hook(self.d), sym["_hook_step"], sym["_S"]
+        self.hook, self.hook_step, self.S, self.started = _hook(self.d), sym["_hook_step"], sym["_S"], sym["_started"]
         self.mode, self.mode_t = "idle", 0.0
         self.script, self.wait_to, self.tap, self.after = None, None, None, None
 
     def peeks(self):
-        return [["g", "%08X" % self.GETPER_LIT, 4], ["t", "%08X" % self.STEP_LIT, 4], ["s", "%08X" % self.S, 4]]
+        return [["g", "%08X" % self.GETPER_LIT, 4], ["t", "%08X" % self.STEP_LIT, 4], ["s", "%08X" % self.S, 4],
+                ["go", "%08X" % (self.started & ~3), 4]]
 
     def arm(self, mem, seeds):
         if mem.get("g") != "%08x" % self.GETPER or mem.get("t") != "%08x" % self.STEP:
@@ -172,7 +175,9 @@ class Bomberman:
         return self.sim.sb.ls_start_seed(seats, self.width).to_bytes(4, "big")
 
     def run_of(self, mem):
-        return int(mem.get("s", "ffffffff"), 16)
+        """The hook's run; its state (in the IP's security code) holds IP bytes until the hook starts."""
+        go = bytes.fromhex(mem.get("go", "00000000"))[self.started & 3]
+        return int(mem.get("s", "ffffffff"), 16) if go else 0
 
     def set_mode(self, mode):
         self.mode, self.mode_t = mode, self.sim.clock()
@@ -219,6 +224,9 @@ class Bomberman:
 
     def start(self, t_go):
         b = self.bomb10
+        if os.environ.get("SIMTIME_BOMB_FLOW") == "story":
+            self.script = [("wait", 900)] + [("tap",) + m for m in self.STORY] + [("mode", "busy")]
+            return
         self.script = [("wait", 900)] + [("tap",) + m for m in b.MENU] + [("mode", "select")] + \
             [("tap",) + m for m in b.AFTER_SELECT] + [("mode", "busy")]
 
@@ -597,6 +605,12 @@ class SimBeetle:
             if os.environ.get("SIMTIME_PEEK") else []
         self.shot_every = int(os.environ.get("SIMTIME_SHOTS", "0")) or None
         self.shot_at = self.shot_every
+        # SIMTIME_SHOT_RUNS=R,...: a screenshot and SIMTIME_RUN_PEEK=ADDR:N,... when the hook's run first reaches each R,
+        # so every console's frames and RAM can be compared at the same run
+        self.shot_runs = sorted(int(x) for x in os.environ.get("SIMTIME_SHOT_RUNS", "").split(",") if x)
+        self.run_peek = [["rp%d" % i, a, int(n)] for i, (a, n) in
+                         enumerate(x.split(":") for x in os.environ.get("SIMTIME_RUN_PEEK", "").split(",") if x)]
+        self.run_log, self.run_shot = [], None
 
     def wait_ready(self):
         for line in self.p.stdout:
@@ -653,6 +667,10 @@ class SimBeetle:
         if self.shot_at is not None and self.fields >= self.shot_at:
             req["shot"] = "f%06d.png" % self.fields
             self.shot_at = self.fields + self.shot_every
+        if self.armed and self.shot_runs and self.run >= self.shot_runs[0]:
+            r = self.shot_runs.pop(0)
+            req["shot"], self.run_shot = "r%06d.png" % r, r
+            req["peek"] = req["peek"] + self.run_peek
         if self.arm_patch:
             req["patch"], self.arm_patch = self.arm_patch, None
             self.armed, self.armed_at = True, self.fields
@@ -682,6 +700,10 @@ class SimBeetle:
             self.ov_log.append((round(self.c - 1000.0, 3), self.run, ov - self.overruns))
         self.overruns = ov
         mem = r.get("mem") or {}
+        if self.run_shot is not None:
+            self.run_log.append(dict(want=self.run_shot, field=self.fields, run=self.game.run_of(mem),
+                                     mem={k: mem.get(k) for k, _, _ in self.run_peek}))
+            self.run_shot = None
         if not self.armed:
             self.arm_patch = self.game.arm(mem, self.seeds)
         self.run = self.game.run_of(mem) if self.armed else -1
@@ -874,7 +896,7 @@ class Sim:
                     self.meta["consoles"][h.name] = dict(kind="beetle", fields=c.fields, run=c.run,
                                                          uart_overruns=c.overruns, clamped=c.clamped,
                                                          field_ms=[round(x * 1000, 3) for x in c.F_range],
-                                                         overrun_fields=c.ov_log[:200])
+                                                         overrun_fields=c.ov_log[:200], run_log=c.run_log)
                 else:
                     self.meta["consoles"][h.name] = dict(kind="bot", **c.counts())
             for b in self.beetles:
