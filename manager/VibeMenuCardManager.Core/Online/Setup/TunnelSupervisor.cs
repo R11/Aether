@@ -3,6 +3,10 @@
 // processes of the Card Manager; every line they print goes to an in-memory ring (the live log panel) and to
 // <root>\logs\aether-netlink.log (rotated to .1 at 5 MB). A child that exits on its own is restarted once; a second
 // exit stops both and says why. Stop ends both. Only our own children are ever stopped.
+// A child with a RestartMarker (the tunnel: the helper service updated its files) is restarted when that file appears,
+// which is not counted as an exit. Such a launch is on trial: when it exits within the trial window, the supervisor
+// writes the FailedMarker (the service then puts the previous files back and asks for a restart again) and waits for
+// that request, stopping both only when none comes.
 using System.Diagnostics;
 using System.Text;
 
@@ -17,6 +21,10 @@ public sealed record ChildSpec(string Name, string File, IReadOnlyList<string> A
     public IReadOnlyDictionary<string, string>? Env { get; init; }
     /// <summary>Run before every launch of it (a restart too); a non-null result is logged as an [aether] line.</summary>
     public Func<string?>? Before { get; init; }
+    /// <summary>A file whose appearance asks for this child's restart (taken when it launches).</summary>
+    public string? RestartMarker { get; init; }
+    /// <summary>Written ("exit N") when a launch asked for by RestartMarker exits within the trial window.</summary>
+    public string? FailedMarker { get; init; }
 }
 
 public interface IChild : IDisposable
@@ -76,11 +84,21 @@ public sealed class TunnelSupervisor
     readonly LinkedList<string> _ring = new();
     readonly Dictionary<string, IChild> _children = [];
     readonly Dictionary<string, int> _restarts = [];
+    readonly Dictionary<IChild, Stopwatch> _trials = [];
+    readonly TimeSpan _poll, _trial, _failWait;
     bool _stopping;
+    int _generation;
 
-    public TunnelSupervisor(IChildLauncher launcher, IReadOnlyList<ChildSpec> specs, string logPath, int ringLines = 2000, long rotateBytes = 5L << 20)
+    /// <param name="pollEvery">How often restart markers are looked for (2 s).</param>
+    /// <param name="trialWindow">A launch asked for by a marker that exits within this did not come up (30 s).</param>
+    /// <param name="failWait">After such a failure, how long the rollback's restart request is waited for (60 s).</param>
+    public TunnelSupervisor(IChildLauncher launcher, IReadOnlyList<ChildSpec> specs, string logPath, int ringLines = 2000, long rotateBytes = 5L << 20,
+                            TimeSpan? pollEvery = null, TimeSpan? trialWindow = null, TimeSpan? failWait = null)
     {
         _launch = launcher; _specs = specs; _log = logPath; _ringLines = ringLines; _rotate = rotateBytes;
+        _poll = pollEvery ?? TimeSpan.FromSeconds(2);
+        _trial = trialWindow ?? TimeSpan.FromSeconds(30);
+        _failWait = failWait ?? TimeSpan.FromSeconds(60);
     }
 
     public event Action<string>? Line;
@@ -117,11 +135,14 @@ public sealed class TunnelSupervisor
     /// or is not ready, stops the others. True when all are up.</summary>
     public async Task<bool> StartAsync(CancellationToken ct = default)
     {
+        int gen;
         lock (_gate)
         {
             if (Running) return true;
-            Running = true; _stopping = false; Failure = null; _restarts.Clear();
+            Running = true; _stopping = false; Failure = null; _restarts.Clear(); _trials.Clear();
+            gen = ++_generation;
         }
+        if (_specs.Any(s => s.RestartMarker != null)) _ = PollMarkers(gen);
         Say("[aether] starting");
         foreach (var s in _specs)
         {
@@ -143,11 +164,54 @@ public sealed class TunnelSupervisor
         lock (_gate) return Running && !_stopping;
     }
 
+    async Task PollMarkers(int gen)
+    {
+        while (true)
+        {
+            await Task.Delay(_poll);
+            lock (_gate) if (!Running || _stopping || _generation != gen) return;
+            await CheckMarkersAsync();
+        }
+    }
+
+    /// <summary>Restarts each child whose RestartMarker is there (the poll runs this every pollEvery).</summary>
+    public async Task CheckMarkersAsync()
+    {
+        foreach (var s in _specs)
+            if (s.RestartMarker != null && File.Exists(s.RestartMarker)) await RestartAsync(s);
+    }
+
+    /// <summary>A planned restart: the running one (if any) is taken out first, so its exit is not counted.</summary>
+    async Task RestartAsync(ChildSpec s)
+    {
+        IChild? old;
+        lock (_gate)
+        {
+            if (!Running || _stopping) return;
+            _children.Remove(s.Name, out old);
+        }
+        Say($"[aether] {s.Name}: its files were updated: restarting it");
+        if (old != null)
+        {
+            old.Kill();
+            try { await old.Exited.WaitAsync(TimeSpan.FromSeconds(10)); } catch (TimeoutException) { }
+            old.Dispose();
+        }
+        lock (_gate) if (!Running || _stopping) return;
+        Launch(s);
+    }
+
     bool Launch(ChildSpec s)
     {
         IChild c;
+        bool trial = false;
         try
         {
+            if (s.RestartMarker != null && File.Exists(s.RestartMarker))
+            {
+                File.Delete(s.RestartMarker);
+                trial = s.FailedMarker != null;
+            }
             if (s.Before?.Invoke() is { } note) Say("[aether] " + note);
             c = _launch.Start(s, l => Say("[" + s.Name + "] " + l));
         }
@@ -157,21 +221,50 @@ public sealed class TunnelSupervisor
             StopAsync(s.Name + " did not start: " + x.Message).GetAwaiter().GetResult();
             return false;
         }
-        lock (_gate) _children[s.Name] = c;
+        lock (_gate)
+        {
+            _children[s.Name] = c;
+            if (trial) _trials[c] = Stopwatch.StartNew();
+        }
         _ = Watch(s, c);
         return true;
+    }
+
+    /// <summary>A launch on trial exited too soon: FailedMarker for the service, then wait for its rollback's request.</summary>
+    async Task TrialFailed(ChildSpec s, int code, int gen)
+    {
+        Say($"[aether] {s.Name} did not come up after its update (exit {code}): asking for the previous files");
+        try { File.WriteAllText(s.FailedMarker!, $"exit {code}\n"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say($"[aether] could not write {s.FailedMarker}: {e.Message}"); }
+        await Task.Delay(_failWait);
+        lock (_gate) if (!Running || _stopping || _generation != gen || _children.ContainsKey(s.Name)) return;
+        Say($"[aether] {s.Name}: no earlier files came back: stopping");
+        await StopAsync($"{s.Name} did not come up after its update (exit {code}). See the log, then press Start.");
     }
 
     async Task Watch(ChildSpec s, IChild c)
     {
         int code = await c.Exited;
-        bool restart;
+        bool restart, failedTrial;
+        int gen;
         lock (_gate)
         {
+            bool onTrial = _trials.Remove(c, out var t);
             if (_stopping || !_children.TryGetValue(s.Name, out var cur) || cur != c) return;
-            _restarts.TryGetValue(s.Name, out var n);
-            restart = n == 0;
-            _restarts[s.Name] = n + 1;
+            gen = _generation;
+            failedTrial = onTrial && t!.Elapsed < _trial;    // not counted: the service rolls back and asks again
+            if (failedTrial) { _children.Remove(s.Name); restart = false; }
+            else
+            {
+                _restarts.TryGetValue(s.Name, out var n);
+                restart = n == 0;
+                _restarts[s.Name] = n + 1;
+            }
+        }
+        if (failedTrial)
+        {
+            await TrialFailed(s, code, gen);
+            return;
         }
         if (restart)
         {

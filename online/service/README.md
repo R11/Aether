@@ -62,6 +62,16 @@ handler = transparent
 To do it by hand: `python3 aether_service.py add-dial-code <folder>/netlink_config.ini` (and `remove-dial-code`).
 Restart the tunnel (`netlink.py`) after installing or removing, so it reads the file again.
 
+The Card Manager's own tunnel on Windows (`%LOCALAPPDATA%ether-netlink	unnel`, beside the helper in `helper`) is
+kept current by the service too: every 15 minutes it asks GitHub for eaudunord's Netlink `main` (one request; two when
+it moved), and a new `netlink.py`, `tunnel.py`, `modemClass.py` or `dial-tone.wav` is used only when all four match
+their git blob SHAs at that commit and the scripts compile. They are swapped while the helper is idle (the old ones kept
+as `*.prev`), the Card Manager restarts the tunnel (`AETHER_RESTART`), and a tunnel that stops within 30 s is answered
+with `AETHER_FAILED`: the previous files go back and those files are not tried again (`AETHER_REFUSED`).
+`netlink_config.ini` is never touched by it: `netlink.py` merges eaudunord's newer settings itself, and the Card Manager
+puts dial code 7926 back before every start. A tunnel or other user setup that is not the Card Manager's own is never
+updated.
+
 ## Releasing a new helper
 
 After changing `sbhelper.py`, run `python online/service/aether_service.py manifest` and commit `RELEASE.json` with it

@@ -22,6 +22,10 @@ helper is restarted only while its status file (sbhelper_status.json) says idle,
 helper that stops, or says nothing for HEALTH_S seconds, is rolled back (and why is logged), and that release is not
 tried again. Each check is written to aether_service_status.json.
 
+On Windows, where the Card Manager runs its own copy of eaudunord's NetLink tunnel beside this service (<root>	unnel
+beside <root>\helper), the same check also follows eaudunord's Netlink main (TunnelUpdater): checked files, swapped
+only while the helper is idle, restarted by the Card Manager, rolled back when the new tunnel does not come up.
+
 Where updates come from (run --source, else the one word in update_source beside this file, else "r11"):
   aether  the helper at Aether's switchboard pin (above).
   r11     The default. R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), ahead of Aether's pin. A new file is used only when its git blob SHA matches the one GitHub's API gives for
@@ -63,6 +67,14 @@ R11_BRANCH = "main"
 R11_HELPER_PATH = "helper/sbhelper.py"
 GITHUB_API = "https://api.github.com/repos/"
 GITHUB_RAW = "https://raw.githubusercontent.com/"
+# eaudunord's Netlink tunnel, the Card Manager's own copy on Windows (TunnelUpdater; OwnTunnel.cs installs it)
+TUNNEL_REPO = "eaudunord/Netlink"
+TUNNEL_BRANCH = "main"
+TUNNEL_FILES = ("netlink.py", "tunnel.py", "modemClass.py", "dial-tone.wav")    # OwnTunnel.FileNames
+TUNNEL_COMMIT = "INSTALLED_COMMIT"
+TUNNEL_RESTART = "AETHER_RESTART"        # ours -> the Card Manager: restart the tunnel (TunnelSupervisor)
+TUNNEL_FAILED = "AETHER_FAILED"          # the Card Manager -> ours: the restarted tunnel did not come up (why)
+TUNNEL_REFUSED = "AETHER_REFUSED"        # the four blob SHAs of tunnel files rolled back (not tried again)
 SELFTEST_S = 20
 # What a helper must still serve before it replaces the running one (the r11 source: users' helpers follow R11's main,
 # and a change there must never break the Aether build on their cards): Aether's Saturn protocol version (online/sbc.h
@@ -319,6 +331,123 @@ class R11Updater(Updater):
         return self.swap(data, "R11 %s" % commit[:7])
 
 
+class TunnelUpdater:
+    """The Card Manager's own NetLink tunnel on Windows (<root>\\tunnel beside this service's <root>\\helper, written by
+    OwnTunnel.cs) follows eaudunord's Netlink main as OwnTunnel.cs installs it: main's one current commit, each of
+    TUNNEL_FILES checked against its git blob SHA in that commit's tunnel/ folder, nothing written unless all check
+    out (and the .py files compile). Swapped only while the helper is idle, the previous files kept as <name>.prev.
+    netlink_config.ini is never read or written here: netlink.py merges a newer upstream config itself at start-up,
+    and the Card Manager puts dial code 7926 back before every tunnel start (OwnTunnel.EnsureDialCode).
+    The tunnel is the Card Manager's child (TunnelSupervisor), not ours: a swap writes TUNNEL_RESTART, and the
+    supervisor restarts the tunnel; when the new one does not come up it writes TUNNEL_FAILED, and failed() puts the
+    previous files back, refuses those files, and asks for a restart again. Active only when <root>\\tunnel holds
+    INSTALLED_COMMIT; GitHub API requests: 1 a check (main's commit), 2 when it is new."""
+
+    def __init__(self, folder, fetch=fetch, repo=TUNNEL_REPO, branch=TUNNEL_BRANCH):
+        self.dir = os.path.join(os.path.dirname(os.path.abspath(folder)), "tunnel")
+        self.fetch, self.repo, self.branch = fetch, repo, branch
+
+    def _p(self, name):
+        return os.path.join(self.dir, name)
+
+    def active(self):
+        return os.path.isfile(self._p(TUNNEL_COMMIT))
+
+    def installed(self):
+        return (read_file(self._p(TUNNEL_COMMIT)) or b"").decode("ascii", "replace").strip()
+
+    def _json(self, url):
+        return json.loads(self.fetch(url).decode("utf-8"))
+
+    @staticmethod
+    def _key(blobs):
+        return " ".join("%s=%s" % (n, blobs[n]) for n in TUNNEL_FILES)
+
+    def check(self, busy):
+        if not self.active():
+            return "no tunnel"
+        api = GITHUB_API + self.repo
+        try:
+            commit = str(self._json("%s/commits/%s" % (api, self.branch)).get("sha", ""))
+            if not re.fullmatch(r"[0-9a-f]{40}", commit):
+                raise ValueError("no commit sha")
+            if commit == self.installed():
+                return "current"
+            listing = self._json("%s/contents/tunnel?ref=%s" % (api, commit))
+            blobs = {str(e.get("name")): str(e.get("sha", "")) for e in listing
+                     if isinstance(e, dict) and e.get("type") == "file"}
+            for n in TUNNEL_FILES:
+                if not re.fullmatch(r"[0-9a-f]{40}", blobs.get(n, "")):
+                    raise ValueError("no blob sha for tunnel/%s" % n)
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            log.info("tunnel: eaudunord's Netlink on %s not found (%s)", self.branch, e)
+            return "no manifest"
+        if all(git_blob_sha(read_file(self._p(n)) or b"") == blobs[n] for n in TUNNEL_FILES):
+            write_file(self._p(TUNNEL_COMMIT), (commit + "\n").encode())    # nothing of the tunnel changed
+            return "current"
+        refused = read_file(self._p(TUNNEL_REFUSED))
+        if refused and refused.decode("ascii", "replace").strip() == self._key(blobs):
+            return "refused before"
+        if busy():
+            log.info("tunnel: Netlink %s waits: the helper is in a call or a game", commit[:7])
+            return "busy"
+        got = {}
+        for n in TUNNEL_FILES:
+            raw = "%s%s/%s/tunnel/%s" % (GITHUB_RAW, self.repo, commit, n)
+            try:
+                got[n] = self.fetch(raw)
+            except OSError as e:
+                log.info("tunnel: download of %s failed (%s)", raw, e)
+                return "download failed"
+            if git_blob_sha(got[n]) != blobs[n]:
+                log.warning("tunnel: %s does not match commit %s's blob %s: nothing used", raw, commit[:7],
+                            blobs[n][:7])
+                return "blob mismatch"
+        for n in TUNNEL_FILES:
+            why = compiles(got[n]) if n.endswith(".py") else None
+            if why:
+                log.warning("tunnel: Netlink %s's %s does not compile (%s): nothing used", commit[:7], n, why)
+                return "compile failed"
+        for n in TUNNEL_FILES + (TUNNEL_COMMIT,):
+            old = read_file(self._p(n))
+            if old is not None:
+                write_file(self._p(n + ".prev"), old)
+        for n in TUNNEL_FILES:
+            write_file(self._p(n), got[n])
+        write_file(self._p(TUNNEL_COMMIT), (commit + "\n").encode())
+        write_file(self._p(TUNNEL_RESTART), (commit + "\n").encode())
+        log.info("tunnel: eaudunord's Netlink %s in place (the previous files are *.prev); the tunnel restarts",
+                 commit[:7])
+        return "swapped"
+
+    def failed(self):
+        """Why the tunnel the Card Manager last restarted did not come up (TUNNEL_FAILED, taken), else None."""
+        p = self._p(TUNNEL_FAILED)
+        raw = read_file(p)
+        if raw is None:
+            return None
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+        return raw.decode("utf-8", "replace").strip() or "it did not come up"
+
+    def rollback(self, why):
+        if read_file(self._p(TUNNEL_FILES[0] + ".prev")) is None:
+            log.warning("tunnel: it did not come up (%s) and there are no previous files to go back to", why)
+            return False
+        bad = {n: git_blob_sha(read_file(self._p(n)) or b"") for n in TUNNEL_FILES}
+        write_file(self._p(TUNNEL_REFUSED), (self._key(bad) + "\n").encode())
+        for n in TUNNEL_FILES + (TUNNEL_COMMIT,):
+            prev = read_file(self._p(n + ".prev"))
+            if prev is not None:
+                write_file(self._p(n), prev)
+                os.remove(self._p(n + ".prev"))
+        write_file(self._p(TUNNEL_RESTART), b"rollback\n")
+        log.warning("tunnel: the new tunnel did not come up (%s): rolled back to %s", why, self.installed()[:7])
+        return True
+
+
 def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):
     return R11Updater(folder, fetch=fetch) if source == "r11" else Updater(folder, manifest_url, fetch)
 
@@ -370,8 +499,10 @@ def helper_status_path(folder, args):
 
 
 class Runner:
-    def __init__(self, folder, args, updater, popen=None, clock=time.time, interval=CHECK_S, source="aether"):
+    def __init__(self, folder, args, updater, popen=None, clock=time.time, interval=CHECK_S, source="aether",
+                 tunnel=None):
         self.dir, self.args, self.updater, self.source = folder, list(args), updater, source
+        self.tunnel = tunnel                    # TunnelUpdater: the Card Manager's own tunnel beside us, when there
         self.popen = popen or spawn
         self.clock, self.interval = clock, interval
         self.status_path = helper_status_path(folder, self.args)
@@ -381,8 +512,9 @@ class Runner:
         self.pending = False                    # a new helper is in place; restart when idle
         self.health_until = None                # after an update's restart: until it says it is up
 
-    def write_status(self, result=None, rollback=None):
-        """aether_service_status.json: where updates come from, the last check and what it found, the last rollback."""
+    def write_status(self, result=None, rollback=None, tunnel=None, tunnel_rollback=None):
+        """aether_service_status.json: where updates come from, the last check and what it found, the last rollback;
+        the same for the own tunnel ("tunnel", "tunnel_rollback") when there is one."""
         path = os.path.join(self.dir, SERVICE_STATUS)
         st = read_json(path) or {}
         st.update({"source": self.source, "args": self.args, "room": room_of(self.args)})
@@ -390,6 +522,10 @@ class Runner:
             st.update({"last_check": self.clock(), "result": result})
         if rollback is not None:
             st["last_rollback"] = {"t": self.clock(), "why": rollback}
+        if tunnel is not None:
+            st["tunnel"] = {"last_check": self.clock(), "result": tunnel, "commit": self.tunnel.installed()}
+        if tunnel_rollback is not None:
+            st["tunnel_rollback"] = {"t": self.clock(), "why": tunnel_rollback}
         write_json(path, st)
 
     def status(self):
@@ -435,6 +571,11 @@ class Runner:
 
     def tick(self):
         now = self.clock()
+        if self.tunnel is not None:
+            why = self.tunnel.failed()
+            if why is not None:
+                done = self.tunnel.rollback(why)
+                self.write_status(tunnel_rollback=why if done else why + " (no previous files to go back to)")
         if self.child is None:
             self.start()
             return
@@ -470,6 +611,8 @@ class Runner:
                 self.write_status(result=res)
                 if res == "swapped":
                     self.pending = True
+            if self.tunnel is not None and self.tunnel.active():
+                self.write_status(tunnel=self.tunnel.check(self.busy))
         if self.pending and not self.busy():
             self.pending = False
             log.info("update: restarting the helper")
@@ -551,7 +694,8 @@ def setup_logging(folder):
 def run(folder, args, manifest_url, source=None):
     setup_logging(folder)
     source = configured_source(folder, source)
-    r = Runner(folder, args or HELPER_ARGS, updater_for(source, folder, manifest_url), source=source)
+    r = Runner(folder, args or HELPER_ARGS, updater_for(source, folder, manifest_url), source=source,
+               tunnel=TunnelUpdater(folder))
     r.write_status()
     stop = []
 

@@ -110,6 +110,17 @@ public class OwnTunnelTests : IDisposable
         Assert.Equal(c2, File.ReadAllText(Path.Combine(Tunnel, "INSTALLED_COMMIT")).Trim());
     }
 
+    [Fact]
+    public async Task A_reinstall_clears_what_the_helper_services_updates_left()
+    {
+        await OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(Files())), _root);
+        string[] left = ["netlink.py.prev", "tunnel.py.prev", "modemClass.py.prev", "dial-tone.wav.prev", "INSTALLED_COMMIT.prev",
+                         OwnTunnel.RefusedFile, OwnTunnel.RestartFile, OwnTunnel.FailedFile];
+        foreach (var n in left) File.WriteAllText(Path.Combine(Tunnel, n), "x");
+        await OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(Files())), _root);   // Repair: a fresh, checked start
+        foreach (var n in left) Assert.False(File.Exists(Path.Combine(Tunnel, n)), n);
+    }
+
     // ---- our netlink_config.ini: the upstream default + dial code 7926 ----
 
     const string Upstream = "[Info]\n; comments\n\n[Metadata]\nversion = 202612111341\n\n[DCNet]\nenabled = yes\n\n" +

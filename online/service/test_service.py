@@ -1282,6 +1282,188 @@ class ServiceStatus(unittest.TestCase):
         self.assertEqual(json.loads(out.decode())["helper_version"], 7)
 
 
+TUNNEL_OLD = {"netlink.py": b"#netlink_version=1\n", "tunnel.py": b"#tunnel_version=1\n",
+              "modemClass.py": b"#modemClass_version=1\n", "dial-tone.wav": b"RIFF old"}
+TUNNEL_NEW = {"netlink.py": b"#netlink_version=2\n", "tunnel.py": b"#tunnel_version=2\n",
+              "modemClass.py": b"#modemClass_version=2\n", "dial-tone.wav": b"RIFF new"}
+OUR_INI = b"[config]\nversion = 1\n\n[server:7926]\nname = Aether Online\nhost = 127.0.0.1\nport = 20011\n" \
+          b"handler = transparent\n"
+
+
+class TunnelGh:
+    """GitHub as TunnelUpdater reads eaudunord's Netlink: main's commit, the tunnel folder's blob SHAs, raw files."""
+    OLD_COMMIT = "a" * 40
+    COMMIT = "b0ba" + "0" * 36
+
+    def __init__(self, files, commit=COMMIT):
+        api = svc.GITHUB_API + svc.TUNNEL_REPO
+        listing = [{"name": n, "path": "tunnel/" + n, "type": "file", "sha": svc.git_blob_sha(b)}
+                   for n, b in sorted(dict(files, **{"netlink_config.ini": b"[config]\nversion = 2\n"}).items())]
+        self.web = {api + "/commits/main": json.dumps({"sha": commit}).encode(),
+                    "%s/contents/tunnel?ref=%s" % (api, commit): json.dumps(listing).encode()}
+        for n, b in files.items():
+            self.web[self.raw(n, commit)] = b
+        self.fetched = []
+
+    @staticmethod
+    def raw(name, commit=COMMIT):
+        return "%s%s/%s/tunnel/%s" % (svc.GITHUB_RAW, svc.TUNNEL_REPO, commit, name)
+
+    def __call__(self, url):
+        self.fetched.append(url)
+        if url not in self.web:
+            raise OSError("404")
+        return self.web[url]
+
+
+class TunnelSource(unittest.TestCase):
+    """The Windows own tunnel (<root>\\tunnel beside the service's <root>\\helper) follows eaudunord's Netlink main:
+    every file checked against its git blob SHA at main's commit, swapped only while the helper is idle,
+    netlink_config.ini never touched, and the previous files put back when the new tunnel does not come up."""
+
+    def setUp(self):
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base)
+        self.root = os.path.join(base, "aether-netlink")
+        self.helper_dir = os.path.join(self.root, "helper")
+        self.tdir = os.path.join(self.root, "tunnel")
+        os.makedirs(self.helper_dir)
+        os.makedirs(self.tdir)
+        with open(os.path.join(self.helper_dir, "sbhelper.py"), "wb") as f:
+            f.write(OLD)
+        for n, b in dict(TUNNEL_OLD, **{"INSTALLED_COMMIT": (TunnelGh.OLD_COMMIT + "\n").encode(),
+                                        "netlink_config.ini": OUR_INI}).items():
+            with open(os.path.join(self.tdir, n), "wb") as f:
+                f.write(b)
+
+    def tunnel(self):
+        out = {}
+        for n in os.listdir(self.tdir):
+            with open(os.path.join(self.tdir, n), "rb") as f:
+                out[n] = f.read()
+        return out
+
+    def files(self):
+        t = self.tunnel()
+        return {n: t[n] for n in svc.TUNNEL_FILES}
+
+    def up(self, gh):
+        return svc.TunnelUpdater(self.helper_dir, fetch=gh)
+
+    def test_newer_commit_swaps_the_four_files(self):
+        gh = TunnelGh(TUNNEL_NEW)
+        self.assertEqual(self.up(gh).check(lambda: False), "swapped")
+        t = self.tunnel()
+        self.assertEqual(self.files(), TUNNEL_NEW)
+        self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.COMMIT + "\n").encode())
+        for n, b in TUNNEL_OLD.items():
+            self.assertEqual(t[n + ".prev"], b)                      # kept to roll back to
+        self.assertIn(svc.TUNNEL_RESTART, t)                         # the Card Manager restarts the tunnel
+        self.assertEqual(t["netlink_config.ini"], OUR_INI)           # never ours to write: netlink.py merges its own
+        self.assertFalse(any(u.endswith("netlink_config.ini") for u in gh.fetched))
+        self.assertEqual(self.up(TunnelGh(TUNNEL_NEW)).check(lambda: False), "current")
+
+    def test_one_mismatching_blob_writes_nothing(self):
+        gh = TunnelGh(TUNNEL_NEW)
+        gh.web[TunnelGh.raw("modemClass.py")] = b"#modemClass_version=3\n"     # changed on the way
+        before = self.tunnel()
+        self.assertEqual(self.up(gh).check(lambda: False), "blob mismatch")
+        self.assertEqual(self.tunnel(), before)
+
+    def test_compile_failure_writes_nothing(self):
+        before = self.tunnel()
+        self.assertEqual(self.up(TunnelGh(dict(TUNNEL_NEW, **{"tunnel.py": b"def broken(:\n"}))).check(lambda: False),
+                         "compile failed")
+        self.assertEqual(self.tunnel(), before)
+
+    def test_busy_waits(self):
+        gh = TunnelGh(TUNNEL_NEW)
+        before = self.tunnel()
+        self.assertEqual(self.up(gh).check(lambda: True), "busy")
+        self.assertFalse(any(u.startswith(svc.GITHUB_RAW) for u in gh.fetched))
+        self.assertEqual(self.tunnel(), before)
+
+    def test_same_commit_does_nothing(self):
+        gh = TunnelGh(TUNNEL_NEW, commit=TunnelGh.OLD_COMMIT)
+        before = self.tunnel()
+        self.assertEqual(self.up(gh).check(lambda: False), "current")
+        self.assertEqual(gh.fetched, [svc.GITHUB_API + svc.TUNNEL_REPO + "/commits/main"])   # one API request
+        self.assertEqual(self.tunnel(), before)
+
+    def test_a_commit_that_changes_none_of_the_four_restarts_nothing(self):
+        gh = TunnelGh(TUNNEL_OLD)
+        self.assertEqual(self.up(gh).check(lambda: False), "current")
+        t = self.tunnel()
+        self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.COMMIT + "\n").encode())
+        self.assertNotIn(svc.TUNNEL_RESTART, t)
+        self.assertFalse(any(u.startswith(svc.GITHUB_RAW) for u in gh.fetched))
+
+    def test_no_own_tunnel_no_requests(self):
+        """A DreamPi or an install.ps1 helper has no <root>\\tunnel of ours: nothing is asked of GitHub for it."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        gh = TunnelGh(TUNNEL_NEW)
+        up = svc.TunnelUpdater(d, fetch=gh)
+        self.assertFalse(up.active())
+        r = svc.Runner(d, [], svc.Updater(d, fetch=lambda u: b"{}"), popen=lambda c, cwd: Child(c, cwd),
+                       clock=lambda: 0.0, tunnel=up)
+        r.tick()
+        r.next_check = 0
+        r.tick()
+        self.assertEqual(gh.fetched, [])
+
+    def runner(self, gh, now):
+        r = svc.Runner(self.helper_dir, [], svc.Updater(self.helper_dir, fetch=lambda u: b"{}"),
+                       popen=lambda c, cwd: Child(c, cwd), clock=lambda: now[0], tunnel=self.up(gh))
+        r.tick()
+        with open(os.path.join(self.helper_dir, svc.STATUS_FILE), "w") as f:
+            json.dump({"state": "idle", "t": now[0]}, f)
+        now[0] += svc.CHECK_S + 1
+        r.tick()
+        return r
+
+    def status(self):
+        with open(os.path.join(self.helper_dir, svc.SERVICE_STATUS)) as f:
+            return json.load(f)
+
+    def test_checked_in_the_service_loop(self):
+        now = [1000.0]
+        self.runner(TunnelGh(TUNNEL_NEW), now)
+        self.assertEqual(self.files(), TUNNEL_NEW)
+        st = self.status()["tunnel"]
+        self.assertEqual((st["result"], st["commit"]), ("swapped", TunnelGh.COMMIT))
+
+    def test_a_tunnel_that_does_not_come_up_rolls_back(self):
+        now = [1000.0]
+        r = self.runner(TunnelGh(TUNNEL_NEW), now)
+        os.remove(os.path.join(self.tdir, svc.TUNNEL_RESTART))          # the Card Manager took the request ...
+        with open(os.path.join(self.tdir, svc.TUNNEL_FAILED), "w") as f:  # ... and the new tunnel stopped at once
+            f.write("exit 1\n")
+        now[0] += svc.TICK_S
+        with self.assertLogs("aether", "WARNING") as logs:
+            r.tick()
+        self.assertIn("rolled back", "\n".join(logs.output))
+        t = self.tunnel()
+        self.assertEqual(self.files(), TUNNEL_OLD)
+        self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.OLD_COMMIT + "\n").encode())
+        self.assertEqual(t["netlink_config.ini"], OUR_INI)
+        self.assertIn(svc.TUNNEL_RESTART, t)                              # the old tunnel started again
+        self.assertNotIn(svc.TUNNEL_FAILED, t)
+        self.assertFalse(any(n.endswith(".prev") for n in t))
+        self.assertIn("exit 1", self.status()["tunnel_rollback"]["why"])
+        self.assertEqual(self.up(TunnelGh(TUNNEL_NEW)).check(lambda: False), "refused before")
+        self.assertEqual(self.files(), TUNNEL_OLD)
+        # the old one failing too: nothing left to go back to, no restart asked for
+        os.remove(os.path.join(self.tdir, svc.TUNNEL_RESTART))
+        with open(os.path.join(self.tdir, svc.TUNNEL_FAILED), "w") as f:
+            f.write("exit 1\n")
+        now[0] += svc.TICK_S
+        with self.assertLogs("aether", "WARNING"):
+            r.tick()
+        self.assertNotIn(svc.TUNNEL_RESTART, self.tunnel())
+        self.assertEqual(self.files(), TUNNEL_OLD)
+
+
 PS = (shutil.which("pwsh") or shutil.which("powershell")) if os.name == "nt" else None
 
 
