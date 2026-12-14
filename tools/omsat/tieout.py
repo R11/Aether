@@ -42,8 +42,14 @@ def table(readme: str) -> dict[str, tuple[str, str]]:
             break
         cells = [c.strip() for c in line.strip("|").split("|")]
         if len(cells) >= 3:
-            rows[cells[0].upper()] = (cells[1], cells[2])
+            rows[_name(cells[0])] = (cells[1], cells[2])
     return rows
+
+
+def _name(title: str) -> str:
+    """A game's name for matching the README's table to the feed: upper case, no players suffix ("WINTER HEAT 4P" and
+    switchboard 022907f's "WINTER HEAT" are one game)."""
+    return re.sub(r" \d+P$", "", title.strip().upper())
 
 
 def players(g: dict) -> str:
@@ -61,8 +67,7 @@ def check(readme: str, credits: str, notes: str | None, offered: list[dict], gam
         out.append("the feed offers %s, the docs are written for %s" % (sorted(discs), sorted(EXPECTED)))
     rows = table(readme)
     for g in offered:
-        name = g["title"].upper()
-        row = rows.pop(name, None) or rows.pop(re.sub(r" \d+P$", "", name), None)
+        row = rows.pop(_name(g["title"]), None)
         if row is None:
             out.append("README's online games table has no row for %s" % g["title"])
             continue
@@ -71,7 +76,7 @@ def check(readme: str, credits: str, notes: str | None, offered: list[dict], gam
         want = "Yes" if g.get("hardware") == "proven" else "Not yet"
         if row[1] != want:
             out.append("README: %s tested %r, the feed says %r" % (g["title"], row[1], want))
-        seats, kind = game_seats(g["title"])[:2]
+        seats, kind = game_seats(g["title"], int(g.get("match_id") or "0", 16))[:2]   # by id: some are id-only
         if seats != g["seats"] or kind != k_lockstep:
             out.append("%s: the feed's %d seats are not the helper's %d (kind %d)" % (g["title"], g["seats"], seats, kind))
     for extra in rows:

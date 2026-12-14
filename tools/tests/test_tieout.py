@@ -9,10 +9,10 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 CREDITS = (ROOT / "CREDITS.md").read_text(encoding="utf-8")
 IMAGES = {p.name for p in (ROOT / "docs" / "images").iterdir() if p.is_file()}
 FEED = [
-    {"disc": "SBBOMB", "title": "SATURN BOMBERMAN", "seats": 10, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-    {"disc": "SBDHL", "title": "DIE HARD ARCADE 2P", "seats": 2, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-    {"disc": "SBWH4", "title": "WINTER HEAT 4P", "seats": 4, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-    {"disc": "SBGH", "title": "GUARDIAN HEROES", "seats": 6, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
+    {"disc": "SBBOMB", "title": "SATURN BOMBERMAN", "match_id": "20EB4DDD", "seats": 10, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
+    {"disc": "SBDHL", "title": "DIE HARD ARCADE", "match_id": "FE60B651", "seats": 2, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
+    {"disc": "SBWH4", "title": "WINTER HEAT", "match_id": "5AD43FB7", "seats": 4, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
+    {"disc": "SBGH", "title": "GUARDIAN HEROES", "match_id": "E7558C56", "seats": 6, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
 ]
 HELPER = tieout._helper()
 
@@ -30,8 +30,8 @@ def test_the_docs_as_they_are_tie_out():
 def test_each_check_fires():
     assert any("players" in p for p in run(readme=README.replace("2 to 10 (1 on each Saturn)", "2 to 10 (2 on each Saturn)")))
     assert any("tested" in p for p in run(feed=[dict(FEED[0], hardware="proven")] + FEED[1:]))
-    assert any("written for" in p for p in run(feed=FEED + [dict(FEED[2], disc="SBVON", title="VIRTUAL ON")]))
-    assert any("helper's" in p for p in run(seats=lambda t: (8, HELPER.K_LOCKSTEP) if "BOMBERMAN" in t else HELPER.game_seats(t)))
+    assert any("written for" in p for p in run(feed=FEED + [dict(FEED[2], disc="SBVON", title="VIRTUAL ON", match_id="EFE3800B")]))
+    assert any("helper's" in p for p in run(seats=lambda t, i=0: (8, HELPER.K_LOCKSTEP) if "BOMBERMAN" in t else HELPER.game_seats(t, i)))
     assert any("VibeMenu" in p for p in run(readme=README + "\nVibeMenu\n"))
     assert any("0.2" in p for p in run(readme=README + "\nAether 0.2\n"))
     assert any("not shown" in p for p in run(images=IMAGES | {"stale.webp"}))
@@ -44,4 +44,11 @@ def test_each_check_fires():
 
 def test_the_helpers_seats_match_the_feeds_three_games():
     for g in FEED:
-        assert HELPER.game_seats(g["title"])[:2] == (g["seats"], HELPER.K_LOCKSTEP), g["title"]
+        assert HELPER.game_seats(g["title"], int(g["match_id"], 16))[:2] == (g["seats"], HELPER.K_LOCKSTEP), g["title"]
+
+
+def test_the_helpers_seats_are_read_by_match_id():
+    """switchboard 022907f keys Die Hard and Winter Heat by match id only (ROOM_ID_ONLY): by title they read as relay."""
+    by_title = lambda t, i=0: HELPER.game_seats(t)
+    assert any("DIE HARD ARCADE" in p for p in run(seats=by_title))
+    assert not any("seats" in p for p in run())
