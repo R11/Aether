@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // R11's live feed (switchboard main's aether/games.json) as the Card Manager reads it: the vendored tree's copy at the pin
-// (online/switchboard/aether/games.json, byte for byte the live file at 87b5cc5, 2026-12-14) and its real patches. Since
+// (online/switchboard/aether/games.json, byte for byte the live file at 7c022d3, 2026-12-14) and its real patches. Since
 // 1b52444 every disc is built once (one front, in AetherOnlineGames/<display_name>); the feed's own fields did not change.
 // Checks: every entry reads, the ready ones are offered with their real patches, the card folder is the display name,
 // update detection and the rename offer key on the single Track 01 md5, and ONLINE.MAN records it.
@@ -46,7 +46,7 @@ public class LiveFeedTests
         var list = AetherFeed.Parse(File.ReadAllText(FeedFile))!;
         Assert.NotNull(list);
         var all = Entries();
-        Assert.Equal(28, all.Length);
+        Assert.Equal(29, all.Length);
         Assert.Equal(Ready, list.Offered.Select(g => g.Disc).Order(StringComparer.Ordinal));
         // the rest are left out only for not being ready: none fails to read
         Assert.Equal(all.Length - Ready.Length, list.Notes.Count);
