@@ -15,14 +15,14 @@ public class SwitchboardManifestTests
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("022907f", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/022907f/games.json", SwitchboardManifest.Url);
+        Assert.Equal("5091569", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/5091569/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
-        Assert.Equal(25, m.Discs.Count);                                                  // 26 in the file: SBLOBBY has no match id
-        Assert.Equal(24, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"022907f", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Equal(28, m.Discs.Count);                                                  // 29 in the file: SBLOBBY has no match id
+        Assert.Equal(27, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
+        Assert.Contains("\"commit\": \"5091569", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
@@ -39,7 +39,7 @@ public class SwitchboardManifestTests
         var joined = feed.WithSwitchboard();
         var bm = joined.Games.Single(g => g.Title == "SATURN BOMBERMAN");
         Assert.Equal((10, 2, 1), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // one a Saturn (the user, 2026-12-11)
-        Assert.Equal(feed.Games.Count + 24 - 3, joined.Games.Count);                    // the 3 are in the manifest
+        Assert.Equal(feed.Games.Count + 27 - 3, joined.Games.Count);                    // the 3 are in the manifest
         Assert.Equal(feed.Games.Select(g => g.Title), joined.Games.Take(feed.Games.Count).Select(g => g.Title));   // ours first, in order
         var lb = joined.Games.Single(g => g.MatchId == 0xEFE3800B);
         Assert.True(lb.ComingSoon);
@@ -62,50 +62,24 @@ public class SwitchboardManifestTests
     }
 
     [Fact]
-    public void Schema_1_reads_with_no_aether_md5()
+    public void Each_disc_has_one_track01_md5_and_AtPin_matches_it_alone()
     {
         var d = SwitchboardManifest.Parse("""
-            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"AC673CD7","name":"D","disc_title":"D","method":"lockstep","seats":2,"min_players":2,"players_per_saturn":1,
-                                  "track01_md5":"2FBDD81A8C502D664B18965B49408984","track01_md5_aether":"ab42f98501f67351d09cd8b17352f906"}]}
-            """)!.Discs.Single();
-        Assert.Equal(("2fbdd81a8c502d664b18965b49408984", null), (d.Track01Md5, d.Track01Md5Aether));   // schema 1 has no aether md5
-        Assert.Equal("switchboard", d.FrontOf("2fbdd81a8c502d664b18965b49408984"));
-        Assert.Null(d.FrontOf("ab42f98501f67351d09cd8b17352f906"));
-        // the pin's file is schema 2: both fronts' md5s for every disc, all built at its commit (SBDAY and SBDEC too)
+            {"schema":2,"discs":[{"disc":"SBDHL","match_id":"AC673CD7","name":"D","disc_title":"D","method":"lockstep","seats":2,"min_players":2,"players_per_saturn":1,
+                                  "track01_md5":"2FBDD81A8C502D664B18965B49408984"},
+                                 {"disc":"SBWH4","match_id":"AF77040D","name":"W","disc_title":"W","method":"lockstep","seats":4,"min_players":2,"players_per_saturn":1}]}
+            """)!.Discs;
+        Assert.Equal("2fbdd81a8c502d664b18965b49408984", d[0].Track01Md5);
+        Assert.True(d[0].AtPin("2FBDD81A8C502D664B18965B49408984"));
+        Assert.False(d[0].AtPin(new string('0', 32)));
+        Assert.Null(d[1].Track01Md5);
+        Assert.False(d[1].AtPin(new string('0', 32)));
+        // the pin's file: one build of every disc, all built at its commit
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("7fdc64c", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
-        Assert.All(e.Discs, x =>
-        {
-            Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!);
-            Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5Aether!);
-        });
-    }
-
-    [Fact]
-    public void Schema_2_gives_each_disc_its_FRONT_aether_md5_and_an_absent_one_is_never_a_match()
-    {
-        var m = SwitchboardManifest.Parse("""
-            {"schema":2,"switchboard":{"version":"261204","commit":"672e9c0"},"discs":[
-              {"disc":"SBDHL","match_id":"AC673CD7","name":"D","disc_title":"D","method":"lockstep","seats":2,"min_players":2,"players_per_saturn":1,
-               "track01_md5":"4ba5756164abb5ec76b5134e475f79e9","track01_md5_aether":"ab42f98501f67351d09cd8b17352f906"},
-              {"disc":"SBWH4","match_id":"AF77040D","name":"W","disc_title":"W","method":"lockstep","seats":4,"min_players":2,"players_per_saturn":1,
-               "track01_md5":"ae80404b37c2f8cb59278c320d390b80","track01_md5_aether":null},
-              {"disc":"SBGH","match_id":"E7558C56","name":"G","disc_title":"G","method":"lockstep","seats":4,"min_players":2,"players_per_saturn":1,
-               "track01_md5":"0db3fe9b2d4212b7bc7a32af03f19624"}]}
-            """)!;
-        Assert.Equal(3, m.Playable().Count);
-        var dh = m.Discs.Single(d => d.Disc == "SBDHL");
-        Assert.Equal(("4ba5756164abb5ec76b5134e475f79e9", "ab42f98501f67351d09cd8b17352f906"), (dh.Track01Md5, dh.Track01Md5Aether));
-        Assert.Equal("aether", dh.FrontOf("AB42F98501F67351D09CD8B17352F906"));
-        Assert.Equal("switchboard", dh.FrontOf("4ba5756164abb5ec76b5134e475f79e9"));
-        Assert.Null(dh.FrontOf("00000000000000000000000000000000"));
-        foreach (var d in m.Discs.Where(d => d.Disc != "SBDHL"))                                 // null or left out: not published
-        {
-            Assert.Null(d.Track01Md5Aether);
-            Assert.Null(d.FrontOf("ab42f98501f67351d09cd8b17352f906"));
-            Assert.Equal("switchboard", d.FrontOf(d.Track01Md5!));
-        }
+        Assert.Equal("1b52444", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
+        Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/switchboard/games.json")));
     }
 
     [Fact]

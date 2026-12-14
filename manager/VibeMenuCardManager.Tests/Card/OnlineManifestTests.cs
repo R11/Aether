@@ -23,32 +23,16 @@ public class OnlineManifestTests
     static string T1(string folder, string stem) => Path.Combine(folder, stem + " SWITCHBOARD (Track 01).bin");
     static string Md5(string p) => Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(p)));
 
-    /// <summary>A schema-2 games.json: (disc, match id, track01_md5, track01_md5_aether or null).</summary>
-    internal static SwitchboardManifest Games(params (string Disc, string Id, string Md5, string? Aether)[] discs) =>
+    /// <summary>A schema-2 games.json: (disc, match id, track01_md5).</summary>
+    internal static SwitchboardManifest Games(params (string Disc, string Id, string Md5)[] discs) =>
         SwitchboardManifest.Parse(JsonSerializer.Serialize(new
         {
             schema = 2,
-            discs = discs.Select(d => new { disc = d.Disc, match_id = d.Id, track01_md5 = d.Md5, track01_md5_aether = d.Aether }),
+            discs = discs.Select(d => new { disc = d.Disc, match_id = d.Id, track01_md5 = d.Md5 }),
         }))!;
 
     static JsonElement Parsed(string card, SwitchboardManifest g) =>
         JsonDocument.Parse(OnlineManifest.Build(card, Now, g, "0.3-abc1234", "6218c4e")!).RootElement;
-
-    [Fact]
-    public void A_disc_both_fronts_make_alike_does_not_vote()
-    {
-        using var t = new TempCard();
-        string card = NewCard(t);
-        string link = Online(card, "Link Test"), bomb = Online(card, "Saturn Bomberman");
-        OnlineDiscFixture.Make(link, "SBLINK", 0x4C4E4B54, "LINK TEST");
-        OnlineDiscFixture.Make(bomb, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
-        string l = Md5(T1(link, "SBLINK")), b = Md5(T1(bomb, "SBBOMB")), z = new string('0', 32);
-        string Front(SwitchboardManifest g) => Parsed(card, g).GetProperty("front").GetString()!;
-        Assert.Equal("aether", Front(Games(("SBLINK", "4C4E4B54", l, l), ("SBBOMB", "885D2558", z, b))));
-        Assert.Equal("switchboard", Front(Games(("SBLINK", "4C4E4B54", l, l), ("SBBOMB", "885D2558", b, z))));
-        Assert.Equal("switchboard", Front(Games(("SBLINK", "4C4E4B54", l, l))));                 // only discs alike in both
-        Assert.Equal("aether", Front(Games(("SBLINK", "4C4E4B54", new string('1', 32), l))));    // differing md5s: it votes
-    }
 
     [Fact]
     public void Switchboard_commit_is_the_one_games_json_says_its_discs_were_built_from()
@@ -75,13 +59,12 @@ public class OnlineManifestTests
         OnlineDiscFixture.Make(bomb, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
         OnlineDiscFixture.Make(link, "SBLINK", 0x4C4E4B54, "LINK TEST");
         OnlineDiscFixture.Make(gh, "GH", 0xE7558C56, "GUARDIAN HEROES");
-        var g = Games(("SBLINK", "4c4e4b54", Md5(T1(link, "SBLINK")), null), ("SBBOMB", "885D2558", Md5(T1(bomb, "SBBOMB")), null),
-                      ("SBGH", "E7558C56", new string('f', 32), null));        // not the card's: the card's is written
+        var g = Games(("SBLINK", "4c4e4b54", Md5(T1(link, "SBLINK"))), ("SBBOMB", "885D2558", Md5(T1(bomb, "SBBOMB"))),
+                      ("SBGH", "E7558C56", new string('f', 32)));        // not the card's: the card's is written
         var m = Parsed(card, g);
-        Assert.Equal(["format", "front", "aether_build", "switchboard_commit", "games_json_schema", "written", "discs"],
+        Assert.Equal(["format", "aether_build", "switchboard_commit", "games_json_schema", "written", "discs"],
                      m.EnumerateObject().Select(p => p.Name));
         Assert.Equal(1, m.GetProperty("format").GetInt32());
-        Assert.Equal("switchboard", m.GetProperty("front").GetString());
         Assert.Equal(2, m.GetProperty("games_json_schema").GetInt32());
         Assert.Equal("2026-12-04T17:23:32Z", m.GetProperty("written").GetString());
         Assert.Equal(["SBBOMB", "SBGH", "SBLINK"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
@@ -99,7 +82,7 @@ public class OnlineManifestTests
     }
 
     [Fact]
-    public void The_front_is_the_one_every_known_disc_agrees_on()
+    public void A_disc_off_the_pin_goes_in_and_none_at_the_pin_is_refused()
     {
         using var t = new TempCard();
         string card = NewCard(t);
@@ -107,13 +90,10 @@ public class OnlineManifestTests
         OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
         OnlineDiscFixture.Make(b, "SBLINK", 0x4C4E4B54, "LINK TEST");
         string ma = Md5(T1(a, "SBBOMB")), mb = Md5(T1(b, "SBLINK")), z = new('0', 32), o = new('1', 32);
-        Assert.Equal("aether", Parsed(card, Games(("SBBOMB", "885D2558", z, ma), ("SBLINK", "4C4E4B54", o, mb))).GetProperty("front").GetString());
-        Assert.Equal("switchboard", Parsed(card, Games(("SBBOMB", "885D2558", ma, null), ("SBLINK", "4C4E4B54", mb, null))).GetProperty("front").GetString());
-        Assert.Equal("aether", Parsed(card, Games(("SBBOMB", "885D2558", z, null), ("SBLINK", "4C4E4B54", o, mb))).GetProperty("front").GetString());
-        Assert.Contains("different fronts", Assert.Throws<OnlineManifestException>(
-            () => Parsed(card, Games(("SBBOMB", "885D2558", ma, null), ("SBLINK", "4C4E4B54", o, mb)))).Message);
+        var m = Parsed(card, Games(("SBBOMB", "885D2558", z), ("SBLINK", "4C4E4B54", mb)));
+        Assert.Equal([ma, mb], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("track01_md5").GetString()));
         Assert.Contains("no disc's Track 01", Assert.Throws<OnlineManifestException>(
-            () => Parsed(card, Games(("SBBOMB", "885D2558", z, null), ("SBLINK", "4C4E4B54", o, null)))).Message);
+            () => Parsed(card, Games(("SBBOMB", "885D2558", z), ("SBLINK", "4C4E4B54", o)))).Message);
     }
 
     [Fact]
@@ -121,13 +101,13 @@ public class OnlineManifestTests
     {
         using var t = new TempCard();
         string card = NewCard(t);
-        var entries = new List<(string, string, string, string?)>();
+        var entries = new List<(string, string, string)>();
         for (int k = 0; k < 30; k++)
         {
             uint id = 0x10000000u + (uint)k;
             string f = Online(card, $"A Rather Long Online Game Folder Name {k:00}");
             OnlineDiscFixture.Make(f, $"D{k:00}", id, $"GAME {k}");
-            entries.Add(($"SBD{k:00}", id.ToString("X8"), Md5(T1(f, $"D{k:00}")), null));
+            entries.Add(($"SBD{k:00}", id.ToString("X8"), Md5(T1(f, $"D{k:00}"))));
         }
         string man = Path.Combine(card, "aether", OnlineManifest.Name);
         File.WriteAllText(man, "{}");
@@ -150,7 +130,7 @@ public class OnlineManifestTests
         OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
         OnlineDiscFixture.Make(Online(card, "Mine"), "MINE", 0x12345678, "MY OWN PORT");
         var notes = new List<string>();
-        var m = JsonDocument.Parse(OnlineManifest.Build(card, Now, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")), null)), "v", "c", notes)!).RootElement;
+        var m = JsonDocument.Parse(OnlineManifest.Build(card, Now, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")))), "v", "c", notes)!).RootElement;
         Assert.Equal(["SBBOMB"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
         Assert.Contains(notes, n => n.Contains("12345678", StringComparison.Ordinal));
     }
@@ -162,7 +142,7 @@ public class OnlineManifestTests
         string card = NewCard(t);
         string a = Online(card, "Bomberman é");
         OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
-        Assert.Contains("ASCII", Assert.Throws<OnlineManifestException>(() => Parsed(card, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")), null)))).Message);
+        Assert.Contains("ASCII", Assert.Throws<OnlineManifestException>(() => Parsed(card, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")))))).Message);
     }
 
     [Fact]
@@ -209,7 +189,7 @@ public class OnlineManifestTests
         string card = NewCard(t), a = Online(card, "A"), b = Online(card, "B");
         OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
         OnlineDiscFixture.Make(b, "SBLINK", 0x4C4E4B54, "LINK TEST");
-        return (card, a, b, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")), null), ("SBLINK", "4C4E4B54", Md5(T1(b, "SBLINK")), null)));
+        return (card, a, b, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB"))), ("SBLINK", "4C4E4B54", Md5(T1(b, "SBLINK")))));
     }
 
     /// <summary>What a save does (Write's steps): the Track 01s it read whole.</summary>
@@ -269,7 +249,7 @@ public class OnlineManifestTests
         using var t = new TempCard();
         var (card, a, b, g) = TwoDiscs(t);
         string md5s = Path.Combine(card, "aether", OnlineManifest.CacheName);
-        var bad = Games(("SBBOMB", "885D2558", new string('0', 32), null), ("SBLINK", "4C4E4B54", new string('1', 32), null));
+        var bad = Games(("SBBOMB", "885D2558", new string('0', 32)), ("SBLINK", "4C4E4B54", new string('1', 32)));
         Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, bad));
         Assert.Contains("SBLINK", File.ReadAllText(md5s));
         Assert.Empty(Reads(card, g));
@@ -290,8 +270,8 @@ public class OnlineManifestTests
         string wh = Online(card, "SBWH4P"), bomb = Online(card, "SBBOMBP");
         OnlineDiscFixture.Make(wh, "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P");
         OnlineDiscFixture.Make(bomb, "SBBOMBP", 0x20EB4DDD, "SATURN BOMBERMAN");
-        var builtAt = Games(("SBWH4", "32EDF8AD", Md5(T1(wh, "SBWH4P")), new string('a', 32)), ("SBBOMB", "20EB4DDD", Md5(T1(bomb, "SBBOMBP")), new string('b', 32)));
-        var other = Games(("SBWH4", "32EDF8AD", new string('c', 32), new string('d', 32)), ("SBBOMB", "20EB4DDD", new string('e', 32), new string('f', 32)));
+        var builtAt = Games(("SBWH4", "32EDF8AD", Md5(T1(wh, "SBWH4P"))), ("SBBOMB", "20EB4DDD", Md5(T1(bomb, "SBBOMBP"))));
+        var other = Games(("SBWH4", "32EDF8AD", new string('c', 32)), ("SBBOMB", "20EB4DDD", new string('e', 32)));
         return (card, wh, bomb, builtAt, other);
     }
 

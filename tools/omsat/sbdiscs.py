@@ -7,9 +7,9 @@ builds, its mkonline.py (the disc) and its mkmanifest.py (the disc's games.json 
         DIR (the vendored tree is never written). LOBBY_VERSION and LT_COMMIT are the pinned games.json's switchboard
         version and commit, so the kit makes the bytes that games.json lists (SBLINK carries LT_COMMIT).
     python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--lib DIR] [--work DIR]
-        switchboard's mkonline.py DISC SOURCE OUT for each (OUT/online/<DISC>/), then mkmanifest.py's entry for it,
-        checked against the pinned games.json: the same match id and the same Track 01 md5, or it is refused. Then
-        OUT's ONLINE.MAN (omsat.onlineman): /ONLINE.MAN for OUT as a switchboard-front card (no /aether).
+        switchboard's mkonline.py DISC SOURCE OUT for each (OUT/AetherOnlineGames/<NAME>/), then mkmanifest.py's entry
+        for it, checked against the pinned games.json: the same match id and the same Track 01 md5, or it is refused.
+        Then OUT's ONLINE.MAN (omsat.onlineman): /ONLINE.MAN for OUT as a card with no /aether.
     python -m omsat.sbdiscs list
         the discs the pin makes, with the image each needs (mkonline.py list) and its games.json match id
 
@@ -148,18 +148,15 @@ def make(jobs: list[tuple[str, Path]], out: Path, lib: str | None = None, work: 
         print(r.stdout.rstrip())
         if r.returncode and "DIFFERS" not in r.stdout and "no reference" not in r.stdout:
             raise DiscError("mkonline.py %s failed" % disc)
-        got = json.loads(_py(sb, "import json, sys, mkmanifest; print(json.dumps(mkmanifest.entry(sys.argv[1], sys.argv[2])[0]))",
-                             str(out / "online"), disc))
+        got = json.loads(_py(sb, "import json, sys, mkmanifest; print(json.dumps(mkmanifest.read(sys.argv[1], sys.argv[2])[0]))",
+                             str(out / onlineman.AETHER_FOLDER), disc))
         bad = [k for k in ("match_id", "method", "disc_title") if got.get(k) != want.get(k)]
-        front = sbmanifest.front_of(want, got.get("track01_md5"))   # either front's Track 01 (FRONT=aether: schema 2)
-        if front is None:
+        if not sbmanifest.at_pin(want, got.get("track01_md5")):
             bad.append("track01_md5")
         if bad:
             raise DiscError("%s is not the disc switchboard's games.json lists at %s: %s" % (
                 disc, sbvendor.short(), ", ".join("%s %s, not %s" % (k, got.get(k), want.get(k)) for k in bad)))
-        print("%-8s match id %s, Track 01 %s: the pinned games.json's (%s front)" % (
-            disc, got["match_id"], got["track01_md5"], front))
-        got["front"] = front
+        print("%-8s match id %s, Track 01 %s: the pinned games.json's" % (disc, got["match_id"], got["track01_md5"]))
         made.append(got)
     return made
 

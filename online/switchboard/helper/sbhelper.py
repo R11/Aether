@@ -232,7 +232,7 @@ LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 LD_FAILED = 1                   # LOADING status (0: started)
-ONLINE_FOLDER = "online"    # only this folder (any case) under each Saturn games location is read
+ONLINE_FOLDERS = ("aetheronlinegames", "online")    # only these folders (any case) under each Saturn games location are read
 SECTOR, SECTOR_USER = 2352, 2048
 PAYLOAD_FMT = ">4sIIHBB32s24s24s96s12sIII"     # mkdisc.py's, appended after the switchboard image
 MISTER_CMD = "/dev/MiSTer_cmd"
@@ -420,7 +420,8 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("GUARDIAN FORCE", 2, K_LOCKSTEP, 2, 6),
               ("DODONPACHI", 2, K_LOCKSTEP, 2, 6),
               ("FIRE PRO WRESTLING S", 6, K_LOCKSTEP, 2, 6),  # the six-player tap, one player per console
-              ("THE LEGEND OF OASIS", 2, K_LOCKSTEP, 2, 6))
+              ("THE LEGEND OF OASIS", 2, K_LOCKSTEP, 2, 6),
+              ("CHO ANIKI", 2, K_LOCKSTEP, 2, 6))
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 ROOM_FIXED_DELAY = {"WINTER HEAT": 7}
 # LS_NO_SHOW_S for a game whose console is silent on the line longer than that before its first run (keyed as above)
@@ -434,7 +435,8 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xA278D664: "DODONPACHI",
                  0x0C542E8C: "FIGHTING VIPERS", 0x6D6A0788: "VIRTUA FIGHTER 2", 0xD9B290D9: "RADIANT SILVERGUN",
                  0x427EBFAF: "FIRE PRO WRESTLING S", 0x9CC23CB8: "THREE DIRTY DWARVES",
-                 0xE4225CD8: "THE LEGEND OF OASIS"}
+                 0xE4225CD8: "THE LEGEND OF OASIS",
+                 0x11659EE9: "CHO ANIKI"}
 # titles a relay disc also carries (the XBAND builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
@@ -8054,7 +8056,7 @@ class GameShelf:
             except OSError:
                 continue
             out += [os.path.join(r, n) for n in names
-                    if n.lower() == ONLINE_FOLDER and os.path.isdir(os.path.join(r, n))]
+                    if n.lower() in ONLINE_FOLDERS and os.path.isdir(os.path.join(r, n))]
         return out
 
     def _cues(self, top):

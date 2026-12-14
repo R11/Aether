@@ -2,7 +2,7 @@
 """The hook's rules (host_test.c vs the helper's encoders), its source rules, mkoasis.py and the built disc.
 
   /usr/bin/python3 -m unittest -v test_oasis        (from patches/legend-of-oasis; needs a host cc)
-  OASIS_CUE="Legend of Oasis, The (USA).cue" OASIS_DISC="OUT/online/SBOASIS/SBOASIS.cue" \
+  OASIS_CUE="Legend of Oasis, The (USA).cue" OASIS_DISC="OUT/AetherOnlineGames/SBOASIS/SBOASIS.cue" \
       /usr/bin/python3 -m unittest -v test_oasis    (+ the retail files and the built disc)
   /usr/bin/python3 prove_fail.py                    (every mutation must fail its case)
 """
@@ -33,14 +33,44 @@ TRAPA = 0xC330                      # trapa #0x30: VBR 0x06000000 + 0xC0, a vect
 # Kinds: 1 a spin on a pad record, 2 a wait for the vblank counter in a loop with no frame flag, 3 an error screen.
 KRNL_TRAPS = [(0x06005D60, 0x6231, 1), (0x060060BA, 0x6131, 1), (0x06006140, 0x6031, 1), (0x06006362, 0x6031, 1),
               (0x06006410, 0x6011, 1), (0x060067A8, 0x6031, 1), (0x06006824, 0x6031, 1), (0x06006946, 0x6031, 1),
-              (0x06006CFA, 0x6122, 2), (0x06006F14, 0x6132, 2), (0x06006F3A, 0x6122, 2), (0x06006FB6, 0x6232, 2)]
+              (0x06006CFA, 0x6122, 2), (0x06006F14, 0x6132, 2), (0x06006F3A, 0x6122, 2), (0x06006FB6, 0x6232, 2),
+              (0x06006E12, 0x6031, 1), (0x06006EAE, 0x6321, 1)]
 LOW_TRAPS = [(0x002E33C6, 0x6021, 1), (0x002E3562, 0x6031, 1), (0x002E3B60, 0x6211, 1), (0x002E3DB0, 0x6031, 1),
              (0x002E3F42, 0x6101, 1), (0x002E3FE2, 0x6031, 1), (0x002E4192, 0x6301, 1), (0x002E42AE, 0x6031, 1),
              (0x002E4C60, 0x6031, 1), (0x002E500C, 0x6031, 1),
              (0x002E3532, 0x6312, 2), (0x002E3DA2, 0x6312, 2), (0x002E3FD6, 0x6232, 2), (0x002E429A, 0x6322, 2),
-             (0x002E21E2, 0x6321, 3), (0x002E231C, 0x6321, 3)]
+             (0x002E21E2, 0x6321, 3), (0x002E231C, 0x6321, 3),
+             (0x002E448E, 0x6031, 1), (0x002E44C2, 0x6321, 1), (0x002E44D2, 0x6031, 1),
+             (0x002E2760, 0x6031, 1)]
 TOGGLE = (0x002E347C, 0x8B15, 0xA015, 0)    # the Z menu's L+X check: bf -> bra past the spawn/removal
 ZMENU = (0x002E33C6, 0x002E3532, 0x002E3562)    # the Z menu's entry spin, its frame wait, its exit spin
+# Waits that poll a record with a call in the loop (the text/sprite routine 0x06014D28, which never finishes a frame):
+# the script's page wait 0x06006DDA (its entry spin, its exit test) and TH2.LOW's box 0x002E4312 (three spins).
+CALL_WAITS = (0x06006E12, 0x06006EAE, 0x002E448E, 0x002E44C2, 0x002E44D2)
+# The Start status menu 0x002E23BE: its loop 0x002E243A-0x002E2766 never sets the frame flag (its only pacing is the
+# 0x06096534 countdown, mostly 0) and leaves only on P1's new presses (0x06096A4C & 0x80, the load at 0x002E2760).
+STATUS_MENU = 0x002E2760
+# Loops with a call that read a record but wait for something else (the retail census, test_every_call_poll_steps):
+# their exit is a frame (the flag in a callee), a timer, the drive or a bounded count.
+CALL_POLLS_NOT_WAITS = {
+    0x060042EC: "the boot's top loop: the field and the title wait for the frame flag in its callees",
+    0x0600AC7A: "the field's frame loop: the frame flag at 0x0600AE86",
+    0x002E8074: "a 0x06096534 countdown (vblank-in)",
+    0x002E84DC: "until 0x06096540 clears (vblank-in)",
+    0x002E9FA6: "the attract movie: until the drive's end or its skip flag",
+}
+# Loops whose exit tests a pad record but which are not waits (the retail census, test_every_pad_exit_steps), by
+# their top: the pad only cuts them short, or the range is not one loop.
+PAD_EXITS_NOT_WAITS = {
+    0x060042EC: "the boot's top loop: the field and the title wait for the frame flag in its callees",
+    0x06005D90: "a typewriter (0x06005CB6): ends at its string's end; the pad only skips it",
+    0x06006422: "a typewriter (0x06006392): ends at its string's end; the pad only skips it",
+    0x0600AC7A: "the field's frame loop: the frame flag at 0x0600AE86",
+    0x0600AE50: "a held-combo check bounded by a count (0x000AAE60)",
+    0x06022DA0: "an object handler's re-dispatch inside one call (the state is reset first)",
+    0x002E78E6: "not one loop: it spans the functions 0x002E7954 and 0x002E7EF2",
+    0x002E9FA6: "the attract movie: until the drive's end or its skip flag",
+}
 AETHER_KEEP = ((0x06000034, 0x06000038), (0x0600026C, 0x06000270), (0x060003C0, 0x06000400),
                (0x06002800, 0x06002D48))    # guard home, SYS_EXECDMP, guard, IGR stub
 SAVE_STAGE = (0x002FF000, 0x002FF000 + 8 + 36 + 0x2B8)
@@ -328,6 +358,12 @@ class Tables(unittest.TestCase):
     def test_zmenu_is_stepped(self):
         self.assertEqual([a for a in ZMENU if a not in [x[0] for x in LOW_TRAPS]], [])
 
+    def test_status_menu_is_stepped(self):
+        self.assertIn(STATUS_MENU, [x[0] for x in LOW_TRAPS if x[2] == 1])
+
+    def test_call_waits_are_stepped(self):
+        self.assertEqual([a for a in CALL_WAITS if a not in [x[0] for x in KRNL_TRAPS + LOW_TRAPS]], [])
+
     def test_every_trap_is_a_register_load(self):
         for a, op, _ in KRNL_TRAPS + LOW_TRAPS:
             self.assertEqual(op >> 12, 6, hex(a))
@@ -465,8 +501,162 @@ class Retail(unittest.TestCase):
                 v = struct.unpack(">I", self.f[name][lit - base:lit - base + 4])[0]
                 self.assertTrue(v == 0x06096530 if kind == 2 else 0x06096A48 <= v < 0x06096A5C, hex(a))
                 back = [b for b in range(a, a + 20, 2) if self.word(name, base, b) >> 8 in (0x89, 0x8B)
-                        and b + 4 + 2 * ((self.word(name, base, b) & 0xFF) - 256) <= a - 2]
+                        and b + 4 + 2 * ((self.word(name, base, b) & 0xFF) - 256) <= a - 2 or
+                        self.word(name, base, b) >> 11 == 0x15       # bra, backward
+                        and b + 4 + 2 * ((self.word(name, base, b) & 0xFFF) - 4096) <= a - 2]
                 self.assertTrue(back, hex(a))
+
+
+    def test_every_call_poll_steps(self):
+        """Census: every loop (a backward branch, at most 256 bytes) that reads a pad record and calls out, with no
+        frame flag in it, has a trap in it, or is a known non-wait (CALL_POLLS_NOT_WAITS)."""
+        traps = [a for a, _, _ in KRNL_TRAPS + LOW_TRAPS]
+        bad = []
+        for name, base in (("0TH2.BIN", 0x06004000), ("TH2.LOW", 0x002DA000)):
+            f = self.f[name]
+            w = lambda a: struct.unpack(">H", f[a - base:a - base + 2])[0]
+
+            def lit(a):
+                t = ((a + 4) & ~3) + (w(a) & 0xFF) * 4
+                return struct.unpack(">I", f[t - base:t - base + 4])[0] if t - base + 4 <= len(f) else None
+            for b in range(base, base + len(f) - 2, 2):
+                op = w(b)
+                if op >> 8 in (0x89, 0x8B, 0x8D, 0x8F):
+                    top = b + 4 + 2 * ((op & 0xFF) - 256 if op & 0x80 else op & 0xFF)
+                elif op >> 12 == 0xA:
+                    top = b + 4 + 2 * ((op & 0xFFF) - 4096 if op & 0x800 else op & 0xFFF)
+                else:
+                    continue
+                if not 0 < b - top <= 0x100:
+                    continue
+                body = range(top, b, 2)
+                lits = [lit(a) for a in body if w(a) >> 12 == 0xD]
+                calls = [a for a in range(top, b + 2, 2) if w(a) >> 12 == 0xB or w(a) & 0xF0FF == 0x400B]
+                if not calls or 0x0609653C in lits or not any(v and 0x06096A48 <= v < 0x06096A5C for v in lits):
+                    continue
+                if not any(a in traps for a in body) and top not in CALL_POLLS_NOT_WAITS:
+                    bad.append("%s %08X..%08X" % (name, top, b))
+        self.assertEqual(bad, [])
+
+
+    def test_every_pad_exit_steps(self):
+        """Census: every loop (a backward branch, at most 4 KB) with an exit that tests a value loaded from a pad
+        record, and no trap or frame flag in its own code, is a known non-wait (PAD_EXITS_NOT_WAITS). In a session
+        the records change only at a step, so such a loop never ends (the status menu stopped both consoles)."""
+        traps = set(a for a, _, _ in KRNL_TRAPS + LOW_TRAPS)
+        bad = []
+        for name, base in (("0TH2.BIN", 0x06004000), ("TH2.LOW", 0x002DA000)):
+            for top, b in pad_exit_loops(self.f[name], base):
+                body = range(top, b + 2, 2)
+                if traps.intersection(body) or 0x0609653C in pc_literals(self.f[name], base, body):
+                    continue
+                if top not in PAD_EXITS_NOT_WAITS:
+                    bad.append("%s %08X..%08X" % (name, top, b))
+        self.assertEqual(sorted(set(bad)), [])
+
+    def test_no_pad_exit_in_the_overlays(self):
+        """SET00-06 (at 0x060F8000) and SET07 (at 0x06004000): no loop there exits on a pad record."""
+        for i in range(8):
+            name = "SET%02d.BIN" % i
+            self.assertEqual(list(pad_exit_loops(self.f[name], 0x06004000 if i == 7 else 0x060F8000)), [], name)
+
+
+def _w(f, base, a):
+    return struct.unpack(">H", f[a - base:a - base + 2])[0] if 0 <= a - base <= len(f) - 2 else None
+
+
+def _lit(f, base, a, op):
+    t = ((a + 4) & ~3) + (op & 0xFF) * 4
+    return struct.unpack(">I", f[t - base:t - base + 4])[0] if 0 <= t - base <= len(f) - 4 else None
+
+
+def pc_literals(f, base, rng):
+    out = set()
+    for a in rng:
+        op = _w(f, base, a)
+        if op is not None and op >> 12 == 0xD:
+            out.add(_lit(f, base, a, op))
+    return out
+
+
+def _disp8(b, op):
+    return b + 4 + 2 * ((op & 0xFF) - 256 if op & 0x80 else op & 0xFF)
+
+
+def _disp12(b, op):
+    return b + 4 + 2 * ((op & 0xFFF) - 4096 if op & 0x800 else op & 0xFFF)
+
+
+def _leaves(f, base, x, top, b):
+    """Straight-line code from x reaches outside [top, b]: x is outside, or a bra, rts or jmp out comes first."""
+    for _ in range(6):
+        if not top <= x <= b:
+            return True
+        op = _w(f, base, x)
+        if op is None or op == 0x000B or op & 0xF0FF == 0x402B:
+            return True
+        if op >> 12 == 0xA:
+            return not top <= _disp12(x, op) <= b + 2
+        if op >> 8 in (0x89, 0x8B, 0x8D, 0x8F):
+            return False
+        x += 2
+    return False
+
+
+def _tests_record(f, base, top, br):
+    """The test that feeds the branch at br compares a value loaded from a pad record (P1 0x06096A48, P2
+    0x06096A52), within the 10 instructions before it."""
+    regs, tests = {}, []
+    for a in range(max(top, br - 20), br, 2):
+        op = _w(f, base, a)
+        if op is None:
+            return False
+        n, m, hi, lo = (op >> 8) & 15, (op >> 4) & 15, op >> 12, op & 15
+        if hi == 0xD:
+            v = _lit(f, base, a, op)
+            regs[n] = "addr" if v is not None and 0x06096A48 <= v < 0x06096A5C else None
+        elif (hi == 6 and lo in (0, 1, 2) or hi == 5) and regs.get(m) == "addr":
+            regs[n] = "val"                                 # mov.b/w/l @Rm,Rn; mov.l @(disp,Rm),Rn
+        elif op >> 8 in (0x84, 0x85) and regs.get(m) == "addr":
+            regs[0] = "val"                                 # mov.b/w @(disp,Rm),R0
+        elif hi == 6 and lo == 3:
+            regs[n] = regs.get(m)
+        elif hi == 6 and lo in (7, 8, 9, 0xB, 0xC, 0xD, 0xE, 0xF):
+            regs[n] = "val" if regs.get(m) == "val" else None
+        elif hi == 2 and lo == 8 or hi == 3 and lo in (0, 2, 3, 6, 7):
+            tests.append("val" in (regs.get(n), regs.get(m)))   # tst Rm,Rn; cmp/xx Rm,Rn
+        elif hi == 2 and lo in (9, 0xA, 0xB):
+            regs[n] = "val" if "val" in (regs.get(n), regs.get(m)) else None
+        elif op >> 8 in (0xC8, 0x88):
+            tests.append(regs.get(0) == "val")              # tst #imm,R0; cmp/eq #imm,R0
+        elif hi == 4 and op & 0xFF in (0x11, 0x15):
+            tests.append(regs.get(n) == "val")              # cmp/pz, cmp/pl
+        elif hi == 0xE:
+            regs[n] = None
+    return bool(tests) and tests[-1]
+
+
+def pad_exit_loops(f, base):
+    """(top, branch) of every loop (a backward bt/bf/bra, at most 4 KB) with a conditional exit on a pad record."""
+    for b in range(base, base + len(f) - 2, 2):
+        op = _w(f, base, b)
+        if op >> 8 in (0x89, 0x8B, 0x8D, 0x8F):
+            top = _disp8(b, op)
+        elif op >> 12 == 0xA:
+            top = _disp12(b, op)
+        else:
+            continue
+        if not 0 < b - top <= 0x1000:
+            continue
+        for x in range(top, b + 2, 2):
+            o = _w(f, base, x)
+            if o is None or o >> 8 not in (0x89, 0x8B, 0x8D, 0x8F):
+                continue
+            fall = x + (4 if o >> 8 in (0x8D, 0x8F) else 2)
+            if (x == b or _leaves(f, base, _disp8(x, o), top, b) or _leaves(f, base, fall, top, b)) and \
+                    _tests_record(f, base, top, x):
+                yield top, b
+                break
 
 
 class Builder(unittest.TestCase):

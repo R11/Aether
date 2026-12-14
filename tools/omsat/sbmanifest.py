@@ -39,13 +39,9 @@ def taken(manifest: dict) -> dict:
     return manifest
 
 
-def front_of(disc: dict, md5: str) -> str | None:
-    md5 = (md5 or "").lower()
-    if disc.get("track01_md5") and md5 == disc["track01_md5"].lower():
-        return "switchboard"
-    if disc.get("track01_md5_aether") and md5 == disc["track01_md5_aether"].lower():
-        return "aether"
-    return None
+def at_pin(disc: dict, md5: str | None) -> bool:
+    """md5 is the Track 01 games.json lists for the disc (one build of every disc)."""
+    return bool(md5) and bool(disc.get("track01_md5")) and md5.lower() == disc["track01_md5"].lower()
 
 
 FIELDS = (("seats", "seats"), ("min_players", "min_players"), ("players_per_saturn", "players_per_saturn"))

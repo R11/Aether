@@ -35,13 +35,14 @@ def test_schema_1_and_2_are_read_and_another_is_refused(monkeypatch):
         raise AssertionError(bad)
 
 
-def test_front_of_tells_the_two_fronts_and_an_absent_aether_md5_never_matches():
-    two = {"track01_md5": "4ba5756164abb5ec76b5134e475f79e9", "track01_md5_aether": "ab42f98501f67351d09cd8b17352f906"}
-    assert S.front_of(two, "4ba5756164abb5ec76b5134e475f79e9") == "switchboard"
-    assert S.front_of(two, "AB42F98501F67351D09CD8B17352F906") == "aether"
-    assert S.front_of(two, "0" * 32) is None
-    for unpublished in ({"track01_md5": "4ba5756164abb5ec76b5134e475f79e9", "track01_md5_aether": None},
-                        {"track01_md5": "4ba5756164abb5ec76b5134e475f79e9"}):
-        assert S.front_of(unpublished, "ab42f98501f67351d09cd8b17352f906") is None
-        assert S.front_of(unpublished, None) is None
-        assert S.front_of(unpublished, "") is None
+def test_at_pin_is_games_jsons_one_track01_md5():
+    d = {"track01_md5": "4ba5756164abb5ec76b5134e475f79e9"}
+    assert S.at_pin(d, "4ba5756164abb5ec76b5134e475f79e9") and S.at_pin(d, "4BA5756164ABB5EC76B5134E475F79E9")
+    assert not S.at_pin(d, "0" * 32) and not S.at_pin(d, None) and not S.at_pin(d, "")
+    assert not S.at_pin({"track01_md5": None}, "4ba5756164abb5ec76b5134e475f79e9") and not S.at_pin({}, "0" * 32)
+
+
+def test_the_pinned_games_json_has_one_build_of_every_disc():
+    discs = S.taken(json.loads(S.KEPT.read_text(encoding="utf-8")))["discs"]
+    assert all(re.fullmatch(r"[0-9a-f]{32}", d["track01_md5"]) for d in discs if d.get("match_id"))
+    assert not any("track01_md5_aether" in d for d in discs)

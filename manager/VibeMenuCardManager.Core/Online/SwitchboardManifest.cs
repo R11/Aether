@@ -17,25 +17,18 @@ using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Online;
 
-// Track01Md5: the made disc's Track 01 md5 with switchboard's default front; Track01Md5Aether (schema 2): with FRONT=aether,
-// null when that front was not built or the manifest is schema 1 (not published: never a match).
+// Track01Md5: the made disc's Track 01 md5 (one build of every disc); null when the manifest gives none.
 public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, string DiscTitle, string Method, int Seats, int MinPlayers, int PerSaturn,
-                                     string? Track01Md5 = null, string? Track01Md5Aether = null)
+                                     string? Track01Md5 = null)
 {
-    /// <summary>The front a made disc with this Track 01 md5 is ("switchboard" or "aether"); null when it is neither
-    /// (an aether md5 the manifest does not give is never a match). tools/omsat/sbmanifest.py front_of the same.</summary>
-    public string? FrontOf(string md5)
-    {
-        if (Track01Md5 != null && string.Equals(md5, Track01Md5, StringComparison.OrdinalIgnoreCase)) return "switchboard";
-        if (Track01Md5Aether != null && string.Equals(md5, Track01Md5Aether, StringComparison.OrdinalIgnoreCase)) return "aether";
-        return null;
-    }
+    /// <summary>A made disc with this Track 01 md5 is the one the manifest lists (tools/omsat/sbmanifest.py at_pin).</summary>
+    public bool AtPin(string md5) => Track01Md5 != null && string.Equals(md5, Track01Md5, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record SwitchboardManifest
 {
     /// <summary>The app's own pin (the fallback; the games list's "switchboard" is the live one).</summary>
-    public const string Commit = "022907f";
+    public const string Commit = "5091569";
     public const string Url = "https://raw.githubusercontent.com/R11/switchboard/" + Commit + "/games.json";
     public static string UrlFor(string commit) => "https://raw.githubusercontent.com/R11/switchboard/" + commit + "/games.json";
     /// <summary>The commit this manifest is of.</summary>
@@ -64,7 +57,7 @@ public sealed record SwitchboardManifest
     static string? Md5(JsonElement e, string n) => Str(e, n) is { Length: 32 } m && m.All(Uri.IsHexDigit) ? m.ToLowerInvariant() : null;
     static int? Int(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : null;
 
-    /// <summary>The schemas read: 1, and 2 (each disc's track01_md5_aether added, switchboard PR #23).</summary>
+    /// <summary>The schemas read: 1 and 2.</summary>
     public static readonly IReadOnlySet<int> Schemas = new HashSet<int> { 1, 2 };
 
     /// <summary>Schema 1 or 2; a disc that does not read is left out. Null for another schema or a body that does not read.</summary>
@@ -83,7 +76,7 @@ public sealed record SwitchboardManifest
                     || !uint.TryParse(id, System.Globalization.NumberStyles.HexNumber, null, out uint mid)) continue;
                 int seats = Int(d, "seats") ?? 0, min = Int(d, "min_players") ?? 0, per = Int(d, "players_per_saturn") ?? 0;
                 list.Add(new SwitchboardDisc(disc, mid, Str(d, "name") ?? disc, Str(d, "disc_title") ?? "", Str(d, "method") ?? "none", seats, min, per,
-                                             Md5(d, "track01_md5"), schema >= 2 ? Md5(d, "track01_md5_aether") : null));
+                                             Md5(d, "track01_md5")));
             }
             string? built = root.TryGetProperty("switchboard", out var sbk) && sbk.ValueKind == JsonValueKind.Object
                             && Str(sbk, "commit") is { } c && System.Text.RegularExpressions.Regex.IsMatch(c, "^[0-9a-f]{7,40}$") ? c : null;

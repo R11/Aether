@@ -3,15 +3,13 @@ disc forwards it whole, and the lab checks each disc's Track 01 md5 against the 
 
     python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run] [--rehash])
 
-Where: /aether/ONLINE.MAN on an Aether card (its discs: AetherOnlineGames/, as ONLINE.IDX lists them); on a card with
-no /aether (a switchboard-front card, discs in /online/<DISC>/ as switchboard's docs say) /ONLINE.MAN at the root,
-written only here (the Card Manager writes Aether cards only). online_idx writes it with ONLINE.IDX, sbdiscs make after
+Where: /aether/ONLINE.MAN on an Aether card; on a card with no /aether, /ONLINE.MAN at the root, written only here (the Card Manager writes Aether cards only). Its discs are the card's AetherOnlineGames/ (as ONLINE.IDX lists them,
+switchboard's one card folder). online_idx writes it with ONLINE.IDX, sbdiscs make after
 making discs. Replaced whole. The Card Manager's Core/Card/OnlineManifest.cs writes the same bytes
 (contract/fixtures/online_man.json holds both to that).
 
 One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most MAX bytes:
-    {"format":1,"front":..,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
-    front               "aether" or "switchboard", the front the discs were built with (below)
+    {"format":1,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
     aether_build        <version>[-beta<N>]-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
                         gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
     switchboard_commit  the commit the pinned games.json says its discs were built from (its "switchboard" "commit",
@@ -23,12 +21,10 @@ One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most
                         none); card paths from the root ("/AetherOnlineGames/..."); track01_md5 is the md5 of the file
                         on the card now, never games.json's. A disc whose match id is not at the pin is left out.
 
-front: each disc's Track 01 md5 is looked up with sbmanifest.front_of. Discs it does not know (a Track 01 neither front
-made at the pin) go in with their real md5 and do not vote, nor does a disc both fronts make alike (games.json gives it
-the same md5 twice: SBLINK; a card of only such discs says "switchboard"); every known disc must say the same front, else nothing is
-written. No known disc at all is refused too (any front would be a guess).
+A disc whose Track 01 is not games.json's (sbmanifest.at_pin) still goes in, with its real md5; a card where no disc's is
+the pin's is refused (its discs were made at another pin).
 
-Refused (ManifestError, nothing written): fronts that disagree or none known, a path that is not printable ASCII, or a
+Refused (ManifestError, nothing written): no disc at the pin, a path that is not printable ASCII, or a
 file over MAX bytes (the disc sends only that much, else status 13). A refusal, or a card with no such discs, removes an
 older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is missing), unless
 that ONLINE.MAN still describes the card exactly: its discs are every switchboard disc on the card (any match id), by
@@ -67,7 +63,6 @@ CACHE_HEAD = "ONLINE.MD5 1"
 MAX = 4096
 FORMAT = 1
 AETHER_FOLDER = "AetherOnlineGames"     # online_idx.FOLDER
-SB_FOLDER = "online"                    # switchboard's card layout: /online/<DISC>/<DISC>.cue
 ISO_WINDOW = 4 << 20                    # ReleaseAssembler.BuildOf reads the first 4 MB
 _WORD = r"(?:Aether|VibeMenu)"          # CardPaths.BuildWord
 BUILD_RE = re.compile(_WORD + r" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?"
@@ -217,11 +212,11 @@ def cues(folder: Path) -> list[Path]:
 
 
 def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -> list[dict]:
-    """The card's switchboard discs with front (None: not known), sorted as written. cache: the md5s of unchanged Track
+    """The card's switchboard discs, sorted as written. cache: the md5s of unchanged Track
     01s (none: every one is read)."""
     card = Path(card)
     cache = Md5Cache() if cache is None else cache
-    folder = _child(card, AETHER_FOLDER if is_aether(card) else SB_FOLDER)
+    folder = _child(card, AETHER_FOLDER)
     if folder is None:
         return []
     sb = _reader()
@@ -246,10 +241,8 @@ def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -
             continue
         tp = _card_path(card, Path(t1))         # refused before anything is cached
         md5 = cache.md5(tp, Path(t1))
-        front = sbmanifest.front_of(e, md5)
-        same = front is not None and (e.get("track01_md5") or "").lower() == (e.get("track01_md5_aether") or "").lower()
         out.append({"disc": e["disc"], "match_id": mid, "track01": tp, "track01_md5": md5,
-                    "_front": None if same else front, "_either": same})
+                    "_pinned": sbmanifest.at_pin(e, md5)})
     # by disc, then Track 01 path (component by component, case-folded: OnlineIndex.ComparePaths)
     out.sort(key=lambda d: (d["disc"], [c.lower() for c in d["track01"].split("/")]))
     return out
@@ -262,19 +255,10 @@ def built_from(manifest: dict) -> str | None:
     return c if isinstance(c, str) and re.fullmatch(r"[0-9a-f]{7,40}", c) else None
 
 
-def front_of(found: list[dict]) -> str:
-    known = {d["_front"] for d in found if d["_front"]}
-    if len(known) > 1:
-        sw = ", ".join(d["disc"] for d in found if d["_front"] == "switchboard")
-        ae = ", ".join(d["disc"] for d in found if d["_front"] == "aether")
-        raise ManifestError("the discs were built with different fronts (switchboard: %s; aether: %s): make them again "
-                            "with one" % (sw, ae))
-    if not known and any(d.get("_either") for d in found):
-        return "switchboard"        # only discs both fronts make alike (SBLINK): either front's md5 is theirs
-    if not known:
+def check_pin(found: list[dict]) -> None:
+    if not any(d["_pinned"] for d in found):
         raise ManifestError("no disc's Track 01 is one switchboard's games.json at %s lists (%s): make them again at the "
                             "pin" % (sbvendor.short(), ", ".join(d["disc"] for d in found)))
-    return known.pop()
 
 
 def build(card: Path, now: datetime | None = None, manifest: dict | None = None, aether: str | None = None,
@@ -285,10 +269,10 @@ def build(card: Path, now: datetime | None = None, manifest: dict | None = None,
     found = discs(card, manifest, log, cache)
     if not found:
         return None
+    check_pin(found)
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     doc = {
         "format": FORMAT,
-        "front": front_of(found),
         "aether_build": aether or aether_build(card),
         "switchboard_commit": commit or built_from(manifest) or sbvendor.short(),
         "games_json_schema": manifest["schema"],
@@ -310,7 +294,7 @@ def describes(card: Path, old: bytes | None, cache: Md5Cache) -> bool:
     except (TypeError, ValueError, KeyError, AttributeError):
         return False
     card = Path(card)
-    folder = _child(card, AETHER_FOLDER if is_aether(card) else SB_FOLDER)
+    folder = _child(card, AETHER_FOLDER)
     if folder is None:
         return False
     sb = _reader()

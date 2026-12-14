@@ -4,7 +4,7 @@
   mkonline.py GAME SOURCE.cue OUTDIR     one game (GAME: SBDHL, SBTANK, SBWH4, SBVON, ... or 'list')
   mkonline.py all SOURCE_DIR OUTDIR      every release disc's image found under SOURCE_DIR
 
-Writes OUTDIR/online/<NAME>/<NAME>.cue, NAME the game's plain title plus " (Aether)" (mkaether.py DISPLAY_NAMES; the code for
+Writes OUTDIR/AetherOnlineGames/<NAME>/<NAME>.cue (the folder a Satiator card and Aether read), NAME the game's plain title plus " (Aether)" (mkaether.py DISPLAY_NAMES; the code for
 a disc not in a release), with a new Track 01 beside the untouched audio tracks, every track named <NAME> (Track NN).bin (hard links when
 SOURCE and OUTDIR share a drive, else copies; an image with one .bin for every track is first cut into Redump's
 one file per track), and out.desc: the Satiator's description of the image, which a disc's
@@ -146,6 +146,10 @@ GAMES = {
     "SBOASIS": Game(DISPLAY_NAMES["SBOASIS"], "Legend of Oasis, The (USA), Redump",
                     "eb0ba70a984d74fceec62f35b26e999d", ("legend-of-oasis/mkoasis.py", "oasis", ["--lib", "{lib}"]),
                     SB + ["--mailbox", "06003FFC", "--save", "OASIS2ONSV0:002FF000:2B8"], None),
+    # the game's own two-player co-op (Idaten and Benten); no save
+    "SBCHO": Game(DISPLAY_NAMES["SBCHO"], "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan), Redump",
+                  "4cfc765d24e06db5872f599c05d7d7bd", ("cho-aniki/mkcho.py", "cho", ["--lib", "{lib}"]),
+                  SB + ["--mailbox", "06003FFC"], None),
     # Aether's ports, made from an XBAND build (no lib/); no reference build yet
     "SBGG2": Game("Gungriffon II 2P (Japan)", "Gungriffon II (Japan), XBAND build G5 (eaudunord)",
                   "3525980b0686cd79bc37107a49f887ed", ("gungriffon-ii/mkg5.py", "gg2", []),
@@ -163,7 +167,7 @@ MATCH_IDS = {"SBBOMB": "20EB4DDD", "SBGH": "E7558C56", "SBMEGA": "99C1ECA1", "SB
              "SBBATS": "402C9A54", "SBGAREG": "3E7A892F", "SBGFORCE": "0630E1E1",
              "SBDDP": "A278D664",
              "SBFV": "0C542E8C", "SBVF2": "6D6A0788", "SBRSG": "D9B290D9", "SBFPS": "427EBFAF",
-             "SBTDD3": "9CC23CB8", "SBOASIS": "E4225CD8"}
+             "SBTDD3": "9CC23CB8", "SBOASIS": "E4225CD8", "SBCHO": "11659EE9"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -175,7 +179,10 @@ TITLES = {"SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA USA CE", "SBPB3": "PUZZLE BOB
           "SBWC2": "WARCRAFT II", "SBRSG": "RADIANT SILVERGUN", "SBBATS": "BATSUGUN", "SBGAREG": "BATTLE GAREGGA",
           "SBGFORCE": "GUARDIAN FORCE", "SBDDP": "DODONPACHI", "SBFV": "FIGHTING VIPERS", "SBVF2": "VIRTUA FIGHTER 2",
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
-          "SBOASIS": "THE LEGEND OF OASIS"}
+          "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI"}
+
+
+CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
 
 
 def disc_name(disc):
@@ -215,20 +222,18 @@ def rename_disc(cue, stem):
 
 
 # Release discs left out of `all`, games.json and the feed until the reason is gone.
-UNBUILT = {"SBWC2": "LikeAGFeld's RC2 and the Redump image are not on the NAS yet",
-           "SBBATS": "the room hangs at its first lockstep frame in the VDP1 end-of-draw wait (rig, 2026-12-13)",
-           "SBOASIS": "the room stops at run 483 on the intro's \"And now\" text, both consoles (rig, 2026-12-13)"}
+UNBUILT = {"SBBATS": "the room hangs at its first lockstep frame in the VDP1 end-of-draw wait (rig, 2026-12-13)"}
 
 
 def utility_discs(out):
     """The lobby and link test discs (build.sh's build/SBLOBBY and build/SBLINK, or the kit's bin/) copied into
-    out/online/ under their display names; returns the codes copied."""
+    out/AetherOnlineGames/ under their display names; returns the codes copied."""
     done = []
     for code in UTILITY:
         src = HERE / ("bin" if KIT else "build") / code
         if not (src / (code + ".cue")).is_file():
             continue
-        dest = Path(out) / "online" / disc_name(code)
+        dest = Path(out) / CARD_DIR / disc_name(code)
         if dest.exists():
             raise SystemExit("%s already exists; remove it or pick another OUTDIR" % dest)
         with tempfile.TemporaryDirectory(dir=str(out)) as tmp:
@@ -296,7 +301,7 @@ def make(name, cue, out, force=False):
         if not force:
             raise SystemExit(msg + "; --force to try anyway")
         print("warning: " + msg)
-    dest = Path(out) / "online" / disc_name(name)
+    dest = Path(out) / CARD_DIR / disc_name(name)
     if dest.exists():
         raise SystemExit("%s already exists; remove it or pick another OUTDIR" % dest)
     with tempfile.TemporaryDirectory(dir=str(out)) as tmp:
@@ -373,7 +378,7 @@ def main():
             print("%-8s not found (needs %s)" % (n, GAMES[n].source))
     copied = utility_discs(a.outdir)
     for n in UTILITY:
-        print("%-8s %s" % (n, Path(a.outdir) / "online" / disc_name(n) if n in copied else "not found (run ./build.sh)"))
+        print("%-8s %s" % (n, Path(a.outdir) / CARD_DIR / disc_name(n) if n in copied else "not found (run ./build.sh)"))
     sys.exit(0 if ok else 1)
 
 

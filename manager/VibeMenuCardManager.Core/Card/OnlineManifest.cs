@@ -5,8 +5,8 @@
 // /ONLINE.MAN that python -m omsat writes on a card without /aether.
 //
 // One compact JSON object (no spaces, no newline), printable-ASCII paths, at most Max bytes:
-//     {"format":1,"front":..,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
-// front: "aether" or "switchboard", the front the discs were built with; aether_build: <version>[-beta<N>]-<commit> from the card's
+//     {"format":1,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
+// aether_build: <version>[-beta<N>]-<commit> from the card's
 // /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
 // the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
 // with; the pin, SwitchboardManifest.Commit, when it names none) and games_json_schema its games.json's; written: UTC yyyy-MM-ddTHH:mm:ssZ. discs: each
@@ -14,9 +14,8 @@
 // ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the root; track01_md5 is
 // the md5 of the file on the card now, never games.json's.
 //
-// front: each Track 01 md5 through SwitchboardDisc.FrontOf. A disc it does not know goes in with its real md5 and does
-// not vote, nor does one both fronts make alike (the same md5 twice: SBLINK; only such discs: "switchboard"); every known disc must say the same front. Refused (OnlineManifestException, nothing written): fronts that
-// disagree or none known, a path that is not printable ASCII, a file over Max bytes (the disc forwards only that much,
+// A disc whose Track 01 is not the manifest's (SwitchboardDisc.AtPin) still goes in with its real md5. Refused
+// (OnlineManifestException, nothing written): no disc at the pin, a path that is not printable ASCII, a file over Max bytes (the disc forwards only that much,
 // else status 13). A refusal, or no such discs, removes an older file, so the lab never checks discs no longer there,
 // unless that file still describes the card exactly (Describes: its discs are every switchboard disc on the card, any
 // match id, by Track 01 path and md5): a card whose discs did not change, written at another pin (2026-12-10).
@@ -79,7 +78,7 @@ public static partial class OnlineManifest
         return $"{About.Credits.Version}{(me.Beta > 0 ? "-beta" + me.Beta : "")}-{me.Commit ?? "dev"}";
     }
 
-    sealed record Found(string Disc, string MatchId, string Track01, string Md5, string? Front, string[] Parts, bool Either = false);
+    sealed record Found(string Disc, string MatchId, string Track01, string Md5, bool Pinned, string[] Parts);
 
     static string CardPath(string full, string p)
     {
@@ -190,10 +189,7 @@ public static partial class OnlineManifest
             if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;
             string tp = CardPath(full, t1);         // refused before anything is cached
             string md5 = cache.Md5(tp, t1);
-            // a disc both fronts make alike (the same md5 twice: SBLINK) does not vote
-            string? front = e.FrontOf(md5);
-            bool either = front != null && string.Equals(e.Track01Md5, e.Track01Md5Aether, StringComparison.OrdinalIgnoreCase);
-            o.Add(new Found(e.Disc, mid, tp, md5, either ? null : front, tp.Split('/'), either));
+            o.Add(new Found(e.Disc, mid, tp, md5, e.AtPin(md5), tp.Split('/')));
         }
         // by disc, then Track 01 path (component by component, case-folded), as onlineman.py sorts
         o.Sort((a, b) => string.CompareOrdinal(a.Disc, b.Disc) is int c && c != 0 ? c : OnlineIndex.ComparePaths(a.Parts, b.Parts));
@@ -234,18 +230,11 @@ public static partial class OnlineManifest
         return listed.Count > 0 && listed.SetEquals(now);
     }
 
-    static string FrontOf(List<Found> found)
+    static void CheckPin(List<Found> found)
     {
-        var known = found.Where(d => d.Front != null).Select(d => d.Front!).Distinct().ToList();
-        if (known.Count > 1)
-            throw new OnlineManifestException(
-                $"the discs were built with different fronts (switchboard: {string.Join(", ", found.Where(d => d.Front == "switchboard").Select(d => d.Disc))}; " +
-                $"aether: {string.Join(", ", found.Where(d => d.Front == "aether").Select(d => d.Disc))}): make them again with one");
-        if (known.Count == 0 && found.Any(d => d.Either)) return "switchboard";     // only discs both fronts make alike
-        if (known.Count == 0)
+        if (!found.Any(d => d.Pinned))
             throw new OnlineManifestException(
                 $"no disc's Track 01 is one switchboard's games.json at {SwitchboardManifest.Commit} lists ({string.Join(", ", found.Select(d => d.Disc))}): make them again at the pin");
-        return known[0];
     }
 
     /// <summary>A JSON string as Python's json.dumps writes printable ASCII.</summary>
@@ -261,9 +250,9 @@ public static partial class OnlineManifest
         manifest ??= SwitchboardManifest.Embedded;
         var found = Discs(full, manifest, notes, cache ?? new Md5Cache());
         if (found.Count == 0) return null;
+        CheckPin(found);
         var sb = new StringBuilder();
         sb.Append("{\"format\":").Append(Format.ToString(CultureInfo.InvariantCulture))
-          .Append(",\"front\":").Append(J(FrontOf(found)))
           .Append(",\"aether_build\":").Append(J(aetherBuild ?? AetherBuildOf(full)))
           .Append(",\"switchboard_commit\":").Append(J(commit ?? manifest.BuiltFrom ?? SwitchboardManifest.Commit))
           .Append(",\"games_json_schema\":").Append(manifest.Schema.ToString(CultureInfo.InvariantCulture))

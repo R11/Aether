@@ -60,7 +60,7 @@ public class OnlineSaveTests
         string dir = Path.Combine(t.Dir, "AetherOnlineGames", "SBWH4P");
         OnlineDiscFixture.Make(dir, "SBWH4P", 0x5AD43FB7, "WINTER HEAT 4P");   // the pin lists the id, not this md5
         string md5 = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(Path.Combine(dir, "SBWH4P SWITCHBOARD (Track 01).bin"))));
-        var old = OnlineManifest.Write(t.Dir, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBWH4", "5AD43FB7", md5, null)))!;
+        var old = OnlineManifest.Write(t.Dir, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBWH4", "5AD43FB7", md5)))!;
         string man = Path.Combine(t.Dir, "aether", OnlineManifest.Name);
         var r = Save(t.Dir);                                     // the app's own pin does not list this disc: refused
         Assert.True(r.Steps.Any(s => s.StartsWith(OnlineManifest.Name + " not written", StringComparison.Ordinal)), string.Join(" | ", r.Steps));
