@@ -36,8 +36,8 @@ def test_each_check_fires():
     assert any("0.2" in p for p in run(readme=README + "\nAether 0.2\n"))
     assert any("not shown" in p for p in run(images=IMAGES | {"stale.webp"}))
     assert any("not there" in p for p in run(images=IMAGES - {"online-room.webp"}))
-    assert any("Go online at start" in p for p in run(menu=""))
-    assert any("Update helper" in p for p in run(cm="Make Aether Online discs"))
+    assert any("Go online at start" in p for p in run(readme=README + "\nGo online at start\n", menu=""))
+    assert any("Update helper" in p for p in run(readme=README + "\nUpdate helper\n", cm="Make Aether Online discs"))
     assert any("placeholders" in p for p in run(notes="Saturn Die Winter Guardian {{COMMIT}}", final=True))
     assert run(notes="Saturn Die Winter Guardian {{COMMIT}}") == []                   # a draft keeps them
 
