@@ -34,8 +34,14 @@ def games(*discs) -> dict:
     return {"schema": 2, "discs": [dict(zip(("disc", "match_id", "track01_md5"), d)) for d in discs]}
 
 
+def doc(raw: bytes) -> dict:
+    """The header with "discs" the list of records."""
+    head, recs = onlineman.parse(raw)
+    return dict(head, discs=recs)
+
+
 def parsed(card: Path, g: dict, **kw) -> dict:
-    return json.loads(onlineman.build(card, NOW, g, aether="0.3-abc1234", commit="6218c4e", **kw))
+    return doc(onlineman.build(card, NOW, g, aether="0.3-abc1234", commit="6218c4e", **kw))
 
 
 def test_the_fixture_card_gives_the_same_bytes_as_the_card_manager(tmp_path):
@@ -62,10 +68,10 @@ def test_switchboard_commit_is_the_one_games_json_says_its_discs_were_built_from
     make_disc(on / "Link Test", "SBLINK", 0x4C4E4B54, "LINK TEST")
     g = games(("SBLINK", "4C4E4B54", md5(t1(on / "Link Test", "SBLINK"))))
     g["switchboard"] = {"version": "261204", "commit": "224742d"}
-    assert json.loads(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == "224742d"
+    assert doc(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == "224742d"
     for bad in ({}, {"commit": None}, {"commit": "not hex"}, "224742d"):
         g["switchboard"] = bad
-        assert json.loads(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == onlineman.sbvendor.short()
+        assert doc(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == onlineman.sbvendor.short()
 
 
 def test_fields_sorting_and_the_md5_of_the_file_on_the_card(tmp_path):
@@ -77,18 +83,22 @@ def test_fields_sorting_and_the_md5_of_the_file_on_the_card(tmp_path):
     g = games(("SBLINK", "4c4e4b54", md5(t1(on / "Link Test", "SBLINK"))),
               ("SBBOMB", "885D2558", md5(t1(on / "Saturn Bomberman", "SBBOMB"))),
               ("SBGH", "E7558C56", "f" * 32))      # games.json's md5 is not the card's: the card's is written
-    m = parsed(card, g)
-    assert list(m) == ["format", "aether_build", "switchboard_commit", "games_json_schema", "written", "discs"]
-    assert (m["format"], m["aether_build"], m["switchboard_commit"], m["games_json_schema"], m["written"]) == \
-        (1, "0.3-abc1234", "6218c4e", 2, "2026-12-04T17:23:32Z")
+    raw = onlineman.build(card, NOW, g, aether="0.3-abc1234", commit="6218c4e")
+    head = json.loads(raw[:onlineman.HEAD])
+    assert list(head) == ["format", "aether_build", "switchboard_commit", "games_json_schema", "written", "discs"]
+    assert tuple(head.values()) == (2, "0.3-abc1234", "6218c4e", 2, "2026-12-04T17:23:32Z", 3)
+    m = doc(raw)
     assert [d["disc"] for d in m["discs"]] == ["SBBOMB", "SBGH", "SBLINK"]
     gh = m["discs"][1]
     assert gh == {"disc": "SBGH", "match_id": "E7558C56", "track01": "/AetherOnlineGames/Guardian Heroes/GH (Track 01).bin",
                   "track01_md5": md5(t1(on / "Guardian Heroes", "GH"))}
-    # compact, ASCII, no newline
-    raw = onlineman.build(card, NOW, g, aether="x", commit="y")
-    assert raw == json.dumps(json.loads(raw), separators=(",", ":")).encode("ascii")
-    assert not raw.endswith(b"\n")
+    # fixed blocks: the header, then a record per disc, each compact JSON padded with spaces to its "\n"
+    assert len(raw) == onlineman.HEAD + 3 * onlineman.REC == 256 + 3 * 384
+    blocks = [raw[:256]] + [raw[256 + i * 384:256 + (i + 1) * 384] for i in range(3)]
+    for b in blocks:
+        t = b[:-1].rstrip(b" ")
+        assert b.endswith(b"\n") and b.count(b"\n") == 1 and t == json.dumps(json.loads(t), separators=(",", ":")).encode("ascii")
+    assert json.loads(blocks[2]) == gh
     # md5 read at write time: change the file, the manifest follows
     with open(t1(on / "Guardian Heroes", "GH"), "ab") as fh:
         fh.write(b"\0")
@@ -113,29 +123,70 @@ def test_a_disc_not_at_the_pin_and_sblobby_are_left_out(tmp_path):
     make_disc(on / "A", "SBBOMB", 0x885D2558, "SATURN BOMBERMAN")
     make_disc(on / "Mine", "MINE", 0x12345678, "MY OWN PORT")
     notes = []
-    m = json.loads(onlineman.build(card, NOW, games(("SBBOMB", "885D2558", md5(t1(on / "A", "SBBOMB"))),
+    m = doc(onlineman.build(card, NOW, games(("SBBOMB", "885D2558", md5(t1(on / "A", "SBBOMB"))),
                                                      ("SBLOBBY", None, "2" * 32)), aether="v", commit="c", log=notes.append))
     assert [d["disc"] for d in m["discs"]] == ["SBBOMB"]
     assert any("12345678" in n for n in notes)
 
 
-def test_over_4096_bytes_is_refused_and_an_old_file_removed(tmp_path):
+def card_of(tmp_path: Path, n: int, name: str = "A Rather Long Online Game Folder Name %03d") -> tuple[Path, dict]:
     card = aether_card(tmp_path)
     on = card / "AetherOnlineGames"
     entries = []
-    for k in range(30):
+    for k in range(n):
         mid = 0x10000000 + k
-        name = "A Rather Long Online Game Folder Name %02d" % k
-        make_disc(on / name, "D%02d" % k, mid, "GAME %d" % k)
-        entries.append(("SBD%02d" % k, "%08X" % mid, md5(t1(on / name, "D%02d" % k))))
+        make_disc(on / (name % k), "D%03d" % k, mid, "GAME %d" % k)
+        entries.append(("SBD%03d" % k, "%08X" % mid, md5(t1(on / (name % k), "D%03d" % k))))
+    return card, games(*entries)
+
+
+def read_like_a_saturn(path: Path) -> list[dict]:
+    """A reader with one fixed buffer of a block: the header, then each record by its offset."""
+    buf = bytearray(max(onlineman.HEAD, onlineman.REC))
+    with open(path, "rb") as f:
+        assert f.readinto(memoryview(buf)[:onlineman.HEAD]) == onlineman.HEAD
+        n = json.loads(bytes(buf[:onlineman.HEAD]))["discs"]
+        out = []
+        for i in range(n):
+            f.seek(onlineman.HEAD + i * onlineman.REC)
+            assert f.readinto(memoryview(buf)[:onlineman.REC]) == onlineman.REC
+            out.append(json.loads(bytes(buf[:onlineman.REC])))
+        assert f.read(1) == b""
+    return out
+
+
+@pytest.mark.parametrize("n", [25, 30, 200])
+def test_any_number_of_discs_is_written_and_read_a_record_at_a_time(tmp_path, n):
+    """25 discs made 4.8 KB of format 1, over the 4,096 the disc read: refused, and the card had no ONLINE.MAN."""
+    card, g = card_of(tmp_path, n)
+    out = card / "aether" / "ONLINE.MAN"
+    data = onlineman.write(card, NOW, g)
+    assert out.read_bytes() == data and len(data) == onlineman.HEAD + n * onlineman.REC
+    recs = read_like_a_saturn(out)
+    assert [r["disc"] for r in recs] == ["SBD%03d" % k for k in range(n)]
+    assert recs == doc(data)["discs"]
+    assert all(r["track01_md5"] == d["track01_md5"] for r, d in zip(recs, g["discs"]))
+
+
+def test_a_record_too_long_for_its_block_is_refused_and_an_old_file_removed(tmp_path):
+    card, g = card_of(tmp_path, 1)
     out = card / "aether" / "ONLINE.MAN"
     out.write_bytes(b"{}")
-    with pytest.raises(onlineman.ManifestError, match="over the 4096"):
-        onlineman.write(card, NOW, games(*entries))
+    g["discs"][0]["disc"] = "SB" + "X" * 300
+    with pytest.raises(onlineman.ManifestError, match="block holds"):
+        onlineman.write(card, NOW, g)
     assert not out.exists()
-    # under the limit it is written whole
-    assert len(onlineman.write(card, NOW, games(*entries[:5]))) <= onlineman.MAX
-    assert json.loads(out.read_bytes())["format"] == 1
+    g["discs"][0]["disc"] = "SB" + "X" * 150
+    assert len(onlineman.write(card, NOW, g)) == onlineman.HEAD + onlineman.REC
+
+
+def test_parse_takes_only_whole_format_2_blocks(tmp_path):
+    card, g = card_of(tmp_path, 2)
+    data = onlineman.build(card, NOW, g, aether="x", commit="y")
+    assert len(onlineman.parse(data)[1]) == 2
+    for bad in (None, b"", b"{}", data[:-1], data + b" ", data[:onlineman.HEAD] + data[onlineman.HEAD + onlineman.REC:],
+                data.replace(b'"format":2', b'"format":1'), data[:-1] + b" "):
+        assert onlineman.parse(bad) is None
 
 
 def test_a_non_ascii_path_is_refused(tmp_path):
@@ -154,7 +205,7 @@ def test_the_root_fallback_on_a_card_without_aether(tmp_path):
     g = games(("SBBOMB", "885D2558", md5(t1(on / "SBBOMB", "SBBOMB"))), ("SBLINK", "4C4E4B54", md5(t1(on / "SBLINK", "SBLINK"))))
     assert onlineman.path_of(card) == card / "ONLINE.MAN"
     onlineman.write(card, NOW, g)
-    m = json.loads((card / "ONLINE.MAN").read_bytes())
+    m = doc((card / "ONLINE.MAN").read_bytes())
     assert [d["track01"] for d in m["discs"]] == ["/AetherOnlineGames/SBBOMB/SBBOMB (Track 01).bin",
                                                   "/AetherOnlineGames/SBLINK/SBLINK (Track 01).bin"]
     assert not (card / "aether").exists()
@@ -208,28 +259,26 @@ def test_online_idx_writes_it_with_online_idx(tmp_path):
     assert not (card / "aether" / "ONLINE.MAN").exists()
 
 
-def test_a_full_switchboard_card_and_the_4096_limit(tmp_path, monkeypatch, capsys):
+def test_a_full_switchboard_card(tmp_path, capsys):
     pinned = json.loads(onlineman.sbmanifest.KEPT.read_text(encoding="utf-8"))
-    card = tmp_path / "full"
+    card = aether_card(tmp_path)
     on = card / "AetherOnlineGames"
+    n = 0
     for d in pinned["discs"]:
         if not d.get("match_id"):
             continue
-        folder = on / d["disc"]
+        folder = on / d["name"]
         make_disc(folder, d["disc"], int(d["match_id"], 16), d["disc"])
-        stem = d["source"]["image"].split(",")[0] if d.get("method") == "relay" and d.get("source") else d["disc"]
-        name = stem + " SWITCHBOARD (Track 01).bin"
+        name = d["name"] + " (Track 01).bin"
         t1(folder, d["disc"]).rename(folder / name)
         (folder / (d["disc"] + ".cue")).write_bytes(b'FILE "%s" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n' % name.encode())
         d["track01_md5"] = md5(folder / name)
-    monkeypatch.setattr(onlineman, "MAX", 1 << 20)
-    size = len(onlineman.build(card, NOW, pinned))
+        n += 1
+    data = onlineman.write(card, NOW, pinned)
     with capsys.disabled():
-        print("\nfull switchboard card at %s: %d discs, ONLINE.MAN %d bytes (limit 4096)" % (
-            onlineman.sbvendor.short(), sum(1 for d in pinned["discs"] if d.get("match_id")), size))
-    monkeypatch.setattr(onlineman, "MAX", 4096)
-    assert size <= 4096
-    assert len(onlineman.build(card, NOW, pinned)) == size
+        print("\nfull switchboard card at %s: %d discs, ONLINE.MAN %d bytes" % (onlineman.sbvendor.short(), n, len(data)))
+    assert n >= 25 and len(data) == onlineman.HEAD + n * onlineman.REC
+    assert len(read_like_a_saturn(card / "aether" / "ONLINE.MAN")) == n
 
 
 def _fixture_card(f: dict, d: Path) -> Path:
@@ -314,7 +363,7 @@ def test_a_changed_size_or_mtime_is_read_again(two_discs, counted):
         fh.seek(0, 2)
         fh.write(b"\0" * 2352)
     os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
-    m = json.loads(onlineman.write(card, NOW, g))
+    m = doc(onlineman.write(card, NOW, g))
     assert reads == ["SBBOMB (Track 01).bin"] and sorted(writes) == ["ONLINE.MAN", "ONLINE.MD5"]
     assert m["discs"][0]["track01_md5"] == md5(p)
 
@@ -326,7 +375,7 @@ def test_a_removed_disc_drops_out_and_rehash_reads_every_one(two_discs, counted)
     import shutil
     shutil.rmtree(on / "B")
     reads.clear(), writes.clear()
-    m = json.loads(onlineman.write(card, NOW, g))
+    m = doc(onlineman.write(card, NOW, g))
     assert reads == [] and sorted(writes) == ["ONLINE.MAN", "ONLINE.MD5"]
     assert [d["disc"] for d in m["discs"]] == ["SBBOMB"]
     assert b"SBLINK" not in (card / "aether" / "ONLINE.MD5").read_bytes()
@@ -417,7 +466,7 @@ def test_a_hidden_folders_disc_is_not_in_the_manifest_nor_kept_by_it(tmp_path):
     make_disc(on / ".SBWH4P.bak-20261203", "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P OLD")
     out = card / "aether" / "ONLINE.MAN"
     old = onlineman.write(card, NOW, built_at)
-    assert sorted(d["track01"].split("/")[2] for d in json.loads(old)["discs"]) == ["SBBOMBP", "SBWH4P"]
+    assert sorted(d["track01"].split("/")[2] for d in doc(old)["discs"]) == ["SBBOMBP", "SBWH4P"]
     with pytest.raises(onlineman.ManifestError):
         onlineman.write(card, NOW, other)
     assert out.read_bytes() == old                  # the hidden disc does not make the card look changed

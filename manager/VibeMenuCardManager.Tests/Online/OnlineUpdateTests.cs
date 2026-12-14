@@ -43,7 +43,8 @@ public class OnlineUpdateTests
         OnlineDiscFixture.Make(oldDir, oldName, 0x20EB4DDD, "SATURN BOMBERMAN", ip: Ip(Product));
         string oldT1 = Directory.GetFiles(oldDir, "*(Track 01).bin").Single();
         if (manifest) File.WriteAllText(Path.Combine(card.Dir, "aether", OnlineManifest.Name),
-            $$"""{"format":1,"discs":[{"disc":"SBBOMB","match_id":"20EB4DDD","track01":"AetherOnlineGames/{{oldName}}/{{Path.GetFileName(oldT1)}}","track01_md5":"{{Md5(File.ReadAllBytes(oldT1))}}"}]}""");
+            """{"format":2,"discs":1}""".PadRight(OnlineManifest.Head - 1) + "\n" +
+            $$"""{"disc":"SBBOMB","match_id":"20EB4DDD","track01":"AetherOnlineGames/{{oldName}}/{{Path.GetFileName(oldT1)}}","track01_md5":"{{Md5(File.ReadAllBytes(oldT1))}}"}""".PadRight(OnlineManifest.Rec - 1) + "\n");
         var raw = new byte[2352 * 40];
         for (int s = 0; s < 40; s++) Mode1Sector.Build(s, new byte[2048].Select((_, i) => (byte)(i + s)).ToArray(), raw.AsSpan(s * 2352, 2352));
         var ip0 = new byte[2048];

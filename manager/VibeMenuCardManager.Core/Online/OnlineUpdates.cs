@@ -2,7 +2,6 @@
 // Per-game updates: a feed game whose disc on the card (by its switchboard disc name, from /aether/ONLINE.MAN: the Track 01
 // md5 of the file on the card) is not the feed's target md5 has an update. The Make window remakes it from the user's
 // retail image; the staged write replaces the old disc's folder only after the new one verifies (OnlinePatcher.WriteDisc).
-using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Online;
 
@@ -18,22 +17,16 @@ public static class OnlineUpdates
         try
         {
             string p = Path.Combine(root, "aether", Card.OnlineManifest.Name);
-            if (!File.Exists(p)) return o;
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(p));
-            if (!doc.RootElement.TryGetProperty("discs", out var discs) || discs.ValueKind != JsonValueKind.Array) return o;
-            foreach (var d in discs.EnumerateArray())
+            if (!File.Exists(p) || Card.OnlineManifest.Records(File.ReadAllBytes(p)) is not { } recs) return o;
+            foreach (var r in recs)
             {
-                if (d.ValueKind != JsonValueKind.Object) continue;
-                string? disc = S(d, "disc"), t1 = S(d, "track01"), md5 = S(d, "track01_md5");
-                if (disc is null || t1 is null || md5 is null || !t1.Contains('/')) continue;
+                if (r.Disc is not { } disc || r.Track01 is not { } t1 || r.Md5 is not { } md5 || !t1.Contains('/')) continue;
                 o.TryAdd(disc, (t1[..t1.LastIndexOf('/')], md5.ToLowerInvariant()));
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return o;
     }
-
-    static string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     /// <summary>The card's online discs by match id: (card folder, Track 01 file); one ONLINE.IDX-style scan of the
     /// AetherOnlineGames folder (each disc's payload read, no Track 01 read whole).</summary>

@@ -1,34 +1,38 @@
 """ONLINE.MAN: the card's manifest of its switchboard discs, for R11's lab mode (switchboard #20, the S0 gate): the
-disc forwards it whole, and the lab checks each disc's Track 01 md5 against the pinned games.json.
+disc forwards it, and the lab checks each disc's Track 01 md5 against the pinned games.json.
 
     python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run] [--rehash])
 
-Where: /aether/ONLINE.MAN on an Aether card; on a card with no /aether, /ONLINE.MAN at the root, written only here (the Card Manager writes Aether cards only). Its discs are the card's AetherOnlineGames/ (as ONLINE.IDX lists them,
-switchboard's one card folder). online_idx writes it with ONLINE.IDX, sbdiscs make after
-making discs. Replaced whole. The Card Manager's Core/Card/OnlineManifest.cs writes the same bytes
-(contract/fixtures/online_man.json holds both to that).
+Where: /aether/ONLINE.MAN on an Aether card; on a card with no /aether, /ONLINE.MAN at the root, written only here
+(the Card Manager writes Aether cards only). Its discs are the card's AetherOnlineGames/ (as ONLINE.IDX lists them).
+online_idx writes it with ONLINE.IDX, sbdiscs make after making discs. Replaced whole. The Card Manager's
+Core/Card/OnlineManifest.cs writes the same bytes (contract/fixtures/online_man.json holds both to that).
 
-One JSON object, compact (no spaces, no newline), printable-ASCII paths, at most MAX bytes:
-    {"format":1,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
+Fixed-size blocks, so a reader holds one block at a time, whatever the number of discs: a HEAD-byte header, then one
+REC-byte record per disc (record i at HEAD + i * REC; the file is exactly HEAD + discs * REC bytes). Each block is one
+compact JSON object (printable ASCII), padded with spaces, its last byte "\n":
+    header  {"format":2,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":N}
+    record  {"disc":..,"match_id":..,"track01":..,"track01_md5":..}
     aether_build        <version>[-beta<N>]-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
                         gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
     switchboard_commit  the commit the pinned games.json says its discs were built from (its "switchboard" "commit",
                         what lab mode's gate compares it with); the pin (sbvendor.short) when it names none.
                         games_json_schema: the pinned games.json's schema
     written             UTC, yyyy-mm-ddThh:mm:ssZ
-    discs               each {"disc","match_id","track01","track01_md5"}, sorted by disc (then track01 path): every
+    discs               the number of records
+    records             sorted by disc (then track01 path): every
                         disc read_disc reads whose match id the pinned games.json lists (SBLINK included; SBLOBBY has
                         none); card paths from the root ("/AetherOnlineGames/..."); track01_md5 is the md5 of the file
                         on the card now, never games.json's. A disc whose match id is not at the pin is left out.
 
-A disc whose Track 01 is not games.json's (sbmanifest.at_pin) still goes in, with its real md5; a card where no disc's is
-the pin's is refused (its discs were made at another pin).
+A disc whose Track 01 is not games.json's (sbmanifest.at_pin) still goes in, with its real md5; a card where no
+disc's is the pin's is refused (its discs were made at another pin).
 
-Refused (ManifestError, nothing written): no disc at the pin, a path that is not printable ASCII, or a
-file over MAX bytes (the disc sends only that much, else status 13). A refusal, or a card with no such discs, removes an
-older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is missing), unless
-that ONLINE.MAN still describes the card exactly: its discs are every switchboard disc on the card (any match id), by
-Track 01 path and md5. That is a card whose discs did not change, written by a writer at another pin (2026-12-10); the
+Refused (ManifestError, nothing written): no disc at the pin, a path that is not printable ASCII, or a header or record
+that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or a card with no such discs,
+removes an older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is
+missing), unless that ONLINE.MAN still describes the card exactly: its discs are every switchboard disc on the card
+(any match id), by Track 01 path and md5. That is a card whose discs did not change, written by a writer at another pin (2026-12-10); the
 lab's gate still compares its switchboard_commit and md5s with the lab's own pin.
 write() leaves an ONLINE.MAN that differs only in "written" as it is (online-man always writes it).
 
@@ -60,8 +64,9 @@ ROOT = Path(__file__).resolve().parents[2]
 NAME = "ONLINE.MAN"
 CACHE_NAME = "ONLINE.MD5"
 CACHE_HEAD = "ONLINE.MD5 1"
-MAX = 4096
-FORMAT = 1
+FORMAT = 2
+HEAD = 256
+REC = 384
 AETHER_FOLDER = "AetherOnlineGames"     # online_idx.FOLDER
 ISO_WINDOW = 4 << 20                    # ReleaseAssembler.BuildOf reads the first 4 MB
 _WORD = r"(?:Aether|VibeMenu)"          # CardPaths.BuildWord
@@ -271,27 +276,49 @@ def build(card: Path, now: datetime | None = None, manifest: dict | None = None,
         return None
     check_pin(found)
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    doc = {
+    head = {
         "format": FORMAT,
         "aether_build": aether or aether_build(card),
         "switchboard_commit": commit or built_from(manifest) or sbvendor.short(),
         "games_json_schema": manifest["schema"],
         "written": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "discs": [{k: d[k] for k in ("disc", "match_id", "track01", "track01_md5")} for d in found],
+        "discs": len(found),
     }
-    data = json.dumps(doc, separators=(",", ":")).encode("ascii")
-    if len(data) > MAX:
-        raise ManifestError("%s would be %d bytes, over the %d the disc reads (%d discs): not written" % (
-            NAME, len(data), MAX, len(found)))
-    return data
+    out = [_block(head, HEAD, "the header")]
+    for d in found:
+        out.append(_block({k: d[k] for k in ("disc", "match_id", "track01", "track01_md5")}, REC, d["track01"]))
+    return b"".join(out)
+
+
+def _block(obj: dict, size: int, what: str) -> bytes:
+    t = json.dumps(obj, separators=(",", ":")).encode("ascii")
+    if len(t) > size - 1:
+        raise ManifestError("%s: %d bytes, over the %d an %s block holds: shorten it" % (what, len(t), size - 1, NAME))
+    return t + b" " * (size - 1 - len(t)) + b"\n"
+
+
+def parse(data: bytes | None) -> tuple[dict, list[dict]] | None:
+    """(header, records) of an ONLINE.MAN's bytes, or None when they are not format 2 with whole blocks."""
+    try:
+        head = json.loads(data[:HEAD])
+        n = head["discs"]
+        if head.get("format") != FORMAT or type(n) is not int or n < 0 or len(data) != HEAD + n * REC:
+            return None
+        if any(data[k - 1:k] != b"\n" for k in range(HEAD, len(data) + 1, REC)):
+            return None
+        recs = [json.loads(data[HEAD + i * REC:HEAD + (i + 1) * REC]) for i in range(n)]
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return None
+    return (head, recs) if all(isinstance(r, dict) for r in recs) else None
 
 
 def describes(card: Path, old: bytes | None, cache: Md5Cache) -> bool:
     """old (an ONLINE.MAN's bytes) lists exactly the card's switchboard discs now: every disc read_disc reads, whatever
     its match id, by Track 01 path and md5 (cache: as discs). False for a file that does not parse."""
+    got = parse(old)
     try:
-        listed = {(d["track01"], d["track01_md5"].lower()) for d in json.loads(old)["discs"]}
-    except (TypeError, ValueError, KeyError, AttributeError):
+        listed = {(d["track01"], d["track01_md5"].lower()) for d in got[1]}
+    except (TypeError, KeyError, AttributeError):
         return False
     card = Path(card)
     folder = _child(card, AETHER_FOLDER)
@@ -394,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     if data is None:
         print("no switchboard discs: no %s" % NAME)
     else:
-        print(data.decode("ascii"))
+        print("\n".join(ln.rstrip() for ln in data.decode("ascii").splitlines()))
         if not a.dry_run:
             print("wrote %s (%d B)" % (path_of(a.card), len(data)))
     return 0

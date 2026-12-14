@@ -31,8 +31,17 @@ public class OnlineManifestTests
             discs = discs.Select(d => new { disc = d.Disc, match_id = d.Id, track01_md5 = d.Md5 }),
         }))!;
 
-    static JsonElement Parsed(string card, SwitchboardManifest g) =>
-        JsonDocument.Parse(OnlineManifest.Build(card, Now, g, "0.3-abc1234", "6218c4e")!).RootElement;
+    /// <summary>The header with "discs" the array of records.</summary>
+    internal static JsonElement Doc(byte[] raw)
+    {
+        string text = Encoding.ASCII.GetString(raw);
+        string head = text[..OnlineManifest.Head].TrimEnd();
+        var recs = Enumerable.Range(0, (raw.Length - OnlineManifest.Head) / OnlineManifest.Rec)
+                             .Select(i => text.Substring(OnlineManifest.Head + i * OnlineManifest.Rec, OnlineManifest.Rec).TrimEnd());
+        return JsonDocument.Parse(System.Text.RegularExpressions.Regex.Replace(head, "\"discs\":[0-9]+}$", "\"discs\":[" + string.Join(",", recs) + "]}")).RootElement;
+    }
+
+    static JsonElement Parsed(string card, SwitchboardManifest g) => Doc(OnlineManifest.Build(card, Now, g, "0.3-abc1234", "6218c4e")!);
 
     [Fact]
     public void Switchboard_commit_is_the_one_games_json_says_its_discs_were_built_from()
@@ -42,9 +51,9 @@ public class OnlineManifestTests
         string link = Online(card, "Link Test");
         OnlineDiscFixture.Make(link, "SBLINK", 0x4C4E4B54, "LINK TEST");
         string md5 = Md5(T1(link, "SBLINK"));
-        string Commit(string sb) => JsonDocument.Parse(OnlineManifest.Build(card, Now, SwitchboardManifest.Parse(
+        string Commit(string sb) => Doc(OnlineManifest.Build(card, Now, SwitchboardManifest.Parse(
             "{\"schema\":2,\"switchboard\":" + sb + ",\"discs\":[{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01_md5\":\"" + md5 + "\"}]}"),
-            "x")!).RootElement.GetProperty("switchboard_commit").GetString()!;
+            "x")!).GetProperty("switchboard_commit").GetString()!;
         Assert.Equal("224742d", Commit("""{"version":"261204","commit":"224742d"}"""));     // lab mode's gate compares the two
         foreach (var bad in new[] { "{}", """{"commit":null}""", """{"commit":"not hex"}""", "\"224742d\"" })
             Assert.Equal(SwitchboardManifest.Commit, Commit(bad));                         // none named: the pin
@@ -61,10 +70,13 @@ public class OnlineManifestTests
         OnlineDiscFixture.Make(gh, "GH", 0xE7558C56, "GUARDIAN HEROES");
         var g = Games(("SBLINK", "4c4e4b54", Md5(T1(link, "SBLINK"))), ("SBBOMB", "885D2558", Md5(T1(bomb, "SBBOMB"))),
                       ("SBGH", "E7558C56", new string('f', 32)));        // not the card's: the card's is written
-        var m = Parsed(card, g);
+        var raw = OnlineManifest.Build(card, Now, g, "0.3-abc1234", "6218c4e")!;
+        var head = JsonDocument.Parse(raw.AsMemory(0, OnlineManifest.Head)).RootElement;
         Assert.Equal(["format", "aether_build", "switchboard_commit", "games_json_schema", "written", "discs"],
-                     m.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(1, m.GetProperty("format").GetInt32());
+                     head.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(3, head.GetProperty("discs").GetInt32());
+        var m = Doc(raw);
+        Assert.Equal(2, m.GetProperty("format").GetInt32());
         Assert.Equal(2, m.GetProperty("games_json_schema").GetInt32());
         Assert.Equal("2026-12-04T17:23:32Z", m.GetProperty("written").GetString());
         Assert.Equal(["SBBOMB", "SBGH", "SBLINK"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
@@ -73,9 +85,16 @@ public class OnlineManifestTests
         Assert.False(d1.TryGetProperty("cue", out _));
         Assert.Equal("/AetherOnlineGames/Guardian Heroes/GH SWITCHBOARD (Track 01).bin", d1.GetProperty("track01").GetString());
         Assert.Equal(Md5(T1(gh, "GH")), d1.GetProperty("track01_md5").GetString());
-        var raw = OnlineManifest.Build(card, Now, g, "x", "y")!;
-        Assert.DoesNotContain((byte)'\n', raw);
-        Assert.DoesNotContain(": ", Encoding.ASCII.GetString(raw));
+        // fixed blocks: the header, then a record per disc, each compact JSON padded with spaces to its "\n"
+        Assert.Equal(256 + 3 * 384, raw.Length);
+        foreach (int at in new[] { 0, 256, 256 + 384, 256 + 2 * 384 })
+        {
+            int size = at == 0 ? 256 : 384;
+            string b = Encoding.ASCII.GetString(raw, at, size);
+            Assert.Equal('\n', b[^1]);
+            Assert.DoesNotContain(": ", b);
+            Assert.Equal(1, b.Count(c => c == '\n'));
+        }
         // read at write time: change the file, the manifest follows
         File.AppendAllText(T1(gh, "GH"), "\0");
         Assert.Equal(Md5(T1(gh, "GH")), Parsed(card, g).GetProperty("discs")[1].GetProperty("track01_md5").GetString());
@@ -96,25 +115,84 @@ public class OnlineManifestTests
             () => Parsed(card, Games(("SBBOMB", "885D2558", z), ("SBLINK", "4C4E4B54", o)))).Message);
     }
 
-    [Fact]
-    public void Over_4096_bytes_is_refused_and_an_older_file_removed()
+    static (string Card, SwitchboardManifest G) CardOf(TempCard t, int n)
     {
-        using var t = new TempCard();
         string card = NewCard(t);
         var entries = new List<(string, string, string)>();
-        for (int k = 0; k < 30; k++)
+        for (int k = 0; k < n; k++)
         {
             uint id = 0x10000000u + (uint)k;
-            string f = Online(card, $"A Rather Long Online Game Folder Name {k:00}");
-            OnlineDiscFixture.Make(f, $"D{k:00}", id, $"GAME {k}");
-            entries.Add(($"SBD{k:00}", id.ToString("X8"), Md5(T1(f, $"D{k:00}"))));
+            string f = Online(card, $"A Rather Long Online Game Folder Name {k:000}");
+            OnlineDiscFixture.Make(f, $"D{k:000}", id, $"GAME {k}");
+            entries.Add(($"SBD{k:000}", id.ToString("X8"), Md5(T1(f, $"D{k:000}"))));
         }
+        return (card, Games([.. entries]));
+    }
+
+    /// <summary>A reader with one fixed buffer of a block: the header, then each record by its offset.</summary>
+    static List<JsonElement> ReadLikeASaturn(string path)
+    {
+        var buf = new byte[Math.Max(OnlineManifest.Head, OnlineManifest.Rec)];
+        using var f = File.OpenRead(path);
+        f.ReadExactly(buf, 0, OnlineManifest.Head);
+        int n = JsonDocument.Parse(buf.AsMemory(0, OnlineManifest.Head)).RootElement.GetProperty("discs").GetInt32();
+        var o = new List<JsonElement>();
+        for (int i = 0; i < n; i++)
+        {
+            f.Seek(OnlineManifest.Head + (long)i * OnlineManifest.Rec, SeekOrigin.Begin);
+            f.ReadExactly(buf, 0, OnlineManifest.Rec);
+            o.Add(JsonDocument.Parse(buf.AsMemory(0, OnlineManifest.Rec)).RootElement.Clone());
+        }
+        Assert.Equal(-1, f.ReadByte());
+        return o;
+    }
+
+    // 25 discs made 4.8 KB of format 1, over the 4,096 the disc read: refused, and the card had no ONLINE.MAN
+    [Theory]
+    [InlineData(25)]
+    [InlineData(30)]
+    [InlineData(200)]
+    public void Any_number_of_discs_is_written_and_read_a_record_at_a_time(int n)
+    {
+        using var t = new TempCard();
+        var (card, g) = CardOf(t, n);
+        string man = Path.Combine(card, "aether", OnlineManifest.Name);
+        var data = OnlineManifest.Write(card, null, Now, g)!;
+        Assert.Equal(data, File.ReadAllBytes(man));
+        Assert.Equal(OnlineManifest.Head + n * OnlineManifest.Rec, data.Length);
+        var recs = ReadLikeASaturn(man);
+        Assert.Equal(Enumerable.Range(0, n).Select(k => $"SBD{k:000}"), recs.Select(r => r.GetProperty("disc").GetString()));
+        Assert.Equal(g.Discs.Select(d => d.Track01Md5), recs.Select(r => r.GetProperty("track01_md5").GetString()));
+        Assert.Equal(recs.Select(r => r.GetProperty("track01").GetString()), OnlineManifest.Records(data)!.Select(r => r.Track01));
+    }
+
+    [Fact]
+    public void A_record_too_long_for_its_block_is_refused_and_an_older_file_removed()
+    {
+        using var t = new TempCard();
+        var (card, g) = CardOf(t, 1);
         string man = Path.Combine(card, "aether", OnlineManifest.Name);
         File.WriteAllText(man, "{}");
-        Assert.Contains("over the 4096", Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, Games([.. entries]))).Message);
+        var d = g.Discs[0];
+        Assert.Contains("block holds", Assert.Throws<OnlineManifestException>(
+            () => OnlineManifest.Write(card, null, Now, Games(("SB" + new string('X', 300), d.MatchId.ToString("X8"), d.Track01Md5!)))).Message);
         Assert.False(File.Exists(man));
-        Assert.True(OnlineManifest.Write(card, null, Now, Games([.. entries.Take(5)]))!.Length <= OnlineManifest.Max);
-        Assert.True(File.Exists(man));
+        Assert.Equal(OnlineManifest.Head + OnlineManifest.Rec,
+                     OnlineManifest.Write(card, null, Now, Games(("SB" + new string('X', 150), d.MatchId.ToString("X8"), d.Track01Md5!)))!.Length);
+    }
+
+    [Fact]
+    public void Records_takes_only_whole_format_2_blocks()
+    {
+        using var t = new TempCard();
+        var (card, g) = CardOf(t, 2);
+        var data = OnlineManifest.Build(card, Now, g, "x", "y")!;
+        Assert.Equal(2, OnlineManifest.Records(data)!.Count);
+        byte[] F1(byte[] d) { var c = (byte[])d.Clone(); c[10] = (byte)'1'; return c; }        // {"format":2 -> 1
+        byte[] NoNl(byte[] d) { var c = (byte[])d.Clone(); c[^1] = (byte)' '; return c; }
+        foreach (var bad in new byte[]?[] { null, [], "{}"u8.ToArray(), data[..^1], [.. data, (byte)' '],
+                                    [.. data[..OnlineManifest.Head], .. data[(OnlineManifest.Head + OnlineManifest.Rec)..]], F1(data), NoNl(data) })
+            Assert.Null(OnlineManifest.Records(bad));
     }
 
     [Fact]
@@ -130,7 +208,7 @@ public class OnlineManifestTests
         OnlineDiscFixture.Make(a, "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
         OnlineDiscFixture.Make(Online(card, "Mine"), "MINE", 0x12345678, "MY OWN PORT");
         var notes = new List<string>();
-        var m = JsonDocument.Parse(OnlineManifest.Build(card, Now, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")))), "v", "c", notes)!).RootElement;
+        var m = Doc(OnlineManifest.Build(card, Now, Games(("SBBOMB", "885D2558", Md5(T1(a, "SBBOMB")))), "v", "c", notes)!);
         Assert.Equal(["SBBOMB"], m.GetProperty("discs").EnumerateArray().Select(d => d.GetProperty("disc").GetString()));
         Assert.Contains(notes, n => n.Contains("12345678", StringComparison.Ordinal));
     }
@@ -312,7 +390,7 @@ public class OnlineManifestTests
         OnlineDiscFixture.Make(Online(card, ".SBWH4P.bak-20261203"), "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P OLD");
         string man = Path.Combine(card, "aether", OnlineManifest.Name);
         var old = OnlineManifest.Write(card, null, Now, builtAt)!;
-        Assert.Equal(2, JsonDocument.Parse(old).RootElement.GetProperty("discs").GetArrayLength());
+        Assert.Equal(2, OnlineManifest.Records(old)!.Count);
         Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, other));
         Assert.Equal(old, File.ReadAllBytes(man));         // the hidden disc does not make the card look changed
     }

@@ -4,21 +4,25 @@
 // (contract/fixtures/online_man.json, CliParityTests); the Card Manager writes Aether cards only, so never the root
 // /ONLINE.MAN that python -m omsat writes on a card without /aether.
 //
-// One compact JSON object (no spaces, no newline), printable-ASCII paths, at most Max bytes:
-//     {"format":1,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":[..]}
+// Fixed-size blocks, so a reader holds one block whatever the number of discs: a Head-byte header, then one Rec-byte
+// record per disc (record i at Head + i * Rec; the file is exactly Head + discs * Rec bytes). Each block is one compact
+// JSON object (printable ASCII), padded with spaces, its last byte "\n":
+//     header  {"format":2,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":N}
+//     record  {"disc":..,"match_id":..,"track01":..,"track01_md5":..}
 // aether_build: <version>[-beta<N>]-<commit> from the card's
 // /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
 // the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
-// with; the pin, SwitchboardManifest.Commit, when it names none) and games_json_schema its games.json's; written: UTC yyyy-MM-ddTHH:mm:ssZ. discs: each
-// {"disc","match_id","track01","track01_md5"}, sorted by disc (then track01 path): every AetherOnlineGames disc
-// ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the root; track01_md5 is
-// the md5 of the file on the card now, never games.json's.
+// with; the pin, SwitchboardManifest.Commit, when it names none) and games_json_schema its games.json's; written: UTC
+// yyyy-MM-ddTHH:mm:ssZ; discs: the number of records. Records, sorted by disc (then track01 path): every
+// AetherOnlineGames disc ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the
+// root; track01_md5 is the md5 of the file on the card now, never games.json's.
 //
 // A disc whose Track 01 is not the manifest's (SwitchboardDisc.AtPin) still goes in with its real md5. Refused
-// (OnlineManifestException, nothing written): no disc at the pin, a path that is not printable ASCII, a file over Max bytes (the disc forwards only that much,
-// else status 13). A refusal, or no such discs, removes an older file, so the lab never checks discs no longer there,
-// unless that file still describes the card exactly (Describes: its discs are every switchboard disc on the card, any
-// match id, by Track 01 path and md5): a card whose discs did not change, written at another pin (2026-12-10).
+// (OnlineManifestException, nothing written): no disc at the pin, a path that is not printable ASCII, a header or record
+// that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or no such discs, removes an
+// older file, so the lab never checks discs no longer there, unless that file still describes the card exactly
+// (Describes: its discs are every switchboard disc on the card, any match id, by Track 01 path and md5): a card whose
+// discs did not change, written at another pin (2026-12-10).
 // An ONLINE.MAN that differs only in "written" is left as it is (python -m omsat online-man always writes it).
 //
 // /aether/ONLINE.MD5 beside it (Md5Cache, onlineman.py's Md5Cache, the same bytes: online_man.json "md5_cache"): the md5s
@@ -45,8 +49,9 @@ public static partial class OnlineManifest
     public const string SdPath = "/" + CardPaths.Folder + "/" + Name;
     public const string CacheName = "ONLINE.MD5";
     public const string CacheSdPath = "/" + CardPaths.Folder + "/" + CacheName;
-    public const int Max = 4096;
-    public const int Format = 1;
+    public const int Format = 2;
+    public const int Head = 256;
+    public const int Rec = 384;
 
     // a numbered beta's " beta<N>" follows the build id (menu/src/version.h OM_BETA_WORD): "<version>-beta<N>-<commit>"
     [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")] private static partial Regex BuildRe();
@@ -201,15 +206,11 @@ public static partial class OnlineManifest
     public static bool Describes(string full, byte[] old, Md5Cache cache)
     {
         var listed = new HashSet<(string, string)>();
-        try
+        if (Records(old) is not { } recs) return false;
+        foreach (var r in recs)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(old);
-            foreach (var d in doc.RootElement.GetProperty("discs").EnumerateArray())
-                listed.Add((d.GetProperty("track01").GetString()!, d.GetProperty("track01_md5").GetString()!.ToLowerInvariant()));
-        }
-        catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or NullReferenceException)
-        {
-            return false;
+            if (r.Track01 is null || r.Md5 is null) return false;
+            listed.Add((r.Track01, r.Md5.ToLowerInvariant()));
         }
         string? online = Directory.Exists(full)
             ? Directory.EnumerateDirectories(full).FirstOrDefault(d => Path.GetFileName(d).Equals(OnlineIndex.Folder, StringComparison.OrdinalIgnoreCase))
@@ -237,6 +238,49 @@ public static partial class OnlineManifest
                 $"no disc's Track 01 is one switchboard's games.json at {SwitchboardManifest.Commit} lists ({string.Join(", ", found.Select(d => d.Disc))}): make them again at the pin");
     }
 
+    /// <summary>A record as read back (a field that is not a string: null).</summary>
+    public sealed record Record(string? Disc, string? MatchId, string? Track01, string? Md5);
+
+    /// <summary>The records of an ONLINE.MAN's bytes; null when they are not format 2 with whole blocks
+    /// (onlineman.py's parse).</summary>
+    public static List<Record>? Records(byte[]? data)
+    {
+        if (data == null || data.Length < Head) return null;
+        try
+        {
+            using var head = System.Text.Json.JsonDocument.Parse(data.AsMemory(0, Head));
+            var h = head.RootElement;
+            if (h.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !h.TryGetProperty("format", out var f) || f.ValueKind != System.Text.Json.JsonValueKind.Number || !f.TryGetInt32(out int fv) || fv != Format
+                || !h.TryGetProperty("discs", out var n) || n.ValueKind != System.Text.Json.JsonValueKind.Number || !n.TryGetInt32(out int count)
+                || count < 0 || data.Length != Head + (long)count * Rec)
+                return null;
+            for (long k = Head; k <= data.Length; k += Rec)
+                if (data[k - 1] != (byte)'\n') return null;
+            var o = new List<Record>(count);
+            for (int i = 0; i < count; i++)
+            {
+                using var rec = System.Text.Json.JsonDocument.Parse(data.AsMemory(Head + i * Rec, Rec));
+                var r = rec.RootElement;
+                if (r.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+                o.Add(new Record(S(r, "disc"), S(r, "match_id"), S(r, "track01"), S(r, "track01_md5")));
+            }
+            return o;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    static string? S(System.Text.Json.JsonElement e, string k) =>
+        e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+
+    /// <summary>A block: the compact JSON, padded with spaces to size - 1, then "\n".</summary>
+    static string Block(string json, int size, string what)
+    {
+        if (json.Length > size - 1)
+            throw new OnlineManifestException($"{what}: {json.Length} bytes, over the {size - 1} an {Name} block holds: shorten it");
+        return json.PadRight(size - 1) + "\n";
+    }
+
     /// <summary>A JSON string as Python's json.dumps writes printable ASCII.</summary>
     static string J(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
@@ -252,23 +296,16 @@ public static partial class OnlineManifest
         if (found.Count == 0) return null;
         CheckPin(found);
         var sb = new StringBuilder();
-        sb.Append("{\"format\":").Append(Format.ToString(CultureInfo.InvariantCulture))
+        sb.Append(Block(new StringBuilder("{\"format\":").Append(Format.ToString(CultureInfo.InvariantCulture))
           .Append(",\"aether_build\":").Append(J(aetherBuild ?? AetherBuildOf(full)))
           .Append(",\"switchboard_commit\":").Append(J(commit ?? manifest.BuiltFrom ?? SwitchboardManifest.Commit))
           .Append(",\"games_json_schema\":").Append(manifest.Schema.ToString(CultureInfo.InvariantCulture))
           .Append(",\"written\":").Append(J(nowUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)))
-          .Append(",\"discs\":[");
-        for (int i = 0; i < found.Count; i++)
-        {
-            var d = found[i];
-            if (i > 0) sb.Append(',');
-            sb.Append("{\"disc\":").Append(J(d.Disc)).Append(",\"match_id\":").Append(J(d.MatchId))
-              .Append(",\"track01\":").Append(J(d.Track01)).Append(",\"track01_md5\":").Append(J(d.Md5)).Append('}');
-        }
-        sb.Append("]}");
+          .Append(",\"discs\":").Append(found.Count.ToString(CultureInfo.InvariantCulture)).Append('}').ToString(), Head, "the header"));
+        foreach (var d in found)
+            sb.Append(Block("{\"disc\":" + J(d.Disc) + ",\"match_id\":" + J(d.MatchId) + ",\"track01\":" + J(d.Track01)
+                            + ",\"track01_md5\":" + J(d.Md5) + "}", Rec, d.Track01));
         var data = Encoding.ASCII.GetBytes(sb.ToString());
-        if (data.Length > Max)
-            throw new OnlineManifestException($"{Name} would be {data.Length} bytes, over the {Max} the disc reads ({found.Count} discs): not written");
         return data;
     }
 
