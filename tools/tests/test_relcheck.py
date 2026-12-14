@@ -24,6 +24,13 @@ def test_build_string_rules():
     assert check(dirty, "", "0.1")[0] and check(dirty, "", "0.1", allow_dirty=True)[0] == []
 
 
+def test_a_beta_build_string_passes():
+    errs, build = check(_img("Aether 0.3 ef2b2b5 2026-11-19 beta1"), "", "0.3")
+    assert errs == [] and build == "Aether 0.3 ef2b2b5 2026-11-19 beta1"
+    assert check(_img("Aether 0.3 ef2b2b5 2026-11-19 beta12"), "", "0.3")[0] == []
+    assert check(_img("Aether 0.3 ef2b2b5 2026-11-19 betaX"), "", "0.3")[0]
+
+
 def test_disc_overlays_named(tmp_path):
     from omsat.relcheck import missing_disc_files
     assert len(missing_disc_files(tmp_path)) == 2

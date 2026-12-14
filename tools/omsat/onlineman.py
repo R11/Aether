@@ -70,8 +70,9 @@ AETHER_FOLDER = "AetherOnlineGames"     # online_idx.FOLDER
 SB_FOLDER = "online"                    # switchboard's card layout: /online/<DISC>/<DISC>.cue
 ISO_WINDOW = 4 << 20                    # ReleaseAssembler.BuildOf reads the first 4 MB
 _WORD = r"(?:Aether|VibeMenu)"          # CardPaths.BuildWord
-BUILD_RE = re.compile(_WORD + r" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?")
-DEV_RE = re.compile(_WORD + r" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) dev(?![0-9A-Za-z])")   # AetherBuild.DevRe
+BUILD_RE = re.compile(_WORD + r" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?"
+                      r"(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")   # a numbered beta (menu/src/version.h OM_BETA_WORD)
+DEV_RE = re.compile(_WORD + r" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) dev(?![0-9A-Za-z])(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")   # AetherBuild.DevRe
 
 
 class ManifestError(Exception):
@@ -95,9 +96,9 @@ def build_of_iso(iso: Path) -> str | None:
         return None
     m = BUILD_RE.search(text)
     if m:
-        return "%s-%s" % (m.group(1), m.group(2))
+        return "%s%s-%s" % (m.group(1), "-beta" + m.group(3) if m.group(3) else "", m.group(2))
     m = DEV_RE.search(text)
-    return "%s-dev" % m.group(1) if m else None
+    return "%s%s-dev" % (m.group(1), "-beta" + m.group(2) if m.group(2) else "") if m else None
 
 
 def own_build() -> str:

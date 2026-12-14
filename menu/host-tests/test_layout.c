@@ -151,8 +151,10 @@ int main(void)
          * OM_SAFE_BOOT, descenders inside it); the interstitial's text box holds its widest line, centered */
         const om_face *f = &om_face_label8;
         int p1 = om_uf_width_tracked(f, OM_VERSION_TAG, 0), p2 = om_uf_width_tracked(f, OM_VERSION_LINE2, 0), wl, wc;
-        int pen = p1 > p2 ? p1 : p2;                               /* two lines (2026-12-02): the wider one's extent */
-        CHECK(p1 <= 96 && p2 <= 96);                               /* each line's texture cap (vertag.c VT_CAP) */
+        int pb = om_uf_width_tracked(f, OM_VERSION_TAG_WIDEST, 0);  /* a numbered beta's tag, up to BETA 99 */
+        int pen = pb > p2 ? pb : p2;                               /* two lines (2026-12-02): the wider one's extent */
+        CHECK(p1 <= pb);                                           /* this build's tag is never wider than the widest */
+        CHECK(pb <= 96 && p2 <= 96);                               /* each line's texture cap (vertag.c VT_CAP) */
         /* the loading screen's counts line (x up to ISTL_TEXT's right edge) ends above the two-line tag (2026-12-02:
          * "0 covers" ran under it) */
         CHECK(OM_ISTL_CNT_MID + om_uf_height(&om_face_small) / 2 < OM_BX(VERTAG)->y0);

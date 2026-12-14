@@ -337,13 +337,28 @@ def _make_iso(out: Path, cd: Path, elf: Path, product: str, title: str, abstract
     return iso
 
 
+BETA_FILE = ROOT / "manager" / "release" / "BETA"   # the beta number (0: none); package.ps1 -Beta bumps it
+
+
+def beta() -> int:
+    """OM_BETA (package.ps1 passes it; 0 for -Final), else manager/release/BETA."""
+    raw = os.environ.get("OM_BETA", "").strip()
+    if not raw:
+        raw = BETA_FILE.read_text(encoding="ascii").strip() if BETA_FILE.is_file() else "0"
+    if not re.fullmatch(r"0|[1-9][0-9]?", raw):
+        raise SystemExit(f"beta number {raw!r}: 0..99 (OM_BETA or {BETA_FILE.name})")
+    return int(raw)
+
+
 def build_id_flags() -> list[str]:
+    n = beta()
+    flags = [f"-DOM_BETA={n}"] if n else []
     bid = os.environ.get("OM_BUILD_ID", "").strip()
     if not bid:
-        return []
+        return flags
     if not re.fullmatch(r"[0-9A-Za-z .:_-]{1,40}", bid):
         raise SystemExit(f"OM_BUILD_ID {bid!r}: only letters, digits, space and . : _ - (at most 40)")
-    return [f'-DOM_BUILD_ID="{bid}"']
+    return [f'-DOM_BUILD_ID="{bid}"'] + flags
 
 
 def _fresh(*dirs: Path) -> None:

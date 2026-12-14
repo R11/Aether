@@ -152,6 +152,8 @@ EXTRA_test_ongeom := ../views/ondraw.c
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
+# a numbered beta build (tools/sbuild.py passes -DOM_BETA from manager/release/BETA)
+CFLAGS_test_betatag := -DOM_BETA=7
 
 .PHONY: run clean FORCE
 run: $(addprefix $(GEN)/,$(TESTS))

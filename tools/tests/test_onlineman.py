@@ -201,6 +201,16 @@ def test_aether_build_comes_from_the_cards_autoboot_iso(tmp_path):
     assert onlineman.aether_build(tmp_path).startswith("0.3-")       # no build string: this checkout's
 
 
+def test_aether_build_carries_a_beta_number(tmp_path):
+    iso = tmp_path / "autoboot.iso"
+    iso.write_bytes(b"\0junk Aether 0.3 007dafb beta1\0")
+    assert onlineman.build_of_iso(iso) == "0.3-beta1-007dafb"
+    iso.write_bytes(b"\0Aether 0.3 007dafb-dirty 2026-11-30 beta12\0")
+    assert onlineman.build_of_iso(iso) == "0.3-beta12-007dafb"
+    iso.write_bytes(b"\0Aether 0.3 dev beta2\0")
+    assert onlineman.build_of_iso(iso) == "0.3-beta2-dev"
+
+
 def test_online_idx_writes_it_with_online_idx(tmp_path):
     """The shipped pin's games.json (schema 1): a disc whose Track 01 is not the pin's is refused, ONLINE.IDX written."""
     card = aether_card(tmp_path)

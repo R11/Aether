@@ -261,7 +261,8 @@ static void scene(uint32_t now, uint32_t ui, uint32_t ver, int x0, int y0, int x
         else
             om_v1_scaled(x0, y0, x1, y1, V_LOGO, LOGO_W, LOGO_H, 0, 0, 0, Z_BIGLOGO);
     }
-    om_vertag_draw(bg(OM_BX(VERTAG)->x0 + 8, OM_BX(VERTAG)->y0 + 6), ver, Z_TEXT);   /* the backdrop under the tag */
+    /* the backdrop under the tag: the same point as before the box grew for a beta's number (x 233) */
+    om_vertag_draw(bg(OM_BX(VERTAG)->x1 - 62, OM_BX(VERTAG)->y0 + 6), ver, Z_TEXT);
     if (!ui) return;
     orbit(ui, orb);
     comet(head, ui, com);

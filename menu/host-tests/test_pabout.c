@@ -104,6 +104,8 @@ static void layout(void)
     CHECK(om_uf_width(&om_face_small, OM_PA_LINK) <= tw);
     CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG) <= tw);
     CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG) <= 128);          /* its slot (pdraw.c about_open) */
+    CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG_WIDEST) <= tw);    /* a numbered beta's, up to BETA 99 */
+    CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG_WIDEST) <= 128);
     CHECK(om_uf_width(&om_face_label, OM_PA_BY) <= 192 && om_uf_width(&om_face_small, OM_PA_LINK) <= 192);
     CHECK(om_uf_width_tracked(&om_face_small, OM_PA_HEADING, OM_PD_TRACK8) <= lw);
     CHECK(lw <= 288);                                                  /* the rows' slots */

@@ -39,7 +39,7 @@ def check(image: bytes, map_text: str, ver: str, allow_dirty: bool = False) -> t
         if FAKE_MAP.search(line) and "Discarded" not in line:
             errs.append(f"fake-only code in the map: {line.strip()[:120]}")
             break
-    pat = re.compile(r"Aether " + re.escape(ver) + r" ([0-9a-f]{7,12})(-dirty)? (\d{4}-\d{2}-\d{2})$")
+    pat = re.compile(r"Aether " + re.escape(ver) + r" ([0-9a-f]{7,12})(-dirty)? (\d{4}-\d{2}-\d{2})(?: beta[1-9][0-9]?)?$")
     build = [s for s in ss if pat.fullmatch(s)]
     if len(build) != 1:
         errs.append(f"build string 'Aether {ver} <sha> <date>' found {len(build)} times")
