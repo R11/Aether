@@ -434,6 +434,12 @@ class TunnelUpdater:
 
     def rollback(self, why):
         if read_file(self._p(TUNNEL_FILES[0] + ".prev")) is None:
+            # the files already rolled back to fail too (no modem on the port, say): it was not the new files, so
+            # they are not refused any longer; the Card Manager stops the tunnel and says why
+            try:
+                os.remove(self._p(TUNNEL_REFUSED))
+            except OSError:
+                pass
             log.warning("tunnel: it did not come up (%s) and there are no previous files to go back to", why)
             return False
         bad = {n: git_blob_sha(read_file(self._p(n)) or b"") for n in TUNNEL_FILES}

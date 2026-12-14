@@ -1505,6 +1505,8 @@ class TunnelSource(unittest.TestCase):
             r.tick()
         self.assertNotIn(svc.TUNNEL_RESTART, self.tunnel())
         self.assertEqual(self.files(), TUNNEL_OLD)
+        # the old files failing the same way (no modem on the port, say) clears the new files' name: they are tried again
+        self.assertNotIn(svc.TUNNEL_REFUSED, self.tunnel())
 
 
 PS = (shutil.which("pwsh") or shutil.which("powershell")) if os.name == "nt" else None
