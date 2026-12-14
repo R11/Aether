@@ -22,9 +22,10 @@ helper is restarted only while its status file (sbhelper_status.json) says idle,
 helper that stops, or says nothing for HEALTH_S seconds, is rolled back (and why is logged), and that release is not
 tried again. Each check is written to aether_service_status.json.
 
-On Windows, where the Card Manager runs its own copy of eaudunord's NetLink tunnel beside this service (<root>	unnel
-beside <root>\helper), the same check also follows eaudunord's Netlink main (TunnelUpdater): checked files, swapped
-only while the helper is idle, restarted by the Card Manager, rolled back when the new tunnel does not come up.
+On Windows, where the Card Manager runs its own copy of eaudunord's NetLink tunnel beside this service (<root>\\tunnel
+beside <root>\\helper), the same check also follows eaudunord's Netlink main (TunnelUpdater): checked files, swapped
+only while the helper is idle, used from the tunnel's next start (a running tunnel is never restarted for it), and
+rolled back when the tunnel does not come up on them.
 
 Where updates come from (run --source, else the one word in update_source beside this file, else "r11"):
   aether  the helper at Aether's switchboard pin (above).
@@ -72,8 +73,8 @@ TUNNEL_REPO = "eaudunord/Netlink"
 TUNNEL_BRANCH = "main"
 TUNNEL_FILES = ("netlink.py", "tunnel.py", "modemClass.py", "dial-tone.wav")    # OwnTunnel.FileNames
 TUNNEL_COMMIT = "INSTALLED_COMMIT"
-TUNNEL_RESTART = "AETHER_RESTART"        # ours -> the Card Manager: restart the tunnel (TunnelSupervisor)
-TUNNEL_FAILED = "AETHER_FAILED"          # the Card Manager -> ours: the restarted tunnel did not come up (why)
+TUNNEL_PENDING = "AETHER_PENDING"        # ours -> the Card Manager: new files, not run yet (its next start is a trial)
+TUNNEL_FAILED = "AETHER_FAILED"          # the Card Manager -> ours: the tunnel on new files did not come up (why)
 TUNNEL_REFUSED = "AETHER_REFUSED"        # the four blob SHAs of tunnel files rolled back (not tried again)
 SELFTEST_S = 20
 # What a helper must still serve before it replaces the running one (the r11 source: users' helpers follow R11's main,
@@ -335,12 +336,16 @@ class TunnelUpdater:
     """The Card Manager's own NetLink tunnel on Windows (<root>\\tunnel beside this service's <root>\\helper, written by
     OwnTunnel.cs) follows eaudunord's Netlink main as OwnTunnel.cs installs it: main's one current commit, each of
     TUNNEL_FILES checked against its git blob SHA in that commit's tunnel/ folder, nothing written unless all check
-    out (and the .py files compile). Swapped only while the helper is idle, the previous files kept as <name>.prev.
-    netlink_config.ini is never read or written here: netlink.py merges a newer upstream config itself at start-up,
-    and the Card Manager puts dial code 7926 back before every tunnel start (OwnTunnel.EnsureDialCode).
-    The tunnel is the Card Manager's child (TunnelSupervisor), not ours: a swap writes TUNNEL_RESTART, and the
-    supervisor restarts the tunnel; when the new one does not come up it writes TUNNEL_FAILED, and failed() puts the
-    previous files back, refuses those files, and asks for a restart again. Active only when <root>\\tunnel holds
+    out (and the .py files compile). Swapped only while the helper is idle, the previous files kept as <name>.prev
+    (the last files that ran: a second update before the tunnel ran the first keeps them). netlink_config.ini is never
+    read or written here: netlink.py merges a newer upstream config itself at start-up, and the Card Manager puts dial
+    code 7926 back before every tunnel start (OwnTunnel.EnsureDialCode).
+    A running tunnel is never restarted for an update: a classic XBAND or NetLink call through it to another dial code
+    does not show in busy(). The files are replaced in place (the running tunnel holds none of them open: Python reads
+    its .py files at import, modemClass.py reads dial-tone.wav whole and closes it), and TUNNEL_PENDING tells the Card
+    Manager (TunnelSupervisor) that its next start of the tunnel runs new files. When that one stops within its trial
+    the supervisor writes TUNNEL_FAILED; rollback() puts the previous files back, refuses those files, then takes
+    TUNNEL_FAILED, and the supervisor starts the tunnel again once it is gone. Active only when <root>\\tunnel holds
     INSTALLED_COMMIT; GitHub API requests: 1 a check (main's commit), 2 when it is new."""
 
     def __init__(self, folder, fetch=fetch, repo=TUNNEL_REPO, branch=TUNNEL_BRANCH):
@@ -408,38 +413,54 @@ class TunnelUpdater:
             if why:
                 log.warning("tunnel: Netlink %s's %s does not compile (%s): nothing used", commit[:7], n, why)
                 return "compile failed"
-        for n in TUNNEL_FILES + (TUNNEL_COMMIT,):
-            old = read_file(self._p(n))
-            if old is not None:
-                write_file(self._p(n + ".prev"), old)
-        for n in TUNNEL_FILES:
-            write_file(self._p(n), got[n])
-        write_file(self._p(TUNNEL_COMMIT), (commit + "\n").encode())
-        write_file(self._p(TUNNEL_RESTART), (commit + "\n").encode())
-        log.info("tunnel: eaudunord's Netlink %s in place (the previous files are *.prev); the tunnel restarts",
-                 commit[:7])
+        first = not os.path.isfile(self._p(TUNNEL_PENDING))    # else .prev already holds the last files that ran
+        names = TUNNEL_FILES + (TUNNEL_COMMIT,)
+        current = {n: read_file(self._p(n)) for n in names}
+        try:
+            if first:
+                for n in names:
+                    if current[n] is not None:
+                        write_file(self._p(n + ".prev"), current[n])
+            for n in TUNNEL_FILES:
+                write_file(self._p(n), got[n])
+            write_file(self._p(TUNNEL_COMMIT), (commit + "\n").encode())
+            write_file(self._p(TUNNEL_PENDING), (commit + "\n").encode())
+        except OSError as e:
+            for n in names:                                     # the set as it was, whole
+                try:
+                    if current[n] is not None:
+                        write_file(self._p(n), current[n])
+                except OSError:
+                    pass
+                if first:
+                    _remove(self._p(n + ".prev"))
+                _remove(self._p(n + ".tmp"))
+            log.warning("tunnel: Netlink %s could not be put in place (%s): the files stay as they were", commit[:7], e)
+            return "swap failed"
+        log.info("tunnel: eaudunord's Netlink %s in place (the previous files are *.prev); it runs from the tunnel's "
+                 "next start", commit[:7])
         return "swapped"
 
     def failed(self):
-        """Why the tunnel the Card Manager last restarted did not come up (TUNNEL_FAILED, taken), else None."""
-        p = self._p(TUNNEL_FAILED)
-        raw = read_file(p)
+        """Why the tunnel the Card Manager started on new files did not come up (TUNNEL_FAILED), else None. rollback()
+        takes it, last."""
+        raw = read_file(self._p(TUNNEL_FAILED))
         if raw is None:
             return None
-        try:
-            os.remove(p)
-        except OSError:
-            pass
         return raw.decode("utf-8", "replace").strip() or "it did not come up"
 
     def rollback(self, why):
+        try:
+            return self._rollback(why)
+        finally:
+            _remove(self._p(TUNNEL_FAILED))                     # the Card Manager starts the tunnel again now
+
+    def _rollback(self, why):
+        _remove(self._p(TUNNEL_PENDING))
         if read_file(self._p(TUNNEL_FILES[0] + ".prev")) is None:
             # the files already rolled back to fail too (no modem on the port, say): it was not the new files, so
-            # they are not refused any longer; the Card Manager stops the tunnel and says why
-            try:
-                os.remove(self._p(TUNNEL_REFUSED))
-            except OSError:
-                pass
+            # they are not refused any longer
+            _remove(self._p(TUNNEL_REFUSED))
             log.warning("tunnel: it did not come up (%s) and there are no previous files to go back to", why)
             return False
         bad = {n: git_blob_sha(read_file(self._p(n)) or b"") for n in TUNNEL_FILES}
@@ -449,9 +470,15 @@ class TunnelUpdater:
             if prev is not None:
                 write_file(self._p(n), prev)
                 os.remove(self._p(n + ".prev"))
-        write_file(self._p(TUNNEL_RESTART), b"rollback\n")
         log.warning("tunnel: the new tunnel did not come up (%s): rolled back to %s", why, self.installed()[:7])
         return True
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):

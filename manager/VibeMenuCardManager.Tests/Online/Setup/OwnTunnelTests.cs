@@ -115,7 +115,7 @@ public class OwnTunnelTests : IDisposable
     {
         await OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(Files())), _root);
         string[] left = ["netlink.py.prev", "tunnel.py.prev", "modemClass.py.prev", "dial-tone.wav.prev", "INSTALLED_COMMIT.prev",
-                         OwnTunnel.RefusedFile, OwnTunnel.RestartFile, OwnTunnel.FailedFile];
+                         OwnTunnel.RefusedFile, OwnTunnel.PendingFile, OwnTunnel.FailedFile];
         foreach (var n in left) File.WriteAllText(Path.Combine(Tunnel, n), "x");
         await OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(Files())), _root);   // Repair: a fresh, checked start
         foreach (var n in left) Assert.False(File.Exists(Path.Combine(Tunnel, n)), n);

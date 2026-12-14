@@ -25,9 +25,10 @@ public static class OwnTunnel
     public const string ConfigName = "netlink_config.ini";
     public const string CommitFile = "INSTALLED_COMMIT";
     /// <summary>The helper service's tunnel update (aether_service.py TunnelUpdater, which follows eaudunord's main
-    /// between installs): it asks for a restart with RestartFile, the supervisor answers FailedFile when the restarted
-    /// tunnel does not come up, and RefusedFile names files it rolled back. All in the tunnel folder.</summary>
-    public const string RestartFile = "AETHER_RESTART";
+    /// between installs): PendingFile says new files are in place and have not run (the supervisor's next start of the
+    /// tunnel is a trial; a running tunnel is never restarted for an update), the supervisor answers FailedFile when the
+    /// tunnel does not come up on them, and RefusedFile names files it rolled back. All in the tunnel folder.</summary>
+    public const string PendingFile = "AETHER_PENDING";
     public const string FailedFile = "AETHER_FAILED";
     public const string RefusedFile = "AETHER_REFUSED";
 
@@ -84,7 +85,7 @@ public static class OwnTunnel
         WriteAtomic(Path.Combine(dir, CommitFile), Encoding.ASCII.GetBytes(commit + "\n"));
         // a checked install supersedes whatever the helper service's own updates left (rollback copies, a refusal,
         // a restart request or answer): those were about the files just replaced
-        foreach (var name in FileNames.Append(CommitFile).Select(n => n + ".prev").Concat([RefusedFile, RestartFile, FailedFile]))
+        foreach (var name in FileNames.Append(CommitFile).Select(n => n + ".prev").Concat([RefusedFile, PendingFile, FailedFile]))
             File.Delete(Path.Combine(dir, name));
         return new TunnelDownload(commit, Encoding.UTF8.GetString(got[ConfigName]));
     }
@@ -162,12 +163,12 @@ public static class OwnTunnel
 
     /// <summary>eaudunord's PC entry point, tunnel.py (it loads netlink.py), run from the tunnel folder on the chosen
     /// port. --noupdate: tunnel.py's own updater asks at a prompt and fetches unchecked files; instead the helper
-    /// service (aether_service.py TunnelUpdater) follows eaudunord's main with checked files and asks for a restart
-    /// (RestartFile), which the supervisor answers (FailedFile when the new tunnel does not come up).</summary>
+    /// service (aether_service.py TunnelUpdater) follows eaudunord's main with checked files, used from the tunnel's
+    /// next start (PendingFile), which the supervisor answers (FailedFile when the tunnel does not come up on them).</summary>
     public static ChildSpec TunnelSpec(string python, string root, string com) =>
         new("tunnel", python, ["-u", "tunnel.py", "--com", com, "--noupdate"], TunnelDir(root))
         {
-            RestartMarker = Path.Combine(TunnelDir(root), RestartFile),
+            TrialMarker = Path.Combine(TunnelDir(root), PendingFile),
             FailedMarker = Path.Combine(TunnelDir(root), FailedFile),
         };
 

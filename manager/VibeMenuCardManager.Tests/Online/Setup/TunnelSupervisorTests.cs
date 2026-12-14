@@ -229,51 +229,75 @@ public class TunnelSupervisorTests : IDisposable
         await s.StopAsync();
     }
 
-    // ---- the helper service's tunnel update (aether_service.py TunnelUpdater): AETHER_RESTART in, AETHER_FAILED out ----
+    // ---- the helper service's tunnel update (aether_service.py TunnelUpdater): AETHER_PENDING in, AETHER_FAILED out ----
 
-    string Marker => Path.Combine(_dir, "AETHER_RESTART");
+    string Pending => Path.Combine(_dir, "AETHER_PENDING");
     string Failed => Path.Combine(_dir, "AETHER_FAILED");
 
-    ChildSpec[] Marked() => [Specs[0], Specs[1] with { RestartMarker = Marker, FailedMarker = Failed }];
+    ChildSpec[] Marked() => [Specs[0], Specs[1] with { TrialMarker = Pending, FailedMarker = Failed }];
 
-    void Ask() { Directory.CreateDirectory(_dir); File.WriteAllText(Marker, "commit\n"); }
+    void Update() { Directory.CreateDirectory(_dir); File.WriteAllText(Pending, "commit\n"); }
+
+    TunnelSupervisor New(FakeLauncher l, TimeSpan? failWait = null) =>
+        new(l, Marked(), Log, pollEvery: TimeSpan.FromMilliseconds(10), trialWindow: TimeSpan.FromMinutes(1), failWait: failWait ?? TimeSpan.FromMinutes(1));
 
     [Fact]
-    public async Task A_restart_request_restarts_only_the_tunnel_and_is_not_counted_as_an_exit()
+    public async Task An_update_while_the_tunnel_runs_never_restarts_it()
     {
+        // a classic XBAND or NetLink call through the tunnel to another dial code is invisible to the helper's busy()
         var l = new FakeLauncher();
-        var s = new TunnelSupervisor(l, Marked(), Log, pollEvery: TimeSpan.FromMilliseconds(10), trialWindow: TimeSpan.Zero);
+        var s = New(l);
         Assert.True(await s.StartAsync());
-        var old = l.Last("tunnel");
-        Ask();
-        await Until(() => l.Count == 3);
-        Assert.True(old.Killed);
-        Assert.False(l.Started[0].Killed);                                           // the helper keeps running
-        Assert.False(File.Exists(Marker));                                           // taken
-        Assert.True(s.Running);
-        l.Last("tunnel").Exit(1);                                                    // a real exit still gets its one restart
-        await Until(() => l.Count == 4);
-        Assert.True(s.Running);
+        var running = l.Last("tunnel");
+        Update();
+        await Task.Delay(200);                                                       // many poll periods
+        Assert.Equal(2, l.Count);
+        Assert.False(running.Killed);
+        Assert.True(File.Exists(Pending));                                           // left for the next start
         await s.StopAsync();
     }
 
     [Fact]
-    public async Task A_restarted_tunnel_that_does_not_come_up_is_reported_and_the_rollback_restarts_it()
+    public async Task The_next_start_runs_the_new_files_on_trial_and_a_later_exit_is_counted_as_usual()
     {
         var l = new FakeLauncher();
-        var s = new TunnelSupervisor(l, Marked(), Log, pollEvery: TimeSpan.FromMilliseconds(10), trialWindow: TimeSpan.FromMinutes(1),
-                                     failWait: TimeSpan.FromMinutes(1));
+        Update();
+        var s = New(l);
         Assert.True(await s.StartAsync());
-        Ask();
-        await Until(() => l.Count == 3);
+        Assert.False(File.Exists(Pending));                                          // taken by this start
+        Assert.Contains(s.Lines(), x => x.Contains("updated files", StringComparison.Ordinal));
+        await s.StopAsync();
+
+        var l2 = new FakeLauncher();
+        Update();
+        var s2 = new TunnelSupervisor(l2, Marked(), Log, trialWindow: TimeSpan.Zero);  // up past its trial
+        Assert.True(await s2.StartAsync());
+        l2.Last("tunnel").Exit(1);                                                   // an ordinary exit: restarted once
+        await Until(() => l2.Count == 3);
+        Assert.False(File.Exists(Failed));
+        Assert.True(s2.Running);
+        await s2.StopAsync();
+    }
+
+    [Fact]
+    public async Task A_start_on_new_files_that_does_not_come_up_waits_for_the_rollback_then_starts_again()
+    {
+        var l = new FakeLauncher();
+        Update();
+        var s = New(l);
+        Assert.True(await s.StartAsync());
         l.Last("tunnel").Exit(1);                                                    // the new tunnel stops at once
         await Until(() => File.Exists(Failed));
         Assert.Contains("exit 1", File.ReadAllText(Failed));
-        Assert.True(s.Running);                                                      // no restart of the bad one, nothing stopped
-        Assert.Equal(3, l.Count);
-        Ask();                                                                       // the service put the previous files back
+        await Task.Delay(100);
+        Assert.True(s.Running);                                                      // nothing stopped, the bad files not run again
+        Assert.Equal(2, l.Count);
+        File.Delete(Failed);                                                         // the service put the previous files back
+        await Until(() => l.Count == 3);
+        Assert.Equal("tunnel", l.Started[2].Spec.Name);
+        Assert.True(s.Running);
+        l.Last("tunnel").Exit(1);                                                    // the rolled-back one keeps its one restart
         await Until(() => l.Count == 4);
-        Assert.Equal("tunnel", l.Started[3].Spec.Name);
         Assert.True(s.Running);
         await s.StopAsync();
     }
@@ -282,11 +306,9 @@ public class TunnelSupervisorTests : IDisposable
     public async Task No_rollback_after_a_failed_update_stops_both_and_says_why()
     {
         var l = new FakeLauncher();
-        var s = new TunnelSupervisor(l, Marked(), Log, pollEvery: TimeSpan.FromMilliseconds(10), trialWindow: TimeSpan.FromMinutes(1),
-                                     failWait: TimeSpan.FromMilliseconds(50));
-        Ask();                                                                       // asked before Start: the first launch is on trial
+        Update();
+        var s = New(l, failWait: TimeSpan.FromMilliseconds(50));
         Assert.True(await s.StartAsync());
-        Assert.False(File.Exists(Marker));
         l.Last("tunnel").Exit(1);
         await Until(() => !s.Running);
         Assert.True(l.Started[0].Killed);
@@ -294,17 +316,18 @@ public class TunnelSupervisorTests : IDisposable
     }
 
     [Fact]
-    public void The_tunnel_and_the_helper_service_use_the_same_request_files()
+    public void The_tunnel_and_the_helper_service_use_the_same_files()
     {
         var spec = OwnTunnel.TunnelSpec(@"C:\py\python.exe", @"C:\r", "COM3");
-        Assert.Equal(Path.Combine(@"C:\r", "tunnel", "AETHER_RESTART"), spec.RestartMarker);
+        Assert.Equal(Path.Combine(@"C:\r", "tunnel", "AETHER_PENDING"), spec.TrialMarker);
         Assert.Equal(Path.Combine(@"C:\r", "tunnel", "AETHER_FAILED"), spec.FailedMarker);
         var svc = System.Text.Encoding.UTF8.GetString(SetupKit.Embedded(SetupKit.PcFiles["aether_service.py"]));
-        Assert.Contains("TUNNEL_RESTART = \"" + OwnTunnel.RestartFile + "\"", svc);
+        Assert.Contains("TUNNEL_PENDING = \"" + OwnTunnel.PendingFile + "\"", svc);
         Assert.Contains("TUNNEL_FAILED = \"" + OwnTunnel.FailedFile + "\"", svc);
         Assert.Contains("TUNNEL_REFUSED = \"" + OwnTunnel.RefusedFile + "\"", svc);
         Assert.Contains("TUNNEL_COMMIT = \"" + OwnTunnel.CommitFile + "\"", svc);
         Assert.Contains("TUNNEL_FILES = (" + string.Join(", ", OwnTunnel.FileNames.Select(n => "\"" + n + "\"")) + ")", svc);
+        Assert.DoesNotContain("AETHER_RESTART", svc);
     }
 
     [Fact]

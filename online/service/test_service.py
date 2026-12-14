@@ -1401,7 +1401,8 @@ class TunnelSource(unittest.TestCase):
         self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.COMMIT + "\n").encode())
         for n, b in TUNNEL_OLD.items():
             self.assertEqual(t[n + ".prev"], b)                      # kept to roll back to
-        self.assertIn(svc.TUNNEL_RESTART, t)                         # the Card Manager restarts the tunnel
+        self.assertEqual(t[svc.TUNNEL_PENDING], (TunnelGh.COMMIT + "\n").encode())   # used at the tunnel's next start
+        self.assertNotIn("AETHER_RESTART", t)                        # a running tunnel is never restarted for an update
         self.assertEqual(t["netlink_config.ini"], OUR_INI)           # never ours to write: netlink.py merges its own
         self.assertFalse(any(u.endswith("netlink_config.ini") for u in gh.fetched))
         self.assertEqual(self.up(TunnelGh(TUNNEL_NEW)).check(lambda: False), "current")
@@ -1438,8 +1439,39 @@ class TunnelSource(unittest.TestCase):
         self.assertEqual(self.up(gh).check(lambda: False), "current")
         t = self.tunnel()
         self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.COMMIT + "\n").encode())
-        self.assertNotIn(svc.TUNNEL_RESTART, t)
+        self.assertNotIn(svc.TUNNEL_PENDING, t)
         self.assertFalse(any(u.startswith(svc.GITHUB_RAW) for u in gh.fetched))
+
+    def test_a_second_update_before_the_tunnel_ran_the_first_keeps_the_last_files_that_ran(self):
+        self.assertEqual(self.up(TunnelGh(TUNNEL_NEW)).check(lambda: False), "swapped")
+        newer = {n: b + b"# 3\n" for n, b in TUNNEL_NEW.items()}
+        self.assertEqual(self.up(TunnelGh(newer, commit="c" * 40)).check(lambda: False), "swapped")
+        t = self.tunnel()
+        self.assertEqual(self.files(), newer)
+        for n, b in TUNNEL_OLD.items():
+            self.assertEqual(t[n + ".prev"], b)
+        self.assertEqual(t["INSTALLED_COMMIT.prev"], (TunnelGh.OLD_COMMIT + "\n").encode())
+
+    def test_a_file_that_cannot_be_replaced_leaves_the_old_set_whole(self):
+        """Something holding one file open (a scan, say) fails its replace: the files already swapped go back."""
+        real = os.replace
+
+        def replace(src, dst):
+            if dst == os.path.join(self.tdir, "modemClass.py"):
+                raise PermissionError(13, "in use")
+            return real(src, dst)
+        before = self.files()
+        svc.os.replace = replace
+        try:
+            with self.assertLogs("aether", "WARNING"):
+                self.assertEqual(self.up(TunnelGh(TUNNEL_NEW)).check(lambda: False), "swap failed")
+        finally:
+            svc.os.replace = real
+        t = self.tunnel()
+        self.assertEqual(self.files(), before)
+        self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.OLD_COMMIT + "\n").encode())
+        self.assertNotIn(svc.TUNNEL_PENDING, t)
+        self.assertFalse(any(n.endswith(".prev") or n.endswith(".tmp") for n in t))
 
     def test_no_own_tunnel_no_requests(self):
         """A DreamPi or an install.ps1 helper has no <root>\\tunnel of ours: nothing is asked of GitHub for it."""
@@ -1471,15 +1503,20 @@ class TunnelSource(unittest.TestCase):
 
     def test_checked_in_the_service_loop(self):
         now = [1000.0]
-        self.runner(TunnelGh(TUNNEL_NEW), now)
+        r = self.runner(TunnelGh(TUNNEL_NEW), now)
         self.assertEqual(self.files(), TUNNEL_NEW)
+        for _ in range(5):                               # the running tunnel is left alone: nothing asks for a restart
+            now[0] += svc.TICK_S
+            r.tick()
+        self.assertNotIn("AETHER_RESTART", self.tunnel())
+        self.assertIn(svc.TUNNEL_PENDING, self.tunnel())
         st = self.status()["tunnel"]
         self.assertEqual((st["result"], st["commit"]), ("swapped", TunnelGh.COMMIT))
 
     def test_a_tunnel_that_does_not_come_up_rolls_back(self):
         now = [1000.0]
         r = self.runner(TunnelGh(TUNNEL_NEW), now)
-        os.remove(os.path.join(self.tdir, svc.TUNNEL_RESTART))          # the Card Manager took the request ...
+        os.remove(os.path.join(self.tdir, svc.TUNNEL_PENDING))          # the Card Manager's next start took them ...
         with open(os.path.join(self.tdir, svc.TUNNEL_FAILED), "w") as f:  # ... and the new tunnel stopped at once
             f.write("exit 1\n")
         now[0] += svc.TICK_S
@@ -1490,20 +1527,19 @@ class TunnelSource(unittest.TestCase):
         self.assertEqual(self.files(), TUNNEL_OLD)
         self.assertEqual(t["INSTALLED_COMMIT"], (TunnelGh.OLD_COMMIT + "\n").encode())
         self.assertEqual(t["netlink_config.ini"], OUR_INI)
-        self.assertIn(svc.TUNNEL_RESTART, t)                              # the old tunnel started again
-        self.assertNotIn(svc.TUNNEL_FAILED, t)
+        self.assertNotIn(svc.TUNNEL_FAILED, t)                            # taken last: the Card Manager starts it again
+        self.assertNotIn(svc.TUNNEL_PENDING, t)                           # the old files are no trial
         self.assertFalse(any(n.endswith(".prev") for n in t))
         self.assertIn("exit 1", self.status()["tunnel_rollback"]["why"])
         self.assertEqual(self.up(TunnelGh(TUNNEL_NEW)).check(lambda: False), "refused before")
         self.assertEqual(self.files(), TUNNEL_OLD)
-        # the old one failing too: nothing left to go back to, no restart asked for
-        os.remove(os.path.join(self.tdir, svc.TUNNEL_RESTART))
+        # the old one failing too: nothing left to go back to
         with open(os.path.join(self.tdir, svc.TUNNEL_FAILED), "w") as f:
             f.write("exit 1\n")
         now[0] += svc.TICK_S
         with self.assertLogs("aether", "WARNING"):
             r.tick()
-        self.assertNotIn(svc.TUNNEL_RESTART, self.tunnel())
+        self.assertNotIn(svc.TUNNEL_FAILED, self.tunnel())
         self.assertEqual(self.files(), TUNNEL_OLD)
         # the old files failing the same way (no modem on the port, say) clears the new files' name: they are tried again
         self.assertNotIn(svc.TUNNEL_REFUSED, self.tunnel())
