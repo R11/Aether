@@ -35,6 +35,13 @@ class FromTheFile(unittest.TestCase):
         self.assertEqual(got, (0x6EEC79CC, "GUARDIAN HEROES", zlib.crc32(blob[at:]), zlib.crc32(blob)))
         self.assertEqual(sb.read_disc(cue), got[:2])
 
+    def test_a_payload_with_a_save_default_is_read_to_its_end(self):
+        cue = test_games.make_disc(self.dir, "FM", 0x99C1ECA1, "FIGHTERS MEGAMIX", mailbox=0x06003FFC,
+                                   save=b"FIGHTERS_ON", default=b"D" * 41)
+        blob = sb.xband_blob(cue)
+        at = blob.index(b"FDP5")
+        self.assertEqual(sb.read_disc_ids(cue), (0x99C1ECA1, "FIGHTERS MEGAMIX", zlib.crc32(blob[at:]), zlib.crc32(blob)))
+
     def test_another_image_moves_only_the_build_id_and_another_ip_moves_both(self):
         a = sb.read_disc_ids(test_games.make_disc(os.path.join(self.dir, "a"), "X", 0x1234))
         b = sb.read_disc_ids(test_games.make_disc(os.path.join(self.dir, "b"), "X", 0x1234, image=b"FDP2" + b"\x22" * 400))

@@ -38,6 +38,41 @@ MUTATIONS = [
      "\"decide\", \"end\", \"kick\", \"lt_set\")"),
     (PY, "leave: LEAD's leave bit ignored", "        if lead & LS_LEAD_LEAVE and not self.leaving:", "        if False:"),
     (PY, "keep-line bytes: none logged", "                self._kb_in(c, data, now)", "                pass"),
+    (PY, "guard: strikes per IP:port",
+     "        e = self.strikes.get(addr[0])\n        return e is not None and now < e[2]\n",
+     "        e = self.strikes.get(addr)\n        return e is not None and now < e[2]\n"),
+    (PY, "guard: strike table per IP:port", "        ip = addr[0]\n        e = self.strikes.get(ip)\n",
+     "        ip = addr\n        e = self.strikes.get(ip)\n"),
+    (PY, "guard: a known peer lifts its IP's block",
+     "or not self._blocked(addr, now) or self._known(addr):\n            return False\n",
+     "or not self._blocked(addr, now) or self._known(addr) and self.strikes.pop(addr[0]):\n            return False\n"),
+    (PY, "guard: LAN candidates uncapped", "                if not self._lan_cand_ok(addr, now):", "                if False:"),
+    (PY, "guard: LAN cap per IP:port", "self._rate_ok(self.lan_starts, addr[0],", "self._rate_ok(self.lan_starts, addr,"),
+    (PY, "guard: DH cap per IP:port", "self._rate_ok(self.dh_starts, addr[0],", "self._rate_ok(self.dh_starts, addr,"),
+    (PY, "guard: refused log table unbounded", "        if key not in t and len(t) >= REFUSED_LOG_MAX:",
+     "        if False:"),
+    (PY, "guard: refused log table keeps the expired",
+     "            for k in [k for k, until in t.items() if now > until]:\n                del t[k]\n", ""),
+    (PY, "guard: refused log table drops the newest",
+     "                for k in list(itertools.islice(t, len(t)", "                for k in list(itertools.islice(reversed(list(t)), len(t)"),
+    (PY, "guard: refused log line not held", "        t[key] = now + hold\n", "        t[key] = now\n"),
+    (PY, "guard: strike-table trim lifts blocks", "itertools.chain(old, live, blocked)",
+     "itertools.chain(blocked, old, live)"),
+    (PY, "guard: strike-table trim keeps the expired", "itertools.chain(old, live, blocked)",
+     "itertools.chain(live, old, blocked)"),
+    (PY, "guard: strike table trimmed by one", "len(self.strikes) - (STRIKE_ADDRS_MAX - STRIKE_ADDRS_MAX // 4))",
+     "len(self.strikes) - (STRIKE_ADDRS_MAX - 1))"),
+    (PY, "guard: a bad key by lan_target not struck", "self._strike(addr, now, \"a bad first-contact key\")", "None"),
+    (PY, "guard: a mismatched reply by lan_target not struck",
+     "self._strike(addr, now, \"a first-contact reply that does not match\")", "None"),
+    (PY, "guard: refusal lines held per IP:port", "        key = (why, addr[0])\n", "        key = (why, addr)\n"),
+    (PY, "guard: refusal lines uncapped", "        if w[1] >= REFUSED_LINES_MAX:", "        if False:"),
+    (PY, "guard: refusals not logged never counted aloud", "            if w[2]:\n                log.info(",
+     "            if False:\n                log.info("),
+    (PY, "guard: refusals not logged not said at tick", "        if self.refused_lines[2]:\n            self._refused_window",
+     "        if False:\n            self._refused_window"),
+    (PY, "guard: a held refusal counted as not logged",
+     "        if now <= self.refused.get(key, -1e9):\n            return", "        if False:\n            return"),
     (PY, "keep-line bytes: logged without the flag", "            if self.keep_line_bytes and \"keep_t\" in c:\n"
      "                self._kb_in", "            if \"keep_t\" in c:\n                self._kb_in"),
     (PY, "keep-line bytes: no A5 run seen", "kb[\"a5\"] = b\"\\xA5\\xA5\" in kb[\"tail\"] + data", "kb[\"a5\"] = False"),
@@ -762,13 +797,20 @@ MUTATIONS = [
     (PY, "room rules: the host gone ends a relay game it watched", "                if st and st[\"kind\"] != K_LOCKSTEP and old not in st[\"plays\"]:", "                if False:"),
     (PY, "room rules: invites past a full room", "            if len(r.members) + len(r.invites) >= ROOM_MEMBERS:\n                return E_FULL, 0\n", ""),
     (PY, "room rules: the places count the invited rows", "if r.seat_of(h) is None])[:ROOM_MEMBERS]", "if r.seat_of(h) is None] + list(r.invites))"),
-    (PY, "room rules: Keriotosse's relay disc gets four seats", "(\"KERIOTOSSE 4P\", 4, K_LOCKSTEP", "(\"KERIOTOSSE\", 4, K_LOCKSTEP"),
-    (PY, "room rules: WarCraft II 2P on two-byte pads", '("WARCRAFT II 2P", 2, K_LOCKSTEP, LS_TRANSPORT,', '("WARCRAFT II 2P", 2, K_LOCKSTEP, 2,'),
+    (PY, "room rules: Keriotosse's relay disc gets four seats", 'ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE",',
+     'ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT",'),
+    (PY, "room rules: WarCraft II on two-byte pads", '("WARCRAFT II", 2, K_LOCKSTEP, LS_TRANSPORT,', '("WARCRAFT II", 2, K_LOCKSTEP, 2,'),
     (PY, "lobby: the disc's second HELLO re-attaches", "            again = prev == self.game and", "            again = False and"),
-    (PY, "rooms: the game kind by title alone", "    t = ROOM_GAME_IDS.get(game) or (title or \"\").upper()", "    t = (title or \"\").upper()"),
+    (PY, "rooms: the game kind by title alone", "    key = ROOM_GAME_IDS.get(game)\n", "    key = None\n"),
+    (PY, "rooms: a relay disc's title takes a lockstep game", " and g[0] not in ROOM_ID_ONLY), None)", "), None)"),
     (PY, "room rules: no places on the Saturn's ROOM", "        if not r.line and not r.ready and not self.L.pings_client:\n            return tail", "        if 1:\n            return tail"),
     (PY, "room rules: Gungriffon II 2P on one-byte pads", '("GUNGRIFFON II 2P", 2, K_LOCKSTEP, 2,', '("GUNGRIFFON II 2P", 2, K_LOCKSTEP, 1,'),
-    (PY, "room rules: Three Dirty Dwarves 3P is no room game", '("THREE DIRTY DWARVES 3P", 3, K_LOCKSTEP', '("THREE DIRTY DWARVES 3X", 3, K_LOCKSTEP'),
+    (PY, "room rules: Three Dirty Dwarves is no room game", '("THREE DIRTY DWARVES", 3, K_LOCKSTEP', '("THREE DIRTY DWARVEZ", 3, K_LOCKSTEP'),
+    (PY, "room rules: Three Dirty Dwarves' relay disc gets three seats", '"WARCRAFT II", "THREE DIRTY DWARVES")', '"WARCRAFT II")'),
+    (PY, "save size: SAVE_MAX short of Virtua Fighter 2's save", "SAVE_MAX = 36 + 0x3000 ", "SAVE_MAX = 6144 "),
+    (PY, "manifest: Fire Pro Wrestling S's id unknown", '0x427EBFAF: "FIRE PRO WRESTLING S", ', ''),
+    (PY, "manifest: Three Dirty Dwarves' id unknown", ' 0x9CC23CB8: "THREE DIRTY DWARVES",', ''),
+    (PY, "manifest: The Legend of Oasis' id unknown", '                 0xE4225CD8: "THE LEGEND OF OASIS"}', '}'),
     (PY, "room rules: pings: no round trip measured", "                if echo and x < 60000:", "                if False:"),
     (PY, "room rules: pings: every program gets them", "self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE", "self.links.pings_client = True"),
     (PY, "room rules: pings: none on STATE", "        if lobby and self.pings_client:", "        if False:"),
@@ -869,7 +911,14 @@ MUTATIONS = [
     (PY, "agent notes: never received", "            if self.agent_notes and self.agent_notes.on_datagram(p, body):\n"
      "                return\n", ""),
     (PY, "agent notes: the lab peer not preferred", "        p = lab.peer() if lab is not None else None\n", "        p = None\n"),
-    (PY, "manifest: Winter Heat seats", '("WINTER HEAT 4P", 4,', '("WINTER HEAT 4P", 5,'),
+    (PY, "manifest: Winter Heat seats", '("WINTER HEAT", 4,', '("WINTER HEAT", 5,'),
+    (PY, "manifest: Fighting Vipers relayed", '("FIGHTING VIPERS", 2, K_LOCKSTEP, 2, 6),', ''),
+    (PY, "manifest: Fighting Vipers' id unknown", '                 0x0C542E8C: "FIGHTING VIPERS", ', '                 '),
+    (PY, "ls: Fighting Vipers' title not waited on", '"FIGHTING VIPERS", "VIRTUA FIGHTER 2")', '"VIRTUA FIGHTER 2")'),
+    (PY, "manifest: Virtua Fighter 2 relayed", ' ("VIRTUA FIGHTER 2", 2, K_LOCKSTEP, 2, 6),', ''),
+    (PY, "manifest: Virtua Fighter 2's id unknown", ', 0x6D6A0788: "VIRTUA FIGHTER 2",', ','),
+    (PY, "ls: Virtua Fighter 2's title not waited on", '"FIGHTING VIPERS", "VIRTUA FIGHTER 2")',
+     '"FIGHTING VIPERS")'),
     (PY, "manifest: read_disc's blob cut short", "    return blob\n", "    return blob[:-4]\n"),
     (PY, "disc ids: the files id from the whole blob", "disc_id(blob[at:]),", "disc_id(blob),"),
     (PY, "disc ids: zero is an id", "    return zlib.crc32(data) & 0xFFFFFFFF or 1", "    return zlib.crc32(data) & 0xFFFFFFFF"),
@@ -1032,6 +1081,8 @@ def main():
                 mods = ["test_roster"]
             elif what.startswith("sbc room"):
                 mods = ["test_rooms.RoomsC"]
+            elif what.startswith("save size:"):
+                mods = ["test_mkonline"]
             elif what.startswith("room rules") or what.startswith("sbc rules"):
                 mods = ["test_room_rules"]
             elif what.startswith("status:"):
@@ -1040,6 +1091,8 @@ def main():
                 mods = ["test_sbhelper.KeepLine"]
             elif what.startswith("keep-line bytes:"):
                 mods = ["test_sbhelper.KeepLineBytes", "test_sbhelper.KeepReturn"]
+            elif what.startswith("guard:"):
+                mods = ["test_links.FirstContactGuard"]
             elif what.startswith("igrkeep:"):
                 mods = ["test_igrkeep"]
             elif what.startswith("satret:"):

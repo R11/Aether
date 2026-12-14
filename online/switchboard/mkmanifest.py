@@ -4,10 +4,10 @@
   mkmanifest.py ONLINE_DIR [--aether AETHER_ONLINE_DIR] --commit SHA [-o games.json]
   mkmanifest.py --check ONLINE_DIR [-o games.json]
 
-ONLINE_DIR holds one folder per release disc (<DISC>/<DISC>.cue: mkonline.py's GAMES made from a retail image), as
-mkonline.py writes them, plus SBLOBBY and SBLINK.
-Match ids, disc titles and the switchboard version are read from the discs; names and sources come from
-mkonline.py's GAMES, seats and method from the helper's ROOM_GAMES, fixed_delay (only for a game that has one) from its
+ONLINE_DIR holds one folder per release disc (mkonline.py's GAMES made from a retail image, in the folder mkonline.py
+names it: disc_cue), plus SBLOBBY and SBLINK.
+Match ids, disc titles and the switchboard version are read from the discs; names are mkaether.py's DISPLAY_NAMES
+(what a player sees), sources come from mkonline.py's GAMES, seats and method from the helper's ROOM_GAMES, fixed_delay (only for a game that has one) from its
 ROOM_FIXED_DELAY. AETHER_ONLINE_DIR: the same discs made with FRONT=aether, giving track01_md5_aether; each must have
 its default disc's match id. --check: which front each disc in ONLINE_DIR is, by its Track 01 md5 and match id. See
 docs/patch-your-own.md, games.json.
@@ -22,14 +22,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "helper"))
-from mkonline import GAMES, track01_md5  # noqa: E402
+from mkonline import GAMES, UNBUILT, UTILITY, disc_cue, disc_name, track01_md5  # noqa: E402
 import sbhelper  # noqa: E402
 
 SCHEMA = 2
 MIN_PLAYERS = 2
 PER_SATURN = 1          # one console is one seat (notes/design.md, Rooms)
-NO_GAME = {"SBLOBBY": "Saturn Online", "SBLINK": "Link Test"}
-RELEASE = [d for d, g in GAMES.items() if g.retail]
+NO_GAME = UTILITY
+RELEASE = [d for d, g in GAMES.items() if g.retail and d not in UNBUILT]
 VERSION = re.compile(rb"\0v(\d{6}|dev)\0")     # main.c's "v" LOBBY_VERSION
 
 
@@ -39,13 +39,13 @@ def disc_version(blob):
 
 
 def read(online, disc):
-    cue = Path(online) / disc / (disc + ".cue")
+    cue = disc_cue(online, disc)
     if not cue.is_file():
         raise SystemExit("%s: missing" % cue)
     t1 = track01_md5(cue)
     read = sbhelper.read_disc(str(cue))
     if disc in NO_GAME:
-        return {"disc": disc, "match_id": "%08X" % read[0] if read else None, "name": NO_GAME[disc],
+        return {"disc": disc, "match_id": "%08X" % read[0] if read else None, "name": disc_name(disc),
                 "disc_title": read[1] if read else None, "method": "none", "seats": None, "min_players": None,
                 "players_per_saturn": None, "source": None, "track01_md5": t1}, None
     if read is None:
@@ -54,12 +54,12 @@ def read(online, disc):
     if not g.retail:
         raise SystemExit("%s: made from %s, not a retail release; a release's discs are made from retail images only" %
                          (disc, g.source))
-    seats, kind = sbhelper.game_seats(read[1])[:2]
+    seats, kind = sbhelper.game_seats(read[1], read[0])[:2]
     method = "lockstep" if kind == sbhelper.K_LOCKSTEP else "relay"
     if (method == "lockstep") != bool(g.patch):
         raise SystemExit("%s: title %r gives %s in the helper's ROOM_GAMES, but mkonline.py %s it" %
                          (disc, read[1], method, "hooks" if g.patch else "does not hook"))
-    e = {"disc": disc, "match_id": "%08X" % read[0], "name": g.name, "disc_title": read[1], "method": method,
+    e = {"disc": disc, "match_id": "%08X" % read[0], "name": disc_name(disc), "disc_title": read[1], "method": method,
          "seats": seats, "min_players": MIN_PLAYERS, "players_per_saturn": PER_SATURN}
     fixed = sbhelper.game_fixed_delay(read[1], read[0])
     if fixed is not None:
@@ -107,7 +107,7 @@ def check(online, m):
     fronts = {"track01_md5": "switchboard", "track01_md5_aether": "aether"}
     out = []
     for d in m["discs"]:
-        cue = Path(online) / d["disc"] / (d["disc"] + ".cue")
+        cue = disc_cue(online, d["disc"])
         if not cue.is_file():
             continue
         read_ = sbhelper.read_disc(str(cue))
@@ -119,7 +119,7 @@ def check(online, m):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("online", help="the folder holding <DISC>/<DISC>.cue for every disc")
+    ap.add_argument("online", help="the online folder mkonline.py wrote, holding every disc")
     ap.add_argument("--aether", help="the same discs made with FRONT=aether")
     ap.add_argument("--commit", help="the switchboard commit the discs were built from")
     ap.add_argument("--version", help="the switchboard version, when the discs' own cannot be read")

@@ -243,7 +243,7 @@ public class OnlineBucketsUiTests
                 w.MakeOnlinePrompt = async (_, m) =>
                 {
                     Assert.Equal("SATURN BOMBERMAN", Assert.IsType<Core.Online.OnlineGame>(((IEnumerable<object>)m.Games.ItemsSource!).First()).Title);   // makeable first
-                    m.SelectGame("WINTER HEAT 4P");
+                    m.SelectGame("WINTER HEAT");
                     Assert.False(m.ChooseButton.IsVisible);                            // coming soon
                     m.SelectGame("SATURN BOMBERMAN");
                     await m.CheckImage(jp);
@@ -323,7 +323,7 @@ public class OnlineBucketsUiTests
             var shown = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).ToList();
             var lb = shown.Single(g => g.MatchId == 0xEFE3800B);
             Assert.True(lb.ComingSoon && lb.Patches.Count == 0);
-            Assert.Equal("Virtual-On for SegaNet (Japan)", w.OnlineName(lb));
+            Assert.Equal("Virtual-On (Aether)", w.OnlineName(lb));
             Assert.True(shown.IndexOf(lb) > shown.FindLastIndex(g => g.Patches.Count > 0));
             m.SelectGame(lb.Title);
             Assert.False(m.ChooseButton.IsVisible);

@@ -29,13 +29,13 @@ notice and licence (below); `satboot.c` is the owner's own code and is marked MI
 | `aether/` | Aether's front end (`FRONT=aether`), from Aether's `online/front`: BSD-3-Clause, Aether's notice |
 | `aether/aether_mark.c` | generated; its glyphs are drawn from Montserrat and Noto Sans JP, SIL Open Font License 1.1, see [`aether/OFL.txt`](../aether/OFL.txt) |
 | `patches/*/hook.c`, `patches/*/mk*.py` | ours; they patch each game's code at fixed addresses in your image |
-| `patches/warcraft-ii/` | Aether's XBAND library for the WarCraft II XBAND build RC2 (BSD-3-Clause, Aether's notice); RC2 is an md5-checked input, never in this repository |
+| `patches/warcraft-ii/` | Aether's XBAND library for LikeAGFeld's WarCraft II XBAND port RC2 (BSD-3-Clause, Aether's notice); the disc's input is the retail Redump image, RC2 (built from it) an md5-checked build-side input, never in this repository |
 | `patches/keriotosse/ker_logic.h`, `ker_cdda.h`, `ker_abi.h` | xbandpatcher's Keriotosse port (`glue/ports/keriotosse/`, the same names); BSD-3-Clause, Aether's notice |
 | `patches/keriotosse/keriotosse.h` | xbandpatcher's `glue/ports/keriotosse/keriotosse.h`, trimmed; BSD-3-Clause, Aether's notice |
 | `patches/keriotosse/ker_patches.h`, `ker_asm.S` | xbandpatcher's `glue/ports/keriotosse/` files of those names with K10a's atan2 fix and K11's GAME5 fix; BSD-3-Clause, Aether's notice |
-| `patches/keriotosse/` (the rest) | Aether's port of the XBAND build K10a (BSD-3-Clause, Aether's notice); K10a is an md5-checked input, never in this repository |
-| `patches/three-dirty-dwarves/tdd_logic.h` | xbandpatcher's Three Dirty Dwarves port (`glue/ports/three_dirty_dwarves/tdd_logic.h`), the functions the hook calls, unchanged; BSD-3-Clause, Aether's notice |
-| `patches/three-dirty-dwarves/hook.c`, `mk3dd.py` | Aether's port of the XBAND build val12 (BSD-3-Clause, Aether's notice); its hook sites, thunks and game addresses follow xbandpatcher's val12 port; val12 is an md5-checked input, never in this repository |
+| `patches/keriotosse/` (the rest) | Aether's lockstep port to the retail disc of LikeAGFeld's Keriotosse XBAND port K10a (BSD-3-Clause, Aether's notice); the boot IP's area codes as K10a's; the input is the retail Redump image, never an XBAND build |
+| `patches/three-dirty-dwarves/tdd_logic.h` | LikeAGFeld's Three Dirty Dwarves XBAND port (xbandpatcher `glue/ports/three_dirty_dwarves/tdd_logic.h`), the functions the hook calls, trimmed, function bodies unchanged; BSD-3-Clause, Aether's notice |
+| `patches/three-dirty-dwarves/hook.c`, `mk3dd.py` | Aether's lockstep port to the retail disc of LikeAGFeld's Three Dirty Dwarves XBAND port val12 (BSD-3-Clause, Aether's notice); its hook sites, thunks, game addresses, online rules, heap carve, allocation guard and the boot IP's area codes as LikeAGFeld's port has them; the input is the retail Redump image, never an XBAND build |
 | `patches/three-dirty-dwarves/` (the rest) | Aether's, BSD-3-Clause, Aether's notice |
 | `tools/flirt_parse.py` | the FLIRT `.sig` parser from NWMonster's ApplySig (LGPL-3.0), which comes from thebabush's nampa and radare2, ported to Python 3; stays LGPL-3.0 (texts in `tools/LICENSE-LGPL-3.0` and `tools/LICENSE-GPL-3.0`, which the LGPL builds on). FLIRT is Hex-Rays' format |
 | `tools/flirt_scan.py` | Aether's scanner; LGPL-3.0, as its matcher follows ApplySig's `match_node_pattern` / `match_module` / `match_node` |

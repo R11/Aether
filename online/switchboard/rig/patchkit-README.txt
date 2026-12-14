@@ -26,6 +26,14 @@ version, because a different version would make a disc that does not work online
   SBDHL     Die Hard Arcade (USA), retail                     cf92e7e4283e4b00a74855d5ec98a35f
   SBTANK    Duke Nukem 3D (USA) (Death Tank Zwei)             653f4d65c053e2f5b44ab1bd09ceb69a
   SBWH4     Winter Heat (USA), retail                         3a10f37b8fec880a0981868242809b28
+  SBKER4    Keriotosse! (Japan)           [Redump]            dbad4a2f0025e096b9b1033c0fe44d8e
+  SBFV      Fighting Vipers (USA) (6S)    [Redump]            34aa336b0a11b0b29c54ef4e9573c814
+  SBVF2     Virtua Fighter 2 (USA) (RE)   [Redump]            59931fdb3d121315268ca2a6348ad8d6
+  SBRSG     Radiant Silvergun (Japan), retail                 86a11ab20e5f78ee4244cadda558cc25
+  SBBATS    Batsugun (Japan)              [Redump]            f926cebcc89bc05f85133987c2dde2da
+  SBGAREG   Battle Garegga (Japan)        [Redump]            b0c6d96fe425ac8468f9ea0eff44143d
+  SBGFORCE  Guardian Force (Japan)        [Redump]            bcfc800d2697f324f4092d0f3c0b1286
+  SBDDP     DoDonPachi (Japan)            [Redump]            52a1db1f0a2f60b8dc19e96a0ef39203
 
   These four need the XBAND build of the game, not the plain retail disc: an image that already
   has the XBAND online patch from the XBAND game patch releases. The plain retail images will
@@ -55,10 +63,11 @@ version, because a different version would make a disc that does not work online
 
   SBLOBBY (SATURN ONLINE, the lobby disc) has no game in it. Copy it from the online folder.
 
-The Bomberman, Guardian Heroes, Megamix, Die Hard (SBDHL), Death Tank (SBTANK) and Winter Heat (SBWH4)
-steps also check the game's main program file inside the image, so a wrong image stops there too. SBTANK
-is Death Tank Zwei, the bonus game on Duke Nukem 3D: its disc holds only Death Tank's files and Duke's
-music tracks. SBWH4 is Winter Heat for up to four consoles.
+The Bomberman, Guardian Heroes, Megamix, Die Hard (SBDHL), Death Tank (SBTANK), Winter Heat (SBWH4),
+Keriotosse (SBKER4), Fighting Vipers (SBFV) and Virtua Fighter 2 (SBVF2) steps also check the game's main program
+file inside the image, so a wrong image stops there too. SBTANK is Death Tank Zwei, the bonus game on Duke Nukem 3D:
+its disc holds only Death Tank's files and Duke's music tracks. SBWH4 is Winter Heat for up to four consoles, SBKER4
+Keriotosse! for up to four.
 
 Make them
 ---------
@@ -76,7 +85,8 @@ List the games and the images they need:
 
     python3 mkonline.py list
 
-The result is /path/to/output/online/<DISC>/, ready to copy into the online folder on the SD
+The result is one folder per game in /path/to/output/online/, named for the game (for example
+"Saturn Bomberman (Aether)"), ready to copy into the online folder on the SD
 card. Your own images are never changed. Each folder also gets out.desc, the Satiator's own
 description of the image (the Satiator menu writes the same bytes when it boots it): a disc's
 switchboard needs it to start another game from the SD card by itself.
@@ -102,11 +112,11 @@ What is in this folder
   mkonline.py               the one command above
   mkdisc.py, mkcue.py       put the switchboard into a disc image (switchboard repo, saturn-libs)
   mkdesc.py                 writes out.desc
-  patches/*/mk*.py          lay out Bomberman, Guardian Heroes, Megamix, Die Hard, Death Tank and
-                            Winter Heat as XBAND discs with the network hook
+  patches/*/mk*.py          lay out Bomberman, Guardian Heroes, Megamix, Die Hard, Death Tank,
+                            Winter Heat and Fighting Vipers as XBAND discs with the network hook
   bin/switchboard.bin       the switchboard program (switchboard, 2026-11-26: a game disc on a
                             Satiator starts another online game itself)
-  bin/hook-*.bin, *.sym     the network hooks for the six games above (they reset the console when
+  bin/hook-*.bin, *.sym     the network hooks for the seven games above (they reset the console when
                             the room's host switches or restarts the game)
   lib/                      Sega's XBAND files (LOADER.BIN and the rest) that the XBAND disc
                             layout needs; they are on every XBAND disc

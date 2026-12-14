@@ -4,7 +4,7 @@
 rig/botround.py bots behind --line (rig/hookbot.py) on realsat's local matchmaker. SAT1 hosts; the game's driver plays
 every Beetle console; after --secs the --mixed seats move to --line2 for --secs2.
 
-  /usr/bin/python3 rig/lsroom.py run OUT --game dt|wh|dh|fm|gh-story|gh-versus|bomb-story|bomb-battle|bomb-save[-full]
+  /usr/bin/python3 rig/lsroom.py run OUT --game dt|wh|dh|fm|gh-story|gh-versus|bomb-story|bomb-battle|bomb-save[-full]|rsg|bats|bgg|gf|ddp|fv|vf2|fps|tdd|oasis
                                  [--players 2] [--bots 5] [--line 14400,15] [--mixed SAT2,BOT4 --line2 14400,60]
                                  [--secs 600] [--secs2 480] [--helper PY] [--media DIR] [--bup1 FILE --bup2 FILE ...]
   /usr/bin/python3 rig/lsroom.py report OUT [--sid SID]
@@ -35,6 +35,7 @@ os.environ.setdefault("RIG", "/Users/r11/Projects/retro/mister/cores/Saturn_NetL
                       "netlink/beetle-modem")
 os.environ.setdefault("SIM_CORE", "/tmp/dhsmpc/mednafen_saturn_libretro.dylib")
 import realsat as rs  # noqa: E402
+from mkonline import disc_cue  # noqa: E402
 from dh2 import Ctl  # noqa: E402
 import bomb10  # noqa: E402
 import dh2  # noqa: E402
@@ -47,15 +48,25 @@ BOT_CTL = 7894
 BOT_PORT = 20013
 GAMES = {
     "dt": dict(disc="SBTANK", title="DEATH TANK ZWEI", hook=dtplay.HOOK_S, bots="tank"),
-    "wh": dict(disc="SBWH4", title="WINTER HEAT 4P", hook=whplay.HOOK_S, bots="heat"),
-    "dh": dict(disc="SBDHL", title="DIE HARD ARCADE 2P", hook=dh2.HOOK_S, bots="idle"),
+    "wh": dict(disc="SBWH4", title="WINTER HEAT", hook=whplay.HOOK_S, bots="heat"),
+    "dh": dict(disc="SBDHL", title="DIE HARD ARCADE", hook=dh2.HOOK_S, bots="idle"),
+    "ddp": dict(disc="SBDDP", title="DODONPACHI", hook="dodonpachi", bots="idle"),
     "fm": dict(disc="SBMEGA", title="FIGHTERS MEGAMIX", hook="megamix", bots="idle"),
+    "bats": dict(disc="SBBATS", title="BATSUGUN", hook="batsugun", bots="idle"),
+    "bgg": dict(disc="SBGAREG", title="BATTLE GAREGGA", hook="battle-garegga", bots="idle"),
+    "gf": dict(disc="SBGFORCE", title="GUARDIAN FORCE", hook="guardian-force", bots="idle"),
     "gh-story": dict(disc="SBGH", title="GUARDIAN HEROES", hook="guardian-heroes", bots="idle"),
     "gh-versus": dict(disc="SBGH", title="GUARDIAN HEROES", hook="guardian-heroes", bots="idle"),
     "bomb-story": dict(disc="SBBOMB", title="BOMBERMAN", hook="bomberman", bots="idle"),
     "bomb-battle": dict(disc="SBBOMB", title="BOMBERMAN", hook="bomberman", bots="idle"),
     "bomb-save": dict(disc="SBBOMB", title="BOMBERMAN", hook="bomberman", bots="idle"),
     "bomb-save-full": dict(disc="SBBOMB", title="BOMBERMAN", hook="bomberman", bots="idle"),
+    "rsg": dict(disc="SBRSG", title="RADIANT SILVERGUN", hook="radiant-silvergun", bots="idle"),
+    "fv": dict(disc="SBFV", title="FIGHTING VIPERS", hook="fighting-vipers", bots="idle"),
+    "vf2": dict(disc="SBVF2", title="VIRTUA FIGHTER 2", hook="virtua-fighter-2", bots="idle"),
+    "fps": dict(disc="SBFPS", title="FIRE PRO WRESTLING S", hook="fire-pro-s", bots="idle"),
+    "tdd": dict(disc="SBTDD3", title="THREE DIRTY DWARVES", hook="three-dirty-dwarves", bots="idle"),
+    "oasis": dict(disc="SBOASIS", title="THE LEGEND OF OASIS", hook="legend-of-oasis", bots="idle"),
 }
 # Bomberman, by SAT1's hook run: Normal Game's 2 PLAYER GAME (P2 is SAT2), or bomb10.py's menus to a Wide battle
 BOMB_STORY = [("START", 200, "gamemode"), ("A", 200, "modes"), ("A", 200, "players"), ("DOWN", 30), ("A", 700, "stage")]
@@ -116,7 +127,7 @@ def start(out, a, g):
     if names:
         subprocess.run(["/usr/bin/python3", str(HERE / "botround.py"), "start", "--dir", str(Path(out) / "bots"),
                         "--names", ",".join(names), "--port", str(BOT_PORT), "--host", "SAT1", "--ctl-port", str(BOT_CTL),
-                        "--disc", g["disc"], "--game-from", str(Path(a.media) / g["disc"] / (g["disc"] + ".cue")),
+                        "--disc", g["disc"], "--game-from", str(disc_cue(a.media, g["disc"])),
                         "--line", a.line, "--hours", "3",
                         "--matchmaker", "http://127.0.0.1:%d/match_service.php" % rs.MM_HTTP,
                         "--stun", "127.0.0.1:%d" % rs.MM_STUN],
@@ -173,11 +184,15 @@ def drive(out, a, g, stop):
     """The game's driver on every Beetle console (threads or a child process); returns what to stop."""
     ports = [rs.PLAYERS[n]["ctl"] for n in range(1, a.players + 1)]
     procs, ts = [], []
-    if a.game.startswith("bomb"):
+    if a.game == "rsg":
+        t = threading.Thread(target=rsg_play, args=(out, a, g, [Ctl(p) for p in ports], stop), daemon=True)
+        t.start()
+        ts.append(t)
+    elif a.game.startswith("bomb"):
         t = threading.Thread(target=bomb_play, args=(out, a, g, [Ctl(p) for p in ports], stop), daemon=True)
         t.start()
         ts.append(t)
-    elif a.game in ("dt", "wh", "dh"):
+    elif a.game in ("dt", "wh", "dh", "bats", "bgg", "gf", "ddp", "fv", "vf2", "fps", "tdd", "oasis"):
         ctls = [Ctl(p) for p in ports]
 
         class A:
@@ -257,6 +272,47 @@ def bomb_play(out, a, g, ctls, stop):
             except (OSError, ValueError):       # the rig stopping under a pad call
                 return
             k += 2
+    for i, c in enumerate(ctls[1:], 1):
+        threading.Thread(target=busy, args=(i, c), daemon=True).start()
+    busy(0, ctls[0])
+
+
+# Radiant Silvergun, by SAT1's hook run: the title's menu (SAVE START FILE 1 is the max-level slot), then OPTION's
+# OPTION+ (INVINCIBLE on, so the room outlives Stage 1), GAME CONFIG and KEY CONFIG, back to the title and GAME START
+RSG_MENUS = [("START", 60), ("DOWN", 40, "rsg-slot"), ("DOWN", 40), ("A", 150)] + [("UP", 20)] * 5 + \
+    [("A", 60, "rsg-optplus")] + [("DOWN", 20)] * 4 + [("RIGHT", 40, "rsg-invincible"), ("B", 40), ("DOWN", 20),
+                                                       ("A", 60, "rsg-gameconfig"), ("B", 40), ("DOWN", 20),
+                                                       ("A", 60, "rsg-keyconfig"), ("START", 150), ("START", 60),
+                                                       ("A", 1900)]
+
+
+def rsg_play(out, a, g, ctls, stop):
+    """Radiant Silvergun: SAT1 walks RSG_MENUS (every console shot at each named step), SAT2 joins the stage with
+    START, then both weave and fire A, B and C in turn (never START again: it pauses)."""
+    until(lambda: all(900 < (run_of(n, g) or 0) < 100000 for n in range(1, a.players + 1)), 600,
+          "every console at the title", out)
+    for btn, wait, *shot in RSG_MENUS + [("START", 120, "rsg-in", 1)]:
+        ctls[shot[1] if len(shot) > 1 else 0](frames=4, buttons=[rs.BTN[btn]])
+        r0 = run_of(1, g) or 0
+        until(lambda: (run_of(1, g) or 0) >= r0 + wait, 900, "SAT1 run +%d" % wait, out)
+        if shot:
+            say(out, shot[0], " ".join("SAT%d %s" % (i + 1, c(frames=1, shot="%s.png" % shot[0]).get("shot"))
+                                       for i, c in enumerate(ctls)))
+    say(out, "both ships in; every pad busy")
+    for c in ctls:                              # whatever the game saved so far: only the host's RADIANT_ON changes
+        c(raw={"dump": "bup"})
+    say(out, "backup RAM dumped")
+
+    def busy(i, c):
+        dirs = (("RIGHT",), ("UP",), ("LEFT",), ("DOWN",), (), ("RIGHT", "UP"), ("LEFT", "DOWN"))
+        k = 0
+        while not stop.is_set():
+            btns = dirs[(k // 10 + 3 * i) % len(dirs)] + (("A", "B", "C", "A")[(k // 75 + i) % 4],)
+            try:
+                c(frames=4, buttons=[rs.BTN[b] for b in btns])
+            except (OSError, ValueError):       # the rig stopping under a pad call
+                return
+            k += 1
     for i, c in enumerate(ctls[1:], 1):
         threading.Thread(target=busy, args=(i, c), daemon=True).start()
     busy(0, ctls[0])

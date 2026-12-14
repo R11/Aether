@@ -15,7 +15,8 @@ It never changes your images. The patcher is pure Python 3 (3.7 or newer) and ne
   - `patches/<game>/build.sh` makes each `patches/<game>/build/hook.bin`.
 
   A prebuilt kit has these in `bin/` instead. The patcher uses `bin/` when that folder exists.
-- **For the six lockstep discs only (SBBOMB, SBGH, SBMEGA, SBDHL, SBTANK, SBWH4)**: Sega's XBAND library files,
+- **For the lockstep discs made from retail images (SBBOMB, SBGH, SBMEGA, SBDHL, SBTANK, SBWH4, SBKER4, SBFV, SBVF2,
+  SBRSG, SBBATS, SBGAREG, SBGFORCE, SBDDP)**: Sega's XBAND library files,
   from Sega's NetLink/XBAND "H2H" developer library. They are Sega's, so they are not in this repo. Put them in
   `lib/`, which git ignores, or pass `--lib DIR` or set `SB_XBAND_LIB`. Copying them off an XBAND game disc does
   not work: most of them differ from disc to disc. The tested files are:
@@ -43,12 +44,13 @@ python3 mkonline.py all "/path/to/my images" "/path/to/output"   # every image f
 python3 mkonline.py SBGH "/path/to/Guardian Heroes (USA).cue" "/path/to/output"   # one disc
 ```
 
-The output for each disc is `/path/to/output/online/<DISC>/`:
+The output for each disc is a folder named for the game, `/path/to/output/online/<NAME>/`, where NAME is the
+game's title plus ` (Aether)`, for example `Saturn Bomberman (Aether)`:
 
-- `<DISC>.cue`;
-- a new Track 01, named after your source `.cue` plus ` SWITCHBOARD (Track 01).bin`;
-- the untouched audio tracks. These are hard links when the output is on the same drive as your images, and
-  copies otherwise;
+- `<NAME>.cue`;
+- a new Track 01, `<NAME> (Track 01).bin`;
+- the untouched audio tracks, renamed `<NAME> (Track NN).bin`. These are hard links when the output is on the same
+  drive as your images, and copies otherwise;
 - `out.desc`, the Satiator's description of the image.
 
 For each disc, `mkonline.py` prints one line: the disc, its folder, the new Track 01's md5, and how that md5
@@ -70,15 +72,15 @@ hooks too: build them at `a3bd4e5`; later hooks share one transport (`patches/co
 
 ## Where the output goes
 
-- Satiator: copy each `online/<DISC>/` folder to `/online/` on the SD card.
+- Satiator: copy each folder in `online/` to `/online/` on the SD card.
 - MiSTer: copy them to `games/Saturn/online/` (see [player-setup.md](player-setup.md)).
-- CD: burn `<DISC>.cue`.
+- CD: burn `<NAME>.cue`.
 
 Never share the output. It contains the game.
 
 ## games.json
 
-`games.json`, at the top of the repository, lists the discs a release makes: for each, its folder name, match id,
+`games.json`, at the top of the repository, lists the discs a release makes: for each, its code (`disc`), match id,
 display name, method (lockstep or relay), seats, the source image it needs (with that image's Track 01 md5) and the
 made disc's Track 01 md5, for the default front (`track01_md5`) and for `FRONT=aether` (`track01_md5_aether`; null
 when that front was not built). Both fronts of a disc have one match id and play each other. SBLOBBY and SBLINK
@@ -89,7 +91,8 @@ disc has the key, and a reader of schema 2 ignores keys it does not know.
 A disc's match id moves when its hook changes, so the file holds for one release only. Each release:
 
 1. builds the switchboard and hooks, and makes every disc with `mkonline.py all` into one folder, with
-   `build/SBLOBBY/` and `build/SBLINK/` copied beside them as `online/SBLOBBY/` and `online/SBLINK/`;
+   `build/SBLOBBY/` and `build/SBLINK/` copied beside them (mkonline.py does it) as `online/Switchboard Lobby
+   (Aether)/` and `online/Link Test (Aether)/`;
    It does the same with `FRONT=aether ./build.sh` into a second folder;
 2. runs `python3 mkmanifest.py OUTDIR/online --aether AETHEROUT/online --commit <switchboard commit>`, which reads
    the ids and version off the discs, refuses a disc whose two fronts have different match ids, and rewrites

@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
 """One console's lockstep session in Beetle, in process, for the 2-byte-pad hooks (Guardian Heroes, Fighters Megamix,
-Die Hard Arcade, Death Tank Zwei):
+Die Hard Arcade, Death Tank Zwei, Winter Heat, Batsugun, Battle Garegga, Guardian Force, DoDonPachi,
+Fighting Vipers, Virtua Fighter 2):
 a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in place of the UART), the helper's own host
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
 
-  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bats|bgg|gf|ddp|fv|vf2 PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
                                                                   [--window 2] [--rare] [--save FILE]
 
 --jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
-wait). --rare: the helper never asks for a pad every run (a slow line). --save: a SAV1 shared save (Megamix) put in
-place before the hook boots. Prints a JSON summary line last; "pad_bad" counts runs whose pad as the helper rebuilt it
+wait). --rare: the helper never asks for a pad every run (a slow line). --save: a SAV1 shared save (sav1()) put in
+place before the hook boots; --bup: this console's internal backup RAM at power on (bup_image()), and OUT/bup-after.bin
+at the end. Prints a JSON summary line last; "pad_bad" counts runs whose pad as the helper rebuilt it
 differs from the pad the hook took (the hook logs it, HARNESS only).
 """
 
 import argparse
 import json
 import random
+import struct
 import sys
 from pathlib import Path
 
@@ -29,12 +32,26 @@ import sbhelper as sb  # noqa: E402
 MB = 0x06002800             # hook.c HARNESS: rx head, rx tail, tx head; rx ring +0x10, tx ring +0x90, pad log +0xD0,
                             # hold flags +0x150
 GAMES = {
-    "gh": dict(dir="guardian-heroes", hook_base=0x06003400, mailbox=0x060033F8, boot=("a", "start")),
+    "gh": dict(dir="guardian-heroes", hook_base=0x06003320, mailbox=0x06003FF8, boot=("a", "start"), save=0x002FC000),
     "mega": dict(dir="megamix", hook_base=0x06002E40, mailbox=0x06003FF8, boot=()),
     "dh": dict(dir="die-hard", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkdh.py"),
-    "dt": dict(dir="death-tank", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkdt.py"),
+    "dt": dict(dir="death-tank", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkdt.py", save=0x060FE000,
+               late_save=True),
+    "rsg": dict(dir="radiant-silvergun", hook_base=0x06002E40, mailbox=0x06002FF8, boot=(), mk="mkrsg.py",
+                save=0x002FC000),
     "wh": dict(dir="winter-heat", hook_base=0x06003640, mailbox=0x06003FF8, boot=(), mk="mkwh.py", mb=0x06003E00,
                save=0x002FC000),
+    "bats": dict(dir="batsugun", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbats.py",
+                 save=0x002FC000),
+    "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
+                save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
+    "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
+               save=0x002FC000),
+    "ddp": dict(dir="dodonpachi", hook_base=0x06003300, mailbox=0x06003FF8, boot=("start",), mk="mkddp.py",
+                save=0x002FC000),
+    "fv": dict(dir="fighting-vipers", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkfv.py", save=0x002FC000),
+    "vf2": dict(dir="virtua-fighter-2", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkvf2.py",
+                save=0x002FC000),
 }
 
 
@@ -130,7 +147,207 @@ def wh_bot(frame, seat=1):
     return wh_bits(frame, seat)
 
 
-SCRIPTS = {"dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot)}
+def gh_bits(run, seat):
+    """Guardian Heroes, every seat by run (rig/gh6.py's story timings): seat 1 takes the title (START) and STORY MODE
+    (A), seat 2 joins at player select (START, right, A), seat 1 picks (A); C through the dialogue, then both walk and
+    attack."""
+    hit = lambda at: at <= run < at + 4      # noqa: E731
+    if not seat:
+        if hit(180):
+            return 0x0800
+        if hit(330) or hit(1070):
+            return 0x0400
+    elif hit(930):
+        return 0x0800
+    elif hit(990):
+        return 0x8000
+    elif hit(1030):
+        return 0x0400
+    if run < 2270:
+        return 0
+    if run < 3770:
+        return 0x0200 if run % 30 < 2 else 0
+    d = (0x8000, 0x2000, 0x8000, 0x1000, 0x4000)[(run // 40 + seat) % 5]
+    return d | ((0x0400, 0x0100, 0x0200)[(run // 60) % 3] if run % 20 < 3 else 0)
+
+
+def gh_local(run):
+    v = gh_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def gh_bot(frame, seat=1):
+    return gh_bits(frame, seat)
+
+
+RSG_GO = 900                    # Radiant Silvergun: by this run after the lockstep starts (GAME.BIN's logos) the title is up
+RSG_JOIN = 2900                 # Saturn mode's Stage 3 is playing by this run
+
+
+RSG_MENU = None               # seat 1's presses by run (--rsg-arcade: ARCADE mode and a coin, L), then RSG_ARC_JOIN
+RSG_ARC_MENU = dict([(900, 0x0800), (960, 0x2000), (1000, 0x2000), (1040, 0x0400)] +
+                    [(1200 + 30 * k, 0x1000) for k in range(4)] +
+                    [(1330, 0x0400), (1400, 0x8000), (1450, 0x0100), (1500, 0x0800), (1650, 0x0800), (1720, 0x0008),
+                     (1780, 0x0800), (1830, 0x0400)])
+RSG_ARC_JOIN = 3800
+
+
+def rsg_stage_menu(k):
+    """--rsg-stage K: seat 1's presses by run to OPTION+'s Stage Select, RIGHT K times (3, 2, 4, 5, 6), GAME START."""
+    m = [(900, 0x0800), (960, 0x2000), (1000, 0x2000), (1040, 0x0400)] + [(1200 + 30 * i, 0x1000) for i in range(5)]
+    m += [(1360, 0x0400)] + [(1420 + 40 * i, 0x8000) for i in range(k)]
+    t = 1420 + 40 * k
+    return dict(m + [(t + 20, 0x0100), (t + 80, 0x0800), (t + 230, 0x0800), (t + 300, 0x0400)])
+
+
+def rsg_bits(run, seat):
+    """Radiant Silvergun, every seat by run (2-byte pad): seat 1 takes the title (START) and GAME START (A); seat 2
+    joins the stage with START; then both weave and fire A, B and C in turn (each its own weapon). --rsg-arcade:
+    OPTION's GAME CONFIG to ARCADE, a coin and START, seat 2 a coin and START at RSG_ARC_JOIN."""
+    if RSG_MENU:
+        if run < RSG_ARC_JOIN - 100:
+            return next((v for r, v in RSG_MENU.items() if not seat and r <= run < r + 4), 0)
+        if seat and run in range(RSG_ARC_JOIN, RSG_ARC_JOIN + 4):
+            return 0x0008 if RSG_MENU is RSG_ARC_MENU else 0
+        if seat and run in range(RSG_ARC_JOIN + 40, RSG_ARC_JOIN + 44):
+            return 0x0800
+        run -= RSG_ARC_JOIN - RSG_JOIN
+    if run < RSG_JOIN - 100:
+        return 0x0800 if not seat and run in range(RSG_GO, RSG_GO + 4) else \
+            0x0400 if not seat and run in range(RSG_GO + 150, RSG_GO + 154) else 0
+    if seat and run in range(RSG_JOIN, RSG_JOIN + 4):
+        return 0x0800
+    if run < RSG_JOIN + 60:
+        return 0
+    d = (0x8000, 0x1000, 0x4000, 0x2000, 0, 0x9000, 0x6000)[((run + 53 * seat) // 40) % 7]
+    return d | (0x0400, 0x0100, 0x0200, 0x0400)[((run + 97 * seat) // 300) % 4]
+
+
+def rsg_local(run):
+    v = rsg_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def rsg_bot(frame, seat=1):
+    return rsg_bits(frame, seat)
+
+
+def rsg_lives(h):
+    """Both ships' lives held at 2 (a stage's play, not a game over), poked at a held step on every console alike."""
+    for a in (0x06076AB6, 0x06076AB7):
+        if h.s.peek(a, 1)[0] == 1:
+            h.s.poke(a, b"\x02")
+
+
+BATS_PERIOD = 1500
+
+
+def bats_bits(run, seat):
+    """Batsugun, both seats by run (2-byte pad): seat 1 presses Start at the title twice, seat 2 joins with Start, and
+    both again every period (a continue or a new game); between, each ship moves its own way, fires (A, every other
+    run) and bombs (B) now and then."""
+    k = run % BATS_PERIOD
+    if (not seat and k in range(200, 204) or k in range(400, 404)) or (seat and k in range(450, 454)):
+        return 0x0800
+    if k < 500:
+        return 0
+    d = (0x1000, 0x8000, 0, 0x2000, 0x4000, 0)[((run + 97 * seat) // (20 + 7 * seat)) % 6]
+    return d | (0x0400 if (run + seat) & 1 else 0) | (0x0100 if (k + 50 * seat) % 400 < 2 else 0)
+
+
+def bats_local(run):
+    v = bats_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def bats_bot(frame, seat=1):
+    return bats_bits(frame, seat)
+
+
+BGG_PERIOD = 1800
+
+
+def bgg_bits(run, seat):
+    """Battle Garegga, both seats by run (2-byte pad): seat 1 Start at the title, Start on GAME START, A on a plane;
+    seat 2 joins with Start and picks with A; both again every period (a continue or a new game); between, each ship
+    moves its own way, fires (A, every other run) and bombs (B) now and then."""
+    k = run % BGG_PERIOD
+    if not seat and (k in range(200, 204) or k in range(400, 404)) or seat and k in range(650, 654):
+        return 0x0800
+    if not seat and k in range(600, 604) or seat and k in range(800, 804):
+        return 0x0400
+    if k < 900:
+        return 0
+    d = (0x1000, 0x8000, 0, 0x2000, 0x4000, 0)[((run + 97 * seat) // (20 + 7 * seat)) % 6]
+    return d | (0x0400 if (run + seat) & 1 else 0) | (0x0100 if (k + 50 * seat) % 400 < 2 else 0)
+
+
+def bgg_local(run):
+    v = bgg_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def bgg_bot(frame, seat=1):
+    return bgg_bits(frame, seat)
+
+
+GF_PERIOD = 1800
+
+
+def gf_bits(run, seat):
+    """Guardian Force, both seats by run (2-byte pad): seat 1 presses Start at the title twice, seat 2 joins with Start
+    once the stage runs, and both again every period (a continue or a new game); between, each tank moves its own way,
+    fires (A, every other run), turns its turret (B, held a while) and bombs (C) now and then."""
+    k = run % GF_PERIOD
+    if not seat and (k in range(200, 204) or k in range(400, 404)) or seat and k in range(700, 704):
+        return 0x0800
+    if k < 600:
+        return 0
+    d = (0x1000, 0x8000, 0, 0x2000, 0x4000, 0)[((run + 97 * seat) // (20 + 7 * seat)) % 6]
+    return d | (0x0400 if (run + seat) & 1 else 0) | (0x0100 if (k + 90 * seat) % 300 < 40 else 0) | \
+        (0x0200 if (k + 50 * seat) % 500 < 2 else 0)
+
+
+def gf_local(run):
+    v = gf_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def gf_bot(frame, seat=1):
+    return gf_bits(frame, seat)
+
+
+DDP_PERIOD = 1500
+
+
+def ddp_bits(run, seat):
+    """DoDonPachi, both seats by run (2-byte pad): seat 1 presses Start at the title twice and A through the selects,
+    seat 2 joins with Start and A, both again every period (a continue or a new game); between, each ship moves its own
+    way, holds A (the laser) in bursts, taps C (shot) and now and then B (bomb). The menu timings are not calibrated."""
+    k = run % DDP_PERIOD
+    if not seat and (k in range(200, 204) or k in range(400, 404)) or seat and k in range(450, 454):
+        return 0x0800
+    if not seat and (k in range(500, 504) or k in range(560, 564)) or seat and k in range(520, 524):
+        return 0x0400
+    if k < 600:
+        return 0
+    d = (0x1000, 0x8000, 0, 0x2000, 0x4000, 0)[((run + 97 * seat) // (20 + 7 * seat)) % 6]
+    fire = 0x0400 if ((run + 31 * seat) // 90) & 1 else (0x0200 if (run + seat) & 1 else 0)
+    return d | fire | (0x0100 if (k + 50 * seat) % 400 < 2 else 0)
+
+
+def ddp_local(run):
+    v = ddp_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def ddp_bot(frame, seat=1):
+    return ddp_bits(frame, seat)
+
+
+SCRIPTS = {"dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "rsg": (rsg_local, rsg_bot),
+           "bats": (bats_local, bats_bot), "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot), "ddp": (ddp_local, ddp_bot)}
+SCRIPTED_ONLY = {"gh": (gh_local, gh_bot)}     # only with --scripted: the game's other runs keep the default walk
 # Die Hard's game state for an A/B: its data and objects, and the malloc heap. DH_NOISE is each console's own timing,
 # zeroed before the hash: CD status, GFS's work area, the frame sync, SBL's raw pads, slave counters, the SCU DMA list.
 DH_LOGIC = ((0x06094000, 0x060AB000), (0x060CB970, 0x060F8000))
@@ -148,7 +365,41 @@ DT_NOISE = ((0x0602EDA4, 0x0602EDAC), (0x0602EDB4, 0x0602EDB8), (0x0603C52C, 0x0
 # busy retries, GFS's work area.
 WH_LOGIC = ((0x06052000, 0x060C0000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40))
 WH_NOISE = ((0x06062C80, 0x06062CF8), (0x0606BAC8, 0x0606C900))
-LOGIC = {"dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE)}
+# Guardian Heroes: NOTES.md's replay values: the RNG state, the step count and the globals, low RAM.
+GH_LOGIC = ((0x0601D6A0, 0x0601D6A4), (0x0601D6B8, 0x0601DFC0), (0x00200000, 0x00300000))
+# Radiant Silvergun: 0BIOS and everything above it, low RAM, SGL's work. RSG_NOISE is each console's own timing: the
+# vblank count and the main loop's copy of it, the play-time stamps (0BIOS 0x0600B402-), the stack, SGL's field work,
+# the staged save (its own flag is per seat; dead after BACK_CHK's Read), the BIOS's BUP work (only the host writes),
+# GFS's last CD status and position (0x06010014), SGL's SMPC command queue indices (its SMPC interrupt).
+RSG_LOGIC = ((0x06003000, 0x06100000), (0x00200000, 0x00300000))
+RSG_NOISE = ((0x06003C40, 0x06004000), (0x0601AE18, 0x0601AE1C), (0x0601AE40, 0x0601AE58), (0x0601D560, 0x0601D564), (0x0601D920, 0x0601D9A0), (0x060162F4, 0x06016300), (0x06018410, 0x06018414), (0x06076714, 0x0607693C), (0x0601CDD0, 0x0601CDD4), (0x0601D54C, 0x0601D550), (0x06041988, 0x0604198C),
+             (0x06041994, 0x06041998), (0x060FE000, 0x060FFC00), (0x060FFC20, 0x060FFC24), (0x060FFC34, 0x060FFC38), (0x060FFCB0, 0x060FFCD0), (0x060C0000, 0x060FE000),
+             (0x002FC000, 0x002FC778), (0x060B9000, 0x060C0000), (0x06042264, 0x0604226C), (0x060FFF90, 0x060FFFA0))
+# Batsugun: the emulated arcade work RAM (below the GFS directory table at 0x060B7000) and the shell's variables.
+# BATS_NOISE is each console's own timing: the SCU mask copy and DMA-end flags, the vblank wait's armed flag, CD-DA
+# and sound state, the VDP1 mode copies.
+BATS_LOGIC = ((0x060B0000, 0x060B7000), (0x06020B90, 0x06020E00))
+BATS_NOISE = ((0x06020B9C, 0x06020BA8), (0x06020BC8, 0x06020BCC), (0x06020C68, 0x06020C84))
+# Battle Garegga: the 68000 register file and arcade work RAM, the shell's variables (the random pool among them) and
+# the save image. BGG_NOISE is each console's own timing: the SCU mask copy and DMA-end flags, the vblank wait's armed
+# flag and spin count, GFS's work area, the CD-DA step's countdowns and the VDP1 mode copies.
+BGG_LOGIC = ((0x060A7FE0, 0x060C0000), (0x0601A840, 0x0601AF10), (0x060C6000, 0x060C74D0))
+BGG_NOISE = ((0x0601A844, 0x0601A850), (0x0601A878, 0x0601A87C), (0x0601A884, 0x0601A888), (0x060AF000, 0x060AF900),
+             (0x0601A9D4, 0x0601A9F0))
+# Guardian Force: both players and the options in 0.BIN's shared block, the kernel's data and bss (the generator, the
+# pads, the frame count), the overlay and its bss. GF_NOISE is each console's own timing: the vblank count, dropped
+# frames and the frame-ready flags, the character stream's ring state, the BGM request flags the sound loader clears.
+# The heaps (low RAM, 0x060B8000-) are left out until the bench names their writers (the stream's ring is in one).
+GF_LOGIC = ((0x06004000, 0x06004300), (0x06044000, 0x06064000), (0x06064000, 0x060B8000))
+GF_NOISE = ((0x0604AEA8, 0x0604AEB8), (0x060498E8, 0x060498EC), (0x06058580, 0x060585A8), (0x0604ABB0, 0x0604ABC0))
+# DoDonPachi: 01AAAAAA.BIN's game variables in its data (0x06015000-0x06019000) and its bss. DDP_NOISE is each
+# console's own timing: GFS's work area (GFS_Init's r5 at 0x0601F5F6, 24 files).
+DDP_LOGIC = ((0x06015000, 0x06019000), (0x060AAC10, 0x060C3D8C))
+DDP_NOISE = ((0x060B9670, 0x060BB000),)
+LOGIC = {"dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
+         "rsg": (RSG_LOGIC, RSG_NOISE), "bats": (BATS_LOGIC, BATS_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
+         "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE)}
+HELD_FIX = {"rsg": rsg_lives}
 PAD_BITS = {"right": 0x8000, "left": 0x4000, "down": 0x2000, "up": 0x1000, "start": 0x0800, "a": 0x0400,
             "c": 0x0200, "b": 0x0100, "r": 0x0080, "x": 0x0040, "y": 0x0020, "z": 0x0010, "l": 0x0008}
 
@@ -206,6 +457,8 @@ class Harness:
         self.dump_at = set()            # runs whose whole work RAM is written beside the screenshots
         self.logic = None               # [logic_hash() at each held step], with --logic
         self.hold_at, self.held = set(), {}
+        self.late_save = None           # a save the plain boot's BIOS first-read call would clear: kept until hook_boot
+        self.mortal = False             # HELD_FIX's lives hold off: game over and continue
 
     def u32(self, a):
         return int.from_bytes(self.s.peek(a, 4), "big")
@@ -222,6 +475,7 @@ class Harness:
         self.s.poke(mb, (0x1234567).to_bytes(4, "big") + sb.ls_start_seed(self.seats, 2).to_bytes(4, "big"))
         if save:
             self.s.poke(SAVE_ADDR, save)
+            self.late_save = save if self.g.get("late_save") else None
         self.s.poke(MB, bytes(0x152))
         if self.game == "wh":
             self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
@@ -312,6 +566,9 @@ class Harness:
         run = self.state()["run"]
         if self.logic is not None:
             self.logic.append(self.logic_hash())
+            self.logic_at.append(run)
+            if self.game in HELD_FIX and not self.mortal:
+                HELD_FIX[self.game](self)
             if self.snap is True:
                 if run in self.dump_at:
                     (self.s.out / ("ram%06d.bin" % run)).write_bytes(C_ram(self.s))
@@ -341,6 +598,11 @@ class Harness:
     def field(self, pads=None, save=None):
         if not self.seeded:
             self.seed(save)
+        elif self.late_save:            # hook_boot takes the mailbox's seed: the switchboard's save is in place by then
+            if self.u32(self.g["mailbox"]):
+                self.s.poke(SAVE_ADDR, self.late_save)
+            else:
+                self.late_save = None
         self.hold_once()
         if self.snap:
             self.snapshot()
@@ -367,6 +629,8 @@ def main():
     ap.add_argument("--window", type=int)
     ap.add_argument("--rare", action="store_true")
     ap.add_argument("--save", help="a shared save image (SAV1 header + BupDir + data) for the hook's save address")
+    ap.add_argument("--bup", help="this console's internal backup RAM (32 KB) at power on; OUT/bup-after.bin at the end")
+    ap.add_argument("--offline", type=int, help="no session: the disc boots as with no modem, for this many fields")
     ap.add_argument("--peek", action="append", default=[], help="ADDR:N, printed at the end")
     ap.add_argument("--shots", type=int, default=0, help="a screenshot every N runs")
     ap.add_argument("--snap", help="write every run's work RAM hashes here (HARNESS hooks that hold, e.g. dh)")
@@ -376,6 +640,8 @@ def main():
     ap.add_argument("--idle", action="store_true", help="no seat presses anything (not even a game's script)")
     ap.add_argument("--boot-every", type=int, default=120, help="fields between boot presses (each console's own boot)")
     ap.add_argument("--seed", type=int, default=1, help="the jitter's random seed")
+    ap.add_argument("--stuck", type=int, default=3600, help="stop (stuck.png, stuck.bin) after this many fields with no "
+                    "step; 0: never")
     ap.add_argument("--cache", default="full", help="Beetle's CPU cache emulation (full, data_only, fast): CPU timing")
     ap.add_argument("--reset-at", type=int, help="at this run the helper sends LS_RESET: the console must boot again")
     ap.add_argument("--seats", type=int, default=2, help="the session's seats (Death Tank: 2-7)")
@@ -384,6 +650,9 @@ def main():
     ap.add_argument("--local-abcs-at", type=int, help="seat 1 (this console) holds START A B C for 30 runs from this run")
     ap.add_argument("--trap", action="store_true", help="with --abcs-at: SYS_EXECDMP becomes a stub that stores PR at "
                     "0x06002A10 and spins (which call sends the console to the BIOS)")
+    ap.add_argument("--rsg-arcade", action="store_true", help="Radiant Silvergun's script plays ARCADE mode")
+    ap.add_argument("--rsg-stage", type=int, help="... or Saturn mode from Stage Select after this many RIGHTs")
+    ap.add_argument("--mortal", action="store_true", help="no HELD_FIX (Radiant Silvergun's lives hold): a game over")
     ap.add_argument("--hold-at", type=int, action="append", default=[], help="hash the game's state held at this run "
                     "only (HARNESS hooks that hold), in the summary's held")
     a = ap.parse_args()
@@ -392,17 +661,32 @@ def main():
         bot = h.bot
         h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
     if a.scripted:
-        h.local = lambda r: dh_pad(SCRIPTS[a.game][0](r))
+        local, bot = {**SCRIPTS, **SCRIPTED_ONLY}[a.game]
+        h.local = lambda r: dh_pad(local(r))
+        if a.game in SCRIPTED_ONLY:
+            h.bot = bot
     if a.idle:
         h.bot = lambda f, seat=1: 0
     h.dump_at = set(a.dump_at)
     if a.snap:
         h.snap = open(a.snap, "wb")
     h.hold_at = set(a.hold_at)
+    h.mortal = a.mortal
+    global RSG_MENU
+    RSG_MENU = RSG_ARC_MENU if a.rsg_arcade else rsg_stage_menu(a.rsg_stage) if a.rsg_stage else None
     if a.logic:
-        h.logic = []
+        h.logic, h.logic_at = [], []
         h.snap = h.snap or True
     save = Path(a.save).read_bytes() if a.save else None
+    if a.bup:
+        h.s.set_bup(Path(a.bup).read_bytes())
+    if a.offline:
+        for k in range(a.offline):
+            h.s.run(1, {0: ["start"]} if k % 240 < 4 else None)
+        (Path(a.out) / "bup-after.bin").write_bytes(h.s.bup())
+        print(json.dumps(dict(("peek_" + p.split(":")[0].lower(), h.s.peek(int(p.split(":")[0], 16),
+                                                                         int(p.split(":")[1])).hex()) for p in a.peek)))
+        return
     k = 0
     while not h.armed:                          # each console's own boot: GH's save prompt (A) and movie (Start)
         boot = h.g["boot"]
@@ -440,6 +724,13 @@ def main():
             h.s.shot("run%06d.png" % st["run"])
         if h.fields - armed_at > a.runs * 8:
             break
+        if st["run"] != getattr(h, "step_run", None):
+            h.step_run, h.step_at = st["run"], h.fields
+        elif a.stuck and h.fields - h.step_at > a.stuck:      # the game stopped stepping (a hang or a wait loop)
+            print("stuck: no step for %d fields from run %d" % (a.stuck, st["run"]), flush=True)
+            h.s.shot("stuck.png")
+            (h.s.out / "stuck.bin").write_bytes(C_ram(h.s))
+            break
         if watch is not None and st["run"] > watch:              # the held pad stopped the steps: say so, stop
             if st["run"] != getattr(h, "last_seen", None):
                 h.last_seen, h.seen_at = st["run"], h.fields
@@ -466,6 +757,7 @@ def main():
         return
     st = h.state()
     h.s.shot("end.png")
+    (Path(a.out) / "bup-after.bin").write_bytes(h.s.bup())
     runs = [r for r in sorted(h.rebuilt) if r in h.taken and r < st["run"] - 2]
     bad = [r for r in runs if h.rebuilt[r] != h.taken[r]]
     f = h.feed
@@ -475,13 +767,61 @@ def main():
                changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
                leaving=getattr(f, "leaving", None), ring_max=h.ring_max)
     if h.logic is not None:
-        out.update(logic=h.logic, logic_runs=len(h.logic))
+        out.update(logic=h.logic, logic_at=h.logic_at, logic_runs=len(h.logic))
     if h.held:
         out.update(held=dict((str(k), v) for k, v in sorted(h.held.items())))
     for p in a.peek:
         ad, n = p.split(":")
         out["peek_" + ad.lower()] = h.s.peek(int(ad, 16), int(n)).hex()
     print(json.dumps(out), flush=True)
+
+
+def sav1(save, own=False):
+    """The session's save as the switchboard leaves it (xos_launch.c): SAV1, data length, own, then the BupDir and data
+    (save: b"" for a host with none)."""
+    return b"SAV1" + struct.pack(">HH", max(len(save) - 36, 0), int(own)) + save
+
+
+def bup_image(files):
+    """A formatted 32 KB internal backup RAM holding files [(BupDir + data)], laid out as the BIOS keeps them
+    (bupraw.c): a first block with the BupDir and a block list, the data running on through the listed blocks."""
+    img = bytearray(b"BackUpRam Format" * 4 + bytes(32768 - 64))
+    nxt = 2
+    for f in files:
+        d, data = f[:36], f[36:]
+        n = 1
+        while 30 + 60 * (n - 1) < 2 * (n - 1) + 2 + len(data):
+            n += 1
+        blocks = list(range(nxt, nxt + n))
+        nxt += n
+        stream = b"".join(struct.pack(">H", b) for b in blocks[1:]) + b"\0\0" + data
+        a = blocks[0] * 64
+        img[a:a + 34] = b"\x80\0\0\0" + d[:11] + d[23:24] + d[12:22] + d[24:32]
+        img[a + 34:a + 64] = stream[:30].ljust(30, b"\0")
+        for k, b in enumerate(blocks[1:]):
+            img[b * 64 + 4:b * 64 + 64] = stream[30 + 60 * k:90 + 60 * k].ljust(60, b"\0")
+    return bytes(img)
+
+
+def bup_file(img, name):
+    """The data of file name in a 32 KB internal backup RAM image (bup_image's layout, which the BIOS writes), or None."""
+    for b in range(2, 512):
+        a = b * 64
+        if not img[a] & 0x80 or img[a + 4:a + 15].rstrip(b"\0") != name:
+            continue
+        size = struct.unpack(">I", img[a + 30:a + 34])[0]
+        stream, blocks, used, i = bytearray(img[a + 34:a + 64]), [], 0, 0
+        while True:
+            while len(stream) < i + (size if blocks and not blocks[-1] else 2):
+                if used >= len(blocks) or not 2 <= blocks[used] < 512:
+                    return None
+                stream += img[blocks[used] * 64 + 4:blocks[used] * 64 + 64]
+                used += 1
+            if blocks and not blocks[-1]:
+                return bytes(stream[i:i + size])
+            blocks.append(stream[i] << 8 | stream[i + 1])
+            i += 2
+    return None
 
 
 def plain_disc(game, cue, out):
@@ -495,13 +835,13 @@ def plain_disc(game, cue, out):
     return str(Path(out) / "LSH.cue")
 
 
-def run(game, cue, *extra):
-    """One harness process (its own Beetle): the summary dict."""
+def run(game, cue, *extra, out=None):
+    """One harness process (its own Beetle): the summary dict (OUT: its screenshots and bup-after.bin)."""
     import subprocess
     import tempfile
     sys.path.insert(0, str(HERE))
     from kit import kit
-    out = tempfile.mkdtemp(prefix="lsh-%s-" % game)
+    out = out or tempfile.mkdtemp(prefix="lsh-%s-" % game)
     r = subprocess.run([str(kit() / ".venv" / "bin" / "python"), str(HERE / "lsharness.py"), game, cue, out] +
                        [str(x) for x in extra], capture_output=True, text=True, timeout=3600)
     last = [l for l in r.stdout.splitlines() if l.startswith("{")]
