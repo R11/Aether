@@ -2,22 +2,19 @@
 fires on its own mistake."""
 from pathlib import Path
 
-from omsat import tieout
+from omsat import aetherfeed, tieout
 
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 CREDITS = (ROOT / "CREDITS.md").read_text(encoding="utf-8")
 IMAGES = {p.name for p in (ROOT / "docs" / "images").iterdir() if p.is_file()}
-FEED = [
-    {"disc": "SBBOMB", "title": "SATURN BOMBERMAN", "match_id": "20EB4DDD", "seats": 10, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-    {"disc": "SBDHL", "title": "DIE HARD ARCADE", "match_id": "FE60B651", "seats": 2, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-    {"disc": "SBWH4", "title": "WINTER HEAT", "match_id": "5AD43FB7", "seats": 4, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-    {"disc": "SBGH", "title": "GUARDIAN HEROES", "match_id": "E7558C56", "seats": 6, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
-]
+# the pinned feed's offered games (online/switchboard/aether/games.json at the vendored pin)
+FEED = aetherfeed.offered(aetherfeed.load(ROOT / "online" / "switchboard" / "aether" / "games.json"))
+NOTES = " ".join(g["title"].split(" ")[0].title() for g in FEED)
 HELPER = tieout._helper()
 
 
-def run(readme=README, feed=FEED, notes="Saturn Bomberman, Die Hard Arcade, Winter Heat and Guardian Heroes", seats=None, images=IMAGES,
+def run(readme=README, feed=FEED, notes=NOTES, seats=None, images=IMAGES,
         cm="Make Aether Online discs Set up Aether Online Add games Gather from my folders View recent log Update helper Send feedback Save changes",
         menu="Go online at start", final=False):
     return tieout.check(readme, CREDITS, notes, feed, seats or HELPER.game_seats, HELPER.K_LOCKSTEP, "0.3", images, cm, menu, final)
@@ -38,8 +35,8 @@ def test_each_check_fires():
     assert any("not there" in p for p in run(images=IMAGES - {"online-room.webp"}))
     assert any("Go online at start" in p for p in run(readme=README + "\nGo online at start\n", menu=""))
     assert any("Update helper" in p for p in run(readme=README + "\nUpdate helper\n", cm="Make Aether Online discs"))
-    assert any("placeholders" in p for p in run(notes="Saturn Die Winter Guardian {{COMMIT}}", final=True))
-    assert run(notes="Saturn Die Winter Guardian {{COMMIT}}") == []                   # a draft keeps them
+    assert any("placeholders" in p for p in run(notes=NOTES + " {{COMMIT}}", final=True))
+    assert run(notes=NOTES + " {{COMMIT}}") == []                   # a draft keeps them
 
 
 def test_the_helpers_seats_match_the_feeds_three_games():

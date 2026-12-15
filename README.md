@@ -135,6 +135,13 @@ Switch any time: press A on yourself and pick **Watch**, **Join the wait line** 
 | Winter Heat 4P | 2 to 4 | Not yet |
 | Die Hard Arcade 2P | 2 | Not yet |
 | Guardian Heroes | 2 to 6 (1 on each Saturn) | Not yet |
+| Keriotosse | 2 to 4 | Not yet |
+| Fire Pro Wrestling S | 2 to 6 (1 on each Saturn) | Not yet |
+| WarCraft II | 2 | Not yet |
+| Three Dirty Dwarves | 2 to 3 | Not yet |
+| Radiant Silvergun | 2 | Not yet |
+| Death Tank Zwei | 2 to 7 (1 on each Saturn) | Not yet |
+| Fighters Megamix | 2 | Not yet |
 
 Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release). The online games are R11's [switchboard](https://github.com/R11/switchboard) discs. The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
 
