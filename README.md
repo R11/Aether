@@ -10,7 +10,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 - [Features](#features)
 - [Getting started](#getting-started): [Putting games on the card](#putting-games-on-the-card), [Supported disc images](#supported-disc-images)
-- [Aether Online (experimental)](#aether-online-experimental): [Online games](#online-games), [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Play, watch or wait your turn](#play-watch-or-wait-your-turn), [Making online discs](#making-online-discs), [Glossary](#glossary)
+- [Aether Online (experimental)](#aether-online-experimental): [Online games](#online-games), [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Play, watch or wait your turn](#play-watch-or-wait-your-turn), [Making online discs](#making-online-discs), [Playing without a Satiator (Aether Online Lite)](#playing-without-a-satiator-aether-online-lite), [Glossary](#glossary)
 - [Controls](#controls)
 - [Command line](#command-line)
 - [FAQ](#faq): [Getting started](#getting-started-1), [Card Manager](#card-manager), [On the console](#on-the-console), [Aether Online](#aether-online), [Troubleshooting](#troubleshooting)
@@ -190,6 +190,23 @@ Open your SD card in the Card Manager, click **Make Aether Online discs...**, pi
 When a game's patch is updated, the Card Manager shows **Update available**; **Update** remakes the disc from your image.
 
 <img src="docs/images/cm-make-discs.webp" width="640" alt="Make Aether Online discs">
+
+### Playing without a Satiator (Aether Online Lite)
+
+A burned CD-R on a modded Saturn, a Rhea or Phoebe, a MODE, a Fenrir, or a Satiator on another menu (Rings, the Satiator Menu or Satiator Menu Kai) can join Aether Online rooms too, in the same rooms as Aether players. The patched game disc is its own online client: it dials in, asks your name, then shows that game's rooms (create, join, watch, ready). Only games whose online disc is marked for Lite can do it; today that's **Saturn Bomberman**, and more can appear without a new Aether release.
+
+To make the disc, open the Card Manager (no SD card needed) and click **File > Aether Online Lite: make a disc for another drive or burning...**. It's its own window, separate from **Make Aether Online discs**. Pick the game, choose your own disc image (Redump, or TOSEC of the same release) and click **Make disc**. The disc is patched and checked first, then the Card Manager asks where to save it, every time: any folder, a USB stick or a network share (`\\server\share\folder`). If the folder already has the disc, you can replace it or choose another folder. Every copied file is checked, and nothing half-written is left if the copy stops. You get a folder named like `Saturn Bomberman (Aether)` with a .cue and its .bin files; tick **One .bin file** for drives that need a single file, such as some Fenrir setups. Burn the .cue to a CD-R, or copy the folder to your drive's SD card.
+
+When a game's patch is updated, **Check for updates in a folder...** in the same window looks through the folder with your Lite discs and shows **Update available**; **Update** remakes the disc from your image and replaces the old one only once the new one is checked.
+
+Without the Card Manager's window, the `vmcm` command beside it does the same (`--out` is required; `lite-updates` without `--apply` only lists):
+
+```
+vmcm make-online "Saturn Bomberman (USA) (1S).cue" --out D:\Burn [--single-bin]
+vmcm lite-updates D:\Burn [--apply --image "Saturn Bomberman (USA) (1S).cue"]
+```
+
+You still need a NetLink and the helper on your DreamPi or PC tunnel (see [What you need](#what-you-need)). When a game ends (A+B+C+Start, or the host ending it), the disc reboots back into the room. It's one game per boot: to play another game, leave the room, change discs and connect again.
 
 ### Glossary
 
@@ -508,9 +525,33 @@ None yet for this release's discs; see the [Online games](#online-games) table. 
 
 From R11's [switchboard](https://github.com/R11/switchboard). The Card Manager downloads each game's patch when you make its disc.
 
+**40. What's the difference between Aether Online and Aether Online Lite?**
+
+Aether Online runs from the Aether menu on a Satiator: one lobby for all your online games, the console switches discs for you, and A+B+C+Start brings you back to the Aether room. Aether Online Lite is the patched game disc on its own, on any drive: a burned CD-R on a modded Saturn, a Rhea or Phoebe, a MODE, a Fenrir, or a Satiator on another menu such as Rings or Satiator Menu Kai. The disc dials in and shows that game's rooms; A+B+C+Start reboots the disc back into the room. It's one game per boot: swap discs to change game. Both play in the same rooms together.
+
+**41. Which games work with Aether Online Lite?**
+
+The ones the games list marks for Lite; today that's Saturn Bomberman. The list comes from R11's switchboard, so more games can appear without a new Aether release.
+
+**42. Do I still need a NetLink and a DreamPi for Lite?**
+
+Yes: a NetLink in the Saturn and the helper on a DreamPi, or on a PC running the NetLink tunnel.
+
+**43. How do I make a Lite disc and keep it updated?**
+
+In the Card Manager, **File > Aether Online Lite: make a disc for another drive or burning...**, or `vmcm make-online` on the command line. It always asks where to save the disc. To update, **Check for updates in a folder...** in the same window (or `vmcm lite-updates`) remakes your discs from your image. See [Playing without a Satiator](#playing-without-a-satiator-aether-online-lite).
+
+**44. How do I set my name in Aether Online Lite?**
+
+In the Lite lobby, choose **Change your name**. Up and Down change the letter, Left and Right move, and A is done. The name is kept by the helper on your DreamPi or PC, not on the disc, so it stays across reboots and disc swaps, and it's the same name Aether uses on that DreamPi.
+
+**45. Can I burn a Lite disc?**
+
+Yes. Burn its .cue to a CD-R; a burned disc only boots on a modded or chipped Saturn.
+
 ### Troubleshooting
 
-**40. A game froze or won't come back: what do I send?**
+**46. A game froze or won't come back: what do I send?**
 
 Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues), or use **Help > Send feedback...**. Please include:
 
@@ -518,11 +559,11 @@ Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues),
 - **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses R11's helper). On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
 - The game, what you were doing, and the time.
 
-**41. A game won't boot.**
+**47. A game won't boot.**
 
 In Launch Options, set Loader to JHL or CWX. If it still won't boot, turn its cheats off, then In Game Reset. If that doesn't help either, report it with **Help > Send feedback...**.
 
-**42. Are there known issues?**
+**48. Are there known issues?**
 
 In Game Reset can't return from a few games, such as the Grandia translation. With In Game Reset off, CWX games reset instead of opening the CD player. Aether Online is experimental: Winter Heat can freeze at the start of an event. See [Known issues](#known-issues).
 

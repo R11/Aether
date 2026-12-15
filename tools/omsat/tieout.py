@@ -19,7 +19,8 @@ from . import aetherfeed
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA"}   # the games 0.3's docs are written for (the user, 2026-12-14)
 BANNED = ("VibeMenu", "Joe")
-CM_LABELS = ("Make Aether Online discs", "Set up Aether Online", "Add games", "Gather from my folders", "View recent log",
+CM_LABELS = ("Make Aether Online discs", "Aether Online Lite: make a disc for another drive or burning", "Check for updates in a folder",
+             "One .bin file", "Set up Aether Online", "Add games", "Gather from my folders", "View recent log",
              "Update helper", "Send feedback", "Save changes")
 MENU_SETTINGS = ("Go online at start",)
 

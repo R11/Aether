@@ -15,7 +15,7 @@ HELPER = tieout._helper()
 
 
 def run(readme=README, feed=FEED, notes=NOTES, seats=None, images=IMAGES,
-        cm="Make Aether Online discs Set up Aether Online Add games Gather from my folders View recent log Update helper Send feedback Save changes",
+        cm="Make Aether Online discs Aether Online Lite: make a disc for another drive or burning Check for updates in a folder One .bin file Set up Aether Online Add games Gather from my folders View recent log Update helper Send feedback Save changes",
         menu="Go online at start", final=False):
     return tieout.check(readme, CREDITS, notes, feed, seats or HELPER.game_seats, HELPER.K_LOCKSTEP, "0.3", images, cm, menu, final)
 
