@@ -140,7 +140,7 @@ Wants=network-online.target
 [Service]
 User=$U
 WorkingDirectory=$DEST
-ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room -1 --web-port 7926 --web-host auto
+ExecStart=$PY -u $DEST/aether_service.py run -- --host 127.0.0.1 --port $PORT --udp-port $PORT --room -1 --web-port 7926 --web-host auto --keep-line 60
 Restart=on-failure
 RestartSec=5
 

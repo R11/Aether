@@ -178,7 +178,7 @@ public static class OwnTunnel
     /// answers on port 20011 (up to 20 s); only then does the tunnel start.</summary>
     public static ChildSpec HelperSpec(string python, string helperDir, Func<int, bool>? listening = null) =>
         new("helper", python, ["-u", Path.Combine(helperDir, "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011",
-                               "--udp-port", "20011", "--room", "-1", "--web-port", "7926", "--web-host", "auto"], helperDir)
+                               "--udp-port", "20011", "--room", "-1", "--web-port", "7926", "--web-host", "auto", "--keep-line", "60"], helperDir)
         {
             Ready = async ct =>
             {

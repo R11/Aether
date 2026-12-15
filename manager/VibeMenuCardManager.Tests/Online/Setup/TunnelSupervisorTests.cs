@@ -126,7 +126,7 @@ public class TunnelSupervisorTests : IDisposable
     {
         var h = OwnTunnel.HelperSpec(@"C:\py\python.exe", @"C:\h");
         Assert.Equal(["-u", Path.Combine(@"C:\h", "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011",
-                      "--room", "-1", "--web-port", "7926", "--web-host", "auto"], h.Args);
+                      "--room", "-1", "--web-port", "7926", "--web-host", "auto", "--keep-line", "60"], h.Args);
         Assert.Equal(@"C:\h", h.WorkDir);
         Assert.NotNull(h.Ready);                                            // the tunnel waits for it to answer
         Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\r", "COM3").Select(x => x.Name));

@@ -586,6 +586,23 @@ class CompanionPage(unittest.TestCase):
         a = sb.build_parser().parse_args(svc.HELPER_ARGS)
         self.assertEqual((a.web_port, a.web_host, a.room, a.port), (7926, "auto", "-1", 20011))
 
+    def test_every_default_install_keeps_the_line_60_s(self):
+        """The call is held across a launch and a return (no redial): --keep-line 60 in every default command line."""
+        self.assertEqual(sb.build_parser().parse_args(svc.HELPER_ARGS).keep_line, 60)
+        for path in (os.path.join(HERE, "install.sh"), os.path.join(HERE, "install.ps1"), os.path.join(DREAMPI, "install.sh")):
+            with open(path, encoding="utf-8") as f:
+                self.assertIn("--web-host auto --keep-line 60", f.read(), path)
+
+    def test_an_explicit_keep_line_after_the_double_dash_is_kept(self):
+        got = []
+        old = svc.run
+        svc.run = lambda folder, args, manifest, source=None: got.append(args) or 0
+        try:
+            svc.main(["run", "--dir", HERE, "--", "--room", "-1", "--keep-line", "30"])
+        finally:
+            svc.run = old
+        self.assertEqual(got, [["--room", "-1", "--keep-line", "30"]])
+
     def test_never_a_public_or_any_address(self):
         for ip in ("0.0.0.0", "8.8.8.8", "100.64.1.2", "203.0.113.5", "::"):
             self.assertFalse(sb.web_host_ok(ip), ip)
@@ -722,7 +739,7 @@ class Installers(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(dest, n)), n)
         unit = self.unit("aether-sbhelper.service")
         self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 "
-                      "--web-port 7926 --web-host auto", unit)
+                      "--web-port 7926 --web-host auto --keep-line 60", unit)
         self.assertIn("User=pi", unit)
         status = posix(os.path.join(dest, "routes_status.json"))
         self.assertIn("ensure-routes %s --backup --status %s\n" % (posix(ini), status), self.unit("aether-routes.service"))

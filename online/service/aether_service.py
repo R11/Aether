@@ -98,7 +98,8 @@ HEALTH_S = 30
 BACKOFF_S = 5
 TICK_S = 2
 HELPER_ARGS = ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1",
-               "--web-port", "7926", "--web-host", "auto"]   # the companion page: a home-network address only
+               "--web-port", "7926", "--web-host", "auto",   # the companion page: a home-network address only
+               "--keep-line", "60"]                          # the call held across a launch and a return (no redial)
 CODE, PORT = "7926", 20011              # one household helper shared with Rudger's switchboard (Issue 5): his number, port
 OLD_CODE = "199469"                     # Aether's number before; discs made then still dial it (repointed, kept)
 NAME = "Aether Online"
