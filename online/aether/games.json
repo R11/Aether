@@ -171,13 +171,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b726a5c330b43fc3d1ff9071604dddcb",
+    "track01_md5": "3d3961394e70c5186b70a38def3e67a7",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "5c2e2018898e4f4711629b4c1020f6e7b4441c4b797eecebfe4c1d3b1b698406"
+    "bps_sha256": "66013c1617ce3d49e9fe081a06696a943ad54126118e918497bd603d9602cdb6"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.14",
+   "changes": "The lobby and connect screens are Aether's; the game's cover shows on Lite discs the Card Manager makes."
   },
   {
    "disc": "SBCHO",
@@ -308,13 +308,13 @@
     ]
    },
    "target": {
-    "track01_md5": "15cec981fb409edffb06721ca4ff4e1f",
+    "track01_md5": "be8055e6dc4e0ffe6c3e661a023008cc",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "a503f7ef0136d6cd28d091f0caeb8da22608acc32f8d246444ec8d074d93ebf1"
+    "bps_sha256": "d3c04d34d5f51422cdfc7e4622fe1523087ea42e42bf1c3dfbc297a405bf844d"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.5",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBCOTTON",
@@ -345,13 +345,13 @@
     ]
    },
    "target": {
-    "track01_md5": "cb05de659d499578395fc28673645a87",
+    "track01_md5": "03e8c7c1ce9a5c1524868c1e3216f5cb",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "210fa5659f4e7a65ff0cd6313d7b33cdf53411cd062d3e6b0ce26b93fcc821b0"
+    "bps_sha256": "f16721006024ea856f3b4f86f2d89314ab00101f94f13f732b158007c0e0aa2f"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.5",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBDAY",
@@ -629,13 +629,13 @@
     ]
    },
    "target": {
-    "track01_md5": "f96922d63eac50e4b99564d3282a015c",
+    "track01_md5": "0c431b136f8da441fa157c31cf2a9432",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "62b141f3ad3ae48c573c77f0f311a8d2d07a8f87f5e5b82d0543e79b62873261"
+    "bps_sha256": "5377574e7e7ce9c019e97cfac339df21ed424c30875f2a0c4b57ea6d22b8f2ba"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.6",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBDEC",
@@ -953,13 +953,13 @@
     ]
    },
    "target": {
-    "track01_md5": "584a08de7976cfff99c393e6d6f96cc0",
+    "track01_md5": "3cdf065d26b745e4eca07f194f10f44d",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "6c70479f6dc92afc7b180cb7aaf9376167ca2d74d3b953e3c0216eea4764b675"
+    "bps_sha256": "28994e7eb0fe7edab2a290bed6e650eb7e069c99fb63ac5804b57e5b7a051b21"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.9",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBFPS",
@@ -991,13 +991,13 @@
     ]
    },
    "target": {
-    "track01_md5": "72fcee7db5e53eb94e274a298e0c264b",
+    "track01_md5": "ae7e088f744292721e2e61b8c3757aa6",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "c3a2066cbd92ee2a5b4deae9cba18b66855b1495939e55f135505198b87b037d"
+    "bps_sha256": "82396909277dda913cecfd9be75d15307b5e95efe457e731f274f1013cc94a7f"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.6",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBFV",
@@ -1103,13 +1103,13 @@
     ]
    },
    "target": {
-    "track01_md5": "30883d1ffba7310a4de45b59cefd69f9",
+    "track01_md5": "efa73d5d4d06eda55432b0f0a45db7fc",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "9f98e2bfbc9fa20b150c0a577d0fb1839167b61abe646edc0091a0bcdc958c14"
+    "bps_sha256": "a51ec80175496a82b8eb35dce40c3667bdad5837074c3c151e8782ba678185c1"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.7",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBGAREG",
@@ -1295,13 +1295,13 @@
     ]
    },
    "target": {
-    "track01_md5": "cd42c8adc217cd413a83df4450c13a58",
+    "track01_md5": "c193eac6ed29c7d1e61821e4762dc268",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "5588a7f889b1a55123215918c6a90b90170c45725539c7ff9a28a34e9f7ad9b0"
+    "bps_sha256": "f09a68f6af20127857a3be0433ae0a2d7ea60d563ea9ffc8e23a91f73da20867"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.6",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBGFORCE",
@@ -1332,13 +1332,13 @@
     ]
    },
    "target": {
-    "track01_md5": "a512177ceb83017f5ce58ea78945bd51",
+    "track01_md5": "4636b613a042b90262367f64c6b7e1e2",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "0aa5e99f570539a6bef09218dc7fdfd1e174f3911c8dedaa5f3d88f2f8fa5ea3"
+    "bps_sha256": "662c773b5d3453f5f88788a6273a27325df3d97c432ee92dfda2cf60fb5ab9d9"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.6",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBGH",
@@ -1480,13 +1480,13 @@
     ]
    },
    "target": {
-    "track01_md5": "d76bc34ff9ce6c60d73053dc35395176",
+    "track01_md5": "ce5e207b68d93500a4faeee6c6aa26f9",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "71f29ce4946c2bba9bfce082a2f9df9bfbadc5409a8b1fc0edb908c71acbfb5c"
+    "bps_sha256": "7db2f5d2b4b12f0a8b5d6186c3ced4daa9a3e33f40304f72b6030c907c8ef415"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.9",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBKER4",
@@ -1888,13 +1888,13 @@
     ]
    },
    "target": {
-    "track01_md5": "f5c643f2c80f30640c05c26cb75f1538",
+    "track01_md5": "2384d87690489ef210bfbfa23d67782c",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "70fe524f3bf443a537c5335909f10ff42eadfe96c46176e6f336b3a37405581a"
+    "bps_sha256": "38b4130faf7bddbf07ade7d71c053d25fa30b8eea5c73014b6aca4680d0c3a3f"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBMEGA",
@@ -2126,13 +2126,13 @@
     ]
    },
    "target": {
-    "track01_md5": "975e9d4d9a4ef1e94b3ce9dc09e7c301",
+    "track01_md5": "e57b41653dd3047e454ed33f1c49cb1b",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "8d678286c69a739db1b5551a99f607c410eb79cdb66fe4a1222779fe5d05fc8d"
+    "bps_sha256": "b3aa92ac98262bc4a04cb852c5c80225c1c240cf4c0bde56d536509568dea2ff"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBOASIS",
@@ -2163,13 +2163,13 @@
     ]
    },
    "target": {
-    "track01_md5": "bc30eedcaee9d8d70e19c605fade7844",
+    "track01_md5": "f8ad5d05f469a76f495733017a0a3e46",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "44ecb628e9edabe7f6b8120dc9b21df6d38fecbf6b1ccc14e79d3b4955f662f0"
+    "bps_sha256": "7596fc8731cd2737cded3308c6019c68f3eeee9f07ad331f4a3cc3f8fcadcb8d"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.7",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBPB3",
@@ -2270,13 +2270,13 @@
     ]
    },
    "target": {
-    "track01_md5": "af0acea2161f0b37a28d80832751ecfa",
+    "track01_md5": "a3bf44f48a2785115ed444c879e427ec",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "c8337e7d75efc81bf99a5cf5092e3c03cd92c2dd7f4477bd17338fb3ced07708"
+    "bps_sha256": "3d5f35b4385fbfed54a9e70c009448d8c4d022369dfc952676656fb6d1ff008b"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBPUYO",
@@ -2307,13 +2307,13 @@
     ]
    },
    "target": {
-    "track01_md5": "ed3c93b0329fbef7fa29f5f27ff7a209",
+    "track01_md5": "19c1a9dec6f5ef8dfc5065f96f9114a0",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "66519184278809d95965c3e9526cb8876196b084cd5fe1485230024ca4c6a188"
+    "bps_sha256": "3d89ba8fc178f06c65bba5412133e34c27f825d36513683b9da0b9698c908875"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBRALJ",
@@ -2542,13 +2542,13 @@
     ]
    },
    "target": {
-    "track01_md5": "73a8a5ba7160e1c5ee010a0762b3f73f",
+    "track01_md5": "e660a297780b9c5720908713ad56ca27",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "d9e7943514e37700a1ddf9e3f8bc3118c021e5fc73b4e1af06a39f9a9bdfb99d"
+    "bps_sha256": "dd3b938ac70b257dae5d173dfbda9c46ccb24e762d5b070017615666b3a8e551"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBSFA",
@@ -2819,13 +2819,13 @@
     ]
    },
    "target": {
-    "track01_md5": "64caf0776c2dc3cbcf6bdd17537260bd",
+    "track01_md5": "21d73dd95c17452b5d8e91dc69987c09",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "517885ea99e40bbc7ca37250cc6e2e9ba96cb425db7f98c6bd26270f71bed295"
+    "bps_sha256": "2d20d0338d1f9029490f5aa99096fa0d44713a206fdd24a36d5a7f21b7c7510d"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.5",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBTANK",
@@ -2962,13 +2962,13 @@
     ]
    },
    "target": {
-    "track01_md5": "88aeb0c9813d4c40d4393f7daa445db0",
+    "track01_md5": "a263fdc6ac412e716d8e3c45e34cfcce",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "5dee96c5a9ee841f6928ac2440a6ef57444ed1ab4918938076c7e192a5bed289"
+    "bps_sha256": "e8df4beb3ea99c6003b00e241cfe58fdf8a24f17bd588dfda78fe3d37e6e8eb1"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.9",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBTDD3",
@@ -3034,13 +3034,13 @@
     ]
    },
    "target": {
-    "track01_md5": "638acd2d8eaa75bd75985f15b36ec137",
+    "track01_md5": "e28cd2e24aae2f52123a91089a505548",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "4c1ff8f7895e3a6c04321bdc546a44b5dc13b0636a5770d8c0d3578f54fef471"
+    "bps_sha256": "36019f610a52221476e531fc2af7bc0fa2c9d7d11bd4e7d6b85bf296f2ec192a"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.6",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBTUSK",
@@ -3071,13 +3071,13 @@
     ]
    },
    "target": {
-    "track01_md5": "28fa26dd28f7bfc8464102f6d12cc47d",
+    "track01_md5": "e88ffe7d1860482063d99e448c6601b1",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "1fd4206e5324ab739f5dd74c27b598adbf77167718eb0c1bbc0d98cb00e1439b"
+    "bps_sha256": "e3ca55ed94af44c84a6239506dce9e128fa4c514f2ea939d3ba965d5801bb1f7"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBVF2",
@@ -3268,13 +3268,13 @@
     ]
    },
    "target": {
-    "track01_md5": "7557eb10736da28bde9b46d54dca2699",
+    "track01_md5": "db5dc9341f3111bc03e169040c8d566f",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "7edcb6db1f4900054095088e85a07b83270fb3dc597f850cab747f3b5e80db86"
+    "bps_sha256": "92275e188241d08cfea9d7fef0180cc320cd59298f02012952cae6ae2536ce91"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.6",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBVFR",
@@ -3552,13 +3552,13 @@
     ]
    },
    "target": {
-    "track01_md5": "3184ee646634641a59e9f2009900af94",
+    "track01_md5": "bef43859aed3c6e7d4499616b652417d",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "d6779eec98be751211fa22517ca60a5cc2e454962e91c3efc99480dc3678ef1d"
+    "bps_sha256": "39877ca55c6c441e1b0a6db427d537bbfd86c8b5c6f132c0e37e8c62b0e284e9"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBWC2",
@@ -3569,6 +3569,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
+   "lite": false,
    "aether_compat": 1,
    "source": {
     "release": "WarCraft II - The Dark Saga (USA)",
@@ -3588,14 +3589,13 @@
     ]
    },
    "target": {
-    "track01_md5": "31933b74bb52db973bfff646efc4b254",
+    "track01_md5": "c8b5383400f7d9c4e3c43fab039a69ad",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "1ebffd019612c805c7ca6e81cb9fa5ba40cd4f03a2f09ffa8e0d5c97e9026431"
+    "bps_sha256": "9fe895689a6f6f1737aaec2d2bbbcbf730d4f3d94dcbb98e1c00cd2c72d18eb3"
    },
    "hardware": "untested",
-   "version": "v0.3",
-   "changes": "A lost call with no Aether return stops the console on orange (no repeated reset); shared saves load in bigger pieces.",
-   "lite": false
+   "version": "v0.4",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBWH4",
@@ -3772,13 +3772,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c36967721899f527ff5101ddabec4ffb",
+    "track01_md5": "dda6f5bcd7c5e4eee05e8df418ef316b",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "6e22b0186718028df851d4339ff8d14e2f6cbfce5a61d012aeb06adcad1ba890"
+    "bps_sha256": "755cc70d977021e5a579cd4b73de160a49c40bbb94ac50b7c3e4d91ad5d959c8"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.9",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   },
   {
    "disc": "SBWWS",
@@ -3829,13 +3829,13 @@
     ]
    },
    "target": {
-    "track01_md5": "5b1997f5dc826c6c616b759bd677982f",
+    "track01_md5": "9b2984faf7f1bf93e8a308b367d54a09",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "1b0616b4bd01ddd9a9d7deeb79ba5470ca1e77737ebb64d853b5b324da41f0bd"
+    "bps_sha256": "a0d1237b179f3f27b1282bf64136d33ea0022ea45eb4ea2c389c30c83cc4126b"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
   }
  ]
 }
