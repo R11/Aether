@@ -212,7 +212,9 @@ public static partial class OnlineIndex
     /// it (card swaps' backups, "/AetherOnlineGames/.Saturn Bomberman (USA).bak-20261203": 2026-12-10); onlineman.py's
     /// cues(), the same rule for ONLINE.IDX and ONLINE.MAN.</summary>
     public static IEnumerable<string> Cues(string online) =>
-        Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories)
+        // a folder it cannot read is skipped, not the whole walk (os.walk's default in onlineman.py)
+        Directory.EnumerateFiles(online, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true,
+                                                                       AttributesToSkip = 0 })
                  .Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) &&
                              !Path.GetRelativePath(online, Path.GetDirectoryName(p)!).Split(Path.DirectorySeparatorChar)
                                   .Any(d => d.StartsWith('.') && d != "."));

@@ -51,6 +51,29 @@ public class OnlineLiteUpdatesTests
     }
 
     [Fact]
+    public async Task A_folder_it_cannot_read_is_skipped_and_the_rest_are_still_checked()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var t = new TempCard();
+        string folder = Path.Combine(t.Dir, "ode");
+        var (s, disc, _) = await OldDisc(t, folder);
+        string locked = Path.Combine(folder, "a locked folder");   // sorts before the disc's folder
+        Directory.CreateDirectory(locked);
+        var acl = new System.Security.AccessControl.DirectorySecurity();
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(Environment.UserName,
+            System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny));
+        new DirectoryInfo(locked).SetAccessControl(acl);
+        try
+        {
+            Assert.Equal(disc, Assert.Single(OnlineLiteUpdates.Find(s.List, folder)).Folder);
+        }
+        finally
+        {
+            new DirectoryInfo(locked).SetAccessControl(new System.Security.AccessControl.DirectorySecurity());
+        }
+    }
+
+    [Fact]
     public async Task A_current_disc_shows_no_update()
     {
         using var t = new TempCard();
