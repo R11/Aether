@@ -200,7 +200,8 @@ public sealed class TunnelSupervisor
     async Task TrialFailed(ChildSpec s, int code, int gen)
     {
         Say($"[aether] {s.Name} did not come up on its updated files (exit {code}): asking for the previous files");
-        try { File.WriteAllText(s.FailedMarker!, $"exit {code}\n"); }
+        // written whole, then renamed: the service (and a reader) never sees it empty
+        try { File.WriteAllText(s.FailedMarker! + ".tmp", $"exit {code}\n"); File.Move(s.FailedMarker! + ".tmp", s.FailedMarker!, true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say($"[aether] could not write {s.FailedMarker}: {e.Message}"); }
         var waited = Stopwatch.StartNew();
         while (File.Exists(s.FailedMarker!) && waited.Elapsed < _failWait)
