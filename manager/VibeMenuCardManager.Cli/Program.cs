@@ -9,7 +9,7 @@ using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.Cli;
 
-public static class Program
+public static partial class Program
 {
     public const string Usage =
         "Aether Card Manager " + Core.About.Credits.Version + "\n" +
@@ -25,7 +25,14 @@ public static class Program
         "                                         Aether checkout's build outputs (ROOT default .; --from default ROOT/build/release)\n" +
         "       vmcm rollback-folder <card-root> --backup DIR [--allow-fixed]   undo the Aether rename's folder move: /aether back to\n" +
         "                                         /vibemenu, the menu files and autoboot.iso from before it (DIR: the move's PC backup)\n" +
-        "every verb that writes refuses the system drive and a target it cannot resolve; a fixed (non-removable) disk needs\n" +
+        "       vmcm make-online <image.cue|.iso|.ccd|folder> --out <folder> [--single-bin] [--game <disc|title>] [--dry-run]\n" +
+        "                                         make an Aether Online disc for another drive or for burning (Aether Online\n" +
+        "                                         Lite) from your vanilla Redump/TOSEC image: <folder>/<Title> (Aether)/ with its\n" +
+        "                                         .cue and (Track NN).bin files (--single-bin: one .bin); R11's live games list, the\n" +
+        "                                         kept copy offline; only the games that play from a plain disc; your image is only read\n" +
+        "       vmcm lite-updates <folder> [--apply --image <image|folder>]   list the Aether Online Lite discs in <folder> with their\n" +
+        "                                         updates; --apply remakes each from your vanilla image and replaces it, checked\n" +
+        "every verb that writes to a card refuses the system drive and a target it cannot resolve; a fixed (non-removable) disk needs\n" +
         "--allow-fixed; the card is re-checked before every file. The CLI asks no question: it is for scripts.\n";
 
     public static int Main(string[] args)
@@ -43,6 +50,8 @@ public static class Program
     /// <param name="systemVolumes">tests only: the volumes refused as system volumes (default: the real ones).</param>
     internal static int Run(string[] args, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
     {
+        if (args.Length >= 1 && args[0] == "make-online") return MakeOnlineVerb(args, o, err, null, null);
+        if (args.Length >= 1 && args[0] == "lite-updates") return LiteUpdatesVerb(args, o, err, null, null);
         if (args.Length >= 2 && args[0] == "build") return BuildVerb(args, o, err, systemVolumes);
         if (args.Length >= 1 && args[0] == "assemble-release") return AssembleVerb(args, o, err);
         if (args.Length == 2 && args[0] == "header") return Header(args[1], o, err);

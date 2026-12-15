@@ -54,7 +54,10 @@ public static class OnlineUpdates
         return fi.Length == e.Size && Card.OnlineManifest.Md5Cache.MtimeOf(fi) == e.Mtime ? e.Md5 : null;
     }
 
-    static OnlineUpdate Of(OnlineGame g, string folder) => new(g, folder, $"Update available: {g.Version} - {g.Changes}");
+    /// <summary>"Update available: &lt;version&gt; - &lt;changes&gt;": how an update is worded (the card's and a Lite folder's).</summary>
+    public static string Text(OnlineGame g) => $"Update available: {g.Version} - {g.Changes}";
+
+    static OnlineUpdate Of(OnlineGame g, string folder) => new(g, folder, Text(g));
 
     /// <summary>The list's games with an update for the card at `root`: on the card with another md5 than the feed's. The
     /// md5 is ONLINE.MAN's, else ONLINE.MD5's while its size and time still match; a disc neither knows is not read (the

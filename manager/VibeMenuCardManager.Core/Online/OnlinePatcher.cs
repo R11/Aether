@@ -271,9 +271,10 @@ public static partial class OnlinePatcher
 
     /// <summary>Gets the patch (GetPatchAsync: bundled, kept, else downloaded), checks it and the source, applies it,
     /// and keeps the patched Track 01 in `tempDir` (never beside the user's image): the disc, ready to be written to the
-    /// card (WriteDisc; Save changes stages it). `sources` null: the app's embedded patches, nothing kept.</summary>
+    /// card (WriteDisc; Save changes stages it). `sources` null: the app's embedded patches, nothing kept. `discName`: the
+    /// disc's name instead of the game's (an update of a disc in a PC folder keeps its folder's name).</summary>
     public static async Task<PendingOnlineDisc> PrepareAsync(HttpClient http, OnlineSourceFound found, string tempDir, CancellationToken token = default,
-                                                             PatchSources? sources = null, ISet<string>? taken = null)
+                                                             PatchSources? sources = null, ISet<string>? taken = null, string? discName = null)
     {
         var (game, patch, bps) = await GetPatchAsync(http, found.Game, found.Patch, sources ?? PatchSources.Feed(null), token).ConfigureAwait(false);
         var img = ImageOf(found);
@@ -291,7 +292,7 @@ public static partial class OnlinePatcher
             throw new OnlinePatchException($"the patched Track 01 is not the disc the feed lists for {game.Title}: nothing was written");
 
         // the card's name for the game (OnlineNames: the feed's display_name), unique among the card's folders (`taken`)
-        string cardName = OnlineNames.Unique(OnlineNames.For(game), taken ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        string cardName = OnlineNames.Unique(discName ?? OnlineNames.For(game), taken ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         string track1Name = OnlineNames.TrackFile(cardName, 1);
         // every other track its own file, "<name> (Track NN)": a split one copied, a merged one's cut out; a whole file
         // that is not BINARY (a TOSEC .wav) keeps its own extension, as its cue type says
@@ -313,7 +314,7 @@ public static partial class OnlinePatcher
         await File.WriteAllBytesAsync(temp, target, token).ConfigureAwait(false);
         string label = found.Label;
         return new PendingOnlineDisc(game, Card.OnlineIndex.Folder + "/" + cardName, temp, track1Name, others, img.MadeCue(track1Name, names),
-                                     found.Source, label, target.LongLength + others.Sum(o => o.Track.Length));
+                                     found.Source, label, target.LongLength + others.Sum(o => o.Track.Length), Track1: img.Track1);
     }
 
     /// <summary>Writes a prepared disc into its new folder on the card (never over an existing one); `written` gets each
@@ -590,4 +591,5 @@ public static partial class OnlinePatcher
 /// the patched Track 01 kept at Track1Temp (the app's own folder), the other tracks read from the user's image.</summary>
 public sealed record PendingOnlineDisc(OnlineGame Game, string To, string Track1Temp, string Track1Name,
                                        IReadOnlyList<(ImageTrack Track, string Name)> Others, string Cue, string Source, string Label, long Bytes,
-                                       string? Replaces = null);   /* an update: the card folder of the disc it replaces */
+                                       string? Replaces = null,    /* an update: the card folder of the disc it replaces */
+                                       ImageTrack? Track1 = null); /* the user's Track 01 (its cue lines: a single-.bin cue's first track) */
