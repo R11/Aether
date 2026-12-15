@@ -8,6 +8,10 @@ Reads XBMAP.BIN and the game's GAMEINFO.BIN from the source image, appends the
 payload (record inputs, library, game IP, FLD_KNL) to the switchboard, writes it
 over XBAND.BIN's extent in a new Track 01 with fresh EDC/ECC, and points a new
 cue at the untouched tracks (hard links where possible). Never writes to SRC.
+
+COVER.BIN: a zero-filled cover slot (COVER_SIZE), the last sectors of XBAND.BIN's old extent, named in the root
+(appended, so no file id moves); XBAND.BIN's record still ends at the payload. The Card Manager fills it on a Lite
+disc: AECV, width and height u16 BE, flags u16, 6 zero bytes, then RGB555 pixels; a Lite disc reads it from the CD.
 """
 
 import argparse
@@ -27,6 +31,7 @@ from mkcue import mode1_sector  # noqa: E402
 SECTOR = 2352
 USER = 2048
 PAYLOAD_FMT = ">4sIIHBB32s24s24s96s12sIII"
+COVER_SIZE = 53248          # 26 sectors: a 16-byte header and 160x160 (or 128x200) RGB555, the menu's ART.PAK hero
 
 
 class Track:
@@ -152,6 +157,37 @@ def unread_sectors(t):
             out.setdefault(k, "(past XBAND.BIN)")
             k += 1
     return out
+
+
+def cover_at(blob_len, extent):
+    """COVER.BIN's offset in XBAND.BIN's extent: its last COVER_SIZE bytes; SystemExit when the payload reaches them."""
+    at = extent // USER * USER - COVER_SIZE
+    if -(-blob_len // USER) * USER > at:
+        raise SystemExit("XBAND.BIN's extent (%d bytes) has no room for COVER.BIN after the switchboard (%d bytes)"
+                         % (extent, blob_len))
+    return at
+
+
+def append_record(track, dlba, dsize, name, lba, size, like):
+    """Appends a file record to directory (dlba, dsize)'s last sector, dated as the record like (raw bytes)."""
+    n = name.encode("ascii")
+    rec = bytearray(33 + len(n) + (len(n) + 1) % 2)
+    rec[0] = len(rec)
+    rec[2:10] = struct.pack("<I", lba) + struct.pack(">I", lba)
+    rec[10:18] = struct.pack("<I", size) + struct.pack(">I", size)
+    rec[18:25] = like[18:25]
+    rec[28:32] = b"\x01\x00\x00\x01"
+    rec[32] = len(n)
+    rec[33:33 + len(n)] = n
+    last = dlba + -(-dsize // USER) - 1
+    sec = bytearray(track.user(last))
+    i = 0
+    while i < USER and sec[i]:
+        i += sec[i]
+    if i + len(rec) > USER:
+        raise SystemExit("the directory at %d has no room for %s" % (dlba, name))
+    sec[i:i + len(rec)] = rec
+    track.write_user(last, bytes(sec))
 
 
 def cstr(b):
@@ -415,8 +451,7 @@ def main():
         payload += save_tail(a.save, default)
     image = Path(a.image).read_bytes()
     blob = pad4(image) + payload + pad4(lib) + pad4(ip) + pad4(fld)
-    if len(blob) > xb_size:
-        raise SystemExit("switchboard (%d bytes) larger than XBAND.BIN's extent (%d)" % (len(blob), xb_size))
+    cover = cover_at(len(blob), -(-xb_size // USER) * USER)
 
     # Sanity check of the sector writer against an untouched sector of the original.
     o = xb_lba * SECTOR
@@ -426,11 +461,15 @@ def main():
     padded = blob + b"\x00" * (-len(blob) % USER)
     for k in range(len(padded) // USER):
         t1.write_user(xb_lba + k, padded[k * USER:(k + 1) * USER])
+    for k in range(COVER_SIZE // USER):
+        t1.write_user(xb_lba + cover // USER + k, bytes(USER))
 
     # Directory record: data length (both-endian) = switchboard size.
     sec = bytearray(t1.user(xb_rec_sector))
     sec[xb_rec_off + 10:xb_rec_off + 18] = struct.pack("<I", len(blob)) + struct.pack(">I", len(blob))
     t1.write_user(xb_rec_sector, bytes(sec))
+    append_record(t1, root_lba, root_size, "COVER.BIN;1", xb_lba + cover // USER, COVER_SIZE,
+                  sec[xb_rec_off:xb_rec_off + 33])
 
     zeroed = 0
     if a.zero_unread:
@@ -455,6 +494,8 @@ def main():
     check = Track(out / t1_name)
     got = find(check, xb_dir[2], xb_dir[3], "XBAND.BIN")
     assert got[3] == len(blob) and check.extent(got[2], got[3]) == blob, "verify failed"
+    cv = find(check, root_lba, root_size, "COVER.BIN")
+    assert cv[2:4] == (xb_lba + cover // USER, COVER_SIZE) and not any(check.extent(*cv[2:4])), "verify failed (COVER.BIN)"
     print("game     %s (id %08X), dir %s fid %d, track %d" % (title, game_id, game_dir, dir_fid, track_no))
     print("route    dial %s, wait %s" % (a.dial, a.wait))
     print("match id %08X (first game file %s)" % (match_id, first[1]))
@@ -463,7 +504,7 @@ def main():
     if a.save:
         print("save     %s%s" % (a.save, ", default %d B" % len(default) if default is not None else ""))
     print("files    %s %d B, %s %d B, FLD_KNL.BIN %d B" % (lib_name, len(lib), ip_name, len(ip), len(fld)))
-    print("XBAND.BIN lba %d: %d -> %d bytes" % (xb_lba, xb_size, len(blob)))
+    print("XBAND.BIN lba %d: %d -> %d bytes (COVER.BIN at lba %d)" % (xb_lba, xb_size, len(blob), xb_lba + cover // USER))
     if a.zero_unread:
         print("zeroed   %d sectors nothing reads" % zeroed)
     print("wrote    %s" % (out / (stem + ".cue")))

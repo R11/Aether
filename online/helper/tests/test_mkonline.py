@@ -51,7 +51,7 @@ def xband_track01():
     info[0xC8:0xC8 + 8], info[0xD8:0xD8 + 9] = b"XBIP.BIN", b"XBLIB.BIN"
     sizes = {"XBMAP.BIN": bytes(xbmap), "GAMEINFO.BIN": bytes(info), "XBLIB.BIN": b"L" * 3000,
              "XBIP.BIN": b"I" * 0x200, "FLD_KNL.BIN": b"F" * 77, "0.BIN": b"G" * 2100,
-             "XBAND.BIN": b"#121#\x00".ljust(8 * 2048, b"X")}
+             "XBAND.BIN": b"#121#\x00".ljust(40 * 2048, b"X")}     # room for COVER.BIN
     lba = 24
     for n, b in sizes.items():
         files[n] = (lba, b)

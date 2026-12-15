@@ -37,7 +37,7 @@ def _rec(name, lba, size, is_dir):
 
 
 def make_disc(folder, stem, match_id=None, title="DIE HARD ARCADE", payload=True, xband_dir=True, bad_size=False,
-              track_mode="MODE1/2352", mailbox=None, image=None, save=None, default=None, default_len=None):
+              track_mode="MODE1/2352", mailbox=None, image=None, save=None, default=None, default_len=None, cover=None):
     """A Track 01 + cue shaped like mkdisc.py's output: ISO9660 with XBAND/XBAND.BIN = image + FDP2 payload."""
     os.makedirs(folder, exist_ok=True)
     image = image or b"\x00" * 100 + b"FDP2" + b"\x11" * 300     # the image's own "FDP2" string, as in main.c
@@ -68,6 +68,11 @@ def make_disc(folder, stem, match_id=None, title="DIE HARD ARCADE", payload=True
     sectors[16], sectors[18], sectors[19] = bytes(pvd), root, xdir
     for k in range(0, len(blob), 2048):
         sectors[data_lba + k // 2048] = blob[k:k + 2048]
+    if cover is not None:           # mkdisc.py's COVER.BIN: past XBAND.BIN's record, named in the root
+        at = data_lba + -(-len(blob) // 2048) + 3
+        sectors[18] = root + _rec("COVER.BIN;1", at, 53248, False)
+        for k in range(26):
+            sectors[at + k] = bytes(2048) if cover is True else cover * 2048
     n = max(sectors) + 2
     with open(os.path.join(folder, stem + " SWITCHBOARD (Track 01).bin"), "wb") as f:
         for lba in range(n):
