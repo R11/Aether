@@ -171,13 +171,13 @@
     ]
    },
    "target": {
-    "track01_md5": "01e477dee7c558a461f861089693a3ad",
+    "track01_md5": "6c908f887a23256257108b1e5a48ddad",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "d7017f1f63f2a3db7f13bdce79f1ec6370ee057d444c9c543d9cded42f8514be"
+    "bps_sha256": "9ea68d49768581d3647e76b9d3e194a00e7fe3bd17c7e7e79aaa4706f22b0dda"
    },
    "hardware": "untested",
-   "version": "v0.15",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.16",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBCHO",
@@ -308,13 +308,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b119e953806489b3a6f0e17cea9947fc",
+    "track01_md5": "c9e0b442a32467b14a5b0270dae1e171",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "e5b62ea0ba6f6c879fa3542142f33381e1914ced284a866952f15444801fb0d4"
+    "bps_sha256": "5b542842f1c7f692b95f5c7a86a57be855b1a36154507cbdfcb0d8fc587ee4fc"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.7",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBCOTTON",
@@ -345,13 +345,13 @@
     ]
    },
    "target": {
-    "track01_md5": "220e40471c372a9e1e46c375a5b90f75",
+    "track01_md5": "8fb86e5a390899702be5d664d2003715",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "0549907ad774e5f80369ce112f6e17d962372e5c43188f5c26700cabb845bf4e"
+    "bps_sha256": "02cef40ae9e9866569e5db6fb14e54b9281a27eb461b4700812bcb3e86f5df56"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.7",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBDAY",
@@ -629,13 +629,13 @@
     ]
    },
    "target": {
-    "track01_md5": "0c00819ccc88793d14c957674332108e",
+    "track01_md5": "6035df998c0f5eb64ec07d2dfbd6f534",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "fa4e149ebefd18462d1f49efcf0ab512db4ff3d8ef8761b82f0e1c631750f60d"
+    "bps_sha256": "6efd5f216692ec74bc8cae5d47e31821df150f163afa744a012fcfae58738d36"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBDEC",
@@ -953,13 +953,13 @@
     ]
    },
    "target": {
-    "track01_md5": "f54f8969f951de078b8cae04cc96bd74",
+    "track01_md5": "c0f64ab179c770ca542786eff5a77306",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "5844eda592199b3a210eac8f2a6a026c11d3f4061fe1ff155511f415d68d5c03"
+    "bps_sha256": "158cdb5762a4fd1566ff3e2da8327af0c7b15a2336b13d64ef0cf634cc81e248"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBFPS",
@@ -991,13 +991,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6948105cedfac78c05eb08a82ca022b1",
+    "track01_md5": "391a3c08e4a49b6fd77e79529d034fe0",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "aa70947620c0a78c646f7319bfccb07ef2542595368caa3f1870b794b44bc662"
+    "bps_sha256": "14d5d1d82960552f449692e8f2de99cd7a4d63384e0fd86a73351aa7e75c0c7b"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBFV",
@@ -1103,13 +1103,13 @@
     ]
    },
    "target": {
-    "track01_md5": "8ae50f58760336d40dde0fa42e3e3472",
+    "track01_md5": "6695b3f7ecc6257e9ed6d4dbb4641421",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "632a856ef7a5dc426e501f5b8d246c978cc37dce1ffc2ff1e7ad5498f72592b0"
+    "bps_sha256": "cdcc3a300dd4062fc57c76e961cbd047d073fea250b1277a9b703cf941943e5e"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.9",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBGAREG",
@@ -1295,13 +1295,13 @@
     ]
    },
    "target": {
-    "track01_md5": "5259940c50dcfff1d05529377f5777ee",
+    "track01_md5": "8b3d1f11cbe425b5e77b2117629a2c28",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "0e4a7b6e4e49577d97441ba16146fe4eb8e0ba5967f579bccf572bbc4b21e145"
+    "bps_sha256": "8413cb9ffbf52b418f39d39b71dd9949278aa4cebb0946b7ad16b0d5fa26b472"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBGFORCE",
@@ -1332,13 +1332,13 @@
     ]
    },
    "target": {
-    "track01_md5": "9aff27ed8403ecad1b17bee034d36067",
+    "track01_md5": "4a864eef3d7a066b1382bd03aca0f379",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "f08faffe16a1e4f85d7a7b0eeaefd4d6b635004f17ae5478dcb4819339113735"
+    "bps_sha256": "3009e8c216002ee42687a6d967214b52f891d5e29bac703eff8c235fc55ff1d3"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBGH",
@@ -1480,13 +1480,13 @@
     ]
    },
    "target": {
-    "track01_md5": "284885a1090af8649e304b87b97a0558",
+    "track01_md5": "e63914ffc595e8a5a2f34507b96b6656",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "453d31d0929deb1eab245c2d5a636f28e05c244a8247238666185f596688b04f"
+    "bps_sha256": "ef3c769a87e6100c6c11b5a74da4e03b3144e627d59f31af3cb083396f96a6d5"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBKER4",
@@ -1888,13 +1888,13 @@
     ]
    },
    "target": {
-    "track01_md5": "8e4f8bdd5aa651c3a4a1e7b9f8e94824",
+    "track01_md5": "e74be6efd2de94b6b076580d27327ae1",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "e7f4028f2355efe52523c9de579222f27b3d0bb17a3454625818fb60bb47cb1b"
+    "bps_sha256": "8ff3e316cd95a2a58932efdbad0abd78a3ac082d0ed33f17ba34d3f559074f17"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBMEGA",
@@ -2126,13 +2126,13 @@
     ]
    },
    "target": {
-    "track01_md5": "69be8ffbaa6c84434d1f051fde6d856f",
+    "track01_md5": "1fbecd8def62703c2c4ed6d8f91ee6ae",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "e254b2943eab6c979eb782dca3dc5d60a3edfb1fd5974aff31c2f87735d6439d"
+    "bps_sha256": "127ea95e51a700abeb114247d1eb7b9fcd1bbdf0c02c83281fa3b4462c4c4386"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBOASIS",
@@ -2163,13 +2163,13 @@
     ]
    },
    "target": {
-    "track01_md5": "794b0006bf44ba2d415ce0c10511b4d4",
+    "track01_md5": "24144489fa702eb4cb2457eae0747195",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "dc14b6513ad8356da902de79ccf869b28fcec88244603fb08928054308c163d2"
+    "bps_sha256": "2104337a108a7e4674d91d6fefbda58ea2a83e8f060b76cff563152188603f6d"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.9",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBPB3",
@@ -2270,13 +2270,13 @@
     ]
    },
    "target": {
-    "track01_md5": "f3269cf350aecf8c386287e3a87c062e",
+    "track01_md5": "7c1aad1c5cc70ce4bef8242810e6772f",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "5fcd39d486fdc5a222bae034659c9178c14ee0491749f1c3b89355abe754c425"
+    "bps_sha256": "290fe093b4ce7672aeaad0bcc24be50cf2298dd0bdb160cfa136624e046dc434"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBPUYO",
@@ -2307,13 +2307,13 @@
     ]
    },
    "target": {
-    "track01_md5": "d73e97c8cb14bd83c654bc10886787aa",
+    "track01_md5": "0b2c7afe39ec75f2f01a7895887bc1fe",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "f38a51a5e29b2b5be26bcabdbc1547c852121d02952f1aaf34bbc75e4e62f818"
+    "bps_sha256": "1b82241b1504c158854d9d089c5fc7add54f2e1cb9fea9541d088af0f487e31e"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBRALJ",
@@ -2542,13 +2542,13 @@
     ]
    },
    "target": {
-    "track01_md5": "bdb5fc946a61d5ff8616b622372f3de8",
+    "track01_md5": "6329f65298b71f3b9e47f218723ec94c",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "b42bba438abb3bdd7c6659c50275bb96e5ece6d5e94603e7bf7e84de6fdb93ee"
+    "bps_sha256": "ca1c416fe693510a4f38e0ea7a7f7434ea33e233cc44d170fc568c61a59a81e8"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBSFA",
@@ -2819,13 +2819,13 @@
     ]
    },
    "target": {
-    "track01_md5": "5ae382e03dd9cf5961ccb86b76a95ea8",
+    "track01_md5": "7c1f37437c97c79ac8c65eb0ea5603f5",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "b6ed074f8869362d1eef978ddd924d70fcf98058a6e2fec9bd31c1906af8a786"
+    "bps_sha256": "9656cfa556264b74f3651a00a0c05435cac0499b9383e0dcf30c7a5c8bdd6dfe"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.7",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBTANK",
@@ -2962,13 +2962,13 @@
     ]
    },
    "target": {
-    "track01_md5": "809046801cf603def079aeb4c3afb288",
+    "track01_md5": "a6a42265abdf1c5154853a3df2e1e72d",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "4791ebfed9ec4722cdd1662c9927192b7bd7f5c28804a1a56453a38e5edb537f"
+    "bps_sha256": "c9e9a745521b5f13b99c58b886108e1adadb9f240f01a9d436ce7d29b084964e"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBTDD3",
@@ -3034,13 +3034,13 @@
     ]
    },
    "target": {
-    "track01_md5": "835b252c104b1279b079bcfa7dfd6448",
+    "track01_md5": "dbf35d65411553125d3185bb7c83521b",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "84dd7cf2e65d7cfabcedc5a0cba6c54220e93728d6f9e22d2a39163003ab252e"
+    "bps_sha256": "2d2aa422550f355822e2ac183f9fdb3d3db0b2fd00e69583a06868a9f371ca7f"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBTUSK",
@@ -3071,13 +3071,13 @@
     ]
    },
    "target": {
-    "track01_md5": "20972db412f8eb32634f5007e6cd3c6c",
+    "track01_md5": "14ceb38b43fb7e93083b6f2180c3a6ef",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "9f7fa6346f00156f3d5414b9267ffad9c5334de1c6a6f1cbc8896ace0f6d0279"
+    "bps_sha256": "5479769b209007719fe0625753d5649e37eb598e5d163f9a2d3a28236f844dd2"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBVF2",
@@ -3268,13 +3268,13 @@
     ]
    },
    "target": {
-    "track01_md5": "75b78f83bf25849f54bd115cd4d1ecb4",
+    "track01_md5": "2728314e6a969e93bd00505c3addddb2",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "36c87e1e16273543cea7b452f63e38656eecb7896c461f8710e5e010ac1c5740"
+    "bps_sha256": "8ef42b27acbc4f8fa8ff4f58fd48f592e83d30c8ff10b41656a2ba39b0c03287"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBVFR",
@@ -3552,13 +3552,13 @@
     ]
    },
    "target": {
-    "track01_md5": "e9f8a1cf895ae2e9a543505c673e3c8a",
+    "track01_md5": "a3fb3b75438b7d7bee9129257c3344aa",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "2762bbe0b1dc18e0e99511bda51604577499f2ed10a6e6b0896d44e73692e18f"
+    "bps_sha256": "e882c07b7cae1ed7e8fd1ee59f9ca1ed37b7245ffe63e06ce8c84812bbdd4cab"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBWC2",
@@ -3589,13 +3589,13 @@
     ]
    },
    "target": {
-    "track01_md5": "82415bfb29c10af3f28aad6cd5020d82",
+    "track01_md5": "2d513fce539dda01df36be745b6f1196",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "dd761bad79d30866a2b6ee1c23b8bcc28122397a3f6f2988974731806dd1ae17"
+    "bps_sha256": "92d658a79a004894851bfc49bf5f8dd9d11fef3099ed30a130d98623991e1fca"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.6",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBWH4",
@@ -3772,13 +3772,13 @@
     ]
    },
    "target": {
-    "track01_md5": "d43d9096348f6eeb3556fd22593f0365",
+    "track01_md5": "c6fecb91bbd2845735db718aedd471ed",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "171593a10578f78b1c2bdf82e93162bd190013bc8f7a589f881368aaaf9b7c10"
+    "bps_sha256": "9c6eed9473cc71b4ab9398f1e900e5363debe24cbaeb5772b9d7b45365d3b8a8"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBWWS",
@@ -3829,13 +3829,13 @@
     ]
    },
    "target": {
-    "track01_md5": "8bb62c2626b2b7c18b4e44c7430d38b3",
+    "track01_md5": "482a171723fa7eb978c57027e1cf532f",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "10c253cd0fdfab31514647e66aec6ed29e5f0dd360a8fa1d52267cab2e425944"
+    "bps_sha256": "7c47165be9d53c34651625d25715930ee9a2547a003798ec8535a36f0f405389"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
   }
  ]
 }
