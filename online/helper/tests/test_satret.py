@@ -11,7 +11,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("SB_REPO") or os.path.dirname(os.path.dirname(HERE))
-SATRET = os.environ.get("SATRET_UNDER_TEST") or os.path.join(REPO, "satret.c")     # prove_fail.py: a mutated copy
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
+SATRET = os.environ.get("SATRET_UNDER_TEST") or os.path.join(SB, "satret.c")     # prove_fail.py: a mutated copy
 
 OLD_PATH = ["sr f0", "cmd 7500", "cmd 0600", "cmd 11ff", "cmd 48fc", "api 1", "cmd 0400", "call ad", "call ac",
             "cd_mode", "sr 00", "ret -5 com 0d"]
@@ -26,7 +27,7 @@ class Return(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "csatret")
         subprocess.check_call([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-DSATRET_HOST",
-                               "-I", os.path.join(HERE, "stub"), "-I", REPO, "-o", cls.exe,
+                               "-I", os.path.join(HERE, "stub"), "-I", SB, "-o", cls.exe,
                                os.path.join(HERE, "csatret_main.c"), SATRET])
 
     @classmethod

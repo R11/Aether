@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "helper"))
 sys.path.insert(0, str(HERE))
 import sbhelper as sb  # noqa: E402
@@ -195,7 +195,7 @@ def source_failures(src, mk=None, ld=None, online=None):
     """hook.c's rules that no host run can see: [(rule, what is wrong)]."""
     mk = mk if mk is not None else (HERE / "mkbats.py").read_text()
     ld = ld if ld is not None else (HERE / "hook.ld").read_text()
-    online = online if online is not None else (REPO / "mkonline.py").read_text()
+    online = online if online is not None else (REPO / "tools" / "mkonline.py").read_text()
     bad = []
     pe = asm_block(src, "_hook_pad_entry")
     for need in ("mov.l   r7,@-r15", "sts.l   mach,@-r15", "sts.l   macl,@-r15", "mov.l   @r15+,r7",

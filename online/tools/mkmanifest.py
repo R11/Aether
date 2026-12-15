@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE / "helper"))
+sys.path.insert(0, str(HERE.parent / "helper"))
 from mkonline import GAMES, UNBUILT, UTILITY, disc_cue, disc_name, track01_md5  # noqa: E402
 import sbhelper  # noqa: E402
 
@@ -105,7 +105,7 @@ def main():
     ap.add_argument("--commit", help="the switchboard commit the discs were built from")
     ap.add_argument("--version", help="the switchboard version, when the discs' own cannot be read")
     ap.add_argument("--check", action="store_true", help="check ONLINE_DIR's discs against the file instead")
-    ap.add_argument("-o", "--out", default=str(HERE / "games.json"))
+    ap.add_argument("-o", "--out", default=str(HERE.parent / "games.json"))
     a = ap.parse_args()
     if a.check:
         found = check(a.online, json.loads(Path(a.out).read_text(encoding="utf-8")))

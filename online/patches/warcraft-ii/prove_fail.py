@@ -52,10 +52,10 @@ SOURCE_MUTATIONS = (
     ("Inputs", "patches/warcraft-ii/mkwc2.py", "    if md5 != RETAIL_MD5:\n", "    if 0:\n"),
     ("Inputs", "patches/warcraft-ii/mkwc2.py", "    if md5 != RC2_MD5:\n", "    if 0:\n"),
     ("Online", "patches/warcraft-ii/mkwc2.py", 'RETAIL_MD5 = "634edb36', 'RETAIL_MD5 = "634edb37'),
-    ("Online", "mkonline.py", 'for k in ("--lib", "--rc2"))', 'for k in ("--lib",))'),
-    ("Online", "mkonline.py", '("warcraft-ii/mkwc2.py", "wc2", ["--rc2", "{rc2}"])', '("warcraft-ii/mkwc2.py", "wc2", [])'),
+    ("Online", "tools/mkonline.py", 'for k in ("--lib", "--rc2"))', 'for k in ("--lib",))'),
+    ("Online", "tools/mkonline.py", '("warcraft-ii/mkwc2.py", "wc2", ["--rc2", "{rc2}"])', '("warcraft-ii/mkwc2.py", "wc2", [])'),
 )
-REPO_FILES = ("mkdisc.py", "mkcue.py", "mkdesc.py", "mkonline.py", "mkaether.py", "helper/sbhelper.py",
+REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py", "helper/sbhelper.py",
               "patches/common", "patches/warcraft-ii")
 
 

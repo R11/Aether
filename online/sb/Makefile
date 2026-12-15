@@ -18,7 +18,7 @@ LOBBY_VERSION ?= dev
 LT_COMMIT ?= unknown
 CFLAGS = -m2 -O2 -fomit-frame-pointer -ffreestanding -ffunction-sections -fdata-sections \
 	-Wall -Wextra -Wno-unused-parameter -fno-common \
-	-I$(LIB_ROOT)/include -I$(BASE_ROOT)/include -I$(VDP1_ROOT)/include -I. -Ipanel \
+	-I$(LIB_ROOT)/include -I$(BASE_ROOT)/include -I$(VDP1_ROOT)/include -I. -I.. -Ipanel \
 	-D__SATURN__ -DSATURN
 
 LDFLAGS = -m2 -nostartfiles -T switchboard.ld -Wl,--gc-sections -Wl,-Map,$(BUILDDIR)/$(NAME).map
@@ -59,7 +59,7 @@ $(BUILDDIR):
 
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c xos_launch.h igrkeep.h patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c xos_launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, so no library memset for its loops.
 $(BUILDDIR)/satboot.o: satboot.c satlaunch.h | $(BUILDDIR)
@@ -68,7 +68,7 @@ $(BUILDDIR)/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
 AETHER_HDRS = aether/screen.h aether/aether_mark.h aether/aether_icons.h panel/panel.h sbc.h
-$(BUILDDIR)/aether/main.o: main.c xos_launch.h igrkeep.h patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/aether/main.o: main.c xos_launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/aether/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
@@ -83,7 +83,7 @@ $(BUILDDIR)/aether/%.o: aether/%.c $(AETHER_HDRS) | $(BUILDDIR)
 $(BUILDDIR)/lobby/%.o: lobby/%.c lobby/screen.h panel/panel.h sbc.h nlc.h smpcpad.h | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
-LT_HDRS = $(wildcard linktest/*.h) sbc.h sbframe.h nlc.h smpcpad.h satret.h satcmd.h patches/common/lsnet.h
+LT_HDRS = $(wildcard linktest/*.h) sbc.h sbframe.h nlc.h smpcpad.h satret.h satcmd.h ../patches/common/lsnet.h
 # Lab mode at the hooks' own flags (patches/common/hook.mk): labseat.c times lsnet.h as they build it.
 $(BUILDDIR)/linktest/lab%.o: linktest/lab%.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)

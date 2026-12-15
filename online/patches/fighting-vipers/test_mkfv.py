@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tools"))
 import mkfv  # noqa: E402
 import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402

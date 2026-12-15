@@ -15,10 +15,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("SB_REPO") or os.path.dirname(os.path.dirname(HERE))
 _spec = importlib.util.spec_from_file_location("mkaether", os.environ.get("MKAETHER_UNDER_TEST") or
-                                               os.path.join(REPO, "mkaether.py"))
+                                               os.path.join(REPO, "tools", "mkaether.py"))
 mk = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mk)
-sys.path.insert(0, REPO)
+sys.path.insert(0, os.path.join(REPO, "tools"))
 import mkdisc  # noqa: E402
 import mkonline  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402

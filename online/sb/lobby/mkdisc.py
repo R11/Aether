@@ -12,7 +12,7 @@ from pathlib import Path
 if "SATURN_LIBS" not in os.environ:
     sys.exit("set SATURN_LIBS to a saturn-libs checkout (build.sh does)")
 DIALTEST = Path(os.environ["SATURN_LIBS"]) / "saturn-io" / "examples" / "netlink-dialtest"   # its IP.BIN
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
 from mkcue import mode1_sector  # noqa: E402
 
 USER = 2048

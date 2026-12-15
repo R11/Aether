@@ -17,6 +17,7 @@ sys.path.insert(0, HERE)
 import test_e2e  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 sys.path.insert(0, os.path.join(REPO, "helper"))
 sb = test_e2e.sb
 if os.environ.get("LABWIRE_UNDER_TEST"):               # prove_fail.py: a mutated labwire.py
@@ -47,7 +48,7 @@ class Disc:
         cc = shutil.which("cc")
         if not cc:
             raise unittest.SkipTest("no host cc")
-        srcs = [os.path.join(REPO, "linktest", f) for f in ("lab.c", "labsd.c", "labprobe.c", "labseat.c", "labwire.c",
+        srcs = [os.path.join(SB, "linktest", f) for f in ("lab.c", "labsd.c", "labprobe.c", "labseat.c", "labwire.c",
                                                             "lt.c")]
         if LABC:
             srcs = [LABC if os.path.basename(s) == os.path.basename(LABC) else s for s in srcs]
@@ -55,8 +56,8 @@ class Disc:
         san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] if sys.platform == "darwin" else []
         subprocess.check_call([cc, "-std=gnu99", "-Wall", "-Werror", "-Wno-unused-parameter", "-g", "-DLAB_HOST_TEST"] +
                               san + ["-I",
-                               os.path.join(HERE, "stub"), "-I", REPO, "-I", os.path.join(REPO, "linktest"), "-o",
-                               cls.exe, os.path.join(HERE, "clab_main.c"), os.path.join(REPO, "sbframe.c")] + srcs)
+                               os.path.join(HERE, "stub"), "-I", SB, "-I", REPO, "-I", os.path.join(SB, "linktest"), "-o",
+                               cls.exe, os.path.join(HERE, "clab_main.c"), os.path.join(SB, "sbframe.c")] + srcs)
 
     def __init__(self, card=None):
         self.cmds = ["card %s" % card] if card else []
@@ -1012,10 +1013,10 @@ class LabClk(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             exe = os.path.join(tmp, "clabclk")
-            subprocess.check_call([cc, "-std=gnu99", "-Wall", "-Werror", "-O1", "-DLAB_HOST_TEST", "-I", REPO, "-I",
-                                   os.path.join(REPO, "linktest"), "-include",
+            subprocess.check_call([cc, "-std=gnu99", "-Wall", "-Werror", "-O1", "-DLAB_HOST_TEST", "-I", SB, "-I",
+                                   os.path.join(SB, "linktest"), "-include",
                                    os.path.join(HERE, "stub", "labclk_io.h"), "-o", exe,
-                                   os.path.join(HERE, "clabclk_main.c"), os.path.join(REPO, "linktest", "labclk.c")])
+                                   os.path.join(HERE, "clabclk_main.c"), os.path.join(SB, "linktest", "labclk.c")])
             return subprocess.run([exe] + list(args), stdout=subprocess.PIPE, universal_newlines=True, check=True,
                                   timeout=60).stdout.split()
         finally:

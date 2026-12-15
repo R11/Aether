@@ -122,7 +122,7 @@ class ReadDisc(unittest.TestCase):
         self.assertIsNone(sb.read_disc(bad))                                    # a default length that is not its own
 
     def test_mkdisc_writes_the_tail_both_readers_measure(self):
-        sys.path.insert(0, REPO)
+        sys.path.insert(0, os.path.join(REPO, "tools"))
         import mkdisc
         size = struct.calcsize(PAYLOAD_FMT)
         for n in (None, 36, 37, 39, 36 + 0x574):
@@ -198,7 +198,7 @@ class Shelf(unittest.TestCase):
         self.assertEqual(shelf.lobby, cue)
 
     def test_a_disc_in_a_folder_named_for_the_game_is_found_and_loaded_by_that_path(self):
-        sys.path.insert(0, REPO)
+        sys.path.insert(0, os.path.join(REPO, "tools"))
         import mkonline
         name = "Saturn Bomberman (Aether)"
         folder = os.path.join(self.root, "online", name)

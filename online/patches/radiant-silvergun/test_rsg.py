@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SWB = HERE.parent.parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(SWB))
+sys.path.insert(0, str(SWB / "tools"))
 import mkrsg  # noqa: E402
 
 CUE = os.environ.get("RSG_CUE")
@@ -280,7 +280,7 @@ class Source(unittest.TestCase):
         self.assertIn(".long _hook_bup", src("hook.c"))               # the entries reach the dropping wrapper
 
     def test_the_stage_name_and_size_agree_everywhere(self):
-        entry = re.search(r'"SBRSG": Game\(.*?\n    "SB', (SWB / "mkonline.py").read_text(), re.S).group(0)
+        entry = re.search(r'"SBRSG": Game\(.*?\n    "SB', (SWB / "tools" / "mkonline.py").read_text(), re.S).group(0)
         save = re.search(r'"--save", "(\w+):([0-9A-F]+):([0-9A-F]+)"', entry)
         self.assertEqual(save.group(1).encode(), mkrsg.SAVE_NAME)
         self.assertEqual(int(save.group(2), 16), int(re.search(r"SAVE_STAGE \(\(struct ls_save \*\)(0x\w+)\)",
@@ -292,7 +292,7 @@ class Source(unittest.TestCase):
     def test_the_block_fits_the_switchboard_and_the_helper(self):
         helper = sum(int(x, 0) for x in re.search(r"^SAVE_MAX = ([0-9xA-Fa-f +]+?)\s*#", (SWB / "helper/sbhelper.py").read_text(),
                                                   re.M).group(1).split("+"))
-        main = int(re.search(r"g_save\[BUPRAW_DIR \+ (0x\w+)\]", (SWB / "main.c").read_text()).group(1), 16)
+        main = int(re.search(r"g_save\[BUPRAW_DIR \+ (0x\w+)\]", (SWB / "sb" / "main.c").read_text()).group(1), 16)
         self.assertLessEqual(36 + MAX, helper)
         self.assertLessEqual(MAX, main)
 

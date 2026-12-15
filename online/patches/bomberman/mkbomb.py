@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+sys.path.insert(0, str(HERE.parent.parent / "tools"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue  # noqa: E402
 
 LIB_BASE = 0x06002F00

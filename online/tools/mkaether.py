@@ -43,8 +43,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mkdisc import unread_sectors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FEED = os.path.join(HERE, "aether", "games.json")
-PATCHES = os.path.join(HERE, "aether", "patches")
+ONLINE = os.path.dirname(HERE)          # Aether's online/: aether/ (the feed), games.json, helper/
+FEED = os.path.join(ONLINE, "aether", "games.json")
+PATCHES = os.path.join(ONLINE, "aether", "patches")
 SECTOR, USER = 2352, 2048
 FORMAT = 1
 AREAS = "JTUBKAEL"
@@ -448,12 +449,12 @@ def read(p):
 
 
 def sb_games(path=None):
-    with open(path or os.path.join(HERE, "games.json"), encoding="utf-8") as f:
+    with open(path or os.path.join(ONLINE, "games.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
 def aether_compat(path=None):
-    with open(path or os.path.join(HERE, "helper", "sbhelper.py"), encoding="utf-8") as f:
+    with open(path or os.path.join(ONLINE, "helper", "sbhelper.py"), encoding="utf-8") as f:
         m = re.search(r"(?m)^AETHER_COMPAT = (\d+)\b", f.read())
     if not m:
         raise PatchError("sbhelper.py has no AETHER_COMPAT")

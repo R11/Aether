@@ -80,18 +80,18 @@ SOURCE_MUTATIONS = [
     ("Save", "the checksum byte not kept", "hook.c", "        *(volatile u8 *)(KER_SAVE_REC + K4_SAVE_SUM) = sum;\n",
      ""),
     ("Save", "the retail save name online", "ker_patches.h", "    KP(0x06021850, 2, 0x5345, 0x534F),", ""),
-    ("Save", "the switchboard's save elsewhere", "../../mkonline.py", "KERIOTOSSO0:06003300:5C",
+    ("Save", "the switchboard's save elsewhere", "../../tools/mkonline.py", "KERIOTOSSO0:06003300:5C",
      "KERIOTOSSO0:06003400:5C"),
     ("Customisations", "GAME9 not in VS", "ker_patches.h", "    KP(0x06020B12, 2, 0x7D03, 0x7D04),", ""),
     ("Customisations", "the select timer at 20 s", "ker_patches.h", "KP(0x06020404, 2, 0x0258, 0x0708)",
      "KP(0x06020404, 2, 0x0258, 0x0258)"),
     ("Guard", "plain SYSRES", "hook.c", "#define LS_READ2\n", "#define LS_READ2\n#define LS_NO_GUARD\n"),
-    ("Online", "the feed from K10a", "../../mkonline.py", '"dbad4a2f0025e096b9b1033c0fe44d8e", ("keriotosse',
+    ("Online", "the feed from K10a", "../../tools/mkonline.py", '"dbad4a2f0025e096b9b1033c0fe44d8e", ("keriotosse',
      '"d0fc4bbcf3741c69739ef2a160dfa4fd", ("keriotosse'),
 ]
 
 
-REPO_FILES = ("mkdisc.py", "mkcue.py", "mkdesc.py", "mkonline.py", "helper", "patches/common",
+REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "helper", "patches/common",
               "patches/guardian-heroes/mkgh.py", "patches/bomberman/mkbomb.py")
 
 

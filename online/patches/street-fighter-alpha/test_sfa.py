@@ -249,7 +249,7 @@ class Source(unittest.TestCase):
 
 
 def retail_root(cue):
-    sys.path.insert(0, str(REPO))
+    sys.path.insert(0, str(REPO / "tools"))
     from mkdisc import Track, parse_cue, records
     cue = Path(cue).resolve()
     t1 = Track(cue.parent / parse_cue(cue)[0])
@@ -335,7 +335,7 @@ class Builder(unittest.TestCase):
         self.assertEqual(mksfa.GAME_ENTRY, define(src, "GAME_ENTRY"))
 
     def test_mkonline_entry(self):
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         import mkonline
         g = mkonline.GAMES["SBSFA"]
         self.assertEqual(g.md5, "bdc3ac318f0b249b07399d7a7c4eeea4")
@@ -359,7 +359,7 @@ class Disc(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         from mkdisc import Track, find, parse_cue, records
         cls.records, cls.find = staticmethod(records), staticmethod(find)
         cue = Path(os.environ["SFA_DISC"]).resolve()

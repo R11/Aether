@@ -17,7 +17,7 @@ import test_games
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, REPO)
+sys.path.insert(0, os.path.join(REPO, "tools"))
 import mkmanifest  # noqa: E402
 import mkonline  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402

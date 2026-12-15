@@ -12,6 +12,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 
 
 def image(saves):
@@ -44,8 +45,8 @@ class BupRaw(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = os.path.join(cls.tmp, "bupraw")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", REPO, "-o", cls.exe,
-                               os.path.join(HERE, "cbupraw_main.c"), os.path.join(REPO, "bupraw.c")])
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", SB, "-o", cls.exe,
+                               os.path.join(HERE, "cbupraw_main.c"), os.path.join(SB, "bupraw.c")])
 
     @classmethod
     def tearDownClass(cls):
@@ -97,7 +98,7 @@ class BupRaw(unittest.TestCase):
         """rig/lsharness.py's bup_image (the save rig tests' power-on backup RAM) and bup_file (their read of what the
         BIOS wrote) against this reader and image(): two writers and two readers of one layout."""
         sys.path.insert(0, os.path.join(REPO, "rig"))
-        sys.path.insert(0, REPO)
+        sys.path.insert(0, os.path.join(REPO, "tools"))
         import lsharness
         import mkdisc
         for n in (1, 25, 26, 85, 86, 0x574, 0x8C8):

@@ -608,7 +608,7 @@ class Save(unittest.TestCase):
         src = hook_src()
         self.assertIn("#define SAVE ((struct shared_save *)0x06003300)", src)
         self.assertRegex(src, r"#define SAVE_MAX\s+0x5C\b")
-        self.assertIn('"--save", "%s:06003300:5C"' % SAVE_NAME, (REPO / "mkonline.py").read_text())
+        self.assertIn('"--save", "%s:06003300:5C"' % SAVE_NAME, (REPO / "tools" / "mkonline.py").read_text())
         mk = mkker4()
         self.assertEqual((mk.SAVE_ADDR, mk.SAVE_MAX), (0x06003300, 0x5C))
 
@@ -701,7 +701,7 @@ class Guard(unittest.TestCase):
 
 class Online(unittest.TestCase):
     def test_mkonline_entry(self):
-        src = (REPO / "mkonline.py").read_text()
+        src = (REPO / "tools" / "mkonline.py").read_text()
         e = src.split('"SBKER4": Game(', 1)[1].split('\n    "', 1)[0]
         self.assertIn('"%s"' % RETAIL_MD5, e)
         self.assertIn('("keriotosse/mkker4.py", "ker4", ["--lib", "{lib}"])', e)

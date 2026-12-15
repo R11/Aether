@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+sys.path.insert(0, str(HERE.parent.parent / "tools"))
 import mkdisc  # noqa: E402
 from mkdisc import link_or_copy, mode1_sector  # noqa: E402
 G5_MD5 = "3525980b0686cd79bc37107a49f887ed"

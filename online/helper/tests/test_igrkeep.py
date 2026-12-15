@@ -17,8 +17,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("SB_REPO") or os.path.dirname(os.path.dirname(HERE))
-IGRKEEP = os.environ.get("IGRKEEP_UNDER_TEST") or os.path.join(REPO, "igrkeep.c")     # prove_fail.py: a mutated copy
-BUILD = os.environ.get("SB_BUILD") or os.path.join(REPO, "build")
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
+IGRKEEP = os.environ.get("IGRKEEP_UNDER_TEST") or os.path.join(SB, "igrkeep.c")     # prove_fail.py: a mutated copy
+BUILD = os.environ.get("SB_BUILD") or os.path.join(SB, "build")
 _spec = importlib.util.spec_from_file_location("sbhelper", os.environ.get("SBHELPER_UNDER_TEST") or
                                                os.path.join(REPO, "helper", "sbhelper.py"))
 sb = importlib.util.module_from_spec(_spec)
@@ -36,7 +37,7 @@ class Built(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "cigrkeep")
         subprocess.check_call([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-DIGR_HOST", "-I", os.path.join(HERE, "stub"),
-                               "-I", REPO, "-o", cls.exe, os.path.join(HERE, "cigrkeep_main.c"), IGRKEEP])
+                               "-I", SB, "-I", REPO, "-o", cls.exe, os.path.join(HERE, "cigrkeep_main.c"), IGRKEEP])
 
     @classmethod
     def tearDownClass(cls):
@@ -134,7 +135,7 @@ class Diag(Built):
 
 class Wiring(unittest.TestCase):
     def src(self, name):
-        with open(os.path.join(REPO, name)) as f:
+        with open(os.path.join(SB, name)) as f:
             return f.read()
 
     def test_the_switchboard_keeps_the_stub_first_and_every_launch_asks_for_the_read_cell(self):

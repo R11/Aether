@@ -11,3 +11,5 @@
 *.mus binary
 *.MUS binary
 menu/launcher/kai/*.s -text
+*.bps binary
+*.xdelta binary

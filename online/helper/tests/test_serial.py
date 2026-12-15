@@ -8,12 +8,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("SB_REPO") or os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 PROGRAMS = ("main.c", "lobby/main.c", "linktest/main.c")
 HOOKS = ("winter-heat", "bomberman", "die-hard", "guardian-heroes", "megamix", "death-tank", "fighting-vipers")
 
 
 def read(path):
-    with open(os.path.join(REPO, path)) as f:
+    with open(os.path.join(REPO if path.startswith("patches/") else SB, path)) as f:
         return f.read()
 
 

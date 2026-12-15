@@ -257,7 +257,7 @@ class Source(unittest.TestCase):
 
 
 def retail_root(cue):
-    sys.path.insert(0, str(REPO))
+    sys.path.insert(0, str(REPO / "tools"))
     from mkdisc import Track, parse_cue, records
     cue = Path(cue).resolve()
     t1 = Track(cue.parent / parse_cue(cue)[0])
@@ -348,7 +348,7 @@ class Builder(unittest.TestCase):
         self.assertIn("#define FRESH_FN   ((void (*)(void))0x06018A50)", src)
 
     def test_mkonline_entry(self):
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         import mkonline
         g = mkonline.GAMES["SBCOTTON"]
         self.assertEqual(g.md5, "b84b0a35d3e4dec786862cb12e7a36bd")
@@ -371,7 +371,7 @@ class Disc(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         from mkdisc import Track, find, parse_cue, records
         cls.records, cls.find = staticmethod(records), staticmethod(find)
         cue = Path(os.environ["CB_DISC"]).resolve()

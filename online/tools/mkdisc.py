@@ -330,7 +330,7 @@ def main():
     ap.add_argument("--title", help="the title players see and the helper matches on (at most 24 characters; default: "
                     "GAMEINFO's)")
     ap.add_argument("--game-id", help="hex ID that SIOF and AT*NLG= carry (default: CRC32 of the game's files)")
-    ap.add_argument("--image", default=str(HERE / "build" / "switchboard.bin"))
+    ap.add_argument("--image", default=str(HERE.parent / "sb" / "build" / "switchboard.bin"))
     ap.add_argument("--mailbox", help="hex address where a lockstep launch leaves START's seed for the game's hook "
                                       "(default 06005FFC; the session seed goes in the word before it)")
     ap.add_argument("--zero-unread", action="store_true", help="zero the sectors nothing reads (unread_sectors): for a "

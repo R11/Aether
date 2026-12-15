@@ -11,6 +11,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("SB_REPO") or os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 A, B, C, START, UP = 4, 1, 2, 8, 16
 ABCS = A | B | C | START
 
@@ -24,11 +25,11 @@ class Combo(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "ccombo")
         subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-Wno-int-to-pointer-cast",
-                               "-I", os.path.join(HERE, "stub"), "-I", REPO, "-o", cls.exe,
+                               "-I", os.path.join(HERE, "stub"), "-I", SB, "-o", cls.exe,
                                "-include", os.path.join(HERE, "stub", "host_smpc.h"),
                                "-DREG8(a)=host_smpc[(a) - 0x20100000u]",
-                               os.path.join(HERE, "ccombo_main.c"), os.path.join(REPO, "smpcpad.c"),
-                               os.path.join(REPO, "sbc.c"), os.path.join(REPO, "sbframe.c")])
+                               os.path.join(HERE, "ccombo_main.c"), os.path.join(SB, "smpcpad.c"),
+                               os.path.join(SB, "sbc.c"), os.path.join(SB, "sbframe.c")])
 
     @classmethod
     def tearDownClass(cls):
@@ -86,7 +87,7 @@ class Wired(unittest.TestCase):
     """Each disc's pad read feeds pad_combo, and what it sets leads to the Satiator menu."""
 
     def src(self, path):
-        with open(os.path.join(REPO, path)) as f:
+        with open(os.path.join(SB, path)) as f:
             return f.read()
 
     def test_each_disc_feeds_its_reads(self):

@@ -27,15 +27,16 @@ from collections import namedtuple
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ONLINE = HERE.parent         # Aether's online/: sb/ (the switchboard image), patches/ (the hooks)
 sys.path.insert(0, str(HERE))
 from mkdesc import desc  # noqa: E402
 from mkdisc import cue_sheet, needs_split, split_cue, track01_md5  # noqa: E402
 from mkaether import DISPLAY_NAMES  # noqa: E402
 KIT = (HERE / "bin").is_dir()
-H2H_LIB = Path(os.environ.get("SB_XBAND_LIB", str(HERE / "lib")))
+H2H_LIB = Path(os.environ.get("SB_XBAND_LIB", str(ONLINE / "lib")))
 WC2_RC2 = os.environ.get("SB_WC2_RC2")
 H2H_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
-IMAGE = HERE / ("bin/switchboard.bin" if KIT else "build/switchboard.bin")
+IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
 REF_IMAGES = {"switchboard": "281cba7c1f5ab89228aaf2fced65f100", "bomb": "7df04cdd0bc5f8e63510aef2838ef355",
               "gh": "cfc08ea06898aefe768557c14c2fc743", "mega": "e229c352f6a772fe32a57b5558a026bb",
@@ -49,8 +50,8 @@ PROBE = False               # --probe: the lag probe hooks (PROBE=1, patches/*/b
 
 def hook(patch, short):
     if PROBE:
-        return HERE / "patches" / patch / "build-probe" / "hook.bin"
-    return HERE / ("bin/hook-%s.bin" % short if KIT else "patches/%s/build/hook.bin" % patch)
+        return ONLINE / "patches" / patch / "build-probe" / "hook.bin"
+    return HERE / ("bin/hook-%s.bin" % short) if KIT else ONLINE / ("patches/%s/build/hook.bin" % patch)
 
 
 # name: what a player sees (DISPLAY_NAMES' for a release disc: folders, games.json), source image, its Track 01 md5, patch step or None, mkdisc args,
@@ -240,7 +241,7 @@ def utility_discs(out):
     out/AetherOnlineGames/ under their display names; returns the codes copied."""
     done = []
     for code in UTILITY:
-        src = HERE / ("bin" if KIT else "build") / code
+        src = (HERE / "bin" if KIT else ONLINE / "sb" / "build") / code
         if not (src / (code + ".cue")).is_file():
             continue
         dest = Path(out) / CARD_DIR / disc_name(code)
@@ -319,7 +320,7 @@ def make(name, cue, out, force=False):
         if needs_split(src):        # one .bin for the whole disc: the patch step and mkdisc.py take Redump's layout
             src = split_cue(src, Path(tmp) / "s")
         if patch:
-            run("patches/" + script, src, Path(tmp) / "p", "--hook", h, "--name", name,
+            run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name,
                 *[e.format(lib=H2H_LIB, rc2=WC2_RC2) for e in extra])
             src = Path(tmp) / "p" / (name + ".cue")
         pin = ["--game-id", MATCH_IDS[name]] if name in MATCH_IDS and not PROBE else []

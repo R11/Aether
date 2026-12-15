@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, REPO)
+sys.path.insert(0, os.path.join(REPO, "tools"))
 import mkdisc  # noqa: E402
 import mkonline  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
@@ -221,12 +221,12 @@ class UtilityDiscs(unittest.TestCase):
     def test_the_lobby_and_link_test_discs_are_copied_under_their_display_names(self):
         tmp = Path(tempfile.mkdtemp(prefix="sb-utility-"))
         self.addCleanup(shutil.rmtree, str(tmp), True)
-        for code in mkonline.UTILITY:
-            (tmp / "build" / code).mkdir(parents=True)
-            (tmp / "build" / code / (code + ".bin")).write_bytes(code.encode() * 100)
-            (tmp / "build" / code / (code + ".cue")).write_text('FILE "%s.bin" BINARY\n  TRACK 01 MODE1/2352\n'
-                                                                '    INDEX 01 00:00:00\n' % code)
-        for name, value in (("HERE", tmp), ("KIT", False)):
+        for code in mkonline.UTILITY:                      # sb/build.sh's discs (online/sb/build/)
+            (tmp / "sb" / "build" / code).mkdir(parents=True)
+            (tmp / "sb" / "build" / code / (code + ".bin")).write_bytes(code.encode() * 100)
+            (tmp / "sb" / "build" / code / (code + ".cue")).write_text('FILE "%s.bin" BINARY\n  TRACK 01 MODE1/2352\n'
+                                                                      '    INDEX 01 00:00:00\n' % code)
+        for name, value in (("HERE", tmp / "tools"), ("ONLINE", tmp), ("KIT", False)):
             old = getattr(mkonline, name)
             setattr(mkonline, name, value)
             self.addCleanup(setattr, mkonline, name, old)
@@ -251,7 +251,7 @@ class ReleaseNames(unittest.TestCase):
     def test_every_discs_save_fits_the_switchboard_and_the_helper(self):
         import re
         from test_games import sb as sbhelper     # SBHELPER_UNDER_TEST's copy when set
-        m = re.search(r"g_save\[BUPRAW_DIR \+ (0x[0-9A-Fa-f]+)\]", Path(REPO, "main.c").read_text())
+        m = re.search(r"g_save\[BUPRAW_DIR \+ (0x[0-9A-Fa-f]+)\]", Path(REPO, "sb", "main.c").read_text())
         buf = int(m.group(1), 16)
         self.assertEqual(sbhelper.SAVE_MAX, 36 + buf)
         for disc, g in mkonline.GAMES.items():
@@ -260,7 +260,7 @@ class ReleaseNames(unittest.TestCase):
                 self.assertLessEqual(size, buf, disc)
 
     def test_every_release_disc_has_a_name_the_satiator_path_can_hold(self):
-        h = Path(REPO, "satlaunch.h").read_text()
+        h = Path(REPO, "sb", "satlaunch.h").read_text()
         dir_max = int(h.split("#define SAT_DIR_MAX", 1)[1].split()[0])
         for disc, g in mkonline.GAMES.items():
             if not g.retail:

@@ -57,12 +57,12 @@ MUTATIONS = [
     ("scratch_registers", GAME + "mkrsg.py", '"D607" "61A3" "7158"', '"D607" "68A3" "7858"'),
     ("games_own_checks", GAME + "mkrsg.py", "UNLOCK_MAX_POINTS = 14000000", "UNLOCK_MAX_POINTS = 34000000"),
     ("hooks_table", GAME + "mkrsg.py", "(0x06043D08, 0x06043E30, 0x06043F90)", "(0x06043D08, 0x06043E30, 0x06043F94)"),
-    ("agree_everywhere", "mkonline.py", '"RADIANT_ON:002FC000:74C"', '"RADIANT_ON:002FD000:74C"'),
-    ("agree_everywhere", "mkonline.py", '"RADIANT_ON:002FC000:74C"', '"RADIANT_S_G:002FC000:74C"'),
+    ("agree_everywhere", "tools/mkonline.py", '"RADIANT_ON:002FC000:74C"', '"RADIANT_ON:002FD000:74C"'),
+    ("agree_everywhere", "tools/mkonline.py", '"RADIANT_ON:002FC000:74C"', '"RADIANT_S_G:002FC000:74C"'),
     ("agree_everywhere", "rig/lsharness.py", 'mk="mkrsg.py",\n                save=0x002FC000)', 'mk="mkrsg.py")'),
 ]
 
-COPY = ["patches", "rig/lsharness.py", "helper/sbhelper.py", "main.c"] + [p.name for p in SWB.glob("*.py")]
+COPY = ["patches", "rig/lsharness.py", "helper/sbhelper.py", "sb/main.c"] + ["tools/" + p.name for p in (SWB / "tools").glob("*.py")]
 
 
 def tree():

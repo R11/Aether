@@ -108,7 +108,7 @@ CLASS_MUTATIONS = [
      "    while (d < (volatile u32 *)image_end)\n        *d++ = *s++;\n    __asm__", "    __asm__"),
     ("Boot", "hook_boot in the image", "Makefile", "TEXT2 = 1\n", ""),
     ("Save", "each console its own save", "hook.c", "#define LS_SAVE_ON() (t_seats &&", "#define LS_SAVE_ON() (0 &&"),
-    ("Save", "the switchboard's save elsewhere", "../../mkonline.py", "3DWARVES_ON:060FC000:10",
+    ("Save", "the switchboard's save elsewhere", "../../tools/mkonline.py", "3DWARVES_ON:060FC000:10",
      "3DWARVES_ON:060FC100:10"),
     ("Save", "the read's PLAYERS from the host", "hook.c",
      "        t3_rec_online((t3_u8 *)c, LS_SAVE->len);\n", "        (void)c;\n"),
@@ -131,14 +131,14 @@ CLASS_MUTATIONS = [
     ("Guard", "plain SYSRES", "hook.c", "#define LS_READ2\n", "#define LS_READ2\n#define LS_NO_GUARD\n"),
     ("Guard", "test_igr_ranges without this hook", "../common/tests/test_igr_ranges.py",
      '"virtua-fighter-2", "three-dirty-dwarves")', '"virtua-fighter-2")'),
-    ("Online", "the feed from val12", "../../mkonline.py",
+    ("Online", "the feed from val12", "../../tools/mkonline.py",
      '"14aad12cee42a5d1119cf3c8560e7d3a", ("three-dirty-dwarves',
      '"d90aadb743651196713b5780a5bb7639", ("three-dirty-dwarves'),
-    ("Online", "out of the release", "../../mkonline.py",
+    ("Online", "out of the release", "../../tools/mkonline.py",
      '"3DWARVES_ON:060FC000:10"], None),', '"3DWARVES_ON:060FC000:10"], None, False),'),
 ]
 
-REPO_FILES = ("mkdisc.py", "mkcue.py", "mkdesc.py", "mkonline.py", "mkaether.py", "helper", "patches/common",
+REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py", "helper", "patches/common",
               "patches/guardian-heroes/mkgh.py", "patches/bomberman/mkbomb.py")
 
 

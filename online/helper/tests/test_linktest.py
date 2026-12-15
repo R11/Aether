@@ -492,7 +492,7 @@ class CCodec(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "clt")
-        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "sb")
         ltc = os.environ.get("LTC_UNDER_TEST") or os.path.join(repo, "linktest", "lt.c")      # prove_fail.py
         subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", repo, "-I", os.path.join(repo, "linktest"),
                                "-o", cls.exe, os.path.join(os.path.dirname(os.path.abspath(__file__)), "clt_main.c"),

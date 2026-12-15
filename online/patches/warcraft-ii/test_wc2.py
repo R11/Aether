@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = Path(os.environ.get("WC2_REPO") or HERE.parent.parent)
-sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tools"))
 import mkdisc  # noqa: E402
 _spec = importlib.util.spec_from_file_location("sbhelper", str(REPO / "helper" / "sbhelper.py"))
 sb = importlib.util.module_from_spec(_spec)

@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+sys.path.insert(0, str(HERE.parent.parent / "tools"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "keriotosse"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records, track01_md5  # noqa: E402

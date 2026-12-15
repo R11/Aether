@@ -17,6 +17,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 SUT = os.environ.get("SBHELPER_UNDER_TEST") or os.path.join(REPO, "helper", "sbhelper.py")
 _spec = importlib.util.spec_from_file_location("sbhelper", SUT)
 sb = importlib.util.module_from_spec(_spec)
@@ -725,9 +726,9 @@ class CrossCheckC(unittest.TestCase):
         cc = shutil.which("cc")
         if not cc:
             raise unittest.SkipTest("no host cc")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", REPO, "-o", cls.exe,
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", SB, "-o", cls.exe,
                                os.path.join(HERE, "cframe_main.c"),
-                               os.environ.get("SBFRAME_UNDER_TEST") or os.path.join(REPO, "sbframe.c")])
+                               os.environ.get("SBFRAME_UNDER_TEST") or os.path.join(SB, "sbframe.c")])
 
     @classmethod
     def tearDownClass(cls):

@@ -71,10 +71,10 @@ class FromTheSaturn(test_lobby.Lobby):
         cls.bin = tempfile.mkdtemp()
         cls.exe = os.path.join(cls.bin, "csbc")
         subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L",
-                               "-I", os.path.join(HERE, "stub"), "-I", REPO, "-o", cls.exe,
+                               "-I", os.path.join(HERE, "stub"), "-I", test_lobby.SB, "-o", cls.exe,
                                os.path.join(HERE, "csbc_main.c"),
-                               os.environ.get("SBC_UNDER_TEST") or os.path.join(REPO, "sbc.c"),
-                               os.path.join(REPO, "sbframe.c")])
+                               os.environ.get("SBC_UNDER_TEST") or os.path.join(test_lobby.SB, "sbc.c"),
+                               os.path.join(test_lobby.SB, "sbframe.c")])
 
     @classmethod
     def tearDownClass(cls):

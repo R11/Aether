@@ -22,13 +22,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 import mkfps  # noqa: E402
 from mkdisc import Track, find, needs_split, parse_cue, records, split_cue  # noqa: E402
 
 CUE = os.environ.get("FPS_CUE", "")
 LIB = Path(os.environ.get("SB_XBAND_LIB", str(ROOT / "lib")))
-IMAGE = Path(os.environ.get("SB_IMAGE", str(ROOT / "build" / "switchboard.bin")))
+IMAGE = Path(os.environ.get("SB_IMAGE", str(ROOT / "sb" / "build" / "switchboard.bin")))
 HOOK = HERE / "build" / "hook.bin"
 
 
@@ -232,7 +232,7 @@ class Built(unittest.TestCase):
         if not IMAGE.is_file():
             self.skipTest("no switchboard image %s (SB_IMAGE)" % IMAGE)
         with tempfile.TemporaryDirectory() as d:
-            r = run(ROOT / "mkdisc.py", self.cue, d, "--image", IMAGE, "--dial", "#199#", "--wait", "#099#",
+            r = run(ROOT / "tools" / "mkdisc.py", self.cue, d, "--image", IMAGE, "--dial", "#199#", "--wait", "#099#",
                     "--zero-unread")
             self.assertEqual(r.returncode, 0, r.stdout)
             self.assertIn("game     %s (id %08X), dir FPS" % (mkfps.TITLE, mkfps.GAME_ID), r.stdout)

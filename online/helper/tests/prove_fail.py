@@ -10,15 +10,16 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 PY = os.path.join(REPO, "helper", "sbhelper.py")
-C = os.path.join(REPO, "sbframe.c")
-SBC = os.path.join(REPO, "sbc.c")
+C = os.path.join(SB, "sbframe.c")
+SBC = os.path.join(SB, "sbc.c")
 LW = os.path.join(REPO, "helper", "labwire.py")
-NLC = os.path.join(REPO, "nlc.c")
-LTC = os.path.join(REPO, "linktest", "lt.c")
-LAB = {n: os.path.join(REPO, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
-SATRET = os.path.join(REPO, "satret.c")
-IGRKEEP = os.path.join(REPO, "igrkeep.c")
+NLC = os.path.join(SB, "nlc.c")
+LTC = os.path.join(SB, "linktest", "lt.c")
+LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
+SATRET = os.path.join(SB, "satret.c")
+IGRKEEP = os.path.join(SB, "igrkeep.c")
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),

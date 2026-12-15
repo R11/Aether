@@ -487,7 +487,7 @@ class Source(unittest.TestCase):
 
 
 def oasis_files(cue):
-    sys.path.insert(0, str(REPO))
+    sys.path.insert(0, str(REPO / "tools"))
     from mkdisc import Track, parse_cue, records
     cue = Path(cue).resolve()
     t1 = Track(cue.parent / parse_cue(cue)[0])
@@ -694,7 +694,7 @@ class Builder(unittest.TestCase):
                 mkoasis.check_source(md5)
 
     def test_mkonline_entry(self):
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         import mkonline
         g = mkonline.GAMES["SBOASIS"]
         self.assertEqual(g.md5, "eb0ba70a984d74fceec62f35b26e999d")
@@ -722,7 +722,7 @@ class Disc(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         from mkdisc import Track, find, parse_cue, records
         cls.records, cls.find = staticmethod(records), staticmethod(find)
         cue = Path(os.environ["OASIS_DISC"]).resolve()
@@ -783,7 +783,7 @@ class Disc(unittest.TestCase):
 
     def test_audio_track_untouched(self):
         src = Path(os.environ["OASIS_CUE"]).resolve()
-        sys.path.insert(0, str(REPO))
+        sys.path.insert(0, str(REPO / "tools"))
         from mkdisc import parse_cue
         a = (src.parent / parse_cue(src)[1]).read_bytes()
         b = (self.cue.parent / self.files[1]).read_bytes()

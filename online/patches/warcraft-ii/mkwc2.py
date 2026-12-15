@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+sys.path.insert(0, str(HERE.parent.parent / "tools"))
 import mkdisc  # noqa: E402
 from mkdisc import link_or_copy, mode1_sector  # noqa: E402
 RETAIL_MD5 = "634edb3622c00b75f55bbcf8d377420e"   # Redump "WarCraft II - The Dark Saga (USA)" Track 01

@@ -599,7 +599,7 @@ class Save(unittest.TestCase):
         src = hook_src()
         self.assertRegex(src, r"#define LS_SAVE_AT\s+0x060FC000\n")
         self.assertRegex(src, r"#define LS_SAVE_MAX\s+0x10\n")
-        self.assertIn('"--save", "%s:060FC000:10"' % SAVE_NAME, (REPO / "mkonline.py").read_text())
+        self.assertIn('"--save", "%s:060FC000:10"' % SAVE_NAME, (REPO / "tools" / "mkonline.py").read_text())
         mk = mk3dd()
         self.assertEqual((mk.SAVE_ADDR, mk.SAVE_MAX, mk.SAVE_NAME), (0x060FC000, 0x10, SAVE_NAME.encode()))
         self.assertEqual(SAVE_KEEP, (mk.SAVE_ADDR, mk.SAVE_ADDR + 8 + 36 + mk.SAVE_MAX + 4))  # 60 B, kept to 64
@@ -716,7 +716,7 @@ class Guard(unittest.TestCase):
 
 class Online(unittest.TestCase):
     def test_mkonline_entry(self):
-        src = (REPO / "mkonline.py").read_text()
+        src = (REPO / "tools" / "mkonline.py").read_text()
         e = src.split('"SBTDD3": Game(', 1)[1].split("\n    #", 1)[0].split('\n    "', 1)[0]
         self.assertTrue(e.startswith(('"Three Dirty Dwarves (Aether)",', 'DISPLAY_NAMES["SBTDD3"],')), e[:40])
         self.assertIn('"%s"' % RETAIL_MD5, e)

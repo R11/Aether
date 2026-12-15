@@ -19,6 +19,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 SUT = os.environ.get("SBHELPER_UNDER_TEST") or os.path.join(REPO, "helper", "sbhelper.py")
 _spec = importlib.util.spec_from_file_location("sbhelper", SUT)
 sb = importlib.util.module_from_spec(_spec)
@@ -828,7 +829,7 @@ class Idle(Lobby):
 
     def test_a_switchboard_disc_hello_still_leaves_after_ten_idle_minutes(self):
         """Every switchboard disc HELLOs with CAP_DEBUG (sbc.h SB_CAPS): a disc's HELLO, exactly SB_CAPS, still idles out."""
-        line = re.search(r"#define SB_CAPS.*", open(os.path.join(REPO, "sbc.h")).read()).group(0)
+        line = re.search(r"#define SB_CAPS.*", open(os.path.join(SB, "sbc.h")).read()).group(0)
         caps = int(re.search(r"0x([0-9A-Fa-f]+)u", line).group(1), 16)
         for name in re.findall(r"SB_CAP_(\w+)", line):
             caps |= getattr(sb, "CAP_" + name)
@@ -1134,10 +1135,10 @@ class MenuClientC(Lobby):
         cls.bin = tempfile.mkdtemp()
         cls.exe = os.path.join(cls.bin, "csbc")
         subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L",
-                               "-I", os.path.join(HERE, "stub"), "-I", REPO, "-o", cls.exe,
+                               "-I", os.path.join(HERE, "stub"), "-I", SB, "-o", cls.exe,
                                os.path.join(HERE, "csbc_main.c"),
-                               os.environ.get("SBC_UNDER_TEST") or os.path.join(REPO, "sbc.c"),
-                               os.path.join(REPO, "sbframe.c")])
+                               os.environ.get("SBC_UNDER_TEST") or os.path.join(SB, "sbc.c"),
+                               os.path.join(SB, "sbframe.c")])
 
     @classmethod
     def tearDownClass(cls):
