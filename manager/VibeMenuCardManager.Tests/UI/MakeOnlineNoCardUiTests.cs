@@ -1,7 +1,8 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // "Make Aether Online discs" with no card open (headless): it asks for the SD card the disc goes on before anything
-// (insert it, Open card… to pick it), and nothing is patched or made until a card is open; no disc is made to a PC
-// folder. The File menu's card items with no card: a "No card open" dialog whose Open card… opens the card and carries on.
+// (insert it, Open card… to pick it), and nothing is patched or made until a card is open; this entry makes no disc
+// in a PC folder (the separate Aether Online Lite tool does: LiteWindowUiTests). The File menu's card items with no
+// card: a "No card open" dialog whose Open card… opens the card and carries on.
 using VibeMenuCardManager.Core.Backup;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Disc;

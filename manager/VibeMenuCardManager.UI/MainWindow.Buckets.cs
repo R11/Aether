@@ -77,6 +77,50 @@ public sealed partial class MainWindow
         updateOf: g => OnlineUpdateOf(g)?.Text,
         remembered: RememberedImage);
 
+    // ----- Aether Online Lite: its own tool, no card -----
+
+    public const string LiteMenuItem = "Aether Online Lite: make a disc for another drive or burning…";
+    /// <summary>Tests and screenshots answer the Lite window (null: shown as a dialog).</summary>
+    public Func<MainWindow, LiteWindow, Task>? LitePrompt;
+
+    /// <summary>File > Aether Online Lite: the Lite window, with or without a card open (it never touches one).</summary>
+    public async Task ShowLite() => await (LitePrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewLiteWindow());
+
+    /// <summary>The Lite window, wired to the feed (the same patches, sha256 checks and kept copies as the card's Make):
+    /// the feed's Lite games, the disc made and checked in a work folder, copied where the user says.</summary>
+    public LiteWindow NewLiteWindow() => new(new LiteDeps
+    {
+        List = Core.Online.OnlineLite.Games(OnlineList),
+        Art = g => OnlineCover(g) is { } img ? ToBitmap(img) : null,
+        Name = OnlineName,
+        Check = (g, path) => Task.Run(() => Core.Online.OnlinePatcher.Check(g, path)),
+        Prepare = async (found, single) =>
+        {
+            string work = Core.Online.OnlinePatcher.WorkDir();
+            try
+            {
+                using var http = UpdateHttp();
+                return await Core.Online.OnlinePatcher.PrepareFolderAsync(http, found, work, single, OnlinePatchSources());
+            }
+            catch { Core.Online.OnlinePatcher.DeleteWork(work); throw; }
+        },
+        Copy = (made, folder, replace) => Task.Run(() => Core.Online.OnlinePatcher.CopyDisc(made, folder, replace)),
+        Discard = made =>                                   // its work folder: <temp>/aether-lite-<id>/disc/<name>
+        {
+            if (Path.GetDirectoryName(Path.GetDirectoryName(made.Folder)) is string work && Path.GetFileName(work).StartsWith("aether-lite-", StringComparison.Ordinal))
+                Core.Online.OnlinePatcher.DeleteWork(work);
+        },
+        FindUpdates = folder => Task.Run(() => Core.Online.OnlineLiteUpdates.Find(OnlineList, folder)),
+        Update = async (disc, found) =>
+        {
+            using var http = UpdateHttp();
+            return await Core.Online.OnlineLiteUpdates.UpdateAsync(http, disc, found, OnlinePatchSources());
+        },
+        Refresh = async () => await RefreshOnlineList() ? Core.Online.OnlineLite.Games(OnlineList) : null,
+        Logo = AetherOnlineLogo.Value,
+        Tile = AetherOnlineLogo.Value,
+    });
+
     /// <summary>The update for a game on the open card (its disc's md5 is not the feed's), or null.</summary>
     public Core.Online.OnlineUpdate? OnlineUpdateOf(Core.Online.OnlineGame g) => Load is { Problem: null } load
         ? Core.Online.OnlineUpdates.Find(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, load.Root).FirstOrDefault()
