@@ -168,6 +168,14 @@ def cover_at(blob_len, extent):
     return at
 
 
+def cover_clashes(files, lba):
+    """The files (iso_extents) other than XBAND.BIN with a sector in COVER.BIN's slot at lba; a .CDA record names an
+    audio track, not data here (Radiant Silvergun's overlap XBAND's files)."""
+    n = COVER_SIZE // USER
+    return sorted(p for p, (fl, fs) in files.items() if p != "XBAND/XBAND.BIN" and not p.endswith(".CDA")
+                  and fl < lba + n and fl + max(1, -(-fs // USER)) > lba)
+
+
 def append_record(track, dlba, dsize, name, lba, size, like):
     """Appends a file record to directory (dlba, dsize)'s last sector, dated as the record like (raw bytes)."""
     n = name.encode("ascii")
@@ -452,6 +460,9 @@ def main():
     image = Path(a.image).read_bytes()
     blob = pad4(image) + payload + pad4(lib) + pad4(ip) + pad4(fld)
     cover = cover_at(len(blob), -(-xb_size // USER) * USER)
+    clash = cover_clashes(iso_extents(t1.data)[0], xb_lba + cover // USER)
+    if clash:
+        raise SystemExit("COVER.BIN's sectors are also %s's" % ", ".join(clash))
 
     # Sanity check of the sector writer against an untouched sector of the original.
     o = xb_lba * SECTOR

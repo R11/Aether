@@ -84,6 +84,17 @@ class TooSmall(unittest.TestCase):
         self.assertEqual(mkdisc.cover_at(14 * USER, 40 * USER), 14 * USER)
 
 
+class Overlap(unittest.TestCase):
+    def test_a_slot_another_file_names_is_refused(self):
+        files = {"XBAND/XBAND.BIN": (100, 40 * USER), "XBAND/DRAMDB.BIN": (140, 5 * USER), "A.BIN": (130, USER)}
+        self.assertEqual(mkdisc.cover_clashes(files, 114), ["A.BIN"])
+        del files["A.BIN"]
+        self.assertEqual(mkdisc.cover_clashes(files, 114), [])
+        self.assertEqual(mkdisc.cover_clashes(files, 115), ["XBAND/DRAMDB.BIN"])
+        files["RSG/ST31.CDA"] = (110, 1589 * USER)          # an audio track's placeholder (Radiant Silvergun): no data here
+        self.assertEqual(mkdisc.cover_clashes(files, 114), [])
+
+
 class HelperIds(unittest.TestCase):
     def test_the_helper_reads_a_disc_with_a_cover_as_without(self):
         d = tempfile.mkdtemp()
