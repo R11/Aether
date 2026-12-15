@@ -17,7 +17,7 @@ static int unhex(const char* s, uint8_t* out)
 
 int main(int argc, char** argv)
 {
-    static uint8_t buf[LT_MAX + 8], head[64];
+    static uint8_t buf[LT_MAX + 8], head[LT_MAX];
     static lt_parser_t p;
     if (argc == 5 && !strcmp(argv[1], "pack")) {
         int hl = unhex(argv[3], head);
