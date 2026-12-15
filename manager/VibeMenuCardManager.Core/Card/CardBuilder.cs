@@ -67,7 +67,7 @@ public static class CardBuilder
     /// front, then libretro, then retrohead's 3D render); null when it has none or the blob does not decode.</summary>
     public static readonly string[] PackOrder = ["coverproject", "retrohead2d", "libretro", "retrohead3d"];
 
-    static (RgbaImage Img, string Src, CoverPackEntry? Fallback)? PackCover(CoverPackData pack, string key)
+    internal static (RgbaImage Img, string Src, CoverPackEntry? Fallback)? PackCover(CoverPackData pack, string key)
     {
         var all = pack.For(key);
         foreach (var src in PackOrder)

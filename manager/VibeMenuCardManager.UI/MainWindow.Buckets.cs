@@ -100,7 +100,9 @@ public sealed partial class MainWindow
             try
             {
                 using var http = UpdateHttp();
-                return await Core.Online.OnlinePatcher.PrepareFolderAsync(http, found, work, single, OnlinePatchSources());
+                using var pack = Core.Art.CoverPack.OpenDefault();
+                return await Core.Online.OnlinePatcher.PrepareFolderAsync(http, found, work, single, OnlinePatchSources(),
+                                                                          covers: new Core.Online.LiteCovers(EnsureBuiltInDb(), pack));
             }
             catch { Core.Online.OnlinePatcher.DeleteWork(work); throw; }
         },
@@ -114,7 +116,9 @@ public sealed partial class MainWindow
         Update = async (disc, found) =>
         {
             using var http = UpdateHttp();
-            return await Core.Online.OnlineLiteUpdates.UpdateAsync(http, disc, found, OnlinePatchSources());
+            using var pack = Core.Art.CoverPack.OpenDefault();
+            return await Core.Online.OnlineLiteUpdates.UpdateAsync(http, disc, found, OnlinePatchSources(),
+                                                                   covers: new Core.Online.LiteCovers(EnsureBuiltInDb(), pack));
         },
         Refresh = async () => await RefreshOnlineList() ? Core.Online.OnlineLite.Games(OnlineList) : null,
         Logo = AetherOnlineLogo.Value,

@@ -38,14 +38,15 @@ public static partial class OnlinePatcher
     /// against the feed's target), then copies it into a new folder in `outDir` with every file checked (CopyDisc). A
     /// folder of the name already in `outDir` is kept and the disc gets "&lt;name&gt; (2)".</summary>
     public static async Task<OnlineFolderDisc> MakeToFolderAsync(HttpClient http, OnlineSourceFound found, string outDir, bool singleBin = false,
-                                                                 PatchSources? sources = null, CancellationToken token = default)
+                                                                 PatchSources? sources = null, CancellationToken token = default,
+                                                                 LiteCovers? covers = null)
     {
         outDir = Path.GetFullPath(outDir);
         if (SaveFolderProblem(outDir) is string why) throw new OnlinePatchException(why);
         string work = WorkDir();
         try
         {
-            var made = await PrepareFolderAsync(http, found, work, singleBin, sources, FolderNames(outDir), token: token).ConfigureAwait(false);
+            var made = await PrepareFolderAsync(http, found, work, singleBin, sources, FolderNames(outDir), token: token, covers: covers).ConfigureAwait(false);
             return await Task.Run(() => CopyDisc(made, outDir, token: token), token).ConfigureAwait(false);
         }
         finally { DeleteWork(work); }
@@ -61,14 +62,16 @@ public static partial class OnlinePatcher
     }
 
     /// <summary>The disc made in `work` (its own folder there), Track 01 checked against the feed's target: ready for
-    /// CopyDisc. `name`: the disc's name instead of the game's (unique among `taken`).</summary>
+    /// CopyDisc. `name`: the disc's name instead of the game's (unique among `taken`). `covers`: the game's cover goes
+    /// into the disc's COVER.BIN once Track 01 has checked (LiteCover).</summary>
     public static async Task<OnlineFolderDisc> PrepareFolderAsync(HttpClient http, OnlineSourceFound found, string work, bool singleBin,
                                                                   PatchSources? sources = null, ISet<string>? taken = null, string? name = null,
-                                                                  CancellationToken token = default)
+                                                                  CancellationToken token = default, LiteCovers? covers = null)
     {
         var d = await PrepareAsync(http, found, Path.Combine(work, "track1"), token, sources, taken, name).ConfigureAwait(false);
         if (singleBin) SingleCue(d);                        // refused before anything is written
-        return await Task.Run(() => WriteFolder(d, Path.Combine(work, "disc"), singleBin, token), token).ConfigureAwait(false);
+        byte[]? cover = covers?.For(found.Game);
+        return await Task.Run(() => WriteFolder(d, Path.Combine(work, "disc"), singleBin, token, cover), token).ConfigureAwait(false);
     }
 
     /// <summary>Null when `folder` is a place a disc can be saved: a full path, a drive's (D:\Burn) or a network share's
@@ -156,7 +159,8 @@ public static partial class OnlinePatcher
     }
 
     /// <summary>Writes a prepared disc into its new folder in `outDir` (never over anything there).</summary>
-    public static OnlineFolderDisc WriteFolder(PendingOnlineDisc d, string outDir, bool singleBin, CancellationToken token = default)
+    public static OnlineFolderDisc WriteFolder(PendingOnlineDisc d, string outDir, bool singleBin, CancellationToken token = default,
+                                               byte[]? cover = null)
     {
         string name = Path.GetFileName(d.To);
         string final = Path.Combine(outDir, name), making = Path.Combine(outDir, MakingPrefix + name);
@@ -204,6 +208,7 @@ public static partial class OnlinePatcher
                 if (!string.Equals(got, want, StringComparison.OrdinalIgnoreCase))
                     throw new OnlinePatchException($"the written Track 01 did not verify (md5 {got}, not {want}): nothing was written");
             }
+            if (cover != null && LiteCover.Slot(t1Path, t1Length) is uint slot) LiteCover.Write(t1Path, slot, cover);
             if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException($"{final} is already there: nothing was written");
             Directory.Move(making, final);
             return new OnlineFolderDisc(d.Game, final, Path.Combine(final, cue), files);

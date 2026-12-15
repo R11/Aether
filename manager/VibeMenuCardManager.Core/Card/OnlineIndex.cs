@@ -145,6 +145,25 @@ public static partial class OnlineIndex
         }
     }
 
+    /// <summary>COVER.BIN's first sector in Track 01's root (mkdisc.py's cover slot, Online.LiteCover.Size bytes), or
+    /// null when the disc has none.</summary>
+    public static uint? CoverLba(string bin)
+    {
+        try
+        {
+            using var f = File.OpenRead(bin);
+            var pvd = ReadUser(f, 16);
+            if (pvd.Length < 6 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return null;
+            uint rootLba = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(158, 4)), rootSize = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(166, 4));
+            var c = Records(f, rootLba, rootSize).FirstOrDefault(r => r.Name == "COVER.BIN" && !r.Dir);
+            return c.Name != null && c.Size == Online.LiteCover.Size ? c.Lba : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>(match id, title) from the payload mkdisc.py put in XBAND/XBAND.BIN, or null when the disc has none
     /// (sbhelper read_disc).</summary>
     public static (uint MatchId, string Title)? ReadDisc(string cue)

@@ -31,7 +31,20 @@ public static class OnlineLiteUpdates
             try
             {
                 using var h = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.MD5);
-                img.ReadTrack1(b => h.AppendData(b), token);
+                // a cover in COVER.BIN is the user's own: compared as the feed's zeros
+                uint? slot = img.Track1.Iso || img.Track1.Offset != 0 ? null : LiteCover.Slot(img.Track1.File, img.Track1.Length);
+                long at = 0;
+                img.ReadTrack1(b =>
+                {
+                    if (slot is uint s && LiteCover.Overlaps(at, b.Length, s))
+                    {
+                        var c = b.ToArray();
+                        LiteCover.Mask(c, at, s);
+                        h.AppendData(c);
+                    }
+                    else h.AppendData(b);
+                    at += b.Length;
+                }, token);
                 md5 = Convert.ToHexStringLower(h.GetHashAndReset());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
@@ -47,14 +60,16 @@ public static class OnlineLiteUpdates
     /// <summary>The disc remade from `found` (the user's vanilla image of the same game) and swapped in for the old one,
     /// under its folder's name and in its layout; the old disc stays whole on any failure.</summary>
     public static async Task<OnlineFolderDisc> UpdateAsync(HttpClient http, LiteDisc disc, OnlineSourceFound found, PatchSources? sources = null,
-                                                           CancellationToken token = default, Action<string, string>? copyFile = null)
+                                                           CancellationToken token = default, Action<string, string>? copyFile = null,
+                                                           LiteCovers? covers = null)
     {
         if ((found.Game.Disc ?? found.Game.Folder) != (disc.Game.Disc ?? disc.Game.Folder))
             throw new OnlinePatchException($"That image is {OnlineNames.For(found.Game)}, not {OnlineNames.For(disc.Game)}: nothing was changed.");
         string work = OnlinePatcher.WorkDir();
         try
         {
-            var made = await OnlinePatcher.PrepareFolderAsync(http, found, work, disc.SingleBin, sources, name: Path.GetFileName(disc.Folder), token: token)
+            var made = await OnlinePatcher.PrepareFolderAsync(http, found, work, disc.SingleBin, sources, name: Path.GetFileName(disc.Folder), token: token,
+                                                                   covers: covers)
                                           .ConfigureAwait(false);
             return await Task.Run(() => OnlinePatcher.CopyDisc(made, Path.GetDirectoryName(disc.Folder)!, replace: true, token, copyFile), token)
                              .ConfigureAwait(false);

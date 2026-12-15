@@ -40,7 +40,7 @@ public static class OnlineDiscFixture
     /// <summary>A switchboard disc at folder/stem.cue. magic FDP2 / FDP3 (+4 mailbox bytes) / FDP4 (+24);
     /// ip: the Track 01 sector 0 (a System ID), else zeros.</summary>
     public static string Make(string folder, string stem, uint matchId, string title, bool payload = true,
-                              string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null)
+                              string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null, bool cover = false)
     {
         Directory.CreateDirectory(folder);
         byte[] image = [.. new byte[100], .. "FDP2"u8.ToArray(), .. Enumerable.Repeat((byte)0x11, 300)];
@@ -70,8 +70,9 @@ public static class OnlineDiscFixture
         blob.AddRange(Pad4(fld));
         const int dataLba = 20;
         var sectors = new Dictionary<int, byte[]>();
+        int coverLba = dataLba + (blob.Count + User - 1) / User + 1;
         byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND", 19, 2048, true),
-                       .. Rec("FLD_KNL.BIN;1", dataLba, 77, false)];
+                       .. Rec("FLD_KNL.BIN;1", dataLba, 77, false), .. (cover ? Rec("COVER.BIN;1", coverLba, Core.Online.LiteCover.Size, false) : [])];
         byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND.BIN;1", dataLba, blob.Count, false)];
         var pvd = new byte[2048];
         pvd[0] = 1; "CD001"u8.CopyTo(pvd.AsSpan(1)); pvd[6] = 1;
@@ -80,7 +81,7 @@ public static class OnlineDiscFixture
         sectors[16] = pvd; sectors[18] = root; sectors[19] = xdir;
         var b = blob.ToArray();
         for (int k = 0; k < b.Length; k += User) sectors[dataLba + k / User] = b[k..Math.Min(b.Length, k + User)];
-        int n = sectors.Keys.Max() + 2;
+        int n = Math.Max(sectors.Keys.Max() + 2, cover ? coverLba + Core.Online.LiteCover.Sectors + 1 : 0);
         string bin = stem + " SWITCHBOARD (Track 01).bin";
         using (var f = File.Create(Path.Combine(folder, bin)))
             for (int lba = 0; lba < n; lba++)
@@ -89,6 +90,7 @@ public static class OnlineDiscFixture
                 Sync.CopyTo(s, 0);
                 s[15] = 1;      // MODE1
                 if (sectors.TryGetValue(lba, out var u)) u.CopyTo(s, 16);
+                if (cover && lba >= coverLba && lba < coverLba + Core.Online.LiteCover.Sectors) s = Mode1Sector.Build(lba, new byte[User]);   // as mkdisc.py writes it
                 f.Write(s);
             }
         string cue = Path.Combine(folder, stem + ".cue");

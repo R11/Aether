@@ -27,19 +27,20 @@ sealed record LiteImage(string Dir, string Cue, byte[] Source, byte[] Target, by
         SystemIdReader.Make(new Dictionary<string, string> { ["product"] = product, ["area"] = area, ["title"] = "SATURN BOMBERMAN", ["device"] = "CD-1/1" });
 
     /// <summary>The image under `root`/Saturn Bomberman (USA) (1S): split (Redump) or merged (one .bin).</summary>
-    public static LiteImage Make(string root, bool merged = false)
+    public static LiteImage Make(string root, bool merged = false, bool cover = false)
     {
         // the patched Track 01: a switchboard disc (its XBAND.BIN payload: match id 20EB4DDD) with the retail IP, 45
         // sectors; the retail one: its first 40 sectors with the payload's sectors not there
         string sb = Path.Combine(root, ".switchboard");
         var ip = Ip("MK-81070", "U");
-        Card.OnlineDiscFixture.Make(sb, "SBBOMB", MatchId, "SATURN BOMBERMAN", ip: [.. ip, .. new byte[2048 - ip.Length]]);
+        Card.OnlineDiscFixture.Make(sb, "SBBOMB", MatchId, "SATURN BOMBERMAN", ip: [.. ip, .. new byte[2048 - ip.Length]], cover: cover);
         byte[] built = File.ReadAllBytes(Path.Combine(sb, "SBBOMB SWITCHBOARD (Track 01).bin"));
         Directory.Delete(sb, true);
-        var target = new byte[2352 * 45];
+        int ts = Math.Max(45, built.Length / 2352);               // with a cover slot: the built disc's own length
+        var target = new byte[2352 * ts];
         built.CopyTo(target, 0);
-        for (int s = built.Length / 2352; s < 45; s++) Mode1Sector.Build(s, new byte[2048].Select((_, i) => (byte)(i + s)).ToArray(), target.AsSpan(s * 2352, 2352));
-        var source = target[..(2352 * 40)];
+        for (int s = built.Length / 2352; s < ts; s++) Mode1Sector.Build(s, new byte[2048].Select((_, i) => (byte)(i + s)).ToArray(), target.AsSpan(s * 2352, 2352));
+        var source = target[..(2352 * (ts - 5))];
         for (int i = 2352 * 19 + 16; i < 2352 * 21 + 600; i++) source[i] ^= 0x41;
         var audio2 = TempCard.DataBytes(5, 2352 * 160);           // a 2-second pregap (150 frames) then 10 frames
         var audio3 = TempCard.DataBytes(9, 2352 * 30);

@@ -141,7 +141,9 @@ public static partial class Program
             o.WriteLine($"Making {OnlineNames.For(f.Game)} from {f.Source} ({f.Label})...");
             try
             {
-                var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data)).GetAwaiter().GetResult();
+                using var pack = Core.Art.CoverPack.OpenDefault();
+                var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data),
+                                                           covers: new LiteCovers(Core.Formats.BuiltInDb.Load(), pack)).GetAwaiter().GetResult();
                 o.WriteLine($"Made {OnlineNames.For(f.Game)}: {made.Cue}");
                 if (f.Game.TargetMd5 is string md5) o.WriteLine($"  Track 01 md5 {md5} (the feed's target)");
             }
@@ -201,7 +203,9 @@ public static partial class Program
             if (found == null) { err.WriteLine($"{d.Folder} was not updated: {why}"); failed++; continue; }
             try
             {
-                var saved = OnlineLiteUpdates.UpdateAsync(http, d, found, PatchSources.Feed(data)).GetAwaiter().GetResult();
+                using var pack = Core.Art.CoverPack.OpenDefault();
+                var saved = OnlineLiteUpdates.UpdateAsync(http, d, found, PatchSources.Feed(data),
+                                                          covers: new LiteCovers(Core.Formats.BuiltInDb.Load(), pack)).GetAwaiter().GetResult();
                 o.WriteLine($"Updated {saved.Folder} to {d.Game.Version}.");
             }
             catch (Exception e) when (e is OnlinePatchException or IOException or UnauthorizedAccessException)
