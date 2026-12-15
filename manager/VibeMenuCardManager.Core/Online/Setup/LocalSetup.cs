@@ -271,7 +271,7 @@ public sealed class LocalSetup : ISetupTarget
         {
             var p = Path.Combine(serviceDir, "update_source");
             var w = File.Exists(p) ? File.ReadAllText(p).Trim().ToLowerInvariant() : "";
-            return w is "aether" or "r11" ? w : SetupStatus.DefaultSource;
+            return w is "channel" or "aether" or "r11" ? w : SetupStatus.DefaultSource;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return SetupStatus.DefaultSource; }
     }

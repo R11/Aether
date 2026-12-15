@@ -177,7 +177,7 @@ public class OwnTunnelSetupTests : IDisposable
         Assert.True(st.Installed);
         Assert.True(st.Running);
         Assert.Equal("ready", st.Badge);
-        Assert.Equal("r11", st.Source);                                                 // the service's default
+        Assert.Equal("channel", st.Source);                                             // the service's default
         File.WriteAllText(Path.Combine(Root, "helper", "update_source"), "aether\n");
         Assert.Equal("aether", (await s.StatusAsync()).Source);
         var (ok, _) = await s.UninstallAsync();

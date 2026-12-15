@@ -83,7 +83,7 @@ public static partial class OnlinePatcher
     static async Task<byte[]> FeedPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch, string sha, string? dir, CancellationToken token)
     {
         if (dir != null && AetherFeed.KeptPatch(dir, game) is { } k && Verify(k, patch) == null) return k;
-        if (!patch.Url.StartsWith(AetherFeed.Base, StringComparison.Ordinal))
+        if (!AetherFeed.InFeed(patch.Url))
             throw new OnlinePatchException($"{patch.Url} is not in the feed's folder: not downloaded");
         byte[] got = await Download(http, patch.Url, token).ConfigureAwait(false);
         if (AetherFeed.Sha(got) != sha) throw new OnlinePatchException("the downloaded patch's sha256 is not the feed's: it was not used");
@@ -237,7 +237,7 @@ public static partial class OnlinePatcher
 
     static async Task<byte[]> Download(HttpClient http, string url, CancellationToken token)
     {
-        if (!url.StartsWith(AetherFeed.Base, StringComparison.Ordinal) || url.Contains("..", StringComparison.Ordinal))
+        if (!AetherFeed.InFeed(url))
             throw new OnlinePatchException($"{url} is not in the games list's folder: not downloaded");
         try
         {

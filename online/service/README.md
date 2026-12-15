@@ -2,7 +2,8 @@
 
 The helper is the switchboard helper in Aether (`../helper/sbhelper.py`, and its page theme
 `themes/aether.json`). It runs under `aether_service.py`, which starts it at boot or log-on, starts it again if it
-stops, and checks every 15 minutes for a new `sbhelper.py` on R11's switchboard `main`, so a helper fix reaches every
+stops, and checks every 15 minutes for a new `sbhelper.py` on the channel's branch of Aether (`../channel.json` on
+Aether's `main` names the branch and the helper's path there), so a helper fix reaches every
 install without an Aether release. A new file is used only when its git blob SHA matches GitHub's for that commit, it
 serves this Aether (AETHER_COMPAT), it compiles, and it says idle when started alone on spare loopback ports; the
 helper is restarted only while it is idle,
@@ -12,8 +13,8 @@ install folder; the last update check is in `aether_service_status.json`, and `a
 On Linux the service runs sandboxed (R11's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
 its install folder. The installer keeps it only if the running helper shows `NoNewPrivs: 1`, else removes it and says so.
 
-To follow Aether's pin instead (the `helper` in `../switchboard.json` on Aether's `main`, checked by SHA-256), run
-`run --source aether`, or put `aether` in a file `update_source` beside the service.
+To follow R11's switchboard `main` instead, run `run --source r11`, or put `r11` in a file `update_source` beside the
+service; `aether` follows the old pin (the `helper` in `online/switchboard.json` on Aether's `main`).
 
 | Where | Install | Remove |
 |---|---|---|
@@ -76,12 +77,13 @@ updated.
 
 ## A new helper
 
-No Aether release is needed for a helper fix. By default every install follows R11's switchboard `main`: once a new
-`helper/sbhelper.py` lands there, each service picks it up at its next 15-minute check, after its blob SHA, its
+No Aether release is needed for a helper fix. By default every install follows the channel: once a new
+`online/helper/sbhelper.py` lands on the branch `online/channel.json` names (kept beside the service as
+`channel.json`; branch AO when neither can be read), each service picks it up at its next 15-minute check, after its blob SHA, its
 AETHER_COMPAT, a compile and the self-test check out, and swaps it in only between games. A helper that would no longer
 serve this Aether build (`incompatible()`) is left alone, and the running one stays.
 
 Aether's own pin stays as an opt-in (`update_source` saying `aether`, or `run --source aether`): it reads
 `online/switchboard.json` on Aether's `main`. A
-Card Manager setup (Install or Update helper) installs the helper this build carries; the service then moves on to R11's
-`main` by itself.
+Card Manager setup (Install or Update helper) installs the helper this build carries; the service then moves on to the
+channel's branch by itself.

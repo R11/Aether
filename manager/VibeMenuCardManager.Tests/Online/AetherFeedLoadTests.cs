@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// AetherFeed.LoadAsync: R11 main's aether/games.json and each offered game's patch, sha256-checked and kept in the app-data
+// AetherFeed.LoadAsync: the channel's feed (online/aether/games.json on its branch) and each offered game's patch, sha256-checked and kept in the app-data
 // folder, as OnlineGames (the model the patcher and the window already use), with the hardware status.
 using System.Net;
 using System.Security.Cryptography;
@@ -25,7 +25,7 @@ public class AetherFeedLoadTests
     }
 
     /// <summary>A BPS that writes the whole target with one TargetRead (enough for the loader, which reads the header).</summary>
-    static byte[] Patch(byte[] source, byte[] target)
+    internal static byte[] Patch(byte[] source, byte[] target)
     {
         var o = new List<byte>();
         o.AddRange("BPS1"u8.ToArray());
@@ -53,7 +53,7 @@ public class AetherFeedLoadTests
     static FakeHttp Web(string feed, byte[] bps) => new(r => r.RequestUri!.ToString() switch
     {
         AetherFeed.Url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feed) },
-        "https://raw.githubusercontent.com/R11/switchboard/main/aether/patches/SBWH4.bps" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bps) },
+        "https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/patches/SBWH4.bps" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bps) },
         _ => new HttpResponseMessage(HttpStatusCode.NotFound),
     });
 
@@ -67,7 +67,7 @@ public class AetherFeedLoadTests
         Assert.Equal("fetched", got.Origin);
         Assert.Equal((0x5AD43FB7u, "WINTER HEAT 4P", 4, 2, 1, "untested"), (g.MatchId, g.Title, g.Seats, g.MinPlayers, g.PerSaturn, g.Hardware));
         var p = Assert.Single(g.Patches);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/main/aether/patches/SBWH4.bps", p.Url);
+        Assert.Equal("https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/patches/SBWH4.bps", p.Url);
         Assert.Equal((Bps.Crc(Bp.AsSpan(0, Bp.Length - 4)), Bps.Crc(Src), (long)Src.Length, Bps.Crc(Tgt), (long)Tgt.Length),
                      (p.PatchCrc, p.SourceCrc, p.SourceSize, p.TargetCrc, p.TargetSize));
         Assert.Equal("Winter Heat (USA) (Track 01).bin", p.File);

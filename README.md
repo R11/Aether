@@ -143,7 +143,7 @@ Switch any time: press A on yourself and pick **Watch**, **Join the wait line** 
 | Death Tank Zwei | 2 to 7 (1 on each Saturn) | Not yet |
 | Fighters Megamix | 2 | Not yet |
 
-Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release). The online games are R11's [switchboard](https://github.com/R11/switchboard) discs. The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
+Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release). The online games are Rudger's switchboard discs (in this repository, [online/](online/README.md)). The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
 
 ### What you need
 
@@ -523,7 +523,7 @@ None yet for this release's discs; see the [Online games](#online-games) table. 
 
 **39. Where do the patches come from?**
 
-From R11's [switchboard](https://github.com/R11/switchboard). The Card Manager downloads each game's patch when you make its disc.
+From this repository's feed ([online/aether](online/aether/games.json)), built from Rudger's switchboard in [online/](online/README.md). The Card Manager downloads each game's patch when you make its disc.
 
 **40. What's the difference between Aether Online and Aether Online Lite?**
 

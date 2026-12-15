@@ -1,5 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// R11's game feed: switchboard main's aether/games.json, made by its mkaether.py (the patch feed agreed on #20). Format 1:
+// The game feed: online/aether/games.json on the channel's branch (Channel: online/channel.json on Aether's main), made
+// by online/tools/mkaether.py (the patch feed agreed on #20). Format 1:
 // {"format":1,"games":[{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
 // source {release, product?, region?, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware,
 // notes?, version, changes, display_name?, lite?}]}: version and changes are mandatory (an entry without them is left out with a note). Offered: aether_ready and aether_compat == AetherCompat (the helper and the service carry the same number,
@@ -25,7 +26,8 @@ public static partial class AetherFeed
     public const int Format = 1;
     /// <summary>The helper compatibility this Card Manager is built for (sbhelper.py / aether_service.py AETHER_COMPAT).</summary>
     public const int AetherCompat = 1;
-    public const string Url = "https://raw.githubusercontent.com/R11/switchboard/main/aether/games.json";
+    /// <summary>The feed at the built-in channel (branch AO); a loaded channel may name another branch.</summary>
+    public const string Url = Channel.Raw + Channel.DefaultBranch + "/" + Channel.DefaultFeed;
 
     [GeneratedRegex("^[A-Z0-9]{2,12}$")] private static partial Regex DiscRe();
     [GeneratedRegex("^[0-9A-F]{8}$")] private static partial Regex IdRe();
@@ -63,7 +65,13 @@ public static partial class AetherFeed
         catch (Exception x) when (x is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
-    public const string Base = "https://raw.githubusercontent.com/R11/switchboard/main/aether/";
+    public const string Base = Channel.Raw + Channel.DefaultBranch + "/" + Channel.DefaultFeedFolder;
+
+    /// <summary>A patch URL the patcher may download: a file in Aether's repository on some branch (the channel's), with
+    /// no "..", query or fragment. Its sha256 is checked against the feed's as well.</summary>
+    public static bool InFeed(string url) =>
+        url.StartsWith(Channel.Raw, StringComparison.Ordinal) && url.Length > Channel.Raw.Length
+        && !url.Contains("..", StringComparison.Ordinal) && !url.Contains('?') && !url.Contains('#') && !url.Contains('\\');
     public const string CacheName = "aether_feed.json";
     public const string PatchDir = "aether-patches";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
@@ -78,9 +86,12 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>The feed's patch path (relative to the feed) lands in the channel's patches folder.</summary>
+    static bool InPatches(Channel c, string bps) => (c.FeedBase + bps).StartsWith(c.PatchBase, StringComparison.Ordinal) && !bps.Contains("..", StringComparison.Ordinal);
+
     internal static string Sha(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(b));
 
-    static async Task<byte[]?> Get(HttpClient http, string url, CancellationToken token)
+    internal static async Task<byte[]?> Get(HttpClient http, string url, CancellationToken token)
     {
         try
         {
@@ -106,7 +117,7 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>R11 main's feed and each offered game's patch (sha256-checked, kept in `dir`); offline, the kept copies.
+    /// <summary>The channel's feed and each offered game's patch (sha256-checked, kept in `dir`); offline, the kept copies.
     /// Origin "fetched", "cache" or "none" (nothing either way: no games).</summary>
     public static Task<OnlineGames> LoadAsync(HttpClient http, string dir, CancellationToken token = default) => Load(http, dir, token);
 
@@ -116,7 +127,8 @@ public static partial class AetherFeed
     static async Task<OnlineGames> Load(HttpClient? http, string dir, CancellationToken token)
     {
         string kept = Path.Combine(dir, CacheName), origin = "fetched";
-        byte[]? body = http is null ? null : await Get(http, Url, token).ConfigureAwait(false);
+        var channel = http is null ? Channel.Kept(dir) ?? Channel.Default : await Channel.LoadAsync(http, dir, token).ConfigureAwait(false);
+        byte[]? body = http is null ? null : await Get(http, channel.FeedUrl, token).ConfigureAwait(false);
         AetherFeedList? list = body is null ? null : Parse(System.Text.Encoding.UTF8.GetString(body));
         if (list is null)
         {
@@ -140,7 +152,7 @@ public static partial class AetherFeed
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             if (bps is null || Sha(bps) != g.BpsSha256)
             {
-                bps = origin == "fetched" ? await Get(http!, Base + g.Bps, token).ConfigureAwait(false) : null;
+                bps = origin == "fetched" && InPatches(channel, g.Bps) ? await Get(http!, channel.FeedBase + g.Bps, token).ConfigureAwait(false) : null;
                 if (bps is null) { notes.Add($"{g.Disc}: its patch could not be fetched"); continue; }
                 if (Sha(bps) != g.BpsSha256) { notes.Add($"{g.Disc}: the patch's sha256 is not the feed's, left out"); continue; }
                 Keep(f, bps);
@@ -150,7 +162,7 @@ public static partial class AetherFeed
             catch (BpsException) { notes.Add($"{g.Disc}: the patch does not read"); continue; }
             if (h.SourceSize != g.Tracks[0].Size) { notes.Add($"{g.Disc}: the patch is not for its Track 01"); continue; }
             string file = g.Release + " (Track 01).bin";
-            var patch = new OnlinePatch(Base + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
+            var patch = new OnlinePatch(channel.FeedBase + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
                                      g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite));

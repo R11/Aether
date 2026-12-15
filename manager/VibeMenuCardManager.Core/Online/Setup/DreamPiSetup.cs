@@ -37,10 +37,10 @@ public sealed class SetupStatus
     public DateTimeOffset? RoutesRestored { get; init; }
     public DateTimeOffset? UpdateChecked { get; init; }
     public string? UpdateResult { get; init; }
-    /// <summary>Where the helper's updates come from: "r11" (R11's switchboard main, aether_service.py's DEFAULT_SOURCE)
-    /// or "aether" (Aether's pin, only when an update_source file says so).</summary>
+    /// <summary>Where the helper's updates come from: "channel" (the branch online/channel.json on Aether's main names,
+    /// aether_service.py's DEFAULT_SOURCE), or "r11" / "aether" when an update_source file says so.</summary>
     public string Source { get; init; } = DefaultSource;
-    public const string DefaultSource = "r11";
+    public const string DefaultSource = "channel";
     public string? PageUrl { get; init; }
     public string? Error { get; init; }
 

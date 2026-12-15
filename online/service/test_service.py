@@ -1146,13 +1146,14 @@ class R11Source(unittest.TestCase):
         self.assertEqual(svc.git_blob_sha(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
         self.assertEqual(svc.git_blob_sha(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
 
-    def test_r11_by_default(self):
-        """The user, 2026-12-14: the helper follows R11's main as the games follow his feed, with no Aether release."""
-        self.assertEqual(svc.configured_source(self.dir), "r11")
-        self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.R11Updater)
+    def test_the_channel_by_default(self):
+        """2026-12-15 (the merge): the helper follows the channel (online/channel.json on Aether's main: its branch and
+        the helper's path there), as the Card Manager's feed does; r11 and aether stay as opt-ins."""
+        self.assertEqual(svc.configured_source(self.dir), "channel")
+        self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.ChannelUpdater)
         self.assertNotIsInstance(svc.updater_for("aether", self.dir), svc.R11Updater)
-        self.assertEqual(svc.CHECK_S, 900)          # 4 checks an hour: 8 of GitHub's 60 unauthenticated requests
-        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"someone-else", "r11")):
+        self.assertEqual(svc.CHECK_S, 900)          # 4 checks an hour: 12 of GitHub's 60 unauthenticated requests
+        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"channel", "channel"), (b"someone-else", "channel")):
             with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
                 f.write(word)
             self.assertEqual(svc.configured_source(self.dir), want)
@@ -1162,7 +1163,7 @@ class R11Source(unittest.TestCase):
     def test_no_text_says_updates_follow_aethers_pin_by_default_or_hourly(self):
         """c79e58f8 made R11's main the default, checked every 15 minutes: what the service and its installers say."""
         out = subprocess.check_output([sys.executable, os.path.join(HERE, "aether_service.py"), "run", "--help"])
-        self.assertIn(b"else r11", out.replace(b"\r\n", b" ").replace(b"\n", b" "))
+        self.assertIn(b"else channel", out.replace(b"\r\n", b" ").replace(b"\n", b" "))
         for f in (os.path.join(HERE, "aether_service.py"), os.path.join(HERE, "README.md"),
                   os.path.join(HERE, "install.sh"), os.path.join(HERE, "install.ps1"), os.path.join(DREAMPI, "install.sh")):
             with open(f, encoding="utf-8") as fh:
@@ -1283,6 +1284,90 @@ class R11Source(unittest.TestCase):
         self.assertIn("it said nothing for %d s" % svc.HEALTH_S, "\n".join(logs.output))
 
 
+class ChannelSource(unittest.TestCase):
+    """The channel source: online/channel.json on Aether's main names the branch and the helper's path; the helper at
+    that branch's head is verified as R11Updater verifies (blob SHA, compat, compile, self-test) before it is used."""
+    BRANCH = "next-1"
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.helper = os.path.join(self.dir, "sbhelper.py")
+        with open(self.helper, "wb") as f:
+            f.write(OLD)
+
+    def gh(self, data, channel=None, branch=None, path="online/helper/sbhelper.py"):
+        branch = branch or self.BRANCH
+        ch = dict(svc.DEFAULT_CHANNEL, branch=branch, helper=path) if channel is None else channel
+        g = Gh.__new__(Gh)
+        g.fetched = []
+        g.web = {
+            svc.CHANNEL_URL: json.dumps(ch).encode() if isinstance(ch, dict) else ch,
+            svc.GITHUB_API + svc.AETHER_REPO + "/commits/" + branch: json.dumps({"sha": Gh.COMMIT}).encode(),
+            "%s%s/contents/%s?ref=%s" % (svc.GITHUB_API, svc.AETHER_REPO, path, Gh.COMMIT):
+                json.dumps({"sha": svc.git_blob_sha(data)}).encode(),
+            "%s%s/%s/%s" % (svc.GITHUB_RAW, svc.AETHER_REPO, Gh.COMMIT, path): data,
+        }
+        return g
+
+    def up(self, gh, selftest_result=None):
+        return svc.ChannelUpdater(self.dir, fetch=gh, selftest=lambda data: selftest_result)
+
+    def helper_bytes(self):
+        with open(self.helper, "rb") as f:
+            return f.read()
+
+    def test_the_built_in_channel_is_the_repositorys_channel_file(self):
+        with open(os.path.join(ONLINE, "channel.json"), encoding="utf-8") as f:
+            self.assertEqual(svc.DEFAULT_CHANNEL, json.load(f))
+        self.assertEqual(svc.CHANNEL_URL, "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/channel.json")
+        self.assertEqual(svc.AETHER_REPO, "likeagfeld/Aether")
+
+    def test_the_channels_branch_and_path_are_followed_and_the_channel_kept(self):
+        good = HDR + b"print('ok')\n"
+        gh = self.gh(good)
+        self.assertEqual(self.up(gh).check(lambda: False), "swapped")
+        self.assertEqual(self.helper_bytes(), good)
+        self.assertIn(svc.GITHUB_API + svc.AETHER_REPO + "/commits/" + self.BRANCH, gh.fetched)
+        self.assertFalse(any("R11/switchboard" in u for u in gh.fetched))
+        with open(os.path.join(self.dir, svc.CHANNEL_FILE), "rb") as f:
+            self.assertEqual(svc.parse_channel(f.read())["branch"], self.BRANCH)
+        gh2 = self.gh(good)                         # main unreachable: the kept channel still names the branch
+        del gh2.web[svc.CHANNEL_URL]
+        self.assertEqual(self.up(gh2).check(lambda: False), "current")
+        self.assertIn(svc.GITHUB_API + svc.AETHER_REPO + "/commits/" + self.BRANCH, gh2.fetched)
+
+    def test_no_channel_and_none_kept_is_the_built_in_one(self):
+        gh = self.gh(HDR + b"x = 1\n", branch="AO")
+        del gh.web[svc.CHANNEL_URL]
+        self.assertEqual(self.up(gh).check(lambda: False), "swapped")
+        self.assertIn(svc.GITHUB_API + svc.AETHER_REPO + "/commits/AO", gh.fetched)
+
+    def test_a_channel_that_does_not_read_is_not_used_or_kept(self):
+        for bad in (b"not json", json.dumps(dict(svc.DEFAULT_CHANNEL, branch="../x")).encode(),
+                    json.dumps(dict(svc.DEFAULT_CHANNEL, helper="https://example.com/sbhelper.py")).encode(),
+                    json.dumps(dict(svc.DEFAULT_CHANNEL, format=2)).encode()):
+            self.assertIsNone(svc.parse_channel(bad))
+            gh = self.gh(HDR + b"x = 2\n", channel=bad, branch="AO")
+            self.up(gh).check(lambda: False)
+            self.assertIn(svc.GITHUB_API + svc.AETHER_REPO + "/commits/AO", gh.fetched)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, svc.CHANNEL_FILE)))
+            with open(self.helper, "wb") as f:
+                f.write(OLD)
+
+    def test_the_same_gates_as_r11s(self):
+        bad = HDR + b"AETHER_COMPAT = %d\n" % (svc.AETHER_COMPAT + 1)
+        self.assertEqual(self.up(self.gh(bad)).check(lambda: False), "incompatible")
+        self.assertEqual(self.up(self.gh(HDR + b"def broken(:\n")).check(lambda: False), "compile failed")
+        self.assertEqual(self.up(self.gh(HDR + b"x = 3\n"), "it stopped").check(lambda: False), "self-test failed")
+        self.assertEqual(self.up(self.gh(HDR + b"x = 4\n")).check(lambda: True), "busy")
+        g = self.gh(HDR + b"x = 5\n")
+        raw = [u for u in g.web if u.startswith(svc.GITHUB_RAW + svc.AETHER_REPO + "/" + Gh.COMMIT)][0]
+        g.web[raw] = HDR + b"x = 6\n"
+        self.assertEqual(self.up(g).check(lambda: False), "blob mismatch")
+        self.assertEqual(self.helper_bytes(), OLD)
+
+
 class SelfTest(unittest.TestCase):
     """The self-test runs the candidate alone in a temporary folder on spare loopback ports."""
 
@@ -1322,7 +1407,7 @@ class ServiceStatus(unittest.TestCase):
         self.assertEqual(st["routes"]["last_check"], 5.0)
         self.assertEqual((st["service"]["result"], st["service"]["room"], st["service"]["source"]),
                          ("no manifest", "-1", "aether"))
-        self.assertEqual(st["source"], "r11")          # the configured default (no update_source file)
+        self.assertEqual(st["source"], "channel")          # the configured default (no update_source file)
         out = subprocess.check_output([sys.executable, os.path.join(HERE, "aether_service.py"), "status", "--dir", d])
         self.assertEqual(json.loads(out.decode())["helper_version"], 7)
 

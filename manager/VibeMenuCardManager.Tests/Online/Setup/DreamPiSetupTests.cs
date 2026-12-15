@@ -145,7 +145,7 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.True(await s.InstallAsync(new Steps()));
         var svc = _pi.Uploaded("aether_service.py")!;
         Assert.Equal(File.ReadAllBytes(Repo.P("online/service/aether_service.py")), svc);
-        Assert.Contains("DEFAULT_SOURCE = \"r11\"", Encoding.UTF8.GetString(svc));
+        Assert.Contains("DEFAULT_SOURCE = \"channel\"", Encoding.UTF8.GetString(svc));
         Assert.DoesNotContain(_pi.Commands, c => c.Contains("update_source", StringComparison.Ordinal));
         Assert.DoesNotContain(_pi.Uploads, u => u.Path.Contains("update_source", StringComparison.Ordinal));
     }

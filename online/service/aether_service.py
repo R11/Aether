@@ -14,7 +14,7 @@ at the commit Aether pins) as a service, and keeps it current.
                                                          restarted when a route was put back and no call is up
   python3 aether_service.py status [--dir DIR]           what the Card Manager's setup shows, as JSON
 
-run starts the helper, starts it again if it stops, and every 15 minutes checks for a new helper: by default R11's main (r11, below); with update_source "aether", it reads Aether's switchboard pin on GitHub
+run starts the helper, starts it again if it stops, and every 15 minutes checks for a new helper: by default the channel's (below); with update_source "aether", it reads Aether's switchboard pin on GitHub
 (online/switchboard.json: its "helper" names the version, SHA-256 and URL of switchboard's helper at the pinned commit,
 the helper Aether carries as online/helper/sbhelper.py). A new sbhelper.py is downloaded, checked against
 that SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
@@ -27,7 +27,10 @@ beside <root>\\helper), the same check also follows eaudunord's Netlink main (Tu
 only while the helper is idle, used from the tunnel's next start (a running tunnel is never restarted for it), and
 rolled back when the tunnel does not come up on them.
 
-Where updates come from (run --source, else the one word in update_source beside this file, else "r11"):
+Where updates come from (run --source, else the one word in update_source beside this file, else "channel"):
+  channel The default. The channel file (online/channel.json on Aether's main, CHANNEL_URL; kept beside this file as
+          channel.json, the built-in DEFAULT_CHANNEL when neither can be read) names a branch of likeagfeld/Aether and
+          the helper's path there; the helper at that branch's head is checked exactly as for r11 (below).
   aether  the helper at Aether's switchboard pin (above).
   r11     The default. R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), ahead of Aether's pin. A new file is used only when its git blob SHA matches the one GitHub's API gives for
           that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
@@ -57,17 +60,23 @@ STATUS_FILE = "sbhelper_status.json"     # written by sbhelper.py beside its sta
 REFUSED = "sbhelper.refused"             # the SHA-256 of a release that was rolled back
 SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Card Manager's setup reads it)
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
-SOURCE_FILE = "update_source"            # one word beside this file: r11 (default) or aether
-SOURCES = ("aether", "r11")
+SOURCE_FILE = "update_source"            # one word beside this file: channel (default), r11 or aether
+SOURCES = ("channel", "aether", "r11")
 # the default (the user, 2026-12-14): R11's main, through incompatible(), so a helper fix reaches every install without
 # an Aether release; "aether" (Aether's pin) only when an update_source file says so
-DEFAULT_SOURCE = "r11"
+DEFAULT_SOURCE = "channel"              # 2026-12-15, the merge: the channel's branch of Aether (r11 and aether opt-ins)
 # R11's switchboard helper on his main branch: the r11 source, ahead of Aether's pin
 R11_REPO = "R11/switchboard"
 R11_BRANCH = "main"
 R11_HELPER_PATH = "helper/sbhelper.py"
 GITHUB_API = "https://api.github.com/repos/"
 GITHUB_RAW = "https://raw.githubusercontent.com/"
+# the channel: which branch of Aether the helper (and the Card Manager's feed) is read from, and its path there
+AETHER_REPO = "likeagfeld/Aether"
+CHANNEL_URL = GITHUB_RAW + AETHER_REPO + "/main/online/channel.json"
+CHANNEL_FILE = "channel.json"            # the last channel that read, beside this file
+DEFAULT_CHANNEL = {"format": 1, "branch": "AO", "feed": "online/aether/games.json", "patches": "online/aether/patches/",
+                   "helper": "online/helper/sbhelper.py", "games": "online/games.json"}     # online/channel.json
 # eaudunord's Netlink tunnel, the Card Manager's own copy on Windows (TunnelUpdater; OwnTunnel.cs installs it)
 TUNNEL_REPO = "eaudunord/Netlink"
 TUNNEL_BRANCH = "main"
@@ -285,6 +294,7 @@ class R11Updater(Updater):
                  selftest=self_test):
         Updater.__init__(self, folder, GITHUB_API + repo + "/commits/" + branch, fetch)
         self.repo, self.file, self.branch, self.selftest = repo, path, branch, selftest
+        self.who = "R11's"
 
     def _json(self, url):
         return json.loads(self.fetch(url).decode("utf-8"))
@@ -299,12 +309,12 @@ class R11Updater(Updater):
             if not re.fullmatch(r"[0-9a-f]{40}", blob):
                 raise ValueError("no blob sha for %s" % self.file)
         except (OSError, ValueError, AttributeError) as e:
-            log.info("update: R11's %s on %s not found (%s)", self.file, self.branch, e)
+            log.info("update: %s %s on %s not found (%s)", self.who, self.file, self.branch, e)
             return "no manifest"
         if blob == git_blob_sha(read_file(self.path) or b""):
             return "current"
         if busy():
-            log.info("update: R11's %s at %s waits: the helper is in a call or a game", self.file, commit[:7])
+            log.info("update: %s %s at %s waits: the helper is in a call or a game", self.who, self.file, commit[:7])
             return "busy"
         raw = "%s%s/%s/%s" % (GITHUB_RAW, self.repo, commit, self.file)
         try:
@@ -319,17 +329,76 @@ class R11Updater(Updater):
             return "refused before"
         why = incompatible(data)
         if why:
-            log.warning("update: R11's %s at %s would not serve Aether (%s): not used", self.file, commit[:7], why)
+            log.warning("update: %s %s at %s would not serve Aether (%s): not used", self.who, self.file, commit[:7], why)
             return "incompatible"
         why = compiles(data)
         if why:
-            log.warning("update: R11's %s at %s does not compile (%s): not used", self.file, commit[:7], why)
+            log.warning("update: %s %s at %s does not compile (%s): not used", self.who, self.file, commit[:7], why)
             return "compile failed"
         why = self.selftest(data)
         if why:
-            log.warning("update: R11's %s at %s failed its self-test (%s): not used", self.file, commit[:7], why)
+            log.warning("update: %s %s at %s failed its self-test (%s): not used", self.who, self.file, commit[:7], why)
             return "self-test failed"
-        return self.swap(data, "R11 %s" % commit[:7])
+        return self.swap(data, "%s %s" % (self.repo, commit[:7]))
+
+
+_CH_BRANCH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+_CH_PATH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$")
+
+
+def _ch_safe(s, rx):
+    return isinstance(s, str) and bool(rx.match(s)) and not any(p in (".", "..") for p in s.split("/"))
+
+
+def parse_channel(raw):
+    """The channel when it reads (format 1, every path inside the repository, the patches inside the feed's folder), else
+    None (the Card Manager's Channel.Parse and omsat.aetherfeed.parse_channel the same)."""
+    try:
+        c = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return None
+    keys = ("branch", "feed", "patches", "helper", "games")
+    if not isinstance(c, dict) or c.get("format") != 1 or isinstance(c.get("format"), bool) or not all(k in c for k in keys):
+        return None
+    if not _ch_safe(c["branch"], _CH_BRANCH) or not all(_ch_safe(c[k], _CH_PATH) for k in keys[1:]):
+        return None
+    if not c["patches"].endswith("/") or any(c[k].endswith("/") for k in ("feed", "helper", "games")):
+        return None
+    if not c["patches"].startswith(c["feed"].rsplit("/", 1)[0] + "/"):
+        return None
+    out = {"format": 1}
+    out.update((k, c[k]) for k in keys)
+    return out
+
+
+class ChannelUpdater(R11Updater):
+    """The helper at the channel's branch of Aether: the channel from main (kept beside this file when it reads), else
+    the kept one, else DEFAULT_CHANNEL; then R11Updater's checks on that branch's head and the channel's helper path."""
+
+    def __init__(self, folder, fetch=fetch, selftest=self_test):
+        R11Updater.__init__(self, folder, fetch=fetch, repo=AETHER_REPO, path=DEFAULT_CHANNEL["helper"],
+                            branch=DEFAULT_CHANNEL["branch"], selftest=selftest)
+        self.who = "the channel's"
+
+    def channel(self):
+        kept = os.path.join(self.dir, CHANNEL_FILE)
+        try:
+            raw = self.fetch(CHANNEL_URL)
+            c = parse_channel(raw)
+            if c is not None:
+                if read_file(kept) != raw:
+                    write_file(kept, raw)
+                return c
+            log.info("update: the channel at %s does not read: not used", CHANNEL_URL)
+        except OSError as e:
+            log.info("update: no channel from %s (%s)", CHANNEL_URL, e)
+        return parse_channel(read_file(kept) or b"") or dict(DEFAULT_CHANNEL)
+
+    def check(self, busy):
+        c = self.channel()
+        self.branch, self.file = c["branch"], c["helper"]
+        self.url = GITHUB_API + self.repo + "/commits/" + self.branch
+        return R11Updater.check(self, busy)
 
 
 class TunnelUpdater:
@@ -482,6 +551,8 @@ def _remove(path):
 
 
 def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):
+    if source == "channel":
+        return ChannelUpdater(folder, fetch=fetch)
     return R11Updater(folder, fetch=fetch) if source == "r11" else Updater(folder, manifest_url, fetch)
 
 
@@ -737,7 +808,8 @@ def run(folder, args, manifest_url, source=None):
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, on_signal)
     log.info("aether service in %s; updates from %s every %d s", folder,
-             manifest_url if source == "aether" else "R11's %s (%s)" % (R11_HELPER_PATH, R11_REPO), CHECK_S)
+             manifest_url if source == "aether" else "R11's %s (%s)" % (R11_HELPER_PATH, R11_REPO) if source == "r11"
+             else "the channel (%s): its branch of %s" % (CHANNEL_URL, AETHER_REPO), CHECK_S)
     try:
         while not stop:
             r.tick()
@@ -1019,7 +1091,7 @@ def main(argv=None):
     r.add_argument("--dir", default=here)
     r.add_argument("--manifest", default=MANIFEST_URL)
     r.add_argument("--source", choices=SOURCES, help="where updates come from (default: the word in %s beside this "
-                   "file, else r11)" % SOURCE_FILE)
+                   "file, else channel)" % SOURCE_FILE)
     st = sub.add_parser("status")
     st.add_argument("--dir", default=here)
     ad = sub.add_parser("add-dial-code")

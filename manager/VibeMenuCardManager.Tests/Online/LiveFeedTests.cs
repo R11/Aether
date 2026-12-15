@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // The feed (online/aether/games.json) as the Card Manager reads it: the repository's copy (imported from
-// R11/switchboard at beb6e0d, 2026-12-15) and its real patches. Since
+// R11/switchboard at 74e937f, 2026-12-15) and its real patches. Since
 // 1b52444 every disc is built once (one front, in AetherOnlineGames/<display_name>); the feed's own fields did not change.
 // Checks: every entry reads, the ready ones are offered with their real patches, the card folder is the display name,
 // update detection and the rename offer key on the single Track 01 md5, and ONLINE.MAN records it.

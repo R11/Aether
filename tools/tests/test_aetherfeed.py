@@ -1,4 +1,4 @@
-"""R11's feed as Aether's tools read it (omsat.aetherfeed): which games are offered."""
+"""The feed as Aether's tools read it (omsat.aetherfeed): the channel, and which games are offered."""
 import json
 
 from omsat import aetherfeed
@@ -24,3 +24,49 @@ def test_the_vendored_games_json_names_its_relay_discs():
     m = aetherfeed.methods()
     assert m.get("SBWH4") == "lockstep" and m.get("SBBOMB") == "lockstep" and m.get("SBDHL") == "lockstep"
     assert "relay" in m.values()
+
+
+ROOT = aetherfeed.ROOT
+
+
+def test_the_built_in_channel_is_the_repositorys_channel_file():
+    assert aetherfeed.DEFAULT_CHANNEL == json.loads((ROOT / "online" / "channel.json").read_text(encoding="utf-8"))
+    assert aetherfeed.CHANNEL_URL == "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/channel.json"
+    assert aetherfeed.URL == "https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/games.json"
+    assert aetherfeed.BASE == "https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/"
+
+
+def test_a_channel_that_leaves_the_repository_is_refused():
+    ok = dict(aetherfeed.DEFAULT_CHANNEL, branch="next-1")
+    assert aetherfeed.parse_channel(json.dumps(ok).encode()) == ok
+    for bad in (dict(ok, format=2), dict(ok, branch="../main"), dict(ok, branch=""), dict(ok, feed="../x/games.json"),
+                dict(ok, feed="/online/aether/games.json"), dict(ok, patches="online/aether/patches"),
+                dict(ok, patches="online/elsewhere/"), dict(ok, helper="https://example.com/sbhelper.py"),
+                {k: v for k, v in ok.items() if k != "games"}):
+        assert aetherfeed.parse_channel(json.dumps(bad).encode()) is None, bad
+    assert aetherfeed.parse_channel(b"not json") is None
+
+
+def test_outside_a_checkout_the_feed_comes_from_the_channels_branch(monkeypatch):
+    other = dict(aetherfeed.DEFAULT_CHANNEL, branch="next-1")
+    feed = {"format": 1, "games": []}
+    asked = []
+
+    def fetch(url, timeout):
+        asked.append(url)
+        if url == aetherfeed.CHANNEL_URL:
+            return json.dumps(other).encode()
+        if url == "https://raw.githubusercontent.com/likeagfeld/Aether/next-1/online/aether/games.json":
+            return json.dumps(feed).encode()
+        raise OSError("404")
+    monkeypatch.setattr(aetherfeed, "_fetch", fetch)
+    monkeypatch.setattr(aetherfeed, "in_checkout", lambda: False)
+    assert aetherfeed.load() == feed and len(asked) == 2
+    monkeypatch.setattr(aetherfeed, "_fetch", lambda url, timeout: (_ for _ in ()).throw(OSError("offline")))
+    assert aetherfeed.channel() == aetherfeed.DEFAULT_CHANNEL          # no channel: the built-in one (AO)
+
+
+def test_in_a_checkout_the_feed_is_the_repositorys(monkeypatch):
+    monkeypatch.setattr(aetherfeed, "_fetch", lambda url, timeout: (_ for _ in ()).throw(AssertionError("fetched " + url)))
+    monkeypatch.setattr(aetherfeed, "in_checkout", lambda: True)
+    assert aetherfeed.load() == json.loads((ROOT / "online" / "aether" / "games.json").read_text(encoding="utf-8"))

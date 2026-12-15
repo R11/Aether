@@ -90,6 +90,6 @@ public class AetherFeedTests
             int.Parse(Regex.Match(File.ReadAllText(Repo.P(rel)), "(?m)^" + name + @" = (\d+)\b").Groups[1].Value);
         Assert.Equal(AetherFeed.AetherCompat, Py("online/helper/sbhelper.py", "AETHER_COMPAT"));
         Assert.Equal(AetherFeed.AetherCompat, Py("online/service/aether_service.py", "AETHER_COMPAT"));
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/main/aether/games.json", AetherFeed.Url);
+        Assert.Equal("https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/games.json", AetherFeed.Url);   // the channel's default
     }
 }

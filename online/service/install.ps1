@@ -1,5 +1,5 @@
 # online/service/install.ps1 -- the Aether Online helper on a Windows PC: a Scheduled Task that starts at log-on and
-# runs aether_service.py (the helper, restarted if it stops, updated from R11's switchboard every 15 minutes but never
+# runs aether_service.py (the helper, restarted if it stops, updated from the channel's branch of Aether every 15 minutes but never
 # in a call or a game).
 # Needs Python 3.5 or newer from python.org ("Add python.exe to PATH", or pass -Python C:\path\to\python.exe).
 #   powershell -ExecutionPolicy Bypass -File install.ps1 [-NetlinkDir C:\path\to\netlink] [-DryRun]
