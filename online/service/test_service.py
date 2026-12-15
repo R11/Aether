@@ -13,8 +13,8 @@ import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SB_DIR = os.path.join(os.path.dirname(HERE), "switchboard", "helper")      # the vendored switchboard helper
-PIN = os.path.join(os.path.dirname(HERE), "switchboard.json")
+ONLINE = os.path.dirname(HERE)
+SB_DIR = os.path.join(ONLINE, "helper")      # the switchboard helper
 DREAMPI = os.path.join(os.path.dirname(HERE), "dreampi")
 sys.path.insert(0, HERE)
 sys.path.insert(0, SB_DIR)
@@ -47,16 +47,7 @@ class Manifest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 svc.parse_manifest(bad)
 
-    def test_the_pin_names_the_vendored_helper(self):
-        """The switchboard pin's "helper" is the vendored helper (python -m omsat.sbvendor writes it)."""
-        with open(PIN, "rb") as f:
-            m = svc.parse_manifest(f.read())
-        with open(os.path.join(SB_DIR, "sbhelper.py"), "rb") as f:
-            self.assertEqual(m["sha256"], sha(f.read()), "stale pin: python -m omsat.sbvendor check")
-        self.assertEqual(m["version"], sb.VERSION)
-        with open(PIN, "rb") as f:
-            commit = json.loads(f.read().decode("utf-8"))["commit"]   # the pin's own commit, not a copy of it
-        self.assertEqual(m["url"], "https://raw.githubusercontent.com/R11/switchboard/%s/helper/sbhelper.py" % commit)
+    def test_the_aether_source_reads_the_manifest_on_main(self):
         self.assertEqual(svc.MANIFEST_URL, "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/switchboard.json")
 
 
@@ -1228,7 +1219,7 @@ class R11Source(unittest.TestCase):
         self.assertEqual(self.up(Gh(HDR + b"AETHER_COMPAT = %d\n" % svc.AETHER_COMPAT)).check(lambda: False), "swapped")
 
     def test_aethers_saturn_version_is_the_builds(self):
-        with open(os.path.join(os.path.dirname(PIN), "sbc.h"), "rb") as f:
+        with open(os.path.join(ONLINE, "sbc.h"), "rb") as f:
             m = re.search(rb"#define SB_VERSION\s+(\d+)", f.read())
         self.assertEqual(svc.AETHER_SATURN_VERSION, int(m.group(1)))
 

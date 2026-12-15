@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 CREDITS = (ROOT / "CREDITS.md").read_text(encoding="utf-8")
 IMAGES = {p.name for p in (ROOT / "docs" / "images").iterdir() if p.is_file()}
-# the pinned feed's offered games (online/switchboard/aether/games.json at the vendored pin)
-FEED = aetherfeed.offered(aetherfeed.load(ROOT / "online" / "switchboard" / "aether" / "games.json"))
+# the feed's offered games (online/aether/games.json)
+FEED = aetherfeed.offered(aetherfeed.load(ROOT / "online" / "aether" / "games.json"))
 NOTES = " ".join(g["title"].split(" ")[0].title() for g in FEED)
 HELPER = tieout._helper()
 

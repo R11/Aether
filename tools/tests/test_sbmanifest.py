@@ -14,14 +14,17 @@ def test_check_wants_every_offered_game_lockstep_in_the_manifest_with_its_seats(
     assert len(got) == 3 and "seats 3" in got[0] and "relay" in got[1] and "not in" in got[2]
 
 
-def test_the_pin_is_the_card_managers():
+def test_there_is_no_pin_in_the_card_manager():
     cs = (S.ROOT / "manager" / "VibeMenuCardManager.Core" / "Online" / "SwitchboardManifest.cs").read_text(encoding="utf-8")
-    assert re.search(r'Commit = "([0-9a-f]+)"', cs).group(1) == S.PIN
+    assert not re.search(r'Commit = "', cs)
 
 
-def test_the_kept_copy_is_the_vendored_games_json():
-    assert S.KEPT == S.ROOT / "online" / "switchboard" / "games.json"
-    assert S.PIN == S.sbvendor.pin()["commit"][:7]
+def test_the_games_list_is_onlines_and_built_from_names_its_switchboard_commit():
+    assert S.KEPT == S.ROOT / "online" / "games.json"
+    assert S.BUILT == json.loads(S.KEPT.read_text(encoding="utf-8"))["switchboard"]["commit"]
+    assert S.built_from({"switchboard": {"commit": "008fe16"}}) == "008fe16"
+    for bad in ({}, {"switchboard": {}}, {"switchboard": {"commit": "not hex"}}, {"switchboard": "008fe16"}):
+        assert S.built_from(bad) is None
 
 
 def test_schema_1_and_2_are_read_and_another_is_refused(monkeypatch):

@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 
 $Here = $PSScriptRoot
 $Sb = Join-Path $Here "sbhelper.py"
-if (-not (Test-Path $Sb)) { $Sb = Join-Path (Split-Path $Here) "switchboard\helper\sbhelper.py" }   # the vendored switchboard helper
+if (-not (Test-Path $Sb)) { $Sb = Join-Path (Split-Path $Here) "helper\sbhelper.py" }   # the switchboard helper
 $Theme = Join-Path $Here "aether_theme.json"                                                         # its companion page's Aether look
 if (-not (Test-Path $Theme)) { $Theme = Join-Path (Split-Path $Sb) "themes\aether.json" }
 $Svc = Join-Path $Here "aether_service.py"

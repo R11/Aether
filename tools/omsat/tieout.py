@@ -26,7 +26,7 @@ MENU_SETTINGS = ("Go online at start",)
 
 
 def _helper():
-    spec = importlib.util.spec_from_file_location("sbhelper_tieout", ROOT / "online" / "switchboard" / "helper" / "sbhelper.py")
+    spec = importlib.util.spec_from_file_location("sbhelper_tieout", ROOT / "online" / "helper" / "sbhelper.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

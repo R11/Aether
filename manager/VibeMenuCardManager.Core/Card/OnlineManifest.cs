@@ -12,7 +12,7 @@
 // aether_build: <version>[-beta<N>]-<commit> from the card's
 // /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
 // the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
-// with; the pin, SwitchboardManifest.Commit, when it names none) and games_json_schema its games.json's; written: UTC
+// with; the bundled games.json's when it names none) and games_json_schema its games.json's; written: UTC
 // yyyy-MM-ddTHH:mm:ssZ; discs: the number of records. Records, sorted by disc (then track01 path): every
 // AetherOnlineGames disc ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the
 // root; track01_md5 is the md5 of the file on the card now, never games.json's.
@@ -188,7 +188,7 @@ public static partial class OnlineManifest
             string mid = got.MatchId.ToString("X8", CultureInfo.InvariantCulture);
             if (!byId.TryGetValue(got.MatchId, out var e))
             {
-                notes?.Add($"{CardPath(full, cue)}: match id {mid} is not in switchboard's games.json at {SwitchboardManifest.Commit}, left out of {Name}");
+                notes?.Add($"{CardPath(full, cue)}: match id {mid} is not in switchboard's games.json (built at {SwitchboardManifest.Embedded.BuiltFrom}), left out of {Name}");
                 continue;
             }
             if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;
@@ -235,7 +235,7 @@ public static partial class OnlineManifest
     {
         if (!found.Any(d => d.Pinned))
             throw new OnlineManifestException(
-                $"no disc's Track 01 is one switchboard's games.json at {SwitchboardManifest.Commit} lists ({string.Join(", ", found.Select(d => d.Disc))}): make them again at the pin");
+                $"no disc's Track 01 is one switchboard's games.json (built at {SwitchboardManifest.Embedded.BuiltFrom}) lists ({string.Join(", ", found.Select(d => d.Disc))}): make them again at the pin");
     }
 
     /// <summary>A record as read back (a field that is not a string: null).</summary>
@@ -285,7 +285,7 @@ public static partial class OnlineManifest
     static string J(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     /// <summary>The file's bytes; null when the card has no switchboard discs. OnlineManifestException when refused.
-    /// manifest: the pinned games.json (SwitchboardManifest.Embedded); commit: what switchboard_commit says (default: the manifest's BuiltFrom, else SwitchboardManifest.Commit); cache: the
+    /// manifest: the pinned games.json (SwitchboardManifest.Embedded); commit: what switchboard_commit says (default: the manifest's BuiltFrom, else the bundled games.json's); cache: the
     /// md5s of unchanged Track 01s (none: every one is read).</summary>
     public static byte[]? Build(string card, DateTime nowUtc, SwitchboardManifest? manifest = null, string? aetherBuild = null,
                                 string? commit = null, List<string>? notes = null, Md5Cache? cache = null)
@@ -298,7 +298,7 @@ public static partial class OnlineManifest
         var sb = new StringBuilder();
         sb.Append(Block(new StringBuilder("{\"format\":").Append(Format.ToString(CultureInfo.InvariantCulture))
           .Append(",\"aether_build\":").Append(J(aetherBuild ?? AetherBuildOf(full)))
-          .Append(",\"switchboard_commit\":").Append(J(commit ?? manifest.BuiltFrom ?? SwitchboardManifest.Commit))
+          .Append(",\"switchboard_commit\":").Append(J(commit ?? manifest.BuiltFrom ?? SwitchboardManifest.Embedded.BuiltFrom ?? "unknown"))
           .Append(",\"games_json_schema\":").Append(manifest.Schema.ToString(CultureInfo.InvariantCulture))
           .Append(",\"written\":").Append(J(nowUtc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)))
           .Append(",\"discs\":").Append(found.Count.ToString(CultureInfo.InvariantCulture)).Append('}').ToString(), Head, "the header"));

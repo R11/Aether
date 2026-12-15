@@ -585,6 +585,6 @@ See [CREDITS.md](CREDITS.md). License texts are in `LICENSES/`.
 | Path | License |
 |---|---|
 | `menu/` | BSD-3-Clause (some files MPL-2.0; `menu/launcher/kai` GPL-2.0; `menu/lib/satiator` public domain; `menu/lib/saturn-io` MIT) |
-| `online/` | BSD-3-Clause, from R11's switchboard (some files MIT); `online/switchboard` is R11's switchboard, unmodified |
+| `online/` | BSD-3-Clause, Rudger's switchboard (some files MIT): `sb/`, `patches/`, `helper/`, `tools/mk*.py`, `aether/` |
 | `manager/` | GPL-3.0-or-later |
 | `tools/`, `contract/` | MIT |

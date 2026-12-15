@@ -1,27 +1,35 @@
-"""R11's switchboard games manifest (games.json at the vendored pin) and R11's game feed against it.
+"""The switchboard's games manifest (online/games.json) and the game feed against it.
 
 The Card Manager joins the feed's games with switchboard's games.json on match id (manager/.../Online/
 SwitchboardManifest.cs): seats, min players and players per Saturn come from the manifest, and a manifest disc with no
-Aether patch is shown as coming soon. PIN is the vendored switchboard's (online/switchboard.json; mirrored by
-SwitchboardManifest.Commit); its games.json is the vendored tree's (online/switchboard/games.json).
+Aether patch is shown as coming soon. BUILT is the switchboard commit games.json says its discs were built from (its
+"switchboard" "commit"; the Card Manager's SwitchboardManifest.BuiltFrom).
 
     python -m omsat.sbmanifest check [--feed games.json]   every game the feed offers is a lockstep disc of the
-                                                           vendored games.json with the same match id and seats
+                                                           games.json with the same match id and seats
 
-check exits 1 on any disagreement (the feed and the vendored pin out of step: re-vendor, or tell R11).
+check exits 1 on any disagreement (the feed and games.json out of step).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
-from . import sbvendor
-
 ROOT = Path(__file__).resolve().parents[2]
-KEPT = sbvendor.VENDORED / "games.json"
-PIN = sbvendor.short()   # SwitchboardManifest.Commit
+KEPT = ROOT / "online" / "games.json"
+
+
+def built_from(manifest: dict) -> str | None:
+    """The commit games.json says its discs were built from (its own commit is the one after: it cannot name itself)."""
+    sb = manifest.get("switchboard") if isinstance(manifest, dict) else None
+    c = sb.get("commit") if isinstance(sb, dict) else None
+    return c if isinstance(c, str) and re.fullmatch(r"[0-9a-f]{7,40}", c) else None
+
+
+BUILT = built_from(json.loads(KEPT.read_text(encoding="utf-8")))   # SwitchboardManifest.Embedded.BuiltFrom
 
 
 SCHEMAS = (1, 2)
@@ -56,7 +64,7 @@ def check(offered: list[dict], manifest: dict) -> list[str]:
         mid = str(g.get("match_id", "")).upper()
         d = by_id.get(mid)
         if d is None:
-            problems.append("%s %s: match id not in switchboard's games.json at %s" % (mid, g.get("disc"), PIN))
+            problems.append("%s %s: match id not in switchboard's games.json (built at %s)" % (mid, g.get("disc"), BUILT))
             continue
         if d.get("method") != "lockstep":
             problems.append("%s %s: a %s disc in switchboard's games.json" % (mid, g.get("disc"), d.get("method")))
@@ -85,7 +93,7 @@ def main(argv=None) -> int:
     problems = check(offered, manifest)
     for p in problems:
         print("PROBLEM: " + p)
-    print("%d problem(s): %d offered game(s) against switchboard @ %s" % (len(problems), len(offered), PIN))
+    print("%d problem(s): %d offered game(s) against switchboard's games.json (built at %s)" % (len(problems), len(offered), BUILT))
     return 1 if problems else 0
 
 

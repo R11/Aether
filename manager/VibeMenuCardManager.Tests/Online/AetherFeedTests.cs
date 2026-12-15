@@ -88,7 +88,7 @@ public class AetherFeedTests
     {   // sbhelper.py (R11's, vendored) and aether_service.py's gate must say the same number as the feed filter
         int Py(string rel, string name) =>
             int.Parse(Regex.Match(File.ReadAllText(Repo.P(rel)), "(?m)^" + name + @" = (\d+)\b").Groups[1].Value);
-        Assert.Equal(AetherFeed.AetherCompat, Py("online/switchboard/helper/sbhelper.py", "AETHER_COMPAT"));
+        Assert.Equal(AetherFeed.AetherCompat, Py("online/helper/sbhelper.py", "AETHER_COMPAT"));
         Assert.Equal(AetherFeed.AetherCompat, Py("online/service/aether_service.py", "AETHER_COMPAT"));
         Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/main/aether/games.json", AetherFeed.Url);
     }

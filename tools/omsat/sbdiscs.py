@@ -1,21 +1,21 @@
-"""Aether Online discs, made only by R11's switchboard at Aether's pin: the vendored tree's own build.sh and hook
-builds, its mkonline.py (the disc) and its mkmanifest.py (the disc's games.json entry), unmodified.
+"""Aether Online discs, made only by the switchboard in online/ (Rudger's): its own sb/build.sh and hook builds, its
+tools/mkonline.py (the disc) and tools/mkmanifest.py (the disc's games.json entry).
 
     python -m omsat.sbdiscs kit [--work DIR] [--saturn-libs DIR]
-        build/switchboard.bin and every patches/*/build/hook.bin at the pin, by switchboard's own build.sh scripts in
-        its toolchain image (docker; SB_BUILD_IMAGE, default switchboard-build), in a copy of online/switchboard under
-        DIR (the vendored tree is never written). LOBBY_VERSION and LT_COMMIT are the pinned games.json's switchboard
+        sb/build/switchboard.bin and every patches/*/build/hook.bin, by the switchboard's own build.sh scripts in
+        its toolchain image (docker; SB_BUILD_IMAGE, default switchboard-build), in a copy of the switchboard's part of
+        online/ under DIR (the checkout is never written). LOBBY_VERSION and LT_COMMIT are games.json's switchboard
         version and commit, so the kit makes the bytes that games.json lists (SBLINK carries LT_COMMIT).
     python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--lib DIR] [--work DIR]
-        switchboard's mkonline.py DISC SOURCE OUT for each (OUT/AetherOnlineGames/<NAME>/), then mkmanifest.py's entry
-        for it, checked against the pinned games.json: the same match id and the same Track 01 md5, or it is refused.
+        tools/mkonline.py DISC SOURCE OUT for each (OUT/AetherOnlineGames/<NAME>/), then mkmanifest.py's entry
+        for it, checked against games.json: the same match id and the same Track 01 md5, or it is refused.
         Then OUT's ONLINE.MAN (omsat.onlineman): /ONLINE.MAN for OUT as a card with no /aether.
     python -m omsat.sbdiscs list
-        the discs the pin makes, with the image each needs (mkonline.py list) and its games.json match id
+        the discs games.json lists, with the image each needs (mkonline.py list) and its games.json match id
 
---lib: Sega's XBAND files for the lockstep discs made from a retail image (switchboard's docs/patch-your-own.md);
-SATURN_LIBS / --saturn-libs: a saturn-libs checkout (switchboard's docs/building.md). The Card Manager's patches are R11's
-(switchboard main's aether/games.json, made by its mkaether.py from these discs).
+--lib: Sega's XBAND files for the lockstep discs made from a retail image;
+SATURN_LIBS / --saturn-libs: a saturn-libs checkout (github.com/R11/saturn-libs). The Card Manager's patches are the
+feed's (online/aether/games.json, made by tools/mkaether.py from these discs).
 """
 from __future__ import annotations
 
@@ -28,11 +28,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import onlineman, sbmanifest, sbvendor
+from . import onlineman, sbmanifest
 
-ROOT = sbvendor.ROOT
-VENDORED = sbvendor.VENDORED
-MANIFEST = VENDORED / "games.json"
+ROOT = Path(__file__).resolve().parents[2]
+ONLINE = ROOT / "online"
+MANIFEST = ONLINE / "games.json"
+# the switchboard's part of online/ (Aether's own service/, dreampi/, front/ and client code stay out of the kit)
+KIT_PARTS = ("sb", "patches", "tools", "helper", "rig", "aether", "games.json", "LICENSE")
 WORK = ROOT / "build" / "switchboard"        # gitignored (build/)
 
 
@@ -51,7 +53,7 @@ def entry_of(disc: str) -> dict:
     for d in manifest()["discs"]:
         if d["disc"] == disc:
             return d
-    raise DiscError("%s is not in switchboard's games.json at %s" % (disc, sbvendor.short()))
+    raise DiscError("%s is not in switchboard's games.json (built at %s)" % (disc, sbmanifest.BUILT))
 
 
 def entry_by_match(match_id: str) -> dict | None:
@@ -62,11 +64,12 @@ def entry_by_match(match_id: str) -> dict | None:
 
 
 def copy_tree(work: Path) -> Path:
-    """The vendored tree copied to work/switchboard (a kit already built there is kept: its build/ folders)."""
-    dest = work / "switchboard"
-    for src in VENDORED.rglob("*"):
-        rel = src.relative_to(VENDORED)
-        if src.is_dir() or "__pycache__" in rel.parts:
+    """The switchboard's part of online/ copied to work/online (a kit already built there is kept: its build/ folders;
+    the checkout's own build outputs are not copied)."""
+    dest = work / "online"
+    for src in (p for part in KIT_PARTS for p in ([ONLINE / part] if (ONLINE / part).is_file() else (ONLINE / part).rglob("*"))):
+        rel = src.relative_to(ONLINE)
+        if src.is_dir() or "__pycache__" in rel.parts or any(x.startswith("build") for x in rel.parts[:-1]):
             continue
         out = dest / rel
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -100,15 +103,15 @@ def _bash() -> str:
 
 
 def kit(work: Path = WORK, saturn_libs: str | None = None) -> dict:
-    """Build the switchboard and every hook at the pin; their md5s."""
+    """Build the switchboard and every hook; their md5s."""
     sb = copy_tree(work)
     env = _env(work, saturn_libs)
-    scripts = ["build.sh"] + sorted(str(p.relative_to(sb).as_posix()) for p in (sb / "patches").glob("*/build.sh"))
+    scripts = ["sb/build.sh"] + sorted(str(p.relative_to(sb).as_posix()) for p in (sb / "patches").glob("*/build.sh"))
     for s in scripts:
         r = subprocess.run([_bash(), s], cwd=sb, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if r.returncode:
             raise DiscError("%s failed:\n%s" % (s, r.stdout[-4000:]))
-    out = {"switchboard": _md5(sb / "build" / "switchboard.bin")}
+    out = {"switchboard": _md5(sb / "sb" / "build" / "switchboard.bin")}
     for h in sorted((sb / "patches").glob("*/build/hook.bin")):
         out[h.parent.parent.name] = _md5(h)
     return out
@@ -132,31 +135,32 @@ def _py(sb: Path, code: str, *args: str) -> str:
 
 
 def make(jobs: list[tuple[str, Path]], out: Path, lib: str | None = None, work: Path = WORK) -> list[dict]:
-    """mkonline.py for each (disc, source), then mkmanifest.py's entry for it, checked against the pinned games.json."""
-    sb = work / "switchboard"
-    if not (sb / "build" / "switchboard.bin").is_file():
+    """mkonline.py for each (disc, source), then mkmanifest.py's entry for it, checked against games.json."""
+    sb = work / "online"
+    if not (sb / "sb" / "build" / "switchboard.bin").is_file():
         raise DiscError("no kit in %s: python -m omsat.sbdiscs kit first" % work)
-    copy_tree(work)                 # the kit's sources are the pin's, whatever was there before
+    copy_tree(work)                 # the kit's sources are the checkout's, whatever was there before
+    tools = sb / "tools"
     out.mkdir(parents=True, exist_ok=True)
     made = []
     for disc, source in jobs:
         want = entry_of(disc)
-        cmd = [sys.executable, "-I", str(sb / "mkonline.py"), disc, str(source), str(out)]
+        cmd = [sys.executable, "-I", str(tools / "mkonline.py"), disc, str(source), str(out)]
         if lib:
             cmd += ["--lib", str(lib)]
-        r = subprocess.run(cmd, cwd=sb, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        r = subprocess.run(cmd, cwd=tools, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(r.stdout.rstrip())
         if r.returncode and "DIFFERS" not in r.stdout and "no reference" not in r.stdout:
             raise DiscError("mkonline.py %s failed" % disc)
-        got = json.loads(_py(sb, "import json, sys, mkmanifest; print(json.dumps(mkmanifest.read(sys.argv[1], sys.argv[2])[0]))",
+        got = json.loads(_py(tools, "import json, sys, mkmanifest; print(json.dumps(mkmanifest.read(sys.argv[1], sys.argv[2])[0]))",
                              str(out / onlineman.AETHER_FOLDER), disc))
         bad = [k for k in ("match_id", "method", "disc_title") if got.get(k) != want.get(k)]
         if not sbmanifest.at_pin(want, got.get("track01_md5")):
             bad.append("track01_md5")
         if bad:
-            raise DiscError("%s is not the disc switchboard's games.json lists at %s: %s" % (
-                disc, sbvendor.short(), ", ".join("%s %s, not %s" % (k, got.get(k), want.get(k)) for k in bad)))
-        print("%-8s match id %s, Track 01 %s: the pinned games.json's" % (disc, got["match_id"], got["track01_md5"]))
+            raise DiscError("%s is not the disc switchboard's games.json lists (built at %s): %s" % (
+                disc, sbmanifest.BUILT, ", ".join("%s %s, not %s" % (k, got.get(k), want.get(k)) for k in bad)))
+        print("%-8s match id %s, Track 01 %s: games.json's" % (disc, got["match_id"], got["track01_md5"]))
         made.append(got)
     return made
 
@@ -185,8 +189,6 @@ def main(argv=None) -> int:
     sub.add_parser("list")
     a = ap.parse_args(argv)
     try:
-        if (ROOT / ".git").exists() and sbvendor.check():     # a checkout (the release files have no git to ask)
-            raise DiscError("online/switchboard is not the pinned commit's: python -m omsat.sbvendor check")
         if a.cmd == "list":
             print("\n".join(listing()))
         elif a.cmd == "kit":
@@ -207,7 +209,7 @@ def main(argv=None) -> int:
     except (onlineman.ManifestError, sbmanifest.SchemaError) as e:
         print("error: ONLINE.MAN not written: %s" % e)
         return 1
-    except (DiscError, sbvendor.VendorError) as e:
+    except DiscError as e:
         print("error: %s" % e)
         return 1
     return 0

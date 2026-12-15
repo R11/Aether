@@ -56,7 +56,7 @@ public class OnlineManifestTests
             "x")!).GetProperty("switchboard_commit").GetString()!;
         Assert.Equal("224742d", Commit("""{"version":"261204","commit":"224742d"}"""));     // lab mode's gate compares the two
         foreach (var bad in new[] { "{}", """{"commit":null}""", """{"commit":"not hex"}""", "\"224742d\"" })
-            Assert.Equal(SwitchboardManifest.Commit, Commit(bad));                         // none named: the pin
+            Assert.Equal(SwitchboardManifest.Embedded.BuiltFrom, Commit(bad));            // none named: the bundled games.json's
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class OnlineManifestTests
     public void The_shipped_pin_reads_its_schema()
     {
         Assert.Contains(SwitchboardManifest.Embedded.Schema, SwitchboardManifest.Schemas);
-        using var doc = JsonDocument.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")));
+        using var doc = JsonDocument.Parse(File.ReadAllText(Repo.P("online/games.json")));
         Assert.Equal(doc.RootElement.GetProperty("schema").GetInt32(), SwitchboardManifest.Embedded.Schema);
     }
 

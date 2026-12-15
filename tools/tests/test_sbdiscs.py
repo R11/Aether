@@ -1,4 +1,4 @@
-"""omsat.sbdiscs: Aether Online discs are switchboard's own, made by its mkonline.py at the pin."""
+"""omsat.sbdiscs: Aether Online discs are switchboard's own (online/), made by its mkonline.py."""
 import hashlib
 import json
 
@@ -26,14 +26,15 @@ def test_make_reads_each_disc_where_mkonline_writes_it_with_mkmanifests_own_read
     import ast
     import re
     import subprocess
-    vendored = sbdiscs.VENDORED
-    defs = {n.name for n in ast.parse((vendored / "mkmanifest.py").read_text(encoding="utf-8")).body
+    assert sbdiscs.ONLINE == sbdiscs.ROOT / "online" and sbdiscs.MANIFEST == sbdiscs.ONLINE / "games.json"
+    tools = sbdiscs.ONLINE / "tools"
+    defs = {n.name for n in ast.parse((tools / "mkmanifest.py").read_text(encoding="utf-8")).body
             if isinstance(n, ast.FunctionDef)}
-    card_dir = re.search(r'(?m)^CARD_DIR = "([^"]+)"', (vendored / "mkonline.py").read_text(encoding="utf-8")).group(1)
+    card_dir = re.search(r'(?m)^CARD_DIR = "([^"]+)"', (tools / "mkonline.py").read_text(encoding="utf-8")).group(1)
     work = tmp_path / "work"
-    (work / "switchboard" / "build").mkdir(parents=True)
-    (work / "switchboard" / "build" / "switchboard.bin").write_bytes(b"x")
-    monkeypatch.setattr(sbdiscs, "copy_tree", lambda w: w / "switchboard")
+    (work / "online" / "sb" / "build").mkdir(parents=True)
+    (work / "online" / "sb" / "build" / "switchboard.bin").write_bytes(b"x")
+    monkeypatch.setattr(sbdiscs, "copy_tree", lambda w: w / "online")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "made", None))
     want = sbdiscs.entry_of("SBGH")
     calls, md5s = [], [want["track01_md5"]]
@@ -46,8 +47,18 @@ def test_make_reads_each_disc_where_mkonline_writes_it_with_mkmanifests_own_read
     assert [d["track01_md5"] for d in made] == [want["track01_md5"]] and "front" not in made[0]
     code, args = calls[0]
     fn = re.search(r"mkmanifest\.(\w+)\(", code).group(1)
-    assert fn in defs, "mkmanifest.%s is not in the vendored mkmanifest.py" % fn
+    assert fn in defs, "mkmanifest.%s is not in online/tools/mkmanifest.py" % fn
     assert args == (str(tmp_path / "out" / card_dir), "SBGH")
     md5s[0] = "0" * 32                                 # not the pin's: refused
     with pytest.raises(sbdiscs.DiscError, match="track01_md5"):
         sbdiscs.make([("SBGH", tmp_path / "gh.cue")], tmp_path / "out2", work=work)
+
+
+def test_the_kit_copies_the_switchboards_build_and_tools_and_nothing_of_aethers(tmp_path):
+    dest = sbdiscs.copy_tree(tmp_path)
+    assert dest == tmp_path / "online"
+    for p in ("sb/build.sh", "sb/main.c", "patches/common/lsnet.h", "patches/bomberman/build.sh", "tools/mkonline.py",
+              "helper/sbhelper.py", "games.json", "aether/games.json", "rig/lsharness.py", "LICENSE"):
+        assert (dest / p).is_file(), p
+    for p in ("service", "dreampi", "front", "sbc.c"):
+        assert not (dest / p).exists(), p

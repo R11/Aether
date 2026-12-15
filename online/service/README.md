@@ -1,6 +1,6 @@
 # Aether Online helper as a service
 
-The helper is R11's switchboard helper as Aether vendors it (`../switchboard/helper/sbhelper.py`, and its page theme
+The helper is the switchboard helper in Aether (`../helper/sbhelper.py`, and its page theme
 `themes/aether.json`). It runs under `aether_service.py`, which starts it at boot or log-on, starts it again if it
 stops, and checks every 15 minutes for a new `sbhelper.py` on R11's switchboard `main`, so a helper fix reaches every
 install without an Aether release. A new file is used only when its git blob SHA matches GitHub's for that commit, it
@@ -81,7 +81,7 @@ No Aether release is needed for a helper fix. By default every install follows R
 AETHER_COMPAT, a compile and the self-test check out, and swaps it in only between games. A helper that would no longer
 serve this Aether build (`incompatible()`) is left alone, and the running one stays.
 
-Aether's own pin stays as an opt-in (`update_source` saying `aether`, or `run --source aether`): `python -m omsat.sbvendor`
-re-pins `../switchboard.json` and the vendored copy, and those installs pick it up once it reaches Aether's `main`. A
+Aether's own pin stays as an opt-in (`update_source` saying `aether`, or `run --source aether`): it reads
+`online/switchboard.json` on Aether's `main`. A
 Card Manager setup (Install or Update helper) installs the helper this build carries; the service then moves on to R11's
 `main` by itself.

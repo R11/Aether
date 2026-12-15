@@ -108,8 +108,8 @@ public sealed class DreamPiSetupTests : IDisposable
         var sh = _pi.Uploaded("install.sh")!;
         Assert.DoesNotContain((byte)'\r', sh);
         Assert.Equal(File.ReadAllBytes(Repo.P("online/dreampi/install.sh")).Where(b => b != '\r'), sh);
-        Assert.Equal(File.ReadAllBytes(Repo.P("online/switchboard/helper/sbhelper.py")), _pi.Uploaded("sbhelper.py"));     // the vendored switchboard helper
-        Assert.Equal(File.ReadAllBytes(Repo.P("online/switchboard/helper/themes/aether.json")), _pi.Uploaded("aether_theme.json"));
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/helper/sbhelper.py")), _pi.Uploaded("sbhelper.py"));     // the switchboard helper
+        Assert.Equal(File.ReadAllBytes(Repo.P("online/helper/themes/aether.json")), _pi.Uploaded("aether_theme.json"));
     }
 
     [Fact]

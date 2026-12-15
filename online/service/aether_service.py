@@ -16,7 +16,7 @@ at the commit Aether pins) as a service, and keeps it current.
 
 run starts the helper, starts it again if it stops, and every 15 minutes checks for a new helper: by default R11's main (r11, below); with update_source "aether", it reads Aether's switchboard pin on GitHub
 (online/switchboard.json: its "helper" names the version, SHA-256 and URL of switchboard's helper at the pinned commit,
-the file Aether vendors as online/switchboard/helper/sbhelper.py). A new sbhelper.py is downloaded, checked against
+the helper Aether carries as online/helper/sbhelper.py). A new sbhelper.py is downloaded, checked against
 that SHA-256, and swapped in (the old one kept as sbhelper.py.prev); the
 helper is restarted only while its status file (sbhelper_status.json) says idle, never in a call or a game. A new
 helper that stops, or says nothing for HEALTH_S seconds, is rolled back (and why is logged), and that release is not

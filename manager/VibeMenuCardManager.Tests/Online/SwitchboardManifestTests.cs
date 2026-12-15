@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// R11's switchboard games manifest, pinned and bundled (the vendored online/switchboard/games.json), joined with our games
+// The switchboard's games manifest, bundled (online/games.json, Rudger's switchboard in Aether), joined with our games
 // list on match id: its seats, min players and players per Saturn (but an entry's "keep"), its other discs coming
 // soon; every Aether entry's match id is in it unless it is one of Aether's own ports (tools/omsat/sbmanifest.py the same).
 using System.Net;
@@ -13,16 +13,18 @@ public class SwitchboardManifestTests
 {
     /// <summary>Aether's own ports, which switchboard does not make (tools/omsat/sbmanifest.py OWN_PORTS).</summary>
     [Fact]
-    public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
+    public void The_bundled_manifest_is_the_repos_online_games_json_with_no_pin()
     {
-        Assert.Equal("f19e1f2", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/f19e1f2/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
-        var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
+        var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(30, m.Discs.Count);                                                  // 31 in the file: SBLOBBY has no match id
         Assert.Equal(29, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"f19e1f2", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Equal(file.BuiltFrom, m.BuiltFrom);
+        Assert.Null(typeof(SwitchboardManifest).GetField("Commit"));                        // no pin: the build's own games.json
+        Assert.Null(typeof(SwitchboardManifest).GetField("Url"));
+        Assert.Null(typeof(SwitchboardManifest).GetMethod("UrlFor"));
+        Assert.Null(typeof(SwitchboardManifest).GetProperty("Pin"));
     }
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
@@ -79,7 +81,7 @@ public class SwitchboardManifestTests
         Assert.Equal(2, e.Schema);
         Assert.Equal("008fe16", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
-        Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/switchboard/games.json")));
+        Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/games.json")));
     }
 
     [Fact]

@@ -3,7 +3,7 @@
 The Card Manager reads the same feed (manager/.../Online/AetherFeed.cs). Format 1:
     {"format": 1, "games": [{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
      source {release, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware, notes?}]}
-A game is offered when aether_ready is true, aether_compat is AETHER_COMPAT, and the vendored switchboard's games.json
+A game is offered when aether_ready is true, aether_compat is AETHER_COMPAT, and the switchboard's games.json (online/games.json)
 does not call its disc a relay disc (Aether's rooms play lockstep; R11's flag decides the rest).
 
     load(None)   the feed from URL (a short timeout); load(path) a local copy; None when it cannot be had or read
@@ -18,7 +18,7 @@ URL = "https://raw.githubusercontent.com/R11/switchboard/main/aether/games.json"
 BASE = "https://raw.githubusercontent.com/R11/switchboard/main/aether/"
 FORMAT = 1
 AETHER_COMPAT = 1          # sbhelper.py / aether_service.py AETHER_COMPAT (the Card Manager's AetherFeed.AetherCompat)
-VENDORED = Path(__file__).resolve().parents[2] / "online" / "switchboard" / "games.json"
+GAMES = Path(__file__).resolve().parents[2] / "online" / "games.json"      # the switchboard's games list
 
 
 def load(src: str | Path | None = None, timeout: float = 10.0) -> dict | None:
@@ -35,8 +35,8 @@ def load(src: str | Path | None = None, timeout: float = 10.0) -> dict | None:
     return doc
 
 
-def methods(path: Path = VENDORED) -> dict[str, str]:
-    """disc -> method in the vendored switchboard's games.json (lockstep, relay, none)."""
+def methods(path: Path = GAMES) -> dict[str, str]:
+    """disc -> method in the switchboard's games.json (lockstep, relay, none)."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):

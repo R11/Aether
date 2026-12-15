@@ -1,12 +1,9 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// R11's switchboard games manifest (github.com/R11/switchboard games.json, BSD-3-Clause; his docs/patch-your-own.md):
-// the online discs a switchboard release makes, each by match id with its name, method (lockstep or relay; "none" for
-// SBLOBBY and SBLINK), seats, min players and players per Saturn. The games list names the commit it is pinned at
-// ("switchboard", OnlineGames.Switchboard), so the pin moves with the feed and needs no release: that commit's games.json
-// is fetched once and kept in the app-data folder. The app's own pin (Commit: the vendored switchboard's, online/
-// switchboard.json), whose games.json is the vendored tree's (online/switchboard/games.json) and bundled, is the fallback: a list with no pin,
-// offline with nothing kept, or a fetch that does not read. A disc's match id moves when its hook changes (Saturn
-// Bomberman's moves when R11's PR #6 merges): the pin and the Aether patch built for it move together.
+// The switchboard's games manifest (online/games.json; Rudger's switchboard, BSD-3-Clause, imported into Aether):
+// the online discs the switchboard makes, each by match id with its name, method (lockstep or relay; "none" for
+// SBLOBBY and SBLINK), seats, min players and players per Saturn. It is bundled from the build's own tree (no pin): a
+// disc's match id moves when its hook changes, and the games.json and the Aether patch built for it move together
+// in the same commit. BuiltFrom is the switchboard commit its discs were built from.
 //
 // Join (OnlineGames.WithSwitchboard): our games list stays the source of our patches; an entry whose match id the
 // manifest has takes the manifest's seats, min players and players per Saturn (except a field the entry lists in its
@@ -27,12 +24,6 @@ public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, str
 
 public sealed record SwitchboardManifest
 {
-    /// <summary>The app's own pin (the fallback; the games list's "switchboard" is the live one).</summary>
-    public const string Commit = "f19e1f2";
-    public const string Url = "https://raw.githubusercontent.com/R11/switchboard/" + Commit + "/games.json";
-    public static string UrlFor(string commit) => "https://raw.githubusercontent.com/R11/switchboard/" + commit + "/games.json";
-    /// <summary>The commit this manifest is of.</summary>
-    public string Pin { get; init; } = Commit;
     public const string ResourceName = "switchboard_games.json";
 
     public required IReadOnlyList<SwitchboardDisc> Discs { get; init; }
@@ -50,7 +41,7 @@ public sealed record SwitchboardManifest
         return Parse(r.ReadToEnd()) ?? throw new InvalidOperationException($"the bundled {ResourceName} does not read");
     });
 
-    /// <summary>The bundled manifest (the pinned commit's games.json).</summary>
+    /// <summary>The bundled manifest (online/games.json of this build).</summary>
     public static SwitchboardManifest Embedded => EmbeddedOnce.Value;
 
     static string? Str(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

@@ -16,7 +16,7 @@ compact JSON object (printable ASCII), padded with spaces, its last byte "\n":
     aether_build        <version>[-beta<N>]-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
                         gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
     switchboard_commit  the commit the pinned games.json says its discs were built from (its "switchboard" "commit",
-                        what lab mode's gate compares it with); the pin (sbvendor.short) when it names none.
+                        what lab mode's gate compares it with); online/games.json's (sbmanifest.BUILT) when it names none.
                         games_json_schema: the pinned games.json's schema
     written             UTC, yyyy-mm-ddThh:mm:ssZ
     discs               the number of records
@@ -58,7 +58,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import sbmanifest, sbvendor
+from . import sbmanifest
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "ONLINE.MAN"
@@ -81,7 +81,7 @@ class ManifestError(Exception):
 
 def _reader():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("sbhelper", ROOT / "online" / "switchboard" / "helper" / "sbhelper.py")
+    spec = importlib.util.spec_from_file_location("sbhelper", ROOT / "online" / "helper" / "sbhelper.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -239,7 +239,7 @@ def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -
         if e is None:
             if log:
                 log("%s: match id %s is not in switchboard's games.json at %s, left out of %s" % (
-                    _card_path(card, cue), mid, sbvendor.short(), NAME))
+                    _card_path(card, cue), mid, sbmanifest.BUILT, NAME))
             continue
         t1 = sb._cue_track1(str(cue))
         if not t1 or not os.path.isfile(t1):
@@ -253,17 +253,13 @@ def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -
     return out
 
 
-def built_from(manifest: dict) -> str | None:
-    """The commit games.json says its discs were built from (its own commit is the one after: it cannot name itself)."""
-    sb = manifest.get("switchboard")
-    c = sb.get("commit") if isinstance(sb, dict) else None
-    return c if isinstance(c, str) and re.fullmatch(r"[0-9a-f]{7,40}", c) else None
+built_from = sbmanifest.built_from
 
 
 def check_pin(found: list[dict]) -> None:
     if not any(d["_pinned"] for d in found):
         raise ManifestError("no disc's Track 01 is one switchboard's games.json at %s lists (%s): make them again at the "
-                            "pin" % (sbvendor.short(), ", ".join(d["disc"] for d in found)))
+                            "pin" % (sbmanifest.BUILT, ", ".join(d["disc"] for d in found)))
 
 
 def build(card: Path, now: datetime | None = None, manifest: dict | None = None, aether: str | None = None,
@@ -279,7 +275,7 @@ def build(card: Path, now: datetime | None = None, manifest: dict | None = None,
     head = {
         "format": FORMAT,
         "aether_build": aether or aether_build(card),
-        "switchboard_commit": commit or built_from(manifest) or sbvendor.short(),
+        "switchboard_commit": commit or built_from(manifest) or sbmanifest.BUILT,
         "games_json_schema": manifest["schema"],
         "written": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "discs": len(found),

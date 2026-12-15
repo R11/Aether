@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// R11's live feed (switchboard main's aether/games.json) as the Card Manager reads it: the vendored tree's copy at the pin
-// (online/switchboard/aether/games.json, byte for byte the live file at f19e1f2, 2026-12-14) and its real patches. Since
+// The feed (online/aether/games.json) as the Card Manager reads it: the repository's copy (imported from
+// R11/switchboard at beb6e0d, 2026-12-15) and its real patches. Since
 // 1b52444 every disc is built once (one front, in AetherOnlineGames/<display_name>); the feed's own fields did not change.
 // Checks: every entry reads, the ready ones are offered with their real patches, the card folder is the display name,
 // update detection and the rename offer key on the single Track 01 md5, and ONLINE.MAN records it.
@@ -19,7 +19,7 @@ namespace VibeMenuCardManager.Tests.Online;
 
 public class LiveFeedTests
 {
-    static readonly string FeedFile = Repo.P("online/switchboard/aether/games.json");
+    static readonly string FeedFile = Repo.P("online/aether/games.json");
     static readonly string[] Ready = ["SBBOMB", "SBDHL", "SBFPS", "SBGH", "SBKER4", "SBMEGA", "SBRSG", "SBTANK", "SBTDD3", "SBWC2", "SBWH4"];
 
     static FakeHttp Web() => new(r =>
@@ -28,7 +28,7 @@ public class LiveFeedTests
         if (u == AetherFeed.Url) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(FeedFile)) };
         if (u.StartsWith(AetherFeed.Base + "patches/", StringComparison.Ordinal))
         {
-            string f = Repo.P("online/switchboard/aether/patches/" + u[(AetherFeed.Base.Length + "patches/".Length)..]);
+            string f = Repo.P("online/aether/patches/" + u[(AetherFeed.Base.Length + "patches/".Length)..]);
             if (File.Exists(f)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(f)) };
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -123,7 +123,7 @@ public class LiveFeedTests
         string t1 = Path.Combine(Path.GetDirectoryName(cue)!, "Guardian Heroes (Aether) (Track 01).bin");
         string md5 = Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(t1)));
         // the pinned games.json, with this disc's Track 01 as SBGH's one md5 (as a disc made from the feed's patch is)
-        string pinned = File.ReadAllText(Repo.P("online/switchboard/games.json"));
+        string pinned = File.ReadAllText(Repo.P("online/games.json"));
         Assert.DoesNotContain("track01_md5_aether", pinned);
         var e = SwitchboardManifest.Embedded;
         var m = e with { Discs = [.. e.Discs.Select(d => d.Disc == "SBGH" ? d with { Track01Md5 = md5 } : d)] };

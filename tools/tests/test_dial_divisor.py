@@ -1,15 +1,19 @@
 """Aether dials at switchboard's UART divisor: the NetLink locks its DTE rate at the dial and every disc re-attaches."""
 import re
 
-from omsat import sbvendor as V
+from pathlib import Path
+
+
+class V:
+    ROOT = Path(__file__).resolve().parents[2]
 
 
 def divisor(path):
     return int(re.search(r"(?m)^#define SB_UART_DIVISOR\s+(\d+)", (V.ROOT / path).read_text(encoding="utf-8")).group(1))
 
 
-def test_our_clients_use_the_vendored_divisor():
-    sb = divisor("online/switchboard/sbc.h")
+def test_our_clients_use_the_switchboards_divisor():
+    sb = divisor("online/sb/sbc.h")
     assert divisor("online/sbc.h") == divisor("online/front/sbc.h") == sb == 8          # main 2c536ec: every disc at 14400
 
 

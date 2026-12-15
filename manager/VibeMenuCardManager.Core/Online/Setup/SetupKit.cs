@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // The installers the Aether Online setup runs, exactly as they are in the repository (online/dreampi, online/service),
-// and the helper, R11's switchboard helper as vendored (online/switchboard/helper: sbhelper.py and its page theme
+// and the helper, the switchboard helper (online/helper: sbhelper.py and its page theme
 // themes/aether.json, installed as themes/aether.json beside it), embedded in the app so a setup always runs the scripts this build was tested with. Nothing here
 // installs anything itself: the setup copies these and runs them.
 using System.Reflection;

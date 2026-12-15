@@ -23,7 +23,7 @@ done
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 OS=$(uname)
-SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../switchboard/helper/sbhelper.py   # the vendored switchboard helper
+SB=$HERE/sbhelper.py;        [ -f "$SB" ] || SB=$HERE/../helper/sbhelper.py   # the switchboard helper
 THEME=$HERE/aether_theme.json; [ -f "$THEME" ] || THEME=$(dirname "$SB")/themes/aether.json  # its companion page's Aether look
 SVC=$HERE/aether_service.py
 [ -f "$SB" ] || { echo "sbhelper.py is missing next to install.sh" >&2; exit 1; }

@@ -71,7 +71,7 @@ def test_switchboard_commit_is_the_one_games_json_says_its_discs_were_built_from
     assert doc(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == "224742d"
     for bad in ({}, {"commit": None}, {"commit": "not hex"}, "224742d"):
         g["switchboard"] = bad
-        assert doc(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == onlineman.sbvendor.short()
+        assert doc(onlineman.build(card, NOW, g, aether="x"))["switchboard_commit"] == onlineman.sbmanifest.BUILT
 
 
 def test_fields_sorting_and_the_md5_of_the_file_on_the_card(tmp_path):
@@ -276,7 +276,7 @@ def test_a_full_switchboard_card(tmp_path, capsys):
         n += 1
     data = onlineman.write(card, NOW, pinned)
     with capsys.disabled():
-        print("\nfull switchboard card at %s: %d discs, ONLINE.MAN %d bytes" % (onlineman.sbvendor.short(), n, len(data)))
+        print("\nfull switchboard card at %s: %d discs, ONLINE.MAN %d bytes" % (onlineman.sbmanifest.BUILT, n, len(data)))
     assert n >= 25 and len(data) == onlineman.HEAD + n * onlineman.REC
     assert len(read_like_a_saturn(card / "aether" / "ONLINE.MAN")) == n
 
