@@ -167,9 +167,9 @@ public sealed class OnlineSetupWindow : Window
     public readonly TextBlock HelperValue = new() { TextWrapping = TextWrapping.Wrap }, VersionValue = new(), RoomValue = new() { TextWrapping = TextWrapping.Wrap },
                               RoutesValue = new() { TextWrapping = TextWrapping.Wrap }, UpdateValue = new() { TextWrapping = TextWrapping.Wrap }, SourceValue = new() { TextWrapping = TextWrapping.Wrap };
     public readonly StatusDot HelperDot = new();
-    public readonly ToggleSwitch R11Toggle = new() { IsChecked = true, IsEnabled = false, OnContent = "", OffContent = "" };
-    public readonly TextBlock R11Title = new() { Text = "Updated from R11's switchboard automatically", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-    public readonly TextBlock R11Note = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+    public readonly ToggleSwitch UpdateToggle = new() { IsChecked = true, IsEnabled = false, OnContent = "", OffContent = "" };
+    public readonly TextBlock UpdateTitle = new() { Text = "Updated from Aether automatically", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    public readonly TextBlock UpdateNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     public readonly Button ManageTestButton = new() { Content = "Test connection", Classes = { "primary" } };
     public readonly Button RefreshButton = new() { Content = "Refresh" };
     public readonly Button UpdateButton = new() { Content = "Update helper" };
@@ -319,9 +319,20 @@ public sealed class OnlineSetupWindow : Window
     static TextBlock Caps(string t) => new() { Text = t, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 1.2, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
 
     /// <summary>What the helper's service does about updates (aether_service.py: CHECK_S 900, swaps only while idle).</summary>
-    public static string R11Text(string source) => source == "r11"
-        ? "The helper follows R11's switchboard by itself: it checks every 15 minutes and swaps in a new helper only between games, never during a call or a game."
-        : "This helper follows Aether's pin instead (an update_source file says \"aether\"): it checks every 15 minutes and swaps only between games. Remove that file to follow R11's switchboard.";
+    public static string UpdateText(string source) => source switch
+    {
+        "r11" => "This helper follows Rudger's switchboard repository instead (an update_source file says \"r11\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
+        "aether" => "This helper follows Aether's old pin instead (an update_source file says \"aether\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
+        _ => "The helper follows Aether by itself (the branch online/channel.json names): it checks every 15 minutes and swaps in a new helper only between games, never during a call or a game.",
+    };
+
+    /// <summary>Where the running service takes its updates from, as the Manage page says it.</summary>
+    public static string SourceText(string source) => source switch
+    {
+        "r11" => "Rudger's switchboard repository",
+        "aether" => "Aether's old pin",
+        _ => "Aether (Rudger's switchboard helper, through the channel)",
+    };
 
     static TextBlock Muted(string t, double size = 12.5) => new() { Text = t, TextWrapping = TextWrapping.Wrap, FontSize = size, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
 
@@ -628,15 +639,15 @@ public sealed class OnlineSetupWindow : Window
         Row(5, "Updates from", SourceValue);
         var r11 = Card(new DockPanel { Children =
         {
-            R11Toggle.Also(t => DockPanel.SetDock(t, Dock.Right)),
+            UpdateToggle.Also(t => DockPanel.SetDock(t, Dock.Right)),
             new StackPanel { Spacing = 2, Children =
             {
-                R11Title,
-                R11Note.Also(n => n.Bind(TextBlock.ForegroundProperty, "Muted")),
+                UpdateTitle,
+                UpdateNote.Also(n => n.Bind(TextBlock.ForegroundProperty, "Muted")),
             } },
         } });
-        R11Note.Text = R11Text("r11");
-        ToolTip.SetTip(R11Toggle, "The helper's service does this by itself: no Aether release is needed for a helper fix");
+        UpdateNote.Text = UpdateText(SetupStatus.DefaultSource);
+        ToolTip.SetTip(UpdateToggle, "The helper's service does this by itself: no Aether release is needed for a helper fix");
         var actions = new WrapPanel { Children = { ManageTestButton, RefreshButton, UpdateButton, LogButton, UninstallButton } };
         foreach (Control c in actions.Children) c.Margin = new Thickness(0, 0, 10, 8);
         TunnelStartButton.Padding = TunnelStopButton.Padding = new Thickness(18, 9);
@@ -1107,15 +1118,15 @@ public sealed class OnlineSetupWindow : Window
         try { st = await _target.StatusAsync(); }
         catch (Exception e) when (e is not OutOfMemoryException) { st = new SetupStatus { Error = "The connection failed: " + e.Message }; failed = true; }
         finally { SetBusy(null); }
-        HelperValue.Text = !st.Installed ? "Not installed" : st.Running ? (st.Shared ? "Running (R11's helper)" : "Running") : "Stopped";
+        HelperValue.Text = !st.Installed ? "Not installed" : st.Running ? (st.Shared ? "Running (Rudger's switchboard helper)" : "Running") : "Stopped";
         HelperDot.Fill(st.Running ? "Green" : "Warn");
         VersionValue.Text = st.HelperVersion is int v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—";
         RoomValue.Text = st.Room is { } r ? (r == "-1" ? "-1 (the lobby everyone meets in)" : r) : "—";
         RoutesValue.Text = st.Installed ? st.RoutesText : "—";
         UpdateValue.Text = st.UpdateChecked is { } t ? SetupStatus.Local(t) + (st.UpdateResult is { } res ? $" ({Plain(res)})" : "") : "Not yet";
-        SourceValue.Text = st.Source == "r11" ? "R11's switchboard helper" : "Aether (this project)";
-        R11Toggle.IsChecked = st.Source == "r11";
-        R11Note.Text = R11Text(st.Source);
+        SourceValue.Text = SourceText(st.Source);
+        UpdateToggle.IsChecked = st.Source == SetupStatus.DefaultSource;
+        UpdateNote.Text = UpdateText(st.Source);
         ManageNote.Text = st.Error ?? "";
         ManageNote.IsVisible = st.Error != null;
         if (!failed) SetState(st.Badge);

@@ -20,7 +20,8 @@
 #define OM_BETA_NUM ""
 #endif
 #define OM_BUILD_STRING "Aether " VIBEMENU_VERSION " " OM_BUILD_ID OM_BETA_WORD
-#define OM_VERSION_TAG "FARKUS " VIBEMENU_VERSION " BETA" OM_BETA_NUM
-#define OM_VERSION_TAG_WIDEST "FARKUS " VIBEMENU_VERSION " BETA 99"   /* the layout's room for any beta's tag */
-#define OM_VERSION_LINE2 "AETHER ONLINE"         /* the startup tag's second line (menu/ui/vertag.c) */
+/* the startup tag (menu/ui/vertag.c): who over this build; the About panel shows the first line */
+#define OM_VERSION_TAG "FARKUS & RUDGER"
+#define OM_VERSION_LINE2 VIBEMENU_VERSION " BETA" OM_BETA_NUM
+#define OM_VERSION_LINE2_WIDEST VIBEMENU_VERSION " BETA 99"   /* the layout's room for any beta's line */
 #endif

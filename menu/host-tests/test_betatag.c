@@ -5,9 +5,10 @@
 
 int main(void)
 {
-    CHECK_STR(OM_VERSION_TAG, "FARKUS " VIBEMENU_VERSION " BETA 7");
+    CHECK_STR(OM_VERSION_TAG, "FARKUS & RUDGER");                        /* the tag's first line: who */
+    CHECK_STR(OM_VERSION_LINE2, VIBEMENU_VERSION " BETA 7");              /* its second: this build */
     CHECK_STR(OM_BUILD_STRING, "Aether " VIBEMENU_VERSION " dev beta7");   /* after the build id: every reader of
                                                                            * "Aether <ver> <sha>" still matches */
-    CHECK_STR(OM_VERSION_TAG_WIDEST, "FARKUS " VIBEMENU_VERSION " BETA 99");
+    CHECK_STR(OM_VERSION_LINE2_WIDEST, VIBEMENU_VERSION " BETA 99");
     return th_done("test_betatag");
 }

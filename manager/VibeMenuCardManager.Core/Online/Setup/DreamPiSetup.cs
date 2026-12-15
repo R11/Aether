@@ -277,7 +277,7 @@ public sealed class DreamPiSetup : ISetupTarget
         {
             ("copy", pi ? "Copy the installer to the DreamPi" : "Copy the installer to " + Name),
             ("install", "Run the installer"),
-            ("helper", shared ? "R11's helper is running" : "The helper is running"),
+            ("helper", shared ? "Rudger's switchboard helper is running" : "The helper is running"),
             ("file", "The helper is this version"),
         };
         if (ConfigPath != null) steps.Add(("routes", "Dial code 7926 is in place"));
@@ -308,7 +308,7 @@ public sealed class DreamPiSetup : ISetupTarget
             return Fail("helper", $"{(Kind == RemoteKind.Mac ? "net.aether.sbhelper" : shared ? "sbhelper" : "aether-sbhelper")} is {First(a.Output, a.Error)}. See View recent log.");
         Ok("helper", Kind == RemoteKind.Mac ? "net.aether.sbhelper" : shared ? "sbhelper" : "aether-sbhelper");
 
-        if (shared) progress.Report(new SetupStep("file", T("file"), StepState.Skipped, "R11's helper is his own"));
+        if (shared) progress.Report(new SetupStep("file", T("file"), StepState.Skipped, "Rudger's switchboard helper is his own"));
         else
         {
             Go("file");
@@ -350,7 +350,7 @@ public sealed class DreamPiSetup : ISetupTarget
     public async Task<List<SetupCheck>> TestAsync(CancellationToken ct = default)
     {
         var st = await StatusAsync(ct);
-        var list = new List<SetupCheck> { SetupChecks.Helper(st.Running, st.Running ? (st.Shared ? "R11's helper (sbhelper) is running" : "the helper's service is running") : null, Kind) };
+        var list = new List<SetupCheck> { SetupChecks.Helper(st.Running, st.Running ? (st.Shared ? "Rudger's switchboard helper (sbhelper) is running" : "the helper's service is running") : null, Kind) };
         if (ConfigPath != null)
         {
             var rt = await Run($"python3 ~/aether-sbhelper/aether_service.py ensure-routes {ConfigPath} --dry-run", ct);

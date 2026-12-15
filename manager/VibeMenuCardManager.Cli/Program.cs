@@ -28,7 +28,7 @@ public static partial class Program
         "       vmcm make-online <image.cue|.iso|.ccd|folder> --out <folder> [--single-bin] [--game <disc|title>] [--dry-run]\n" +
         "                                         make an Aether Online disc for another drive or for burning (Aether Online\n" +
         "                                         Lite) from your vanilla Redump/TOSEC image: <folder>/<Title> (Aether)/ with its\n" +
-        "                                         .cue and (Track NN).bin files (--single-bin: one .bin); R11's live games list, the\n" +
+        "                                         .cue and (Track NN).bin files (--single-bin: one .bin); the live games list, the\n" +
         "                                         kept copy offline; only the games that play from a plain disc; your image is only read\n" +
         "       vmcm lite-updates <folder> [--apply --image <image|folder>]   list the Aether Online Lite discs in <folder> with their\n" +
         "                                         updates; --apply remakes each from your vanilla image and replaces it, checked\n" +

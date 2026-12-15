@@ -47,3 +47,31 @@ def test_the_channel_file_names_the_spec_layout():
     for k in ("feed", "helper", "games"):
         assert (ROOT / c[k]).is_file(), k
     assert (ROOT / c["patches"]).is_dir()
+
+
+def test_rudger_not_r11_where_people_look():
+    """Rudger is credited by name: no "R11" in the README or CREDITS (his repository's address aside), in the Card
+    Manager's text, the menu's About rows or what the helper service and the installers print."""
+    import re
+    for doc in ("README.md", "CREDITS.md"):
+        text = re.sub(r"R11/switchboard", "", (ROOT / doc).read_text(encoding="utf-8"))
+        assert not re.search(r"\bR11\b", text), doc
+    strings = re.compile(r'"(?:[^"\\]|\\.)*"')
+
+    def literals(path):
+        """The string literals of a C or C# file, line by line, comments (two spaces, then //) cut off first."""
+        for line in path.read_text(encoding="utf-8").splitlines():
+            yield from strings.findall(line.split("  //")[0].split("  /*")[0])
+    for d in ("manager/VibeMenuCardManager.UI", "manager/VibeMenuCardManager.Core", "manager/VibeMenuCardManager.Cli"):
+        for p in (ROOT / d).rglob("*.cs"):
+            if "obj" in p.parts or "bin" in p.parts:
+                continue
+            for s in literals(p):
+                assert not re.search(r"\bR11\b", s.replace("R11/switchboard", "")), "%s: %s" % (p.name, s)
+    for s in literals(ROOT / "menu" / "pop" / "pabout.c"):
+        assert "R11" not in s, s
+    for p in ("online/service/aether_service.py", "online/dreampi/install.sh", "online/service/install.sh",
+              "online/service/install.ps1"):
+        for line in (ROOT / p).read_text(encoding="utf-8").splitlines():
+            if re.search(r"\b(log\.\w+|say|print|Write-Host|echo)\b", line):
+                assert not re.search(r"\bR11'?s?\b", line.replace("R11_", "")), "%s: %s" % (p, line.strip())

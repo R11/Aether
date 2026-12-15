@@ -1,4 +1,4 @@
-"""The release docs tie out with the build and R11's feed: README, CREDITS and the release notes against the games
+"""The release docs tie out with the build and the feed: README, CREDITS and the release notes against the games
 the feed offers, the helper's own seats for them, the version, the images and the names of buttons and settings.
 
     python -m omsat.tieout [--feed games.json] [--notes release-notes.md] [--final]
@@ -115,13 +115,13 @@ def _text(globs) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--feed", type=Path, default=None, help="a copy of R11's feed (default: fetched)")
+    ap.add_argument("--feed", type=Path, default=None, help="a copy of the feed (default: the repository's or the channel's)")
     ap.add_argument("--notes", type=Path, default=None, help="the release notes draft")
     ap.add_argument("--final", action="store_true", help="refuse the notes' placeholders")
     a = ap.parse_args(argv)
     doc = aetherfeed.load(a.feed)
     if doc is None:
-        print("PROBLEM: R11's feed could not be read")
+        print("PROBLEM: the feed could not be read")
         return 1
     h = _helper()
     version = re.search(r'Version = "([\d.]+)"', (ROOT / "manager/VibeMenuCardManager.Core/About/Credits.cs").read_text(encoding="utf-8")).group(1)

@@ -30,7 +30,7 @@ const om_pa_credit om_pa_credits[] = {
       "GPL-3.0-or-later"),
     C("CMGSCCC.com and its contributors", "Sega Saturn Action Replay codes, read from archive.org's copies; each "
       "code's contributors kept in tools/data/cheats/cm_keymap.json", "none stated"),
-    C("R11 (Rudger)", "switchboard (online lobby, rooms and lockstep) and saturn-libs (NetLink I/O)",
+    C("Rudger", "Aether Online's switchboard, helper and game hooks (online/), and saturn-libs (NetLink I/O)",
       "saturn-libs: MIT; switchboard: BSD-3-Clause"),
     C("eaudunord", "XBAND patches of Winter Heat (W17) and Die Hard Arcade (H8); the NetLink tunnel "
       "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server service", "none stated"),

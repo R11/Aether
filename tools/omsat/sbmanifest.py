@@ -78,11 +78,11 @@ def main(argv=None) -> int:
     from . import aetherfeed
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=("check",))
-    ap.add_argument("--feed", type=Path, default=None, help="a copy of R11's feed (default: fetched)")
+    ap.add_argument("--feed", type=Path, default=None, help="a copy of the feed (default: the repository's or the channel's)")
     a = ap.parse_args(argv)
     doc = aetherfeed.load(a.feed)
     if doc is None:
-        print("PROBLEM: R11's feed could not be read")
+        print("PROBLEM: the feed could not be read")
         return 1
     try:
         manifest = taken(json.loads(KEPT.read_text(encoding="utf-8")))

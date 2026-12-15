@@ -10,10 +10,10 @@ helper is restarted only while it is idle,
 never during a call or a game (it says which in `sbhelper_status.json`). If the new helper fails to start, the
 previous one (`sbhelper.py.prev`) is put back and that release is skipped. Logs: `aether_service.log` in the
 install folder; the last update check is in `aether_service_status.json`, and `aether_service.py status` prints it all.
-On Linux the service runs sandboxed (R11's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
+On Linux the service runs sandboxed (Rudger's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
 its install folder. The installer keeps it only if the running helper shows `NoNewPrivs: 1`, else removes it and says so.
 
-To follow R11's switchboard `main` instead, run `run --source r11`, or put `r11` in a file `update_source` beside the
+To follow Rudger's switchboard repository (R11/switchboard `main`) instead, run `run --source r11`, or put `r11` in a file `update_source` beside the
 service; `aether` follows the old pin (the `helper` in `online/switchboard.json` on Aether's `main`).
 
 | Where | Install | Remove |
@@ -34,10 +34,10 @@ private networks. On a Mac, `python3` comes with the Command Line Tools or Homeb
 
 ## One helper per household
 
-The helper answers dial code 7926 on 127.0.0.1:20011 and waits in the matchmaker's lobby room -1, as R11's
-switchboard helper does, so Aether and switchboard discs share one helper. When R11's helper is already on a DreamPi
+The helper answers dial code 7926 on 127.0.0.1:20011 and waits in the matchmaker's lobby room -1, as Rudger's
+switchboard helper does, so Aether and switchboard discs share one helper. When Rudger's helper is already on a DreamPi
 (a `[server:7926]` route that is not ours, or `sbhelper.service`), `../dreampi/install.sh` reuses it and runs none of
-ours; Aether's own additions (pings, going back to Aether after a room's game, its own update checks) then wait for R11's
+ours; Aether's own additions (pings, going back to Aether after a room's game, its own update checks) then wait for Rudger's
 helper to take them. A `[server:199469]` block of ours (Aether's number before) is pointed at the same helper, for
 discs made with it. netlink.py rebuilds `netlink_config.ini` from its upstream copy when that copy is newer; on a
 DreamPi, `aether-routes.path` puts our blocks back after every change to the file and at boot, and leaves every

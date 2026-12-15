@@ -2,9 +2,9 @@
 # online/dreampi/install.sh -- Aether Online on a DreamPi. Run it from the folder it came in:
 #   sudo bash install.sh            install or update (safe to run again)
 #   sudo bash install.sh --dry-run  show what it finds and would do, change nothing
-# One helper per household answers dial code 7926 (R11's switchboard number) on 127.0.0.1:20011, lobby room -1.
+# One helper per household answers dial code 7926 (Rudger's switchboard number) on 127.0.0.1:20011, lobby room -1.
 # It only ADDS what is missing; DreamPi's own files and services are never edited:
-#   - a 7926 route that is not ours (R11's switchboard installer writes one) or R11's sbhelper.service: that helper
+#   - a 7926 route that is not ours (Rudger's switchboard installer writes one) or his sbhelper.service: that helper
 #     is reused, and ours is not run beside it (an old aether-sbhelper.service of ours is removed);
 #   - otherwise ~/aether-sbhelper/ and the service aether-sbhelper (our helper; aether_service.py updates it from the
 #     channel's branch of Aether every 15 minutes, never in a call or a game; see ../service/README.md);
@@ -46,7 +46,7 @@ fi
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
-# R11's sandbox for the helper (a drop-in): nothing outside $DEST is writable, no privilege can be gained. Kept only
+# Rudger's sandbox for the helper (a drop-in): nothing outside $DEST is writable, no privilege can be gained. Kept only
 # when the running helper shows NoNewPrivs 1; otherwise it is removed and the helper restarted without it.
 SANDBOX=${UNIT:-}.d/hardening.conf
 SANDBOX_TEXT="[Service]
@@ -96,7 +96,7 @@ SVC=$HERE/aether_service.py; [ -f "$SVC" ] || SVC=$HERE/../service/aether_servic
 [ -f "$DREAMPI/netlink.py" ] || { echo "no $DREAMPI/netlink.py: this does not look like a DreamPi with NetLink" >&2; exit 1; }
 "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 5))' || { echo "needs $PY 3.5 or newer" >&2; exit 1; }
 
-# 0. what is there: the routes (read only), and a switchboard helper of R11's
+# 0. what is there: the routes (read only), and a switchboard helper of Rudger's
 rc=0
 PLAN=$("$PY" "$SVC" ensure-routes "$CONFIG" --dry-run) || rc=$?
 echo "$PLAN" | sed 's/^/aether-install: routes: /'
@@ -111,7 +111,7 @@ OLD=$(echo "$PLAN" | sed -n 's/^old=//p')
 OLDFLAG=""; [ "$OLD" = yes ] && OLDFLAG=" --old"
 SHARED=0
 [ "$HELPER" = shared ] && SHARED=1
-[ -f "$UNITDIR/sbhelper.service" ] && SHARED=1 && say "found R11's switchboard helper ($UNITDIR/sbhelper.service)"
+[ -f "$UNITDIR/sbhelper.service" ] && SHARED=1 && say "found Rudger's switchboard helper ($UNITDIR/sbhelper.service)"
 if [ "$SHARED" = 1 ]; then say "the household's helper on 7926 is already there: it is reused (ours is not run)"
 else say "our helper answers 7926 on 127.0.0.1:$PORT, lobby room -1"; fi
 

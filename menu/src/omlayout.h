@@ -39,7 +39,7 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_VRAM_BOOTANIM       0x2A420u               /* Task 13b, boot only: 2 x 176x128 8 bpp = 45,056 B, ends 0x35420 */
 #define OM_VRAM_SAVER          OM_VRAM_BOOTANIM
 #define OM_VRAM_VERTAG_L       0x35420u               /* the startup tag (menu/ui/vertag.c): its LUT (32 B); 0x35440..0x3563F free */
-#define OM_VRAM_VERTAG_T       0x35E10u               /* its two 4 bpp lines ("FARKUS 0.3 BETA", "AETHER ONLINE"), 96 x 16 each, */
+#define OM_VRAM_VERTAG_T       0x35E10u               /* its two 4 bpp lines ("FARKUS & RUDGER", "0.3 BETA N"), 96 x 16 each, */
 #define OM_VRAM_VERTAG_END     0x36410u
 #define OM_VRAM_LOGO           0x35640u
 /* Aether Online's name field (ondraw.c): the 37 name keys' title-face glyphs, uploaded once into the free gaps */

@@ -103,6 +103,6 @@ void ui_lower(const lobby_scene_t* s)
     (void)saturn_vdp2_clear(s->bg_color);
     for (uint16_t i = 0; i < s->n_texts; i++)
         (void)saturn_vdp2_print(s->texts[i].col, s->texts[i].row, s->texts[i].palette, s->texts[i].str);
-    (void)saturn_vdp2_print(UI_COLS - 19, UI_ROWS - 1, UI_DIM, "switchboard by R11");   /* the last row: no screen's */
+    (void)saturn_vdp2_print(UI_COLS - 22, UI_ROWS - 1, UI_DIM, "switchboard by Rudger");   /* the last row: no screen's */
     (void)saturn_vdp2_end_frame();
 }

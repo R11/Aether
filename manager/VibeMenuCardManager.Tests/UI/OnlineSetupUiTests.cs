@@ -274,7 +274,21 @@ public class OnlineSetupUiTests
     }
 
     [Fact]
-    public async Task Manage_shows_the_status_the_R11_switch_off_and_uninstalls_after_asking()
+    public void Where_updates_come_from_in_plain_words()
+    {
+        Assert.Contains("follows Aether by itself", OnlineSetupWindow.UpdateText("channel"));
+        Assert.Contains("Rudger's switchboard repository", OnlineSetupWindow.UpdateText("r11"));
+        Assert.Contains("Aether's old pin", OnlineSetupWindow.UpdateText("aether"));
+        foreach (var s in new[] { "channel", "r11", "aether" })
+        {
+            Assert.Contains("every 15 minutes", OnlineSetupWindow.UpdateText(s));
+            Assert.DoesNotContain("R11", OnlineSetupWindow.UpdateText(s) + OnlineSetupWindow.SourceText(s));
+        }
+        Assert.Equal("Rudger's switchboard repository", OnlineSetupWindow.SourceText("r11"));
+    }
+
+    [Fact]
+    public async Task Manage_shows_the_status_the_update_switch_off_and_uninstalls_after_asking()
     {
         await HeadlessApp.Run(async () =>
         {
@@ -289,12 +303,13 @@ public class OnlineSetupUiTests
             Assert.StartsWith("-1", w.RoomValue.Text);
             Assert.StartsWith("Routes OK, restored at ", w.RoutesValue.Text);
             Assert.EndsWith("(up to date)", w.UpdateValue.Text);
-            Assert.Equal("R11's switchboard helper", w.SourceValue.Text);
-            Assert.False(w.R11Toggle.IsEnabled);                     // shows what the service does; not a choice here
-            Assert.True(w.R11Toggle.IsChecked);
-            Assert.Contains("every 15 minutes", w.R11Note.Text);
-            Assert.Contains("between games", w.R11Note.Text);
-            Assert.DoesNotContain("after the switch", w.R11Note.Text + w.R11Title.Text);
+            Assert.Equal("Aether (Rudger's switchboard helper, through the channel)", w.SourceValue.Text);
+            Assert.Equal("Updated from Aether automatically", w.UpdateTitle.Text);
+            Assert.False(w.UpdateToggle.IsEnabled);                     // shows what the service does; not a choice here
+            Assert.True(w.UpdateToggle.IsChecked);
+            Assert.Contains("every 15 minutes", w.UpdateNote.Text);
+            Assert.Contains("between games", w.UpdateNote.Text);
+            Assert.DoesNotContain("after the switch", w.UpdateNote.Text + w.UpdateTitle.Text);
             Assert.Equal("ready", r.States.Last());
 
             await w.ShowLog();

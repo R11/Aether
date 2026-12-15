@@ -1,4 +1,4 @@
-"""ONLINE.MAN: the card's manifest of its switchboard discs, for R11's lab mode (switchboard #20, the S0 gate): the
+"""ONLINE.MAN: the card's manifest of its switchboard discs, for Rudger's lab mode (switchboard #20, the S0 gate): the
 disc forwards it, and the lab checks each disc's Track 01 md5 against the pinned games.json.
 
     python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run] [--rehash])

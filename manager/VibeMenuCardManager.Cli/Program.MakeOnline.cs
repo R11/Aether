@@ -54,7 +54,7 @@ public static partial class Program
         var list = AetherFeed.LoadAsync(http, data).GetAwaiter().GetResult();
         o.WriteLine(list.Origin switch
         {
-            "fetched" => "Games list: R11's live feed.",
+            "fetched" => "Games list: the live feed.",
             "cache" => "Games list: the copy kept from the last check (the feed could not be reached).",
             _ => "Games list: none (the feed could not be reached and no copy is kept).",
         });

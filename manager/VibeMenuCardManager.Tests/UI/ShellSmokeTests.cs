@@ -177,15 +177,16 @@ public class ShellSmokeTests
         AboutWindow.OpenUrl = url => clicked = url;
         try
         {
-            var (createdBy, linkText) = await HeadlessApp.Run(() =>
+            var (createdBy, linkText, tag) = await HeadlessApp.Run(() =>
             {
                 var a = new AboutWindow();
                 a.Show();
                 a.ClickRepoLink();
                 a.Close();
-                return Task.FromResult((a.CreatedByLine.Text, a.RepoLink.Text));
+                return Task.FromResult((a.CreatedByLine.Text, a.RepoLink.Text, a.TagLine.Text));
             });
             Assert.Equal(AboutWindow.CreatedByText, createdBy);
+            Assert.Equal("by FARKUS & RUDGER", tag);                        // the menu's startup tag, its first line
             Assert.Equal(AboutWindow.RepoUrl, linkText);
             Assert.Equal(AboutWindow.RepoUrl, clicked);
         }

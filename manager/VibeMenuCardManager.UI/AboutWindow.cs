@@ -13,6 +13,7 @@ namespace VibeMenuCardManager.UI;
 public sealed class AboutWindow : Window
 {
     public const string CreatedByText = "Created by Farkus and Claude AI";
+    public const string TagText = "by FARKUS & RUDGER";
     public const string RepoUrl = "https://github.com/likeagfeld/Aether/";
 
     /// <summary>The logo loaded and shown (the embedded Assets/about_lockup.png), for the smoke test.</summary>
@@ -28,6 +29,8 @@ public sealed class AboutWindow : Window
     /// <summary>"Build 2026-11-27 15:32 UTC · c33b131 · pre-release" under the version (hidden when unknown).</summary>
     public readonly TextBlock BuildLine;
     public readonly TextBlock VersionLine;
+    /// <summary>"by FARKUS & RUDGER": the menu's startup tag, its first line (menu/src/version.h OM_VERSION_TAG).</summary>
+    public readonly TextBlock TagLine;
 
     /// <summary>Tests click the link this way, rather than constructing a synthetic pointer event.</summary>
     public void ClickRepoLink() => OpenUrl(RepoUrl);
@@ -72,6 +75,8 @@ public sealed class AboutWindow : Window
         // "Aether Card Manager 0.3 beta 1" on a numbered beta (BuildInfo.Beta, manager/release/BETA)
         VersionLine = new TextBlock { Text = $"{Credits.Product} {VibeMenuCardManager.Core.Update.BuildInfo.Running().DisplayVersion}", FontSize = 20, FontWeight = FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 10, 0, 0) };
         list.Children.Add(VersionLine);
+        TagLine = new TextBlock { Text = TagText, FontWeight = FontWeight.SemiBold };
+        list.Children.Add(TagLine);
         // the build identity (Directory.Build.props): which build of this version this is, for updates and bug reports
         BuildLine = new TextBlock { Text = VibeMenuCardManager.Core.Update.BuildInfo.Running().Describe(), FontSize = 12, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
         BuildLine.IsVisible = BuildLine.Text != "";

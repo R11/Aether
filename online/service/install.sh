@@ -52,7 +52,7 @@ ARGS="--host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 --web-port 7926 -
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
 
-# R11's sandbox for the helper (a drop-in): nothing outside $DEST is writable, no privilege can be gained. Kept only
+# Rudger's sandbox for the helper (a drop-in): nothing outside $DEST is writable, no privilege can be gained. Kept only
 # when the running helper shows NoNewPrivs 1; otherwise it is removed and the helper restarted without it.
 SANDBOX=${UNIT:-}.d/hardening.conf
 SANDBOX_TEXT="[Service]

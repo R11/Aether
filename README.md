@@ -111,7 +111,7 @@ Online, you land in the **lobby**: rooms on the left, each with its game's cover
 - **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone and brings everyone back to the room.
 - **Back to the room.** When a room's game ends, every Saturn goes back to the room by itself. B stays offline instead.
 - **Host online.** A game in AetherOnlineGames starts from a room: its Launch Options' first row, **Aether Online**, opens a room of yours for it, going online first if you're offline (no question; the first time it asks for your name).
-- **The link test.** The games in AetherOnlineGames start from a room, except R11's link test disc (SBLINK), which has a plain Launch; when it exits, Aether calls again as after a room's game.
+- **The link test.** The games in AetherOnlineGames start from a room, except Rudger's link test disc (SBLINK), which has a plain Launch; when it exits, Aether calls again as after a room's game.
 - **Live seat swaps from your phone.** The helper serves a companion page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the exact link). The host can see the room and swap players in and out of seats, even while a game runs.
 
 <img src="docs/images/online-lobby.webp" width="400" alt="The lobby, with room covers"> <img src="docs/images/online-join.webp" width="400" alt="Play, Watch or Cancel">
@@ -148,7 +148,7 @@ Everyone in a room needs the same online disc, watchers too. Guardian Heroes nee
 ### What you need
 
 - A Saturn NetLink or XBAND modem, and the Satiator with Aether 0.3.
-- A DreamPi (or a PC running the NetLink tunnel) with the Aether helper, installed by the Card Manager (see [Set up the helper](#set-up-the-helper)). Aether dials **7926**, the same number as R11's switchboard.
+- A DreamPi (or a PC running the NetLink tunnel) with the Aether helper, installed by the Card Manager (see [Set up the helper](#set-up-the-helper)). Aether dials **7926**, the same number as Rudger's switchboard.
 - Your own disc image of each online game, turned into its online disc by the Card Manager.
 - Most home routers need nothing set up. If other players can't link to you, forward UDP port 20011 to your DreamPi (or the PC running the helper). Forward nothing else: never 22 (SSH) or 1998. Give the DreamPi SSH keys or a changed password.
 
@@ -177,7 +177,7 @@ Then use the **Online helper** button at the top of the Card Manager to start or
 
 On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`) instead; its `netlink_config.ini` is backed up before it's changed.
 
-**Manage** also tests, updates or uninstalls the helper. Updates come from R11's switchboard and are installed only if they work with your Aether.
+**Manage** also tests, updates or uninstalls the helper. Updates come from Aether (the branch the channel file names) and are installed only if they work with your Aether.
 
 **Two Saturns in one home:** the second helper needs its own UDP port (e.g. 20012) and a router forward for it.
 
@@ -281,7 +281,7 @@ python -m omsat discset E: link "Policenauts" "Policenauts/Disc 1.cue=1" "Police
 python -m omsat covers E: set "Shooters/Batsugun (Japan)/Batsugun (Japan).iso" cover.png
 ```
 
-**Aether Online.** Online discs are made with the Card Manager (see [Making online discs](#making-online-discs)). `online-idx` updates the list of online games, `ONLINE.IDX`, with each game's seats from R11's switchboard (`--no-feed` works offline). `online-discs` makes the discs with R11's switchboard itself, at the version Aether pins: `online-discs kit` builds switchboard (needs Docker), and `online-discs make` runs its `mkonline.py` (the lockstep discs made from a retail image also need Sega's XBAND library files, `--lib`); copy each disc's folder into AetherOnlineGames and run `online-idx`. `online-idx` also writes `ONLINE.MAN`, the list of the card's switchboard discs with each Track 01's md5 that switchboard's lab mode checks; `online-man` writes it on its own (at the card's root on a card without Aether). Each Track 01's md5 is kept in `ONLINE.MD5` beside it, so later saves read only discs that are new or changed (`online-man --rehash` reads them all again). `gather` shows where your XBAND and NetLink discs belong, and `--apply` moves them.
+**Aether Online.** Online discs are made with the Card Manager (see [Making online discs](#making-online-discs)). `online-idx` updates the list of online games, `ONLINE.IDX`, with each game's seats from the feed (`--no-feed` works offline). `online-discs` makes the discs with Rudger's switchboard itself, in this repository's `online/`: `online-discs kit` builds switchboard (needs Docker), and `online-discs make` runs its `mkonline.py` (the lockstep discs made from a retail image also need Sega's XBAND library files, `--lib`); copy each disc's folder into AetherOnlineGames and run `online-idx`. `online-idx` also writes `ONLINE.MAN`, the list of the card's switchboard discs with each Track 01's md5 that switchboard's lab mode checks; `online-man` writes it on its own (at the card's root on a card without Aether). Each Track 01's md5 is kept in `ONLINE.MD5` beside it, so later saves read only discs that are new or changed (`online-man --rehash` reads them all again). `gather` shows where your XBAND and NetLink discs belong, and `--apply` moves them.
 
 ```
 python -m omsat online-idx E:
@@ -289,7 +289,7 @@ python -m omsat online-man E:
 python -m omsat gather E: --apply
 ```
 
-Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The helper is set up with the Card Manager (see [Set up the helper](#set-up-the-helper)); without the Card Manager, switchboard's own installer sets up R11's helper.
+Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The helper is set up with the Card Manager (see [Set up the helper](#set-up-the-helper)); without the Card Manager, switchboard's own installer sets up Rudger's helper.
 
 **Check a card.** `check` reads Aether's files on the card and says PASS or FAIL for each. `upgrade-db` rewrites an older card's GAMES.DB in the format the menu now reads.
 
@@ -509,9 +509,9 @@ On a Windows PC:
 
 On a Mac or Linux PC, point the wizard at your NetLink tunnel folder instead. See [Set up the helper](#set-up-the-helper).
 
-**36. Can I use R11's switchboard helper instead?**
+**36. Can I use Rudger's switchboard helper instead?**
 
-Yes: Aether's helper is R11's switchboard helper, unmodified, at the version Aether pins. Aether and switchboard both dial 7926 and share one helper per household. If R11's helper is already on your DreamPi, the setup reuses it and doesn't install a second one.
+Yes: Aether's helper is Rudger's switchboard helper, carried in this repository (online/helper) and kept current through the channel file. Aether and switchboard both dial 7926 and share one helper per household. If Rudger's helper is already on your DreamPi, the setup reuses it and doesn't install a second one.
 
 **37. What is the phone page?**
 
@@ -531,7 +531,7 @@ Aether Online runs from the Aether menu on a Satiator: one lobby for all your on
 
 **41. Which games work with Aether Online Lite?**
 
-The ones the games list marks for Lite; today that's Saturn Bomberman. The list comes from R11's switchboard, so more games can appear without a new Aether release.
+The ones the games list marks for Lite; today that's Saturn Bomberman. The list is the feed in this repository (online/aether), so more games can appear without a new Aether release.
 
 **42. Do I still need a NetLink and a DreamPi for Lite?**
 
@@ -556,7 +556,7 @@ Yes. Burn its .cue to a CD-R; a burned disc only boots on a modded or chipped Sa
 Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues), or use **Help > Send feedback...**. Please include:
 
 - **A photo of the screen**, especially a **LAUNCH FAILED** or error screen (the whole screen, including the numbers).
-- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses R11's helper). On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
+- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses Rudger's helper). On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
 - The game, what you were doing, and the time.
 
 **47. A game won't boot.**

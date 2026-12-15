@@ -1,15 +1,15 @@
 """Write /aether/ONLINE.IDX on a card: the Aether Online discs in its AetherOnlineGames/ folder, for the menu's Create a room
 list and for the helper's LOAD (menu/app/onnet.c games_load, load_check).
 
-Each disc is one R11 switchboard disc made by mkonline.py, kept in a folder named after its game (for example
+Each disc is one switchboard disc (Rudger's) made by mkonline.py, kept in a folder named after its game (for example
 AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
 read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/helper/sbhelper.py read_disc), so the
 ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>[\\t<loader>]]\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
-Seats, minimum and players per Saturn come from R11's feed (omsat.aetherfeed: each offered game's title its key),
+Seats, minimum and players per Saturn come from the feed (omsat.aetherfeed: each offered game's title its key),
 then RULES for the keys it does not have, by title (the longest key the title contains, as the helper's ROOM_GAMES;
-R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
+the switchboard's games.json); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
 (read_disc's, games.json's disc_title): the menu sends it to the helper as MY_GAMES and the helper matches by this title
 (lockstep or relay); else the feed's retail name for the disc's match id (source.release),
 else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional third column is what players see (the
@@ -19,10 +19,10 @@ title as RULES (LOADERS), written only when it is not the default JHL (the third
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is
 WITHDRAWN gets none: a card that still has one (user data, never removed) loses its line on the next write.
 
-    python -m omsat.online_idx <card root> [--dry-run] [--feed games.json]   (no --feed: R11's feed, fetched; offline,
+    python -m omsat.online_idx <card root> [--dry-run] [--feed games.json]   (no --feed: the feed, online/aether's or the channel's; offline,
                                                                              the built-in RULES and the discs' own titles)
 
-/aether/ONLINE.MAN (omsat.onlineman: the same discs' Track 01 md5s, for R11's lab mode) is written with it; a refused
+/aether/ONLINE.MAN (omsat.onlineman: the same discs' Track 01 md5s, for Rudger's lab mode) is written with it; a refused
 manifest is an error here (exit 1), ONLINE.IDX still written.
 """
 from __future__ import annotations
@@ -159,13 +159,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("card", type=Path)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--feed", type=Path, default=None, help="a copy of R11's feed (aether/games.json); default: fetched")
+    ap.add_argument("--feed", type=Path, default=None, help="a copy of the feed (online/aether/games.json); default: the repository's or the channel's")
     ap.add_argument("--no-feed", action="store_true", help="no feed: the built-in table and the discs' own titles")
     a = ap.parse_args(argv)
     from . import aetherfeed
     doc = None if a.no_feed else aetherfeed.load(a.feed, timeout=3.0)     # a card build never waits long for it
     if doc is None:
-        print("note: R11's feed could not be read: seats from the built-in table, the discs' own titles")
+        print("note: the feed could not be read: seats from the built-in table, the discs' own titles")
     text = "".join(entries(a.card, aetherfeed.offered(doc) if doc else None))
     sys.stdout.write(text or "(no online discs)\n")
     if not a.dry_run:

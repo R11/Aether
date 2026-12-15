@@ -17,7 +17,8 @@ def test_version_is_0_3():
 def test_build_string_and_tag_derive_from_the_one_define():
     s = (ROOT / "menu/src/version.h").read_text(encoding="utf-8")
     assert '#define OM_BUILD_STRING "Aether " VIBEMENU_VERSION " " OM_BUILD_ID OM_BETA_WORD' in s
-    assert '#define OM_VERSION_TAG "FARKUS " VIBEMENU_VERSION " BETA" OM_BETA_NUM' in s
+    assert '#define OM_VERSION_TAG "FARKUS & RUDGER"' in s                       # the startup tag: who
+    assert '#define OM_VERSION_LINE2 VIBEMENU_VERSION " BETA" OM_BETA_NUM' in s     # over this build
 
 
 def test_no_other_hardcoded_version_in_menu_sources():

@@ -83,7 +83,7 @@ public sealed class FakePi : ISshConnector
         aether-install: routes: old=yes
         aether-install: routes: would: repoint [server:199469] from port 20069 to 20011
         aether-install: routes: note: [server:7926] (Switchboard helper) -> 127.0.0.1:20011 is the household's helper: reused, left as it is
-        aether-install: found R11's switchboard helper (/etc/systemd/system/sbhelper.service)
+        aether-install: found Rudger's switchboard helper (/etc/systemd/system/sbhelper.service)
         aether-install: the household's helper on 7926 is already there: it is reused (ours is not run)
         aether-install: would: mkdir -p /home/pi/aether-sbhelper
         aether-install: would: install -m 0644 /home/pi/aether-kit/aether_service.py /home/pi/aether-sbhelper/aether_service.py
@@ -170,7 +170,7 @@ public sealed class FakePi : ISshConnector
         """;
 
     public string StatusJson => Installed
-        ? $$"""{"helper": {"pid": 812, "state": "idle", "t": 1796290000.5, "version": 7}, "helper_version": 7, "routes": {"helper": "ours", "last_check": 1796291000.0, "last_restore": 1796289000.0, "ok": true, "restored": ["add [server:7926] -> 127.0.0.1:20011"]}, "service": {"args": ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1", "--web-port", "{{PagePort}}", "--web-host", "auto"], "last_check": 1796290500.0, "result": "current", "room": "-1", "source": "r11"}, "source": "r11"}"""
+        ? $$"""{"helper": {"pid": 812, "state": "idle", "t": 1796290000.5, "version": 7}, "helper_version": 7, "routes": {"helper": "ours", "last_check": 1796291000.0, "last_restore": 1796289000.0, "ok": true, "restored": ["add [server:7926] -> 127.0.0.1:20011"]}, "service": {"args": ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1", "--web-port", "{{PagePort}}", "--web-host", "auto"], "last_check": 1796290500.0, "result": "current", "room": "-1", "source": "channel"}, "source": "channel"}"""
         : "";
 
     CommandResult Answer(string cmd, byte[]? stdin)

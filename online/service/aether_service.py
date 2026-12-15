@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""aether_service.py -- runs the Aether Online helper (sbhelper.py, beside this file: R11's switchboard helper, unmodified,
+"""aether_service.py -- runs the Aether Online helper (sbhelper.py, beside this file: Rudger's switchboard helper, unmodified,
 at the commit Aether pins) as a service, and keeps it current.
 
   python3 aether_service.py run [-- helper arguments]   what the service runs (systemd, launchd, a Scheduled Task)
@@ -32,7 +32,7 @@ Where updates come from (run --source, else the one word in update_source beside
           channel.json, the built-in DEFAULT_CHANNEL when neither can be read) names a branch of likeagfeld/Aether and
           the helper's path there; the helper at that branch's head is checked exactly as for r11 (below).
   aether  the helper at Aether's switchboard pin (above).
-  r11     The default. R11's switchboard helper on his main branch (R11_REPO, R11_HELPER_PATH), ahead of Aether's pin. A new file is used only when its git blob SHA matches the one GitHub's API gives for
+  r11     Rudger's switchboard helper on his repository's main branch (R11_REPO, R11_HELPER_PATH). A new file is used only when its git blob SHA matches the one GitHub's API gives for
           that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
           spare loopback ports, it must say idle within SELFTEST_S seconds.
 Python 3.5+, stdlib only.
@@ -99,7 +99,7 @@ BACKOFF_S = 5
 TICK_S = 2
 HELPER_ARGS = ["--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011", "--room", "-1",
                "--web-port", "7926", "--web-host", "auto"]   # the companion page: a home-network address only
-CODE, PORT = "7926", 20011              # one household helper shared with R11's switchboard (Issue 5): his number, port
+CODE, PORT = "7926", 20011              # one household helper shared with Rudger's switchboard (Issue 5): his number, port
 OLD_CODE = "199469"                     # Aether's number before; discs made then still dial it (repointed, kept)
 NAME = "Aether Online"
 BLOCK_FMT = "\n[server:%s]\nname = " + NAME + "\nhost = 127.0.0.1\nport = %d\nhandler = transparent\n"
@@ -294,7 +294,7 @@ class R11Updater(Updater):
                  selftest=self_test):
         Updater.__init__(self, folder, GITHUB_API + repo + "/commits/" + branch, fetch)
         self.repo, self.file, self.branch, self.selftest = repo, path, branch, selftest
-        self.who = "R11's"
+        self.who = "Rudger's"
 
     def _json(self, url):
         return json.loads(self.fetch(url).decode("utf-8"))
@@ -808,7 +808,7 @@ def run(folder, args, manifest_url, source=None):
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, on_signal)
     log.info("aether service in %s; updates from %s every %d s", folder,
-             manifest_url if source == "aether" else "R11's %s (%s)" % (R11_HELPER_PATH, R11_REPO) if source == "r11"
+             manifest_url if source == "aether" else "Rudger's %s (%s)" % (R11_HELPER_PATH, R11_REPO) if source == "r11"
              else "the channel (%s): its branch of %s" % (CHANNEL_URL, AETHER_REPO), CHECK_S)
     try:
         while not stop:

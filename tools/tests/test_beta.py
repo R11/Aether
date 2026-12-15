@@ -48,7 +48,7 @@ def test_a_bad_beta_number_stops_the_build(tmp_path, monkeypatch, bad):
 
 def test_version_h_reserves_room_for_the_widest_beta_tag():
     s = (ROOT / "menu/src/version.h").read_text(encoding="utf-8")
-    assert '#define OM_VERSION_TAG_WIDEST "FARKUS " VIBEMENU_VERSION " BETA 99"' in s
+    assert '#define OM_VERSION_LINE2_WIDEST VIBEMENU_VERSION " BETA 99"' in s
 
 
 def _ps1():
