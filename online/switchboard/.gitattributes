@@ -1,6 +1,0 @@
-*.sh text eol=lf
-Makefile text eol=lf
-*.mk text eol=lf
-Dockerfile text eol=lf
-*.bin binary
-*.py text eol=lf
