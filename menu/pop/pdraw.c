@@ -37,7 +37,7 @@ enum { MQ_TITLE, MQ_ROW, MQ_SMQ = MQ_ROW + NROW };
 static int16_t s_mq_row;                    /* .bss (om_pd_open sets it): the image's .data never changes */
 static om_style S;
 #define ANROW  OM_PA_ROWS                   /* About: a list line's slot is its index mod ANROW (one raster a step) */
-static om_ut s_aby, s_alink, s_ahead, s_aver, s_arow[ANROW];
+static om_ut s_aby, s_alink, s_ahead, s_arow[ANROW];
 static uint32_t s_logo;                     /* About: the logo's LUT, its texture 32 B on */
 #define LOGO_BYTES (OM_PA_LOGO_W * OM_PA_LOGO_H / 2u)
 static int about_open(om_pop_state *g);
@@ -52,8 +52,7 @@ static int slot(void *ctx, int id, int i, int cap, int h)
 {   /* om_pd_slots' slot -> ours */
     static om_ut *const one[PS_N] = { [PS_LABEL] = &s_label, [PS_TITLE] = &s_title, [PS_METER] = &s_meter,
                                       [PS_MSG] = &s_msg, [PS_STAR] = &s_star, [PS_UP] = &s_up, [PS_DN] = &s_dn,
-                                      [PS_BIG] = &s_big, [PS_ABY] = &s_aby, [PS_ALINK] = &s_alink, [PS_AHEAD] = &s_ahead,
-                                      [PS_AVER] = &s_aver };
+                                      [PS_BIG] = &s_big, [PS_ABY] = &s_aby, [PS_ALINK] = &s_alink, [PS_AHEAD] = &s_ahead };
     om_ut *t = id == PS_TAB ? &s_tab[i] : id == PS_ROW ? &s_row[i] : id == PS_RVAL ? &s_rval[i] : id == PS_SIDE ? &s_side[i]
              : id == PS_SMQ ? &s_smq[i] : id == PS_FOOT ? &s_foot[i] : id == PS_BADGE ? &s_badge[i]
              : id == PS_AROW ? &s_arow[i] : one[id];
@@ -1092,7 +1091,7 @@ static void draw_about(om_pop_state *g, uint16_t vis)
     text(&s_alink, OM_FACE_SMALL, OM_PA_LINK, w, S.acc2, bg, vis, x, OM_PA_BASE_LINK, 0);
     quad(x, OM_PA_BASE_LINK + 2, x + s_alink.w - 1, OM_PA_BASE_LINK + 2, mix(bg, S.acc2, 150), Z_PBAR);   /* a link */
     text(&s_title, OM_FACE_TITLE, OM_VERSION_TAG, w, S.txt, bg, vis, x, OM_PA_BASE_VER, 0);
-    text(&s_aver, OM_FACE_SMALL, OM_VERSION_LINE2, w, S.row, bg, vis, x, OM_PA_BASE_VER2, 0);
+    text(&s_meter, OM_FACE_SMALL, OM_VERSION_LINE2, w, S.row, bg, vis, x, OM_PA_BASE_VER2, 0);   /* the version: About has no meter */
     tracked(&s_ahead, OM_PA_HEADING, S.acc2, S.ov_eff, vis, OM_PA_LIST_X0, sbase(OM_PA_HEAD_Y));
     for (i = 0; i < a->rows && a->top + i < a->n; i++) {
         const om_pa_line *l = &a->line[a->top + i];

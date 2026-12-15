@@ -56,7 +56,7 @@ static inline void om_pd_keys(char *out, uint32_t cap, const char *tpl)
 #define OM_PD_NSMQ  2                      /* side lines wider than the panel: their marquee slots */
 #define OM_PD_POOL_BYTES (OM_VRAM_VERTAG_L - OM_VRAM_SAVER)   /* pdraw.c POOL0 .. POOL1 */
 enum { PS_LABEL, PS_TITLE, PS_METER, PS_TAB, PS_ROW, PS_RVAL, PS_SIDE, PS_SMQ, PS_FOOT, PS_BADGE, PS_MSG, PS_STAR,
-       PS_UP, PS_DN, PS_BIG, PS_ABY, PS_ALINK, PS_AHEAD, PS_AROW, PS_AVER, PS_N };
+       PS_UP, PS_DN, PS_BIG, PS_ABY, PS_ALINK, PS_AHEAD, PS_AROW, PS_N };
 typedef int (*om_pd_slotfn)(void *ctx, int id, int i, int cap, int h);
 int om_pd_slots(int about, om_pd_slotfn a, void *ctx);
 int om_pd_slots_online(om_pd_slotfn a, void *ctx);

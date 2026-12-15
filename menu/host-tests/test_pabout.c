@@ -107,7 +107,7 @@ static void layout(void)
     CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG) <= 128);          /* its slot (pdraw.c about_open) */
     CHECK_STR(OM_VERSION_TAG, "FARKUS & RUDGER");                       /* the same on every build: no widest */
     CHECK(om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST) <= tw);
-    CHECK(om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST) <= 72);  /* its slot (pgeom.c PS_AVER) */
+    CHECK(om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST) <= 72);  /* its slot (pgeom.c's About PS_METER) */
     printf("about: version \"%s\" %d of 72 px\n", OM_VERSION_LINE2_WIDEST,
            om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST));
     printf("about: tag \"%s\" %d of 128 px\n", OM_VERSION_TAG, om_uf_width(&om_face_title, OM_VERSION_TAG));
