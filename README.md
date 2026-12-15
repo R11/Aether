@@ -191,6 +191,8 @@ Aether Online is by FARKUS & Rudger. eaudunord made the Winter Heat (W17) and Di
 
 A burned CD-R on a modded Saturn, a Rhea or Phoebe, a MODE, a Fenrir, or a Satiator on another menu can join the same rooms as Aether players. The online disc dials in by itself, asks your name and shows that game's rooms. Games with a ✓ under Lite can do it.
 
+![A Lite Saturn Bomberman disc: connecting, the lobby and a room with its cover](docs/images/lite-demo.gif)
+
 To make one, open the Card Manager (no SD card needed) and click **File > Aether Online Lite: make a disc for another drive or burning...**. Pick the game and your own disc image, click **Make disc**, then choose where to save it. You get a folder like `Saturn Bomberman (Aether)` with a .cue and its .bin files; tick **One .bin file** for drives that need a single file. Burn the .cue to a CD-R, or copy the folder to your drive's SD card. When a patch is updated, **Check for updates in a folder...** in the same window finds your Lite discs and remakes them.
 
 From a terminal, `vmcm` does the same:
