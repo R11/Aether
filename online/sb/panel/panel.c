@@ -434,7 +434,7 @@ static void game_rows(panel_t* p)
 
 static void exit_row(panel_t* p)
 {
-    if (p->host->exit_row && !lite(p) && !(sbc_helper_caps & SB_CAP_LAUNCH)) line(p, R_EXIT, 0, p->host->exit_row);
+    if (p->host->exit_row && !(sbc_helper_caps & SB_CAP_LAUNCH)) line(p, R_EXIT, 0, p->host->exit_row);
 }
 
 /* The ways out: the lobby disc (from a game disc's panel), then the program's own exit. */
@@ -462,7 +462,7 @@ static void lobby_rows(panel_t* p)
     if (off) line(p, R_ONLINE, 0, "Go online");
     if (p->rooms_on) {                      /* rooms first: players, games and settings are a screen each */
         if (!off) home_rows(p);
-        exit_rows(p);
+        if (!lite(p)) exit_rows(p);         /* this disc's lobby: the way back is under More */
         if (more_count(p)) {
             pb_t s = add(p, R_MORE, 0);
             ps(&s, "More");
@@ -1178,6 +1178,7 @@ static void more_rows(panel_t* p)
     if (p->host->can_rename) line(p, R_RENAME, 0, "Change your name");
     if (p->host->rescan) line(p, R_RESCAN, 0, "Look for games again");
     if (p->online && !lobby_off(p)) line(p, R_OFFLINE, 0, "Go offline");
+    if (lite(p)) exit_row(p);
     line(p, R_BACK, 0, "Back");
 }
 

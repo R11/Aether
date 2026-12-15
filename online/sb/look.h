@@ -1,0 +1,24 @@
+/* look.h - what a disc shows apart from how it goes back: Aether's screens whenever it runs its own online screens
+ * (not a MiSTer helper that loads discs: that one keeps the list lobby); the Lite return only with no Aether guard. */
+#ifndef SB_LOOK_H
+#define SB_LOOK_H
+#include <stdint.h>
+
+#include "igrkeep.h"
+#include "sbc.h"
+
+static inline int sb_aether_look(uint32_t helper_caps) { return !(helper_caps & SB_CAP_LAUNCH); }
+static inline int sb_lite_return(uint32_t igr_why, uint32_t helper_caps)
+{
+    return igr_why == IGR_WHY_NO_GUARD && sb_aether_look(helper_caps);
+}
+
+/* HELLO's caps: pings and the Ready mask for Aether's room always; a menu to go back to (and a Satiator that mounts
+ * discs) only with a guard */
+static inline uint32_t sb_hello_caps(int no_guard, int sat_loads, int has_save)
+{
+    uint32_t c = SB_CAPS | SB_CAP_ROOMS | SB_CAP_PINGS | (has_save ? SB_CAP_SAVE : 0);
+    return no_guard ? c : c | SB_CAP_MENU_RETURN | (sat_loads ? SB_CAP_LOADS_DISCS : 0);
+}
+
+#endif

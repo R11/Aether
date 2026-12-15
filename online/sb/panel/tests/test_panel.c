@@ -2292,13 +2292,23 @@ static void test_lite_host(void)
 
 static void test_lite_no_menu_row(void)
 {
-    start("lite: no menu to go back to, online or not (the Beetle rig showed it on a Lite boot)");
-    host.exit_row = "Back to the Satiator menu";
+    start("lite: no menu to go back to (no exit row from main), online or not");
     lite_lobby();
     CHECK(panel_poll(&P) == 1, "poll");
     CHECK(row_of("Back to the Satiator menu") < 0, "online: no menu row");
     panel_set_online(&P, 0, "No helper answered", "R11");
     CHECK(row_of("Call the helper again") >= 0 && row_of("Back to the Satiator menu") < 0, "offline: no menu row");
+    host.only_game = 0;
+
+    start("Aether's look launched from Aether (a guard to go back to): the menu row is under More, not in the lobby");
+    host.exit_row = "Back to the Satiator menu";
+    lite_lobby();
+    CHECK(panel_poll(&P) == 1, "poll");
+    CHECK(row_of("Back to the Satiator menu") < 0, "the lobby keeps Aether's rows");
+    CHECK(choose("More: go offline") == PANEL_EV_NONE && P.screen == PANEL_S_MORE, "More opens (screen %d)", P.screen);
+    CHECK(choose("Back to the Satiator menu") == PANEL_EV_EXIT, "the way back to the menu, under More");
+    panel_set_online(&P, 0, "No helper answered", "R11");
+    CHECK(row_of("Back to the Satiator menu") >= 0, "offline: the menu row");
     host.only_game = 0;
     panel_set_online(&P, 1, 0, "R11");
     CHECK(panel_poll(&P) == 1 && row_of("Back to the Satiator menu") >= 0, "a disc booted from a menu keeps the row");

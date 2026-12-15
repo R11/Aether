@@ -23,6 +23,7 @@
 #include "igrkeep.h"
 #include "patches/common/igrdiag.h"
 #include "satlaunch.h"
+#include "look.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
 #define REG16(a) (*(volatile uint16_t*)(a))
@@ -218,12 +219,13 @@ static panel_host_t g_pn_host = { 0, pn_title, 0, 0, " None in the online folder
 
 static void pn_show(void) { panel_draw(&PN, &screen_ops); }
 
-/* Aether Online Lite (#20): no Aether guard to go back to, and no MiSTer helper to load another disc. */
+/* Aether Online Lite (#20): no Aether guard to go back to, and no MiSTer helper to load another disc (the return path). */
 static bool no_guard(void) { return igr_why == IGR_WHY_NO_GUARD; }
-static bool lite(void) { return no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH); }
-/* a Lite disc says Aether's connect steps (menu/views/ondraw.c dialing); a disc Aether launched keeps the switchboard's */
+static bool lite(void) { return sb_lite_return(igr_why, sbc_helper_caps); }
+/* Aether's screens (look.h): this disc's rooms, its cover and Aether's connect steps, guard or not */
+static bool aether_look(void) { return sb_aether_look(sbc_helper_caps); }
 #define ELL "\x80"
-static const char* words(const char* sb, const char* aether) { return no_guard() ? aether : sb; }
+static const char* words(const char* sb, const char* aether) { return aether_look() ? aether : sb; }
 
 /* The progress box, drawn now: the steps that follow block. */
 static void say(const char* caption)
@@ -597,9 +599,7 @@ static void link_close(void)
 
 static uint32_t hello_caps(void)
 {
-    if (no_guard()) return SB_CAPS | PANEL_CAPS | SB_CAP_PINGS | (g_save_addr ? SB_CAP_SAVE : 0);   /* no LOAD of a menu: none to go back to */
-    return SB_CAPS | PANEL_CAPS | SB_CAP_MENU_RETURN | (g_save_addr ? SB_CAP_SAVE : 0) |
-           (g_sat > 0 ? SB_CAP_LOADS_DISCS : 0);
+    return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0);
 }
 
 static bool hello_here(char name[13])
@@ -794,7 +794,7 @@ static void helper_start(const sb_start_t* s)
 
 static void pn_online(void)
 {
-    g_pn_host.only_game = g_helper && lite() ? P->match_id : 0;
+    g_pn_host.only_game = g_helper && aether_look() ? P->match_id : 0;
     if (g_helper) panel_set_online(&PN, 1, 0, g_me);
     else panel_set_online(&PN, 0, g_why, g_named ? g_me : 0);
 }
@@ -1014,7 +1014,8 @@ int main(void)
     }
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();
-    if (no_guard()) screen_cover();         /* a Lite disc's cover, before anything else reads the drive */
+    screen_cover();                         /* the disc's cover, before anything else reads the drive */
+    if (no_guard()) g_pn_host.exit_row = 0; /* no menu to go back to */
     panel_init(&PN, &g_pn_host);
     if (!payload_ok()) {
         panel_message(&PN, FRONT_NAME, "No payload: run mkdisc.py");

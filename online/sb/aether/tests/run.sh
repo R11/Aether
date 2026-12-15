@@ -11,3 +11,5 @@ cc -std=c99 -Wall -Wextra -Werror -DSB_FRONT_AETHER -I"$TOP" -I"$TOP/panel" -I"$
 "$OUT/test_card"
 cc -std=c99 -Wall -Wextra -Werror -I"$TOP/aether" -o "$OUT/test_cover" "$HERE/test_cover.c" "$TOP/aether/cover.c" -DCOVER_HOST
 "$OUT/test_cover"
+cc -std=c99 -Wall -Wextra -Werror -I"$TOP" -I"$TOP/panel" -o "$OUT/test_look" "$HERE/test_look.c"
+"$OUT/test_look"

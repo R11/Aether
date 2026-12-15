@@ -202,7 +202,7 @@ vmcm make-online "Saturn Bomberman (USA) (1S).cue" --out D:\Burn [--single-bin]
 vmcm lite-updates D:\Burn [--apply --image "Saturn Bomberman (USA) (1S).cue"]
 ```
 
-You still need a NetLink and the helper. When a game ends, the disc reboots back into the room. It's one game per boot: to change games, leave, swap discs and connect again. Launching a Lite disc from the Aether menu? Turn **In Game Reset** off for it in Launch Options.
+You still need a NetLink and the helper. When a game ends, the disc reboots back into the room. It's one game per boot: to change games, leave, swap discs and connect again.
 
 ### Glossary
 
