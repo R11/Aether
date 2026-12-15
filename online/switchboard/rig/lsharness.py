@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One console's lockstep session in Beetle, in process, for the 2-byte-pad hooks (Guardian Heroes, Fighters Megamix,
 Die Hard Arcade, Death Tank Zwei, Winter Heat, Batsugun, Battle Garegga, Guardian Force, DoDonPachi,
-Fighting Vipers, Virtua Fighter 2, Cotton Boomerang, Street Fighter Alpha):
+Fighting Vipers, Virtua Fighter 2, Cotton Boomerang, Street Fighter Alpha, Cho Aniki: rig/chobench.py drives it):
 a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in place of the UART), the helper's own host
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
@@ -57,6 +57,9 @@ GAMES = {
     "sfa": dict(dir="street-fighter-alpha", hook_base=0x060567E0, mailbox=0x06003FF8, boot=(), mk="mksfa.py",
                 save=0x002FC000, mb=0x06057600, late_arm=True),     # late_arm: it arms at the intro, after the
                 # game's BUP library has taken the mailbox's RAM
+    "cho": dict(dir="cho-aniki", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkcho.py"),
+    "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
+                  save=0x002FF000),
 }
 
 
@@ -152,10 +155,16 @@ def wh_bot(frame, seat=1):
     return wh_bits(frame, seat)
 
 
+GH_MOVIE = 400                  # the intro movie's runs: seat 2 skips it at run 100; at this run both end it (SYNC)
+
+
 def gh_bits(run, seat):
-    """Guardian Heroes, every seat by run (rig/gh6.py's story timings): seat 1 takes the title (START) and STORY MODE
-    (A), seat 2 joins at player select (START, right, A), seat 1 picks (A); C through the dialogue, then both walk and
-    attack."""
+    """Guardian Heroes, every seat by run from the intro movie (rig/gh6.py's story timings after it): seat 2 skips the
+    movie (START), seat 1 takes the title (START) and STORY MODE (A), seat 2 joins at player select (START, right, A),
+    seat 1 picks (A); C through the dialogue, then both walk and attack."""
+    if run <= GH_MOVIE:
+        return 0xFFFF if run == GH_MOVIE else 0x0800 if seat and 100 <= run < 104 else 0
+    run -= GH_MOVIE + 1
     hit = lambda at: at <= run < at + 4      # noqa: E731
     if not seat:
         if hit(180):
@@ -178,7 +187,7 @@ def gh_bits(run, seat):
 
 def gh_local(run):
     v = gh_bits(run, 0)
-    return [n for n, b in PAD_BITS.items() if v & b]
+    return [n for n, b in PAD_BITS.items() if v & b and v != 0xFFFF]
 
 
 def gh_bot(frame, seat=1):
@@ -205,10 +214,21 @@ def rsg_stage_menu(k):
     return dict(m + [(t + 20, 0x0100), (t + 80, 0x0800), (t + 230, 0x0800), (t + 300, 0x0400)])
 
 
+RSG_MOVIE_NOISE = ((0x00240000, 0x002B0000), (0x0601AE5C, 0x0601AE60))    # the movie decoder's buffers, CD status
+RSG_ATTRACT = None             # --rsg-attract: (skip, sync, end) runs, the title idles into the attract movie first
+
+
 def rsg_bits(run, seat):
     """Radiant Silvergun, every seat by run (2-byte pad): seat 1 takes the title (START) and GAME START (A); seat 2
-    joins the stage with START; then both weave and fire A, B and C in turn (each its own weapon). --rsg-arcade:
+    joins the stage with START; then both weave and fire A, B and C in turn (each its own weapon). --rsg-attract: the
+    title idles into the attract movie, seat 2 skips it with START and, a console, ends its movie at a fixed run
+    (LS_PAD_SYNC until the old script resumes, RSG_ATTRACT's end runs later). --rsg-arcade:
     OPTION's GAME CONFIG to ARCADE, a coin and START, seat 2 a coin and START at RSG_ARC_JOIN."""
+    if RSG_ATTRACT:
+        skip, sync, end = RSG_ATTRACT
+        if run < end:
+            return 0x0800 if seat and skip <= run < skip + 4 else 0xFFFF if seat and run >= sync else 0
+        run -= end - RSG_GO + 100
     if RSG_MENU:
         if run < RSG_ARC_JOIN - 100:
             return next((v for r, v in RSG_MENU.items() if not seat and r <= run < r + 4), 0)
@@ -531,6 +551,8 @@ class Harness:
         self.bot_next = 0
         self.local = None               # by run: seat 1's pad in place of the console's own (an A/B needs equal input)
         self.bot = SCRIPTS[game][1] if game in SCRIPTS else (lambda f, seat=1: 0x8000 if (f >> 7) & 1 else 0)
+        if game == "gh":                # its lockstep starts at the intro movie: seat 2 skips it
+            self.bot = lambda f, seat=1: 0x0800 if 100 <= f < 104 else 0x8000 if (f >> 7) & 1 else 0
         self.seeded = False
         self.armed = False
         self.taken = {}             # run -> the pad the hook took (its log)
@@ -591,7 +613,7 @@ class Harness:
                 self.stall_run = None
         for frame, pad in self.feed.feed(data):
             self.rebuilt[frame - self.feed.delay] = pad
-            self.relay.put(0, frame, self.local(frame - self.feed.delay) if self.local else pad)
+            self.relay.put(0, frame, self.local(frame - self.feed.delay) if self.local and pad != 0xFFFF else pad)
             while self.bot_next <= frame:
                 for seat in range(1, self.seats):
                     self.relay.put(seat, self.bot_next, self.bot(self.bot_next) if seat == 1 and self.seats == 2
@@ -736,6 +758,8 @@ def main():
     ap.add_argument("--trap", action="store_true", help="with --abcs-at: SYS_EXECDMP becomes a stub that stores PR at "
                     "0x06002A10 and spins (which call sends the console to the BIOS)")
     ap.add_argument("--rsg-arcade", action="store_true", help="Radiant Silvergun's script plays ARCADE mode")
+    ap.add_argument("--rsg-attract", help="SKIP,SYNC,END: Radiant Silvergun's script first idles into the attract "
+                    "movie; seat 2 (a console) skips it at SKIP and is SYNC from SYNC to END")
     ap.add_argument("--rsg-stage", type=int, help="... or Saturn mode from Stage Select after this many RIGHTs")
     ap.add_argument("--sfa-backup", action="store_true", help="Street Fighter Alpha's script takes the mode select's "
                     "BACKUP row and saves (SFA_BACKUP), not VERSUS MODE")
@@ -762,6 +786,11 @@ def main():
     global RSG_MENU, SFA_SCRIPT
     SFA_SCRIPT = SFA_BACKUP if a.sfa_backup else SFA_MENU
     RSG_MENU = RSG_ARC_MENU if a.rsg_arcade else rsg_stage_menu(a.rsg_stage) if a.rsg_stage else None
+    global RSG_ATTRACT
+    if a.rsg_attract:
+        RSG_ATTRACT = tuple(int(x) for x in a.rsg_attract.split(","))
+        h.relay.consoles = {0, 1}
+        LOGIC["rsg"] = (RSG_LOGIC, RSG_NOISE + RSG_MOVIE_NOISE)
     if a.logic:
         h.logic, h.logic_at = [], []
         h.snap = h.snap or True

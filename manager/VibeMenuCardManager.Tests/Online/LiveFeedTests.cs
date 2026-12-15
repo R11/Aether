@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // R11's live feed (switchboard main's aether/games.json) as the Card Manager reads it: the vendored tree's copy at the pin
-// (online/switchboard/aether/games.json, byte for byte the live file at 7c022d3, 2026-12-14) and its real patches. Since
+// (online/switchboard/aether/games.json, byte for byte the live file at f19e1f2, 2026-12-14) and its real patches. Since
 // 1b52444 every disc is built once (one front, in AetherOnlineGames/<display_name>); the feed's own fields did not change.
 // Checks: every entry reads, the ready ones are offered with their real patches, the card folder is the display name,
 // update detection and the rename offer key on the single Track 01 md5, and ONLINE.MAN records it.
@@ -20,7 +20,7 @@ namespace VibeMenuCardManager.Tests.Online;
 public class LiveFeedTests
 {
     static readonly string FeedFile = Repo.P("online/switchboard/aether/games.json");
-    static readonly string[] Ready = ["SBBOMB", "SBDHL", "SBGH", "SBWH4"];
+    static readonly string[] Ready = ["SBBOMB", "SBDHL", "SBFPS", "SBGH", "SBKER4", "SBMEGA", "SBRSG", "SBTANK", "SBTDD3", "SBWC2", "SBWH4"];
 
     static FakeHttp Web() => new(r =>
     {
@@ -129,7 +129,7 @@ public class LiveFeedTests
         var m = e with { Discs = [.. e.Discs.Select(d => d.Disc == "SBGH" ? d with { Track01Md5 = md5 } : d)] };
         var data = OnlineManifest.Build(root, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), m, "0.3-beta1-abc1234")!;
         using var head = JsonDocument.Parse(data.AsMemory(0, OnlineManifest.Head));
-        Assert.Equal("1b52444", head.RootElement.GetProperty("switchboard_commit").GetString());
+        Assert.Equal("008fe16", head.RootElement.GetProperty("switchboard_commit").GetString());
         var d = Assert.Single(OnlineManifest.Records(data)!);
         Assert.Equal(new OnlineManifest.Record("SBGH", "E7558C56", "/AetherOnlineGames/Guardian Heroes (Aether)/Guardian Heroes (Aether) (Track 01).bin", md5), d);
     }

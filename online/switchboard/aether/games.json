@@ -169,13 +169,13 @@
     ]
    },
    "target": {
-    "track01_md5": "cfbf320cd43fd342a80b45ce980bc36a",
+    "track01_md5": "c17356335b387e8b265897d672b888f6",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "83695b58a8328ed83545bc8d67ea39e5973cbfa00b0230b7236975abc0309101"
+    "bps_sha256": "5e051c7b9bf871406f7a219bf66ab3a4c0ee0a727e8e696719fdc0a479bfeba0"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.9",
+   "changes": "The intro movie plays online and either player's Start skips it on every console."
   },
   {
    "disc": "SBCHO",
@@ -305,13 +305,13 @@
     ]
    },
    "target": {
-    "track01_md5": "1c30a51d79f95a40cbc0201792288e0c",
+    "track01_md5": "b2667a68f3cecd03126918b7b6ae4274",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "c2a7ce9eb8056d5560aae5bff1b358f63446a07f9d31ce403f30c1bb868d7d35"
+    "bps_sha256": "57afc391371a580e9baa36b49c12530e980910ac85f6e062c2a496525e793de1"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.3",
+   "changes": "Movies step in lockstep: either player skips on every console, and Start works on the screen after the prologue, so two-player play reaches stage 1. A+B+C+Start leaves from any scene."
   },
   {
    "disc": "SBCOTTON",
@@ -341,13 +341,13 @@
     ]
    },
    "target": {
-    "track01_md5": "499f901a41f856479ea99edf84d75ba2",
+    "track01_md5": "c50cce3f7a7ea427ee9afe581f7be25f",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "51206eef54ac8f0344191d6c2e749ab23a385b02c3e2481ddc88373e3759b887"
+    "bps_sha256": "f1bedbef07aac020de85401c0c1c89e6929cc24403affaff50b04abdc6016091"
    },
    "hardware": "untested",
-   "version": "v0.1",
-   "changes": "Initial Release"
+   "version": "v0.3",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBDAY",
@@ -532,13 +532,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c48e834ee69ffc2a99bf725a6292167a",
+    "track01_md5": "35a256088c37cf191995563d9f1aa20f",
     "bps": "patches/SBDAY.bps",
-    "bps_sha256": "629ec251a0148cdf3cd99047567394f6cba335b5bfea0c195b366d1bfa6aebdb"
+    "bps_sha256": "3c4216eba6a6e82c4393411f132b52d8e7c7c43b3b682bb85511ea6cf7f03185"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBDDP",
@@ -623,13 +623,13 @@
     ]
    },
    "target": {
-    "track01_md5": "80dbdc87af6d5df72b3814d885e53eb8",
+    "track01_md5": "7451d6d1e7e6abaf8d6a1f829fa61903",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "c157c9030e38f85373a3175c0f8e19009146be51467594a3ccaeeb96edc61664"
+    "bps_sha256": "1333cb05e412e7c6e298a51d7183458dcd3b0aaa086e168ff3bfc35dad096211"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.4",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBDEC",
@@ -704,13 +704,13 @@
     ]
    },
    "target": {
-    "track01_md5": "fd29e2084bc41f3e87f5d467624a9bb0",
+    "track01_md5": "1377022388d1822746b8fd6ac07d9ce3",
     "bps": "patches/SBDEC.bps",
-    "bps_sha256": "3fdeebc3f04bf40cf9f90233fa3deb4b0880c18524c13ac9055aab5932033aed"
+    "bps_sha256": "50e16a179055595a3e03ecc812580d5f6fd196f5c21df068c6e94e89074e2e59"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBDHL",
@@ -945,13 +945,13 @@
     ]
    },
    "target": {
-    "track01_md5": "9ee90eb9d98b34baebbc27dec73435b5",
+    "track01_md5": "304a1879a34ac393f8f81099885c5cc2",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "013217657f0224f027f06b322a8f358e3b9158adb642f46913f331387a23eee5"
+    "bps_sha256": "65cdb237a39269bc9c3c8fbb1a168ea4b33d815b076393ef490d52b06ab1df3d"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.7",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBFPS",
@@ -961,7 +961,7 @@
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "Fire Prowrestling S - 6Men Scramble (Japan) (2M)",
@@ -981,13 +981,13 @@
     ]
    },
    "target": {
-    "track01_md5": "4f7f7a465663faf18a4100c5d16d4709",
+    "track01_md5": "1124b02e76b34e675588f7822a61faff",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "1f7c3027644dd5e9acbaff32c544f230ea4e7a5a2f0ace6efb31e51b7df0a8ea"
+    "bps_sha256": "a0f1d9165cb8fcb4cc4877e1fef00b166b98e57ec0a835c65f388fff7085e47d"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.4",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBFV",
@@ -1092,13 +1092,13 @@
     ]
    },
    "target": {
-    "track01_md5": "2a26033ca9252365f9e46e3a61169ad8",
+    "track01_md5": "6318368c8842710d0b381281e5b90fdc",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "d5878ec5b18ef78ad494f6de17ee51e1efa7a17c3cfe6143c08854ac244f91fa"
+    "bps_sha256": "e6f2fb1f3766deaa1d31ba070ad298f51229047dbbf11627c5688844a1901483"
    },
    "hardware": "untested",
-   "version": "v0.3",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.5",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBGAREG",
@@ -1283,13 +1283,13 @@
     ]
    },
    "target": {
-    "track01_md5": "9af1f7957bbe7d4849a04de580cdb206",
+    "track01_md5": "0ae90758ba65b06a0f07a8f445407124",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "c21b1c86f719de40c11ad0574302741828462bb729736fc0f25541df37818048"
+    "bps_sha256": "4dd6184689062601723b2987a9c5f89de9b7481e77f8d16e5654fe8b30ab9456"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.4",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBGFORCE",
@@ -1319,13 +1319,13 @@
     ]
    },
    "target": {
-    "track01_md5": "91d206acbbeba024a6200a5b040be2a4",
+    "track01_md5": "cf02825af0505432f7860e4cf2013cf0",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "661bde4b3db29faa3f1efc9e3a41382dc06859b5b1cbd47b19b355051607eb3f"
+    "bps_sha256": "4dbc034a9bfc23cce9bd1176e445e388fec5a6d49f36d8720cd15a3a55364b23"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.4",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBGH",
@@ -1465,13 +1465,13 @@
     ]
    },
    "target": {
-    "track01_md5": "5ca19b6953dbb80d9de6d06221b92652",
+    "track01_md5": "1340ee9f0d0fd2900197faccfb8ff527",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "5de4409b4ec10697d855cb1be5415db4d82161c8dd7e963d442fd3283d012ec4"
+    "bps_sha256": "50c17c4fa1349f7ec936db9a2575a9426207cb46c249c2658f64b7765f06104e"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.7",
+   "changes": "Movies step in lockstep: either player's Start skips the intro and attract movies on every console. A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBKER4",
@@ -1481,7 +1481,7 @@
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "Keriotosse! (Japan)",
@@ -1871,13 +1871,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b416016b26013e3b3471fac59ad9a574",
+    "track01_md5": "c515b2af2522aae2de3a7a2dcc6d38ac",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "2fb304ced35317f10c8a09dd9a9ee45c0baddb3dfb35233afb86bcd45e165ed5"
+    "bps_sha256": "f092243714d008e1fceed4026c3398f140cc389074a50c779caed2ab0a439d28"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBMEGA",
@@ -1887,7 +1887,7 @@
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "Fighters Megamix (USA) (RE)",
@@ -2107,13 +2107,13 @@
     ]
    },
    "target": {
-    "track01_md5": "be9cb63ad955b9f5defabe78a6f0b5a1",
+    "track01_md5": "e745a661e21eb02ddc74f3fe34fbaf12",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "2011200399c2d7cd2a83805312cf648df0729461daccaacf0780d687a83f833a"
+    "bps_sha256": "2e95866c646e28c82e7d1661eaba3f03a843ac0d31ccf736a5854ea73e20dd75"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "A lost call with no Aether return stops the console on orange (no repeated reset); shared saves load in bigger pieces."
   },
   {
    "disc": "SBOASIS",
@@ -2143,13 +2143,13 @@
     ]
    },
    "target": {
-    "track01_md5": "1b85f807f58124093d37df4881156704",
+    "track01_md5": "14ba605d211cf92cac6ec0c61f296d05",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "4aa43609a6aca45b04116b80a3f893382d8aea2a0c824af504f58416ef550f71"
+    "bps_sha256": "0fb43d325dbfb76908ccd11e4f397839c77be33ba633ee59060f407dcb05c5c6"
    },
    "hardware": "untested",
-   "version": "v0.3",
-   "changes": "Clone spawns whenever his slot is empty"
+   "version": "v0.5",
+   "changes": "The opening movie plays online and either player's Start skips it on every console. A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBPB3",
@@ -2249,13 +2249,13 @@
     ]
    },
    "target": {
-    "track01_md5": "2656be33e1348ab674f4f1854b6a504e",
+    "track01_md5": "07f3bf99fa0792d6c2f7fbf9cf4fcfad",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "b84ecafa67482bb0b9afba412fece3eaed6aeb37b4e50401b7cdd4928eb243ad"
+    "bps_sha256": "9fd5b7c49e11bb01ec20dd2291b0bbbd4a2871664b82404e19bd35692d90dd69"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBPUYO",
@@ -2285,13 +2285,13 @@
     ]
    },
    "target": {
-    "track01_md5": "bb62c4fb7b9ef903d138adaaae813d14",
+    "track01_md5": "3f56460df1ef4bfa42e5ca00c299160c",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "f6d5672d73d99ca407f38b985f18453372b12746f0fd191a8538fc36ce91737e"
+    "bps_sha256": "b83eae3c0d2202abd10a36e59bba278b7ba22d8eb109e9c0da4dbc74ca0f051b"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBRALJ",
@@ -2396,13 +2396,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b4fab5409ebeb0f3a97e243aeb8825c3",
+    "track01_md5": "2eeb0efc33e42eda2b58c9c6632ea559",
     "bps": "patches/SBRALJ.bps",
-    "bps_sha256": "d2cce1c491c7c51193d8d5e70c258c8dd40d2a6b2bb6f9ce259e0e206b5fa140"
+    "bps_sha256": "0e6a1213a4e9d79c6db4377fbf54852da7dcd7e56b26a441bddf9f91ccc079ca"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBRSG",
@@ -2412,7 +2412,7 @@
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "Radiant Silvergun (Japan)",
@@ -2517,13 +2517,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b1ea333b4981488f9b7d76e5a23794fb",
+    "track01_md5": "a13debffb680bdacad1a91e31c4b885d",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "59f0fdea3b2a6c9a22ca7d91c71b1ed07a439e4286f4123679898a545bbddd18"
+    "bps_sha256": "ca095c719794ed4efa479f5f41d9b0e55f529d27ff6120c75a2db3dd41bab951"
    },
    "hardware": "untested",
-   "version": "v0.3",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "The attract opening and the ending play online, in step on every console; either player's Start skips them."
   },
   {
    "disc": "SBSFA",
@@ -2793,13 +2793,13 @@
     ]
    },
    "target": {
-    "track01_md5": "3fbf77e90ba17f5f2e9274673ab6fec6",
+    "track01_md5": "d1891f59fcaf3b9ddddb84ef99a7957f",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "439a177d186554115f0e31d69d776fe362559326efec4e262f860060c789bfd5"
+    "bps_sha256": "fa56f58d89cca13fea5ae2b5c32dc0b44f34c547bf66138569be9b3876671b33"
    },
    "hardware": "untested",
-   "version": "v0.1",
-   "changes": "Initial Release"
+   "version": "v0.3",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBTANK",
@@ -2809,7 +2809,7 @@
    "seats": 7,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "Duke Nukem 3D (USA) (Death Tank Zwei)",
@@ -2934,13 +2934,13 @@
     ]
    },
    "target": {
-    "track01_md5": "3e5cbc152dadd61f045259d4f7e1065f",
+    "track01_md5": "c7ec64197a86bab44825a80f24a2b408",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "e47296194c07fe6561c1051da86a993719fde436b27aaff2e520ab3b9597433e"
+    "bps_sha256": "0366e9dd743079e208755848378da65ba593595f730fe6e10f5f97dc51e03894"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.7",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBTDD3",
@@ -2950,7 +2950,7 @@
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "Three Dirty Dwarves (USA)",
@@ -3005,13 +3005,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6e4aa80dac9b9d635fe35d6b29739518",
+    "track01_md5": "b594f2a16b090feb586631809c7754fb",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "a005750c76fa0e86f8403c5e64276fafe0957bea6a4453b23c2f709dd807ed15"
+    "bps_sha256": "5e25a743a605d6bf7ab59efecd1eaffc7a8fb5ed49d083d0733ebe0baa4b773c"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.4",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBTUSK",
@@ -3041,13 +3041,13 @@
     ]
    },
    "target": {
-    "track01_md5": "1860fa130ac184cb25ee5185ff62b5c9",
+    "track01_md5": "ecd1db7482aa04c40a4dc2733c396ed8",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "26ddc92b781639677446ccc9ad980f94043946123a3e911bd7be4ec927e08342"
+    "bps_sha256": "586fa135bcd6d78c9f7a58e319365c5c0e6bf97a6b1e41def6f9eb2dc027abf8"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBVF2",
@@ -3237,13 +3237,13 @@
     ]
    },
    "target": {
-    "track01_md5": "f2e50a6c8fdabf070e70f5d270edd676",
+    "track01_md5": "ce0bc68d880ffeb7581905ab8028c55f",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "1c0281a89a5847f33d1bd5e17084c1b3a00d8bac474b84e7336d52b334d82360"
+    "bps_sha256": "caf0dc8767b0a1bef7ac22f60c8fa3f5d299f137ff56917ba4fe925a0589fdb0"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.4",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBVFR",
@@ -3358,13 +3358,13 @@
     ]
    },
    "target": {
-    "track01_md5": "db2be8e3cf655e7faa3c745f1eab0461",
+    "track01_md5": "e4e4be804db66ec3d1f611fa5782b7ff",
     "bps": "patches/SBVFR.bps",
-    "bps_sha256": "b06e2a3c8134b8b5d5eb386f7b98a03f30239470838824b87e2f68bd4b4ca4e1"
+    "bps_sha256": "6d7b280500ff22fa57f8e39950dfb061b17c751d4bd697c2bd05d5977c1327fa"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBVON",
@@ -3519,13 +3519,13 @@
     ]
    },
    "target": {
-    "track01_md5": "49e26724a41546fae54a50a699913f2c",
+    "track01_md5": "293226306364c1a3c6ae1bd8ce83f564",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "51e9be93fe81c8dec45d9f4d7b2a9ae997e90f0f40d5503d9b9c5ac18c5aed75"
+    "bps_sha256": "1340e11a8bee45c6c2739198c155d865cb8fd5fd1b2b150a21c1e74123b825fd"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   },
   {
    "disc": "SBWC2",
@@ -3535,7 +3535,7 @@
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "aether_compat": 1,
    "source": {
     "release": "WarCraft II - The Dark Saga (USA)",
@@ -3555,13 +3555,13 @@
     ]
    },
    "target": {
-    "track01_md5": "b2d879e46c9293d12379ca1faf140347",
+    "track01_md5": "31933b74bb52db973bfff646efc4b254",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "25633d903b6ef9d7e1707422835fa9f13505dcbbf8927319663507fca4b60735"
+    "bps_sha256": "1ebffd019612c805c7ca6e81cb9fa5ba40cd4f03a2f09ffa8e0d5c97e9026431"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "Rebuilt for the single switchboard image"
+   "version": "v0.3",
+   "changes": "A lost call with no Aether return stops the console on orange (no repeated reset); shared saves load in bigger pieces."
   },
   {
    "disc": "SBWH4",
@@ -3736,13 +3736,13 @@
     ]
    },
    "target": {
-    "track01_md5": "4e09e2229541524ca5167d61ec95fb30",
+    "track01_md5": "291d37f67ebb43b9893ab17102492a47",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "ed09c768b6566a4400275437bfdf1d82afae6fdfa4b75c05b452a106584a221c"
+    "bps_sha256": "00fb8c1c39e86890b1e44b6c693d85e2be6b09077d8d49b3b5419c9aab93e98c"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.7",
+   "changes": "A+B+C+Start held leaves to Aether at once, from any scene."
   },
   {
    "disc": "SBWWS",
@@ -3792,13 +3792,13 @@
     ]
    },
    "target": {
-    "track01_md5": "466d8b2eb7921a89193edcb099b856dd",
+    "track01_md5": "8a4ca7c69e874abc00dbd1d1e6071f75",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "29657c6bf34de929f843ae9bb3201d3625f1d47ee4bae9860b65df2afc29dfcd"
+    "bps_sha256": "755a62db6383a47779b258658b8d470d4c63768b635589ed89d66302c7526498"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "One build of every disc: the switchboard finds the games in AetherOnlineGames"
+   "version": "v0.6",
+   "changes": "Shared saves load in bigger pieces."
   }
  ]
 }

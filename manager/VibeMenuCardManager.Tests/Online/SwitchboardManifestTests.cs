@@ -15,14 +15,14 @@ public class SwitchboardManifestTests
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("7c022d3", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/7c022d3/games.json", SwitchboardManifest.Url);
+        Assert.Equal("f19e1f2", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/f19e1f2/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(30, m.Discs.Count);                                                  // 31 in the file: SBLOBBY has no match id
         Assert.Equal(29, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"7c022d3", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Contains("\"commit\": \"f19e1f2", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
@@ -77,7 +77,7 @@ public class SwitchboardManifestTests
         // the pin's file: one build of every disc, all built at its commit
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("1b52444", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.Equal("008fe16", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
         Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/switchboard/games.json")));
     }
