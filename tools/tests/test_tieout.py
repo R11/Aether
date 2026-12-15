@@ -26,7 +26,12 @@ def test_the_docs_as_they_are_tie_out():
 
 def test_each_check_fires():
     assert any("players" in p for p in run(readme=README.replace("2 to 10 (1 on each Saturn)", "2 to 10 (2 on each Saturn)")))
-    assert any("tested" in p for p in run(feed=[dict(FEED[0], hardware="proven")] + FEED[1:]))
+    bomb = next(i for i, g in enumerate(FEED) if g["disc"] == "SBBOMB")
+    unplayed = dict(FEED[bomb]); unplayed.pop("played")
+    assert any("played" in p for p in run(feed=FEED[:bomb] + [unplayed] + FEED[bomb + 1:]))
+    assert any("Lite" in p for p in run(feed=FEED[:bomb] + [dict(FEED[bomb], lite=False)] + FEED[bomb + 1:]))
+    wh = next(i for i, g in enumerate(FEED) if g["disc"] == "SBWC2")
+    assert any("played" in p for p in run(feed=FEED[:wh] + [dict(FEED[wh], played="2026-12-14")] + FEED[wh + 1:]))
     assert any("written for" in p for p in run(feed=FEED + [dict(FEED[2], disc="SBVON", title="VIRTUAL ON", match_id="EFE3800B")]))
     assert any("helper's" in p for p in run(seats=lambda t, i=0: (8, HELPER.K_LOCKSTEP) if "BOMBERMAN" in t else HELPER.game_seats(t, i)))
     assert any("VibeMenu" in p for p in run(readme=README + "\nVibeMenu\n"))

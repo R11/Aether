@@ -32,9 +32,13 @@ def _helper():
     return mod
 
 
-def table(readme: str) -> dict[str, tuple[str, str]]:
-    """The README's online games table: name (upper case) -> (players, tested)."""
-    i = readme.find("| Game | Players | Tested on a real Saturn |")
+HEADER = "| Game | Players | Lite | Played on real Saturns |"
+TICK = "✓"
+
+
+def table(readme: str) -> dict[str, tuple[str, str, str]]:
+    """The README's online games table: name (upper case) -> (players, lite, played)."""
+    i = readme.find(HEADER)
     if i < 0:
         return {}
     rows = {}
@@ -42,8 +46,8 @@ def table(readme: str) -> dict[str, tuple[str, str]]:
         if not line.startswith("|"):
             break
         cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) >= 3:
-            rows[_name(cells[0])] = (cells[1], cells[2])
+        if len(cells) >= 4:
+            rows[_name(cells[0])] = (cells[1], cells[2], cells[3])
     return rows
 
 
@@ -74,9 +78,12 @@ def check(readme: str, credits: str, notes: str | None, offered: list[dict], gam
             continue
         if row[0] != players(g):
             out.append("README: %s players %r, the feed says %r" % (g["title"], row[0], players(g)))
-        want = "Yes" if g.get("hardware") == "proven" else "Not yet"
-        if row[1] != want:
-            out.append("README: %s tested %r, the feed says %r" % (g["title"], row[1], want))
+        lite = TICK if g.get("lite") is True else ""
+        if row[1] != lite:
+            out.append("README: %s Lite %r, the feed says %r" % (g["title"], row[1], lite))
+        played = TICK if g.get("played") else ""
+        if row[2] != played:
+            out.append("README: %s played %r, the feed says %r" % (g["title"], row[2], played))
         seats, kind = game_seats(g["title"], int(g.get("match_id") or "0", 16))[:2]   # by id: some are id-only
         if seats != g["seats"] or kind != k_lockstep:
             out.append("%s: the feed's %d seats are not the helper's %d (kind %d)" % (g["title"], g["seats"], seats, kind))

@@ -10,7 +10,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 - [Features](#features)
 - [Getting started](#getting-started): [Putting games on the card](#putting-games-on-the-card), [Supported disc images](#supported-disc-images)
-- [Aether Online (experimental)](#aether-online-experimental): [Online games](#online-games), [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Play, watch or wait your turn](#play-watch-or-wait-your-turn), [Making online discs](#making-online-discs), [Playing without a Satiator (Aether Online Lite)](#playing-without-a-satiator-aether-online-lite), [Glossary](#glossary)
+- [Aether Online (experimental)](#aether-online-experimental): [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Making online discs](#making-online-discs), [Playing](#playing), [Online games](#online-games), [Aether Online Lite](#playing-without-a-satiator-aether-online-lite), [Glossary](#glossary)
 - [Controls](#controls)
 - [Command line](#command-line)
 - [FAQ](#faq): [Getting started](#getting-started-1), [Card Manager](#card-manager), [On the console](#on-the-console), [Aether Online](#aether-online), [Troubleshooting](#troubleshooting)
@@ -21,7 +21,9 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ## Features
 
-- **New in 0.3: Aether Online (experimental).** A lobby and rooms over a NetLink or XBAND modem and a DreamPi; everyone in a room starts the game together and returns to the room when it ends. See [Aether Online](#aether-online-experimental).
+- **New in 0.3: Aether Online (experimental).** Lobbies and rooms over a NetLink or XBAND modem and a DreamPi. Everyone in a room starts the game together and comes back to the room after. See [Aether Online](#aether-online-experimental).
+- **New in 0.3: Aether Online Lite.** Online discs also play from a burned CD-R or another drive, in the same rooms. See [Aether Online Lite](#playing-without-a-satiator-aether-online-lite).
+- **New in 0.3:** an online helper for your DreamPi or PC that the Card Manager installs and that keeps itself up to date.
 - **New in 0.3:** the console keeps its game list up to date by itself. Games you add or remove, also inside folders, show up at the next start-up, with no slow rescan.
 - **New in 0.3:** faster start-up and launches, a smoother start-up animation, and long names that scroll instead of being cut off.
 - Cover art in the game list and on the loading screen
@@ -91,122 +93,114 @@ SD card
 
 ## Aether Online (experimental)
 
-*Online play is brand new and still being tested, so expect a few rough edges. If something goes wrong, please tell us with **Help > Send feedback...** in the Card Manager or on the [issues page](https://github.com/likeagfeld/Aether/issues).*
+*Online play is new, so expect a few rough edges. Tell us what goes wrong with **Help > Send feedback...** in the Card Manager or on the [issues page](https://github.com/likeagfeld/Aether/issues).*
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-With a NetLink modem and a DreamPi, the **Aether Online** row at the top of the game list takes you online. A on it opens the Aether Online popup: **Connect** goes online, and the three online folders below it hold your online games, XBAND & NetLink discs and NetLink homebrew.
+Play Saturn games online in lobbies and rooms, over a NetLink or XBAND modem.
 
-<img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
+**Getting online**
 
-Online play runs at 14,400 bps on both XBAND and NetLink modems.
-
-Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. **New room** opens a room of your own at once; pick its game in the room with Y, then Start. A on a room offers **Play**, **Watch** or **Cancel**. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
-
-- **The room screen.** The seats, a numbered **NEXT UP** line and **WATCHING**, each with its count. Everyone shows signal bars and a ping, and long lists and names scroll.
-- **Room settings.** **Room** (Public or Private) and **Delay** (the input delay) are rows at the top right of the room. The host moves up from the seats to reach them, seated or watching, and changes one with Left, Right or A. Everyone else sees them there.
-- **Seats and Ready.** Take an open seat with A, then press Y when you're ready. The host picks the game, can move players between seats, and presses Start.
-- **Everyone starts together.** After the host's Start, every Saturn in the room counts down 5 seconds, listing every seated player, and boots the game at the same time.
-- **Play, watch or wait your turn.** See [below](#play-watch-or-wait-your-turn).
-- **Leaving.** A+B+C+Start in a game leaves it; the game goes on for the others. The host's A+B+C+Start ends it for everyone and brings everyone back to the room.
-- **Back to the room.** When a room's game ends, every Saturn goes back to the room by itself. B stays offline instead.
-- **Host online.** A game in AetherOnlineGames starts from a room: its Launch Options' first row, **Aether Online**, opens a room of yours for it, going online first if you're offline (no question; the first time it asks for your name).
-- **The link test.** The games in AetherOnlineGames start from a room, except Rudger's link test disc (SBLINK), which has a plain Launch; when it exits, Aether calls again as after a room's game.
-- **Live seat swaps from your phone.** The helper serves a companion page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the exact link). The host can see the room and swap players in and out of seats, even while a game runs.
-
-<img src="docs/images/online-lobby.webp" width="400" alt="The lobby, with room covers"> <img src="docs/images/online-join.webp" width="400" alt="Play, Watch or Cancel">
-<img src="docs/images/online-room.webp" width="400" alt="A Bomberman room: ten seats, NEXT UP and WATCHING"> <img src="docs/images/online-room-next-up.webp" width="400" alt="A room with the NEXT UP line and WATCHING">
-
-### Play, watch or wait your turn
-
-In a room you can be in one of three places:
-
-- **Play:** take an open seat with A, then press Y when you're ready.
-- **Watch:** stay in the room without a seat. You keep watching, even when a seat frees up.
-- **Wait your turn:** join the wait line, and you get the next free seat when a game ends.
-
-Switch any time: press A on yourself and pick **Watch**, **Join the wait line** or **Leave the wait line** (on an open seat, **Take this seat**). The host can move people between seats and watching, even during a game from the phone page. Anyone who joins while a game is running watches until the next game.
-
-### Online games
-
-| Game | Players | Tested on a real Saturn |
-|---|---|---|
-| Saturn Bomberman | 2 to 10 (1 on each Saturn) | Not yet |
-| Winter Heat 4P | 2 to 4 | Not yet |
-| Die Hard Arcade 2P | 2 | Not yet |
-| Guardian Heroes | 2 to 6 (1 on each Saturn) | Not yet |
-| Keriotosse | 2 to 4 | Not yet |
-| Fire Pro Wrestling S | 2 to 6 (1 on each Saturn) | Not yet |
-| WarCraft II | 2 | Not yet |
-| Three Dirty Dwarves | 2 to 3 | Not yet |
-| Radiant Silvergun | 2 | Not yet |
-| Death Tank Zwei | 2 to 7 (1 on each Saturn) | Not yet |
-| Fighters Megamix | 2 | Not yet |
-
-Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release). The online games are Rudger's switchboard discs (in this repository, [online/](online/README.md)). The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
+1. Set up the helper on your DreamPi or PC with the Card Manager.
+2. Make the online discs of your games with the Card Manager.
+3. On the Saturn, open **Aether Online** at the top of the game list and pick **Connect**.
 
 ### What you need
 
-- A Saturn NetLink or XBAND modem, and the Satiator with Aether 0.3.
-- A DreamPi (or a PC running the NetLink tunnel) with the Aether helper, installed by the Card Manager (see [Set up the helper](#set-up-the-helper)). Aether dials **7926**, the same number as Rudger's switchboard.
-- Your own disc image of each online game, turned into its online disc by the Card Manager.
-- Most home routers need nothing set up. If other players can't link to you, forward UDP port 20011 to your DreamPi (or the PC running the helper). Forward nothing else: never 22 (SSH) or 1998. Give the DreamPi SSH keys or a changed password.
+- A NetLink or XBAND modem, and a Satiator with Aether.
+- A DreamPi, or a PC running eaudunord's NetLink tunnel, with the Aether helper on it.
+- Your own disc image of each game you want to play online.
+- Most routers need nothing. If other players can't link to you, forward UDP port 20011 to your DreamPi or PC. Forward nothing else, and give the DreamPi SSH keys or a new password.
 
 ### Set up the helper
 
-The helper is a small program that answers your Saturn's call. It runs on your DreamPi or on a PC running the NetLink tunnel, and the Card Manager installs it for you. Like the rest of Aether Online, the setup is new and experimental.
+The helper answers your Saturn's call. The Card Manager installs it.
 
-**On your DreamPi**
+**On a DreamPi**
 
-1. Open Aether Card Manager and click **Set up Aether Online** in the sidebar (or **File > Set up Aether Online**).
-2. Pick **DreamPi**, and enter its address, SSH port and login (on a stock DreamPi, user `pi`). Click **Connect and preview**.
-3. The first time, check the DreamPi's fingerprint and click **Trust this computer**.
-4. Read the preview of what will change (nothing has been changed yet), then click **Install**.
-5. When it says **Aether Online is ready**, click **Test connection**: every line should be green.
+1. Click **Set up Aether Online** in the sidebar (or **File > Set up Aether Online**) and pick **DreamPi**.
+2. Enter its address, SSH port and login (user `pi` on a stock DreamPi), then click **Connect and preview**.
+3. The first time, check the fingerprint and click **Trust this computer**.
+4. Look over what will change, then click **Install**.
+5. When it says **Aether Online is ready**, click **Test connection**. Every line should be green.
 
 ![Set up Aether Online on a DreamPi](docs/images/setup-dreampi.gif)
 
-**On this computer** (Windows)
+**On a Windows PC**
 
-1. Click **Set up Aether Online** in the sidebar and pick **This computer**.
-2. Click **Install**, then confirm your modem's COM port. The Card Manager sets up eaudunord's latest NetLink tunnel with its own Python in its own folder; your existing setup is never touched.
+1. Click **Set up Aether Online**, pick **This computer** and click **Install**.
+2. Confirm your modem's COM port. The Card Manager sets up eaudunord's latest NetLink tunnel in its own folder and leaves your own setup alone.
 
-Then use the **Online helper** button at the top of the Card Manager to start or stop it; **⚙** next to it changes the COM port and shows the log. If your own netlink.py is using the port, close it first.
+The **Online helper** button at the top starts and stops it; **⚙** changes the COM port and shows the log. Close your own netlink.py first if it's using the port. On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`).
 
 <img src="docs/images/cm-online-helper.webp" width="480" alt="The Online helper button and its settings">
 
-On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`) instead; its `netlink_config.ini` is backed up before it's changed.
+The helper updates itself every 15 minutes, only between games, and only to a version that works with your Aether. On Windows the tunnel follows eaudunord's latest. **Manage** tests, updates or uninstalls it.
 
-**Manage** also tests, updates or uninstalls the helper. Updates come from Aether (the branch the channel file names) and are installed only if they work with your Aether.
-
-**Two Saturns in one home:** the second helper needs its own UDP port (e.g. 20012) and a router forward for it.
+**Two Saturns in one home:** the second helper needs its own UDP port (such as 20012) and its own router forward.
 
 ### Making online discs
 
 **Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided.**
 
-Open your SD card in the Card Manager, click **Make Aether Online discs...**, pick a game and your own disc image (Redump, or TOSEC of the same release), then **Make disc** and **Save changes**. The disc goes straight into the card's AetherOnlineGames folder; only a small patch is downloaded, never game data.
-
-When a game's patch is updated, the Card Manager shows **Update available**; **Update** remakes the disc from your image.
+Open your SD card in the Card Manager, click **Make Aether Online discs...**, pick a game and your own disc image (Redump, or TOSEC of the same release), then **Make disc** and **Save changes**. The disc goes into the card's AetherOnlineGames folder. Only a small patch is downloaded. When a game's patch is updated, the Card Manager shows **Update available**; **Update** remakes the disc from your image.
 
 <img src="docs/images/cm-make-discs.webp" width="640" alt="Make Aether Online discs">
 
+### Playing
+
+Press A on **Aether Online** at the top of the game list. **Connect** goes online; the folders below it hold your online games, XBAND & NetLink discs and NetLink homebrew.
+
+<img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
+
+- **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
+- **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. The host sets **Room** (Public or Private) and **Delay** (the input delay) at the top right.
+- **Seats and Ready:** take an open seat with A, then press Y when you're ready. The host picks the game with Y, can move players, and presses Start.
+- **Start:** every Saturn counts down 5 seconds and boots the game together.
+- **Leaving:** A+B+C+Start leaves the game; it goes on for the others. The host's A+B+C+Start ends it for everyone.
+- **After a game:** every Saturn goes back to the room by itself. B stays offline instead.
+- **Host from the game list:** a game in AetherOnlineGames has **Aether Online** as the first row of its Launch Options. It opens a room for that game.
+- **Not online yet?** That row goes online first. The first time, it asks for your name.
+- **Phone page:** the helper serves a page at `http://<your-dreampi-ip>:7926/` (the setup wizard shows the link). The host can see the room and swap players in and out of seats, even during a game.
+- **Play, watch or wait your turn:** in a room you can take a seat, watch (you keep watching even when a seat frees up), or join the wait line to get the next free seat when a game ends. Press A on yourself to switch. Anyone who joins during a game watches until the next one.
+
+<img src="docs/images/online-lobby.webp" width="400" alt="The lobby, with room covers"> <img src="docs/images/online-join.webp" width="400" alt="Play, Watch or Cancel">
+<img src="docs/images/online-room.webp" width="400" alt="A Bomberman room: ten seats, NEXT UP and WATCHING"> <img src="docs/images/online-room-next-up.webp" width="400" alt="A room with the NEXT UP line and WATCHING">
+
+### Online games
+
+| Game | Players | Lite | Played on real Saturns |
+|---|---|---|---|
+| Saturn Bomberman | 2 to 10 (1 on each Saturn) | ✓ | ✓ |
+| Winter Heat | 2 to 4 |  | ✓ |
+| Die Hard Arcade | 2 |  |  |
+| Guardian Heroes | 2 to 6 (1 on each Saturn) |  | ✓ |
+| Keriotosse | 2 to 4 |  | ✓ |
+| Fire Pro Wrestling S | 2 to 6 (1 on each Saturn) |  | ✓ |
+| WarCraft II | 2 |  |  |
+| Three Dirty Dwarves | 2 to 3 |  |  |
+| Radiant Silvergun | 2 |  | ✓ |
+| Death Tank Zwei | 2 to 7 (1 on each Saturn) |  | ✓ |
+| Fighters Megamix | 2 |  | ✓ |
+
+**Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
+
+Aether Online is by FARKUS & Rudger. eaudunord made the Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server; LikeAGFeld made the Three Dirty Dwarves, WarCraft II and Keriotosse ports. More in [CREDITS.md](CREDITS.md).
+
 ### Playing without a Satiator (Aether Online Lite)
 
-A burned CD-R on a modded Saturn, a Rhea or Phoebe, a MODE, a Fenrir, or a Satiator on another menu (Rings, the Satiator Menu or Satiator Menu Kai) can join Aether Online rooms too, in the same rooms as Aether players. The patched game disc is its own online client: it dials in, asks your name, then shows that game's rooms (create, join, watch, ready). Only games whose online disc is marked for Lite can do it; today that's **Saturn Bomberman**, and more can appear without a new Aether release.
+A burned CD-R on a modded Saturn, a Rhea or Phoebe, a MODE, a Fenrir, or a Satiator on another menu can join the same rooms as Aether players. The online disc dials in by itself, asks your name and shows that game's rooms. Games with a ✓ under Lite can do it.
 
-To make the disc, open the Card Manager (no SD card needed) and click **File > Aether Online Lite: make a disc for another drive or burning...**. It's its own window, separate from **Make Aether Online discs**. Pick the game, choose your own disc image (Redump, or TOSEC of the same release) and click **Make disc**. The disc is patched and checked first, then the Card Manager asks where to save it, every time: any folder, a USB stick or a network share (`\\server\share\folder`). If the folder already has the disc, you can replace it or choose another folder. Every copied file is checked, and nothing half-written is left if the copy stops. You get a folder named like `Saturn Bomberman (Aether)` with a .cue and its .bin files; tick **One .bin file** for drives that need a single file, such as some Fenrir setups. Burn the .cue to a CD-R, or copy the folder to your drive's SD card.
+To make one, open the Card Manager (no SD card needed) and click **File > Aether Online Lite: make a disc for another drive or burning...**. Pick the game and your own disc image, click **Make disc**, then choose where to save it. You get a folder like `Saturn Bomberman (Aether)` with a .cue and its .bin files; tick **One .bin file** for drives that need a single file. Burn the .cue to a CD-R, or copy the folder to your drive's SD card. When a patch is updated, **Check for updates in a folder...** in the same window finds your Lite discs and remakes them.
 
-When a game's patch is updated, **Check for updates in a folder...** in the same window looks through the folder with your Lite discs and shows **Update available**; **Update** remakes the disc from your image and replaces the old one only once the new one is checked.
-
-Without the Card Manager's window, the `vmcm` command beside it does the same (`--out` is required; `lite-updates` without `--apply` only lists):
+From a terminal, `vmcm` does the same:
 
 ```
 vmcm make-online "Saturn Bomberman (USA) (1S).cue" --out D:\Burn [--single-bin]
 vmcm lite-updates D:\Burn [--apply --image "Saturn Bomberman (USA) (1S).cue"]
 ```
 
-You still need a NetLink and the helper on your DreamPi or PC tunnel (see [What you need](#what-you-need)). When a game ends (A+B+C+Start, or the host ending it), the disc reboots back into the room. It's one game per boot: to play another game, leave the room, change discs and connect again.
+You still need a NetLink and the helper. When a game ends, the disc reboots back into the room. It's one game per boot: to change games, leave, swap discs and connect again. Launching a Lite disc from the Aether menu? Turn **In Game Reset** off for it in Launch Options.
 
 ### Glossary
 
@@ -264,7 +258,7 @@ You can remap the buttons in Settings > Controls: press A or Right on an action,
 
 ## Command line
 
-Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** (a beta's is named like Aether-0.3-beta1-release-files.zip) from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
+Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
 
 **Prepare a card, or update Aether on it.** This builds the game list and covers, then installs the menu, like **Prepare SD Card for Aether**. On a card that has Aether already, your settings, saves, favourites, edits, disc sets and covers are kept. Add `--covers-zip <the Rings cover zip>` or `--art-cache <a folder>` (looks covers up online) to give new games covers.
 
@@ -281,15 +275,12 @@ python -m omsat discset E: link "Policenauts" "Policenauts/Disc 1.cue=1" "Police
 python -m omsat covers E: set "Shooters/Batsugun (Japan)/Batsugun (Japan).iso" cover.png
 ```
 
-**Aether Online.** Online discs are made with the Card Manager (see [Making online discs](#making-online-discs)). `online-idx` updates the list of online games, `ONLINE.IDX`, with each game's seats from the feed (`--no-feed` works offline). `online-discs` makes the discs with Rudger's switchboard itself, in this repository's `online/`: `online-discs kit` builds switchboard (needs Docker), and `online-discs make` runs its `mkonline.py` (the lockstep discs made from a retail image also need Sega's XBAND library files, `--lib`); copy each disc's folder into AetherOnlineGames and run `online-idx`. `online-idx` also writes `ONLINE.MAN`, the list of the card's switchboard discs with each Track 01's md5 that switchboard's lab mode checks; `online-man` writes it on its own (at the card's root on a card without Aether). Each Track 01's md5 is kept in `ONLINE.MD5` beside it, so later saves read only discs that are new or changed (`online-man --rehash` reads them all again). `gather` shows where your XBAND and NetLink discs belong, and `--apply` moves them.
+**Aether Online.** Make online discs with the Card Manager (see [Making online discs](#making-online-discs)). `online-idx` updates the card's list of online games (`--no-feed` works offline). `gather` shows where your XBAND and NetLink discs belong, and `--apply` moves them. To build the online discs yourself, see [online/README.md](online/README.md).
 
 ```
 python -m omsat online-idx E:
-python -m omsat online-man E:
 python -m omsat gather E: --apply
 ```
-
-Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The helper is set up with the Card Manager (see [Set up the helper](#set-up-the-helper)); without the Card Manager, switchboard's own installer sets up Rudger's helper.
 
 **Check a card.** `check` reads Aether's files on the card and says PASS or FAIL for each. `upgrade-db` rewrites an older card's GAMES.DB in the format the menu now reads.
 
@@ -365,7 +356,7 @@ They go in these folders on the SD card and show under the **Aether Online** row
 | The XBAND menu disc (Japan) and retail NetLink games | `XBAND & NetLink/Japan` or `XBAND & NetLink/USA` | `XBAND & NetLink/USA/Daytona USA CCE NetLink Edition/` |
 | Classic games patched for XBAND or NetLink (such as eaudunord's Winter Heat W17 and Die Hard Arcade H8) | `XBAND & NetLink/Japan` or `XBAND & NetLink/USA` | `XBAND & NetLink/USA/Winter Heat W17/` |
 | Online homebrew | `Online Homebrew` | `Online Homebrew/Coup/` |
-| Aether Online games | `AetherOnlineGames` (made by the Card Manager only) | `AetherOnlineGames/Saturn Bomberman (USA) (1S)/` |
+| Aether Online games | `AetherOnlineGames` (made by the Card Manager only) | `AetherOnlineGames/Saturn Bomberman (Aether)/` |
 
 **In the Card Manager:** click **XBAND & NetLink** or **Online Homebrew**, then **Add games...** (or drag them in) and **Save changes**. XBAND and NetLink discs are sorted into Japan or USA for you.
 
@@ -474,7 +465,7 @@ The console's internal battery is flat. Replace it (a CR2032 coin cell) and the 
 
 **30. What do I need to play online?**
 
-A NetLink modem in the Saturn, a DreamPi (or a PC with the NetLink tunnel) with the Aether helper installed, and the online disc of the game, made by the Card Manager from your own disc image. Everyone in a room needs the same online disc.
+A NetLink or XBAND modem, a DreamPi or PC with the helper, and online discs made from your own images. See [What you need](#what-you-need).
 
 **31. Why does the Card Manager make the discs instead of offering them to download?**
 
@@ -482,97 +473,81 @@ The games aren't ours to share. Aether does not include or download any games. T
 
 **32. Is there lag?**
 
-A little: every Saturn runs the game in step, so each press waits a few frames for the other players' presses to arrive.
+A little: every Saturn runs the game in step, so each press waits a few frames for the other players' presses.
 
 **33. How do I leave a game?**
 
-Press A+B+C+Start. The game goes on for the others; if you're the host, it ends the game for everyone. Your Saturn goes back to Aether and rejoins the room; press B to stay offline instead.
+Press A+B+C+Start. The game goes on for the others; if you're the host, it ends for everyone. Your Saturn goes back to the room; press B to stay offline instead.
 
 **34. Can I watch instead of play? What is the wait line?**
 
-Yes. Press A on yourself and pick **Watch**: you stay in the room without a seat, even when one frees up. To play next, pick **Join the wait line** instead: when a game ends, the next free seat is yours. You can switch any time, the host can move you between a seat and watching, and anyone who joins during a game watches until the next one. Watchers and the line need the online disc too. See [Play, watch or wait your turn](#play-watch-or-wait-your-turn).
+Yes. Press A on yourself and pick **Watch**, or **Join the wait line** to get the next free seat. Watchers need the online disc too. See [Playing](#playing).
 
-**35. How do I install the helper with the Card Manager?**
+**35. How do I install the helper?**
 
-On a DreamPi:
+Click **Set up Aether Online** in the Card Manager. See [Set up the helper](#set-up-the-helper).
 
-1. Click **Set up Aether Online** in the sidebar and pick **DreamPi**.
-2. Enter its address, SSH port and login (on a stock DreamPi, user `pi`), then click **Connect and preview**.
-3. The first time, check the fingerprint and click **Trust this computer**.
-4. Read the preview (nothing has changed yet) and click **Install**.
-5. When it says **Aether Online is ready**, click **Test connection**.
+**36. What is the phone page?**
 
-On a Windows PC:
+A page the helper serves at `http://<your-dreampi-ip>:7926/` on your home network. It shows your room and lets the host swap players between seats and watchers, even during a game.
 
-1. Click **Set up Aether Online**, pick **This computer**, click **Install** and confirm the COM port.
-2. Start it with the **Online helper** button at the top.
+**37. Which games have been played on real Saturns?**
 
-On a Mac or Linux PC, point the wizard at your NetLink tunnel folder instead. See [Set up the helper](#set-up-the-helper).
+The ones ticked in the [Online games](#online-games) table: we've played a clean game of each on two real Saturns. The Card Manager shows it per game too.
 
-**36. Can I use Rudger's switchboard helper instead?**
+**38. Where do the patches come from?**
 
-Yes: Aether's helper is Rudger's switchboard helper, carried in this repository (online/helper) and kept current through the channel file. Aether and switchboard both dial 7926 and share one helper per household. If Rudger's helper is already on your DreamPi, the setup reuses it and doesn't install a second one.
+From this repository's feed ([online/aether](online/aether/games.json)). The Card Manager downloads a game's patch when you make its disc.
 
-**37. What is the phone page?**
+**39. What's the difference between Aether Online and Aether Online Lite?**
 
-The helper serves a page at `http://<your-dreampi-ip>:7926/` on your home network (the setup wizard shows the exact link). It shows your room, and lets the host swap players between seats and watchers, even while a game is running.
+Aether Online runs from the Aether menu on a Satiator: one lobby for all your online games, and the console swaps discs for you. Lite is the online disc on its own, on any drive; it shows only that game's rooms, and you swap discs yourself to change game. Both play in the same rooms.
 
-**38. Which games are tested on real hardware?**
+**40. Which games work with Aether Online Lite?**
 
-None yet for this release's discs; see the [Online games](#online-games) table. The Card Manager shows it per game.
+The ones with a ✓ under Lite in the [Online games](#online-games) table. More can be added without a new Aether release.
 
-**39. Where do the patches come from?**
+**41. Do I still need a NetLink and a DreamPi for Lite?**
 
-From this repository's feed ([online/aether](online/aether/games.json)), built from Rudger's switchboard in [online/](online/README.md). The Card Manager downloads each game's patch when you make its disc.
+Yes: a NetLink in the Saturn and the helper on a DreamPi or PC.
 
-**40. What's the difference between Aether Online and Aether Online Lite?**
+**42. How do I make a Lite disc and keep it updated?**
 
-Aether Online runs from the Aether menu on a Satiator: one lobby for all your online games, the console switches discs for you, and A+B+C+Start brings you back to the Aether room. Aether Online Lite is the patched game disc on its own, on any drive: a burned CD-R on a modded Saturn, a Rhea or Phoebe, a MODE, a Fenrir, or a Satiator on another menu such as Rings or Satiator Menu Kai. The disc dials in and shows that game's rooms; A+B+C+Start reboots the disc back into the room. It's one game per boot: swap discs to change game. Both play in the same rooms together.
+In the Card Manager, **File > Aether Online Lite: make a disc for another drive or burning...**, or `vmcm make-online`. To update, use **Check for updates in a folder...** in the same window, or `vmcm lite-updates`. See [Aether Online Lite](#playing-without-a-satiator-aether-online-lite).
 
-**41. Which games work with Aether Online Lite?**
+**43. How do I set my name in Aether Online Lite?**
 
-The ones the games list marks for Lite; today that's Saturn Bomberman. The list is the feed in this repository (online/aether), so more games can appear without a new Aether release.
+In the Lite lobby, choose **Change your name**. Up and Down change the letter, Left and Right move, and A is done. The helper keeps the name, so it stays across reboots and disc swaps, and Aether uses the same one.
 
-**42. Do I still need a NetLink and a DreamPi for Lite?**
-
-Yes: a NetLink in the Saturn and the helper on a DreamPi, or on a PC running the NetLink tunnel.
-
-**43. How do I make a Lite disc and keep it updated?**
-
-In the Card Manager, **File > Aether Online Lite: make a disc for another drive or burning...**, or `vmcm make-online` on the command line. It always asks where to save the disc. To update, **Check for updates in a folder...** in the same window (or `vmcm lite-updates`) remakes your discs from your image. See [Playing without a Satiator](#playing-without-a-satiator-aether-online-lite).
-
-**44. How do I set my name in Aether Online Lite?**
-
-In the Lite lobby, choose **Change your name**. Up and Down change the letter, Left and Right move, and A is done. The name is kept by the helper on your DreamPi or PC, not on the disc, so it stays across reboots and disc swaps, and it's the same name Aether uses on that DreamPi.
-
-**45. Can I burn a Lite disc?**
+**44. Can I burn a Lite disc?**
 
 Yes. Burn its .cue to a CD-R; a burned disc only boots on a modded or chipped Saturn.
 
 ### Troubleshooting
 
-**46. A game froze or won't come back: what do I send?**
+**45. A game froze or won't come back: what do I send?**
 
 Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues), or use **Help > Send feedback...**. Please include:
 
 - **A photo of the screen**, especially a **LAUNCH FAILED** or error screen (the whole screen, including the numbers).
-- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses Rudger's helper). On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
+- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager`. On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
 - The game, what you were doing, and the time.
 
-**47. A game won't boot.**
+**46. A game won't boot.**
 
 In Launch Options, set Loader to JHL or CWX. If it still won't boot, turn its cheats off, then In Game Reset. If that doesn't help either, report it with **Help > Send feedback...**.
 
-**48. Are there known issues?**
+**47. Are there known issues?**
 
-In Game Reset can't return from a few games, such as the Grandia translation. With In Game Reset off, CWX games reset instead of opening the CD player. Aether Online is experimental: Winter Heat can freeze at the start of an event. See [Known issues](#known-issues).
+In Game Reset can't return from a few games, such as the Grandia translation, and Aether Online is still experimental. See [Known issues](#known-issues).
 
 ## Known issues
 
-- **Aether Online is experimental.** Earlier builds of Bomberman and Winter Heat 4P were played on real Saturns; this release's discs haven't been yet. Please report problems with **Help > Send feedback...**.
-- **Winter Heat can freeze at the start of an event** (seen once, under investigation). See [what to send](#troubleshooting).
-- **Returning to the room could hang.** 0.3's fix isn't hardware-tested yet; if a return fails, the console restarts into Aether.
-- Finding games added inside folders at start-up is new in 0.3 and not yet tested on real hardware.
+- **Aether Online is experimental.** A ✓ under Played on real Saturns means a clean game on two real Saturns, not that every mode has been tested. Please report problems with **Help > Send feedback...**.
+- **Winter Heat can freeze at the start of an event** (seen once). See [what to send](#troubleshooting).
+- **An online game that can't get back to Aether stops on a solid orange screen.** Switch the Saturn off and on.
+- **Three Dirty Dwarves can drop the call when the game starts.**
+- Finding games added inside folders at start-up hasn't been tested on real hardware yet.
 - In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
 - A few games with a very large disc header can't use In Game Reset when forced to JHL, such as Rise 2, World Series Baseball and Worldwide Soccer. In those games, A+B+C+Start goes to the CD player. Auto runs them under CWX, where it works.
 - With In Game Reset off, CWX games reset the console instead of opening the CD player.
@@ -585,6 +560,6 @@ See [CREDITS.md](CREDITS.md). License texts are in `LICENSES/`.
 | Path | License |
 |---|---|
 | `menu/` | BSD-3-Clause (some files MPL-2.0; `menu/launcher/kai` GPL-2.0; `menu/lib/satiator` public domain; `menu/lib/saturn-io` MIT) |
-| `online/` | BSD-3-Clause, Rudger's switchboard (some files MIT): `sb/`, `patches/`, `helper/`, `tools/mk*.py`, `aether/` |
+| `online/` | BSD-3-Clause, by Rudger (some files MIT): `sb/`, `patches/`, `helper/`, `tools/mk*.py`, `aether/` |
 | `manager/` | GPL-3.0-or-later |
 | `tools/`, `contract/` | MIT |
