@@ -70,6 +70,11 @@ def test_rudger_not_r11_where_people_look():
                 assert not re.search(r"\bR11\b", s.replace("R11/switchboard", "")), "%s: %s" % (p.name, s)
     for s in literals(ROOT / "menu" / "pop" / "pabout.c"):
         assert "R11" not in s, s
+    for p in sorted((ROOT / "online" / "sb").rglob("*.c")):            # what a Lite disc shows
+        if "tests" in p.parts:
+            continue
+        for s in literals(p):
+            assert not re.search(r"\bR11\b", s), "%s: %s" % (p.name, s)
     for p in ("online/service/aether_service.py", "online/dreampi/install.sh", "online/service/install.sh",
               "online/service/install.ps1"):
         for line in (ROOT / p).read_text(encoding="utf-8").splitlines():

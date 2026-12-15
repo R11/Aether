@@ -251,7 +251,8 @@ static void lite_room(int hosting)
     start_only(SB_PH_IDLE, hosting);
     sbc_helper_caps |= SB_CAP_PINGS;
     fake.room.flags &= (uint8_t)~SB_RF_PLAYING;
-    fake.room.seats = fake.room.used = 10;
+    fake.room.seats = 12;                   /* as the helper sends it: 12 slots, the game uses 10 */
+    fake.room.used = 10;
     for (int i = 0; i < 3; i++) fake.room.row[i].flags &= (uint8_t)~(SB_M_LOADED | SB_M_LOADING);
     fake.room.row[0].ping = 48;
     fake.room.row[2].ping = 120;

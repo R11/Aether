@@ -816,7 +816,7 @@ static void room_rows(panel_t* p)
 enum { LA_TAKE, LA_WATCH, LA_WAIT, LA_UNWAIT, LA_MOVE, LA_BENCH, LA_KICK, LA_CARD };
 
 static int lite_room(const panel_t* p) { return lite(p) && p->screen == PANEL_S_ROOM && my_room(p); }
-static int lseats(const panel_t* p) { return p->room.seats > PANEL_LSEATS ? PANEL_LSEATS : p->room.seats; }
+static int lseats(const panel_t* p) { int n = used_seats(p); return n > PANEL_LSEATS ? PANEL_LSEATS : n; }   /* the game's seats, as Aether's room */
 static int lplayer(const sb_member_t* m) { return m->seat != SB_SEAT_NONE && m->seat != SB_SEAT_INVITED; }
 
 static const sb_member_t* invitee(const panel_t* p, uint8_t idx)

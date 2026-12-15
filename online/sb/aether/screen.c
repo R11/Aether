@@ -73,7 +73,7 @@
 #define CARD_W  256
 #define CARD_X  ((320 - CARD_W) / 2)
 #define CARD_PAD 14
-#define CREDIT  "switchboard by R11"
+#define CREDIT  "FARKUS & RUDGER"
 
 
 static struct { int x, y, w, h; } s_box;
