@@ -171,13 +171,13 @@
     ]
    },
    "target": {
-    "track01_md5": "3d3961394e70c5186b70a38def3e67a7",
+    "track01_md5": "01e477dee7c558a461f861089693a3ad",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "66013c1617ce3d49e9fe081a06696a943ad54126118e918497bd603d9602cdb6"
+    "bps_sha256": "d7017f1f63f2a3db7f13bdce79f1ec6370ee057d444c9c543d9cded42f8514be"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "The lobby and connect screens are Aether's; the game's cover shows on Lite discs the Card Manager makes."
+   "version": "v0.15",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBCHO",
@@ -308,13 +308,13 @@
     ]
    },
    "target": {
-    "track01_md5": "be8055e6dc4e0ffe6c3e661a023008cc",
+    "track01_md5": "b119e953806489b3a6f0e17cea9947fc",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "d3c04d34d5f51422cdfc7e4622fe1523087ea42e42bf1c3dfbc297a405bf844d"
+    "bps_sha256": "e5b62ea0ba6f6c879fa3542142f33381e1914ced284a866952f15444801fb0d4"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.6",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBCOTTON",
@@ -345,13 +345,13 @@
     ]
    },
    "target": {
-    "track01_md5": "03e8c7c1ce9a5c1524868c1e3216f5cb",
+    "track01_md5": "220e40471c372a9e1e46c375a5b90f75",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "f16721006024ea856f3b4f86f2d89314ab00101f94f13f732b158007c0e0aa2f"
+    "bps_sha256": "0549907ad774e5f80369ce112f6e17d962372e5c43188f5c26700cabb845bf4e"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.6",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBDAY",
@@ -629,13 +629,13 @@
     ]
    },
    "target": {
-    "track01_md5": "0c431b136f8da441fa157c31cf2a9432",
+    "track01_md5": "0c00819ccc88793d14c957674332108e",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "5377574e7e7ce9c019e97cfac339df21ed424c30875f2a0c4b57ea6d22b8f2ba"
+    "bps_sha256": "fa4e149ebefd18462d1f49efcf0ab512db4ff3d8ef8761b82f0e1c631750f60d"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.7",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBDEC",
@@ -953,13 +953,13 @@
     ]
    },
    "target": {
-    "track01_md5": "3cdf065d26b745e4eca07f194f10f44d",
+    "track01_md5": "f54f8969f951de078b8cae04cc96bd74",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "28994e7eb0fe7edab2a290bed6e650eb7e069c99fb63ac5804b57e5b7a051b21"
+    "bps_sha256": "5844eda592199b3a210eac8f2a6a026c11d3f4061fe1ff155511f415d68d5c03"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.10",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBFPS",
@@ -991,13 +991,13 @@
     ]
    },
    "target": {
-    "track01_md5": "ae7e088f744292721e2e61b8c3757aa6",
+    "track01_md5": "6948105cedfac78c05eb08a82ca022b1",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "82396909277dda913cecfd9be75d15307b5e95efe457e731f274f1013cc94a7f"
+    "bps_sha256": "aa70947620c0a78c646f7319bfccb07ef2542595368caa3f1870b794b44bc662"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.7",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBFV",
@@ -1103,13 +1103,13 @@
     ]
    },
    "target": {
-    "track01_md5": "efa73d5d4d06eda55432b0f0a45db7fc",
+    "track01_md5": "8ae50f58760336d40dde0fa42e3e3472",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "a51ec80175496a82b8eb35dce40c3667bdad5837074c3c151e8782ba678185c1"
+    "bps_sha256": "632a856ef7a5dc426e501f5b8d246c978cc37dce1ffc2ff1e7ad5498f72592b0"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.8",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBGAREG",
@@ -1295,13 +1295,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c193eac6ed29c7d1e61821e4762dc268",
+    "track01_md5": "5259940c50dcfff1d05529377f5777ee",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "f09a68f6af20127857a3be0433ae0a2d7ea60d563ea9ffc8e23a91f73da20867"
+    "bps_sha256": "0e4a7b6e4e49577d97441ba16146fe4eb8e0ba5967f579bccf572bbc4b21e145"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.7",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBGFORCE",
@@ -1332,13 +1332,13 @@
     ]
    },
    "target": {
-    "track01_md5": "4636b613a042b90262367f64c6b7e1e2",
+    "track01_md5": "9aff27ed8403ecad1b17bee034d36067",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "662c773b5d3453f5f88788a6273a27325df3d97c432ee92dfda2cf60fb5ab9d9"
+    "bps_sha256": "f08faffe16a1e4f85d7a7b0eeaefd4d6b635004f17ae5478dcb4819339113735"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.7",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBGH",
@@ -1480,13 +1480,13 @@
     ]
    },
    "target": {
-    "track01_md5": "ce5e207b68d93500a4faeee6c6aa26f9",
+    "track01_md5": "284885a1090af8649e304b87b97a0558",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "7db2f5d2b4b12f0a8b5d6186c3ced4daa9a3e33f40304f72b6030c907c8ef415"
+    "bps_sha256": "453d31d0929deb1eab245c2d5a636f28e05c244a8247238666185f596688b04f"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.10",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBKER4",
@@ -1888,13 +1888,13 @@
     ]
    },
    "target": {
-    "track01_md5": "2384d87690489ef210bfbfa23d67782c",
+    "track01_md5": "8e4f8bdd5aa651c3a4a1e7b9f8e94824",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "38b4130faf7bddbf07ade7d71c053d25fa30b8eea5c73014b6aca4680d0c3a3f"
+    "bps_sha256": "e7f4028f2355efe52523c9de579222f27b3d0bb17a3454625818fb60bb47cb1b"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBMEGA",
@@ -2126,13 +2126,13 @@
     ]
    },
    "target": {
-    "track01_md5": "e57b41653dd3047e454ed33f1c49cb1b",
+    "track01_md5": "69be8ffbaa6c84434d1f051fde6d856f",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "b3aa92ac98262bc4a04cb852c5c80225c1c240cf4c0bde56d536509568dea2ff"
+    "bps_sha256": "e254b2943eab6c979eb782dca3dc5d60a3edfb1fd5974aff31c2f87735d6439d"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBOASIS",
@@ -2163,13 +2163,13 @@
     ]
    },
    "target": {
-    "track01_md5": "f8ad5d05f469a76f495733017a0a3e46",
+    "track01_md5": "794b0006bf44ba2d415ce0c10511b4d4",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "7596fc8731cd2737cded3308c6019c68f3eeee9f07ad331f4a3cc3f8fcadcb8d"
+    "bps_sha256": "dc14b6513ad8356da902de79ccf869b28fcec88244603fb08928054308c163d2"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.8",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBPB3",
@@ -2270,13 +2270,13 @@
     ]
    },
    "target": {
-    "track01_md5": "a3bf44f48a2785115ed444c879e427ec",
+    "track01_md5": "f3269cf350aecf8c386287e3a87c062e",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "3d5f35b4385fbfed54a9e70c009448d8c4d022369dfc952676656fb6d1ff008b"
+    "bps_sha256": "5fcd39d486fdc5a222bae034659c9178c14ee0491749f1c3b89355abe754c425"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBPUYO",
@@ -2307,13 +2307,13 @@
     ]
    },
    "target": {
-    "track01_md5": "19c1a9dec6f5ef8dfc5065f96f9114a0",
+    "track01_md5": "d73e97c8cb14bd83c654bc10886787aa",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "3d89ba8fc178f06c65bba5412133e34c27f825d36513683b9da0b9698c908875"
+    "bps_sha256": "f38a51a5e29b2b5be26bcabdbc1547c852121d02952f1aaf34bbc75e4e62f818"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBRALJ",
@@ -2542,13 +2542,13 @@
     ]
    },
    "target": {
-    "track01_md5": "e660a297780b9c5720908713ad56ca27",
+    "track01_md5": "bdb5fc946a61d5ff8616b622372f3de8",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "dd3b938ac70b257dae5d173dfbda9c46ccb24e762d5b070017615666b3a8e551"
+    "bps_sha256": "b42bba438abb3bdd7c6659c50275bb96e5ece6d5e94603e7bf7e84de6fdb93ee"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBSFA",
@@ -2819,13 +2819,13 @@
     ]
    },
    "target": {
-    "track01_md5": "21d73dd95c17452b5d8e91dc69987c09",
+    "track01_md5": "5ae382e03dd9cf5961ccb86b76a95ea8",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "2d20d0338d1f9029490f5aa99096fa0d44713a206fdd24a36d5a7f21b7c7510d"
+    "bps_sha256": "b6ed074f8869362d1eef978ddd924d70fcf98058a6e2fec9bd31c1906af8a786"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.6",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBTANK",
@@ -2962,13 +2962,13 @@
     ]
    },
    "target": {
-    "track01_md5": "a263fdc6ac412e716d8e3c45e34cfcce",
+    "track01_md5": "809046801cf603def079aeb4c3afb288",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "e8df4beb3ea99c6003b00e241cfe58fdf8a24f17bd588dfda78fe3d37e6e8eb1"
+    "bps_sha256": "4791ebfed9ec4722cdd1662c9927192b7bd7f5c28804a1a56453a38e5edb537f"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.10",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBTDD3",
@@ -3034,13 +3034,13 @@
     ]
    },
    "target": {
-    "track01_md5": "e28cd2e24aae2f52123a91089a505548",
+    "track01_md5": "835b252c104b1279b079bcfa7dfd6448",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "36019f610a52221476e531fc2af7bc0fa2c9d7d11bd4e7d6b85bf296f2ec192a"
+    "bps_sha256": "84dd7cf2e65d7cfabcedc5a0cba6c54220e93728d6f9e22d2a39163003ab252e"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.7",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBTUSK",
@@ -3071,13 +3071,13 @@
     ]
    },
    "target": {
-    "track01_md5": "e88ffe7d1860482063d99e448c6601b1",
+    "track01_md5": "20972db412f8eb32634f5007e6cd3c6c",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "e3ca55ed94af44c84a6239506dce9e128fa4c514f2ea939d3ba965d5801bb1f7"
+    "bps_sha256": "9f7fa6346f00156f3d5414b9267ffad9c5334de1c6a6f1cbc8896ace0f6d0279"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBVF2",
@@ -3268,13 +3268,13 @@
     ]
    },
    "target": {
-    "track01_md5": "db5dc9341f3111bc03e169040c8d566f",
+    "track01_md5": "75b78f83bf25849f54bd115cd4d1ecb4",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "92275e188241d08cfea9d7fef0180cc320cd59298f02012952cae6ae2536ce91"
+    "bps_sha256": "36c87e1e16273543cea7b452f63e38656eecb7896c461f8710e5e010ac1c5740"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.7",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBVFR",
@@ -3552,13 +3552,13 @@
     ]
    },
    "target": {
-    "track01_md5": "bef43859aed3c6e7d4499616b652417d",
+    "track01_md5": "e9f8a1cf895ae2e9a543505c673e3c8a",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "39877ca55c6c441e1b0a6db427d537bbfd86c8b5c6f132c0e37e8c62b0e284e9"
+    "bps_sha256": "2762bbe0b1dc18e0e99511bda51604577499f2ed10a6e6b0896d44e73692e18f"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBWC2",
@@ -3589,13 +3589,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c8b5383400f7d9c4e3c43fab039a69ad",
+    "track01_md5": "82415bfb29c10af3f28aad6cd5020d82",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "9fe895689a6f6f1737aaec2d2bbbcbf730d4f3d94dcbb98e1c00cd2c72d18eb3"
+    "bps_sha256": "dd761bad79d30866a2b6ee1c23b8bcc28122397a3f6f2988974731806dd1ae17"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.5",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBWH4",
@@ -3772,13 +3772,13 @@
     ]
    },
    "target": {
-    "track01_md5": "dda6f5bcd7c5e4eee05e8df418ef316b",
+    "track01_md5": "d43d9096348f6eeb3556fd22593f0365",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "755cc70d977021e5a579cd4b73de160a49c40bbb94ac50b7c3e4d91ad5d959c8"
+    "bps_sha256": "171593a10578f78b1c2bdf82e93162bd190013bc8f7a589f881368aaaf9b7c10"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.10",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   },
   {
    "disc": "SBWWS",
@@ -3829,13 +3829,13 @@
     ]
    },
    "target": {
-    "track01_md5": "9b2984faf7f1bf93e8a308b367d54a09",
+    "track01_md5": "8bb62c2626b2b7c18b4e44c7430d38b3",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "a0d1237b179f3f27b1282bf64136d33ea0022ea45eb4ea2c389c30c83cc4126b"
+    "bps_sha256": "10c253cd0fdfab31514647e66aec6ed29e5f0dd360a8fa1d52267cab2e425944"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt with the new switchboard and the cover slot Lite discs use; no change in play."
+   "version": "v0.9",
+   "changes": "The Lite room shows the game's seats; the connect screen credits FARKUS & RUDGER."
   }
  ]
 }
