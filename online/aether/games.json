@@ -537,13 +537,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6b574e7054b08d645cc55c34398479e8",
+    "track01_md5": "ae37979e4e6898591a8842ee2f87c9cf",
     "bps": "patches/SBDAY.bps",
-    "bps_sha256": "cd58cbe1c57c45838ed97e29864cc4d260ea67bde20a17ad3c9cfee4142e1353"
+    "bps_sha256": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBDDP",
@@ -711,13 +711,13 @@
     ]
    },
    "target": {
-    "track01_md5": "fb43b3f48a39149f4dd2e052942a592c",
+    "track01_md5": "61cdf495cbbfddd3deea44cd700e6e59",
     "bps": "patches/SBDEC.bps",
-    "bps_sha256": "12068a891b553a918ca8aaaf99c2ab2c2ea119786ca0454c4c5e67815f7b0c49"
+    "bps_sha256": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBDHL",
@@ -2419,13 +2419,13 @@
     ]
    },
    "target": {
-    "track01_md5": "405338362cab7dcd193100ad33ed35c6",
+    "track01_md5": "c469b842db2f62359c7839f9531f6531",
     "bps": "patches/SBRALJ.bps",
-    "bps_sha256": "b1e323627e7d9ba5f7e172b08c86c6288b8a33849cadc2146528495dc3c6dc2f"
+    "bps_sha256": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBRSG",
@@ -3390,13 +3390,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c4698220f4d346855715990e50e8b3a1",
+    "track01_md5": "df21e54fe93d6dd11ad2dbebe52cc70e",
     "bps": "patches/SBVFR.bps",
-    "bps_sha256": "61b4e35ed955e1a7c9855a2a2d575866d11d1dc62b8a41b4267acdd79cb2baec"
+    "bps_sha256": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "The room is Aether's own: its room screen (seats, the wait line, Ready on Y) and its name screen, on every disc."
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
   },
   {
    "disc": "SBVON",
