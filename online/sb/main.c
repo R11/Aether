@@ -221,6 +221,9 @@ static void pn_show(void) { panel_draw(&PN, &screen_ops); }
 /* Aether Online Lite (#20): no Aether guard to go back to, and no MiSTer helper to load another disc. */
 static bool no_guard(void) { return igr_why == IGR_WHY_NO_GUARD; }
 static bool lite(void) { return no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH); }
+/* a Lite disc says Aether's connect steps (menu/views/ondraw.c dialing); a disc Aether launched keeps the switchboard's */
+#define ELL "\x80"
+static const char* words(const char* sb, const char* aether) { return no_guard() ? aether : sb; }
 
 /* The progress box, drawn now: the steps that follow block. */
 static void say(const char* caption)
@@ -655,7 +658,7 @@ static bool helper_dial(void)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
-    say("Calling the helper...");
+    say(words("Calling the helper...", "Calling your DreamPi or PC" ELL));
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_DIAL;
@@ -687,7 +690,7 @@ static bool helper_boot(void)
 {
     if (!link_open()) return false;
     if (saturn_io_modem_dcd() == 1) {
-        say("Rejoining the helper...");
+        say(words("Rejoining the helper...", "Joining the lobby" ELL));
         for (int i = 0; i < 2; i++) {
             sbc_reattach_marker();
             if (helper_hello()) return true;
@@ -716,11 +719,11 @@ static void helper_leave(void)
 static bool helper_call(void)
 {
     link_close();
-    g_why = "No helper answered on " SB_HELPER_CODE;
+    g_why = words("No helper answered on " SB_HELPER_CODE, "Your DreamPi or PC didn't answer");
     if (!helper_boot()) return false;
     if ((sbc_helper_caps & (SB_CAP_LOBBY | SB_CAP_PEERS)) == (SB_CAP_LOBBY | SB_CAP_PEERS)) return true;
     helper_leave();
-    g_why = "This helper has no lobby";
+    g_why = words("This helper has no lobby", "Couldn't join the lobby");
     return false;
 }
 
@@ -728,7 +731,7 @@ static bool helper_call(void)
 static bool helper_call_again(int tries)
 {
     for (int i = 0; i < tries && g_helper_expected; i++) {
-        say("Calling again... (B: stop)");
+        say(words("Calling again... (B: stop)", "Calling your DreamPi or PC again" ELL " (B: stop)"));
         g_pad_edges = 0;
         wait_frames(3u * g_fps);
         if (g_pad_edges & PAD_B) break;
@@ -955,7 +958,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             retry_at = g_frames;
         }
         if (!g_helper && retry_at && !before(retry_at)) {
-            say("Connecting...");
+            say(words("Connecting...", "Calling your DreamPi or PC" ELL));
             (void)helper_call();
             panel_busy(&PN, 0);
             pn_online();
@@ -1011,6 +1014,7 @@ int main(void)
     }
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();
+    if (no_guard()) screen_cover();         /* a Lite disc's cover, before anything else reads the drive */
     panel_init(&PN, &g_pn_host);
     if (!payload_ok()) {
         panel_message(&PN, FRONT_NAME, "No payload: run mkdisc.py");
@@ -1018,7 +1022,7 @@ int main(void)
         for (;;) tick_quiet();
     }
     offline_rows();
-    say(FRONT_JOINING);
+    say(words(FRONT_JOINING, "Looking for the modem" ELL));
     bool on = helper_call();
     g_pad_tick = true;
     if (!on && g_helper_expected) (void)helper_call_again(4);

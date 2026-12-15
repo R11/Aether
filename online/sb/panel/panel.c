@@ -2529,6 +2529,71 @@ static uint8_t lite_hints(const panel_t* p, panel_hint_t* o)
     return hint_bar(o, n, host ? "XInvite\0BLeave\0" : "BLeave\0", PANEL_HINTS);
 }
 
+static int lite_lobby(const panel_t* p)
+{
+    return lite(p) && p->online && p->rooms_on && p->have_st && !lobby_off(p) &&
+           (p->screen == PANEL_S_LOBBY || p->screen == PANEL_S_RJOIN);
+}
+
+static void llobby_view(panel_t* p, panel_llobby_t* v)
+{
+    uint8_t handle[PANEL_LL_ROOMS];
+    const panel_row_t* cur = &p->row[p->sel];
+    pb_t s;
+    memset(v, 0, sizeof(*v));
+    v->game = panel_title(p, p->host->only_game);
+    pb(&s, v->status, sizeof(v->status));
+    if (news_up(p) && !p->st.want) ps(&s, p->room.news);
+    else lobby_text(p, &s);
+    v->can_create = (uint8_t)!my_room(p);
+    v->online = (uint8_t)peers_here(p);
+    for (int rank = 0; rank < 3; rank++)
+        for (int i = 0; i < p->rooms.n && v->nr < PANEL_LL_ROOMS; i++) {
+            const sb_room_entry_t* e = &p->rooms.room[i];
+            if (room_rank(e) != rank || !room_listed(p, e)) continue;
+            const sb_peer_t* h = e->host ? find_peer(p, e->host) : 0;
+            panel_llroom_t* r = &v->room[v->nr];
+            handle[v->nr++] = e->handle;
+            set_text(r->host, sizeof(r->host), room_host(p, e), 0);
+            r->n = e->members ? e->members : e->n_idx;
+            r->seats = e->seats;
+            r->priv = (e->flags & SB_RF_PRIVATE) != 0;
+            r->playing = (e->flags & SB_RF_PLAYING) != 0;
+            r->mine = (e->flags & SB_RF_MINE) != 0;
+            r->ping = h ? h->ping : SB_PING_NONE;
+        }
+    for (int i = 0; p->have_st && i < p->st.n && v->np < PANEL_LL_PEERS; i++) {
+        const sb_peer_t* q = &p->st.peer[i];
+        if (!listed(q) || in_a_room(p, q->idx)) continue;
+        set_text(v->peer[v->np].name, sizeof(v->peer[v->np].name), pname(q), 0);
+        v->peer[v->np++].ping = q->ping;
+    }
+    int more = find_row(p, R_MORE);
+    if (more >= 0) set_text(v->more, sizeof(v->more), p->row[more].text, 0);
+    uint8_t room_of = 0;
+    for (int i = 0; i < v->nr; i++)
+        if (handle[i] == (p->screen == PANEL_S_RJOIN ? p->sel_room : (uint8_t)cur->arg)) room_of = (uint8_t)i;
+    if (p->screen == PANEL_S_RJOIN) {
+        const sb_room_entry_t* e = room_entry(p, p->sel_room);
+        v->cur = PANEL_LL_ROOM;
+        v->cur_arg = room_of;
+        v->dl = 1;
+        set_text(v->dl_title, sizeof(v->dl_title), e ? room_host(p, e) : "PLAYER", "'s room");
+        for (int i = 0; i < p->n && v->n_opt < 4; i++)
+            if (selectable(p, i)) {
+                if (i == p->sel) v->dl_sel = v->n_opt;
+                v->opt[v->n_opt++] = p->row[i].text;
+            }
+        v->n_hint = hint_bar(v->hint, 0, "AOK\0BBack\0", PANEL_HINTS);
+        return;
+    }
+    v->cur = cur->kind == R_CREATE ? PANEL_LL_NEW : cur->kind == R_ROOM ? PANEL_LL_ROOM : cur->kind == R_PLAYERS ? PANEL_LL_PLAYERS :
+             cur->kind == R_MORE ? PANEL_LL_MORE : PANEL_LL_NONE;
+    v->cur_arg = v->cur == PANEL_LL_ROOM ? room_of : 0;
+    v->n_hint = hint_bar(v->hint, 0, v->cur == PANEL_LL_NEW ? "ANew room\0" : v->cur == PANEL_LL_ROOM ? "AOpen room\0" :
+                                     v->cur == PANEL_LL_PLAYERS ? "APlayers\0" : "AOpen\0", PANEL_HINTS);
+}
+
 static void lite_view(panel_t* p, panel_lroom_t* v)
 {
     const sb_room_t* r = &p->room;
@@ -2651,6 +2716,10 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
         static panel_lroom_t v;
         lite_view(p, &v);
         d->lroom(d->user, &v);
+    } else if (lite_lobby(p) && d->llobby) {
+        static panel_llobby_t v;
+        llobby_view(p, &v);
+        d->llobby(d->user, &v);
     } else if (p->screen == PANEL_S_NAME && d->lname) {
         panel_lname_t v;
         name_view(p, &v);

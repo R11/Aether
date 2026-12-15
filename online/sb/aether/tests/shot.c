@@ -89,6 +89,34 @@ static void room(int hosting)
     (void)panel_poll(&P);
 }
 
+/* A Lite lobby: Bomberman's rooms (another game's left out), two free players. */
+static void lobby(void)
+{
+    fake_reset();
+    fake_rooms_on();
+    sbc_helper_caps |= SB_CAP_PINGS;
+    fake.st.lobby = SB_LB_IN;
+    fake_game(BM, SB_GAME_HERE | SB_GAME_PLAYABLE, "SATURN BOMBERMAN");
+    fake_game(0xFE60B651u, SB_GAME_PLAYABLE, "DIE HARD ARCADE");
+    fake_peer(1, "RT12", SB_W_MENU, BM)->ping = 31;
+    fake_peer(2, "KAZ", SB_W_MENU, 0)->ping = 140;
+    fake_peer(3, "ANNA", SB_W_MENU, BM)->ping = 52;
+    fake_peer(4, "PETE", SB_W_MENU, 0xFE60B651u);
+    fake_peer(5, "YUKI", SB_W_MENU, 0)->ping = 45;
+    sb_room_entry_t* e = fake_room(1, 0, BM, 10, "RT12", 1);
+    e->taken = e->n_idx = 2;
+    e->idx[0] = 1;
+    e->idx[1] = 3;
+    e = fake_room(2, 0, 0xFE60B651u, 2, "PETE", 4);
+    e->taken = e->n_idx = 1;
+    e->idx[0] = 4;
+    fake_rooms_changed();
+    host.only_game = BM;
+    panel_init(&P, &host);
+    panel_set_online(&P, 1, 0, "FARKUS");
+    (void)panel_poll(&P);
+}
+
 static void press(unsigned b) { (void)panel_input(&P, b); (void)panel_poll(&P); }
 static void shot(const char* dir, const char* name)
 {
@@ -102,6 +130,10 @@ int main(int argc, char** argv)
 {
     const char* dir = argc > 1 ? argv[1] : ".";
     screen_init();
+    uint32_t at = screen_cover_vram();
+    printf("cover slot: VDP1 VRAM %05X..%05X, lookup tables from %05X\n", (unsigned)at, (unsigned)(at + COVER_SLOT),
+           (unsigned)LUT_BASE);
+    if (at + COVER_SLOT > LUT_BASE) return 1;
     room(0);                                    /* a guest second in the line, the cursor on MAYU as Aether's shot */
     for (int i = 0; i < 6; i++) press(PANEL_DOWN);   /* P1 down the grid, the wait button, MAYU */
     shot(dir, "lite-room-guest");
@@ -116,5 +148,27 @@ int main(int argc, char** argv)
     host.only_game = BM;
     panel_rename(&P);
     shot(dir, "lite-name");
+    {   /* a filled COVER.BIN: a 160x160 test card in the slot (the Card Manager's fill), drawn in the room */
+        uint8_t* v = (uint8_t*)g_v1.vram + at;
+        memcpy(v, "AECV\0\240\0\240", 8);
+        for (int y = 0; y < 160; y++)
+            for (int x = 0; x < 160; x++) {
+                uint16_t c = (uint16_t)(0x8000u | (uint32_t)(x / 5) << 10 | (uint32_t)(y / 5) << 5 | 12u);
+                v[16 + 2 * (y * 160 + x)] = (uint8_t)(c >> 8);
+                v[17 + 2 * (y * 160 + x)] = (uint8_t)c;
+            }
+        screen_cover_use(at, 160, 160);
+        room(0);
+        shot(dir, "lite-room-cover");
+        lobby();
+        shot(dir, "lite-lobby-cover");
+    }
+    screen_cover_use(0, 0, 0);
+    lobby();
+    shot(dir, "lite-lobby");
+    press(PANEL_DOWN);
+    shot(dir, "lite-lobby-room");
+    press(PANEL_A);
+    shot(dir, "lite-lobby-join");
     return 0;
 }

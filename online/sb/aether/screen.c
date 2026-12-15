@@ -23,6 +23,7 @@
 
 #include "aether_icons.h"
 #include "aether_mark.h"
+#include "cover.h"
 #include "screen.h"
 
 #ifndef SCREEN_HOST                                 /* aether/tests/shot.c renders this file on the host */
@@ -88,6 +89,8 @@ static int s_is_room;
 static panel_lroom_t s_lr;
 static panel_lname_t s_ln;
 static int s_lroom, s_lname;
+static panel_llobby_t s_ll;
+static int s_llobby;
 
 /* The iapetus font8x8 glyph 0x10: the Satiator menu's list cursor. */
 static const uint8_t k_cursor_bits[8] = { 0x80, 0xE0, 0xF8, 0xFE, 0xF8, 0xE0, 0x80, 0x00 };
@@ -108,6 +111,9 @@ enum { F_TITLE, F_BODY, F_SMALL };
 
 static uint32_t s_slot, s_luts;
 static char s_game[40];
+static uint32_t s_tex_end;                          /* VDP1 VRAM past the assets */
+static uint32_t s_cover;                            /* the game's cover's pixels in VDP1 VRAM; 0: the NO ART card */
+static uint16_t s_cover_w, s_cover_h;
 static int s_live;                                  /* screen_vblank() is called every field */
 static volatile int s_on;                           /* the card is up (screen_vblank animates it) */
 static uint32_t s_t, s_fade;                        /* fields; the fade's level 0..256 */
@@ -241,7 +247,29 @@ static void upload_assets(void)
         }
         t = (t + fc->vram + 7u) & ~7u;
     }
+    s_tex_end = SATURN_VDP1_HW_OWNED_TEX_ADDR + t;
 }
+
+void screen_cover_use(uint32_t vram, uint16_t w, uint16_t h)
+{
+    s_cover = vram ? vram + 16u : 0u;
+    s_cover_w = w;
+    s_cover_h = h;
+}
+
+void screen_cover(void)
+{
+    uint32_t at = (s_tex_end + 31u) & ~31u;
+    uint16_t w, h;
+    if (at + COVER_SLOT > LUT_BASE) return;
+#ifndef SCREEN_HOST
+    if (cover_load(at, &w, &h)) screen_cover_use(at, w, h);
+#else
+    (void)w; (void)h;
+#endif
+}
+
+uint32_t screen_cover_vram(void) { return (s_tex_end + 31u) & ~31u; }
 
 void screen_init(void)
 {
@@ -342,6 +370,19 @@ static void cmd_sprite(int x, int y, int w, int h, uint32_t tex, uint32_t lut)
     saturn_vdp1_hw_cmd_t c;
     if (!w || !h || s_slot >= CMD_MAX) return;
     saturn_vdp1_hw_encode_glyph(&c, (int16_t)x, (int16_t)y, (uint16_t)w, (uint16_t)h, tex, lut);
+    saturn_vdp1_hw_write_cmd((volatile uint16_t*)VDP1_VRAM, s_slot++, &c);
+}
+
+static void cmd_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h)
+{   /* an RGB texture scaled to the box (ST-013-R3 scaled sprite, two corners; end codes off, 32K colours) */
+    saturn_vdp1_hw_cmd_t c;
+    if (s_slot >= CMD_MAX) return;
+    memset(&c, 0, sizeof(c));
+    c.ctrl = 0x0001;
+    c.pmod = 0x00A8;
+    c.srca = (uint16_t)(tex >> 3);
+    c.size = (uint16_t)(((w >> 3) << 8) | (h & 0xFF));
+    c.xa = (int16_t)x0; c.ya = (int16_t)y0; c.xc = (int16_t)x1; c.yc = (int16_t)y1;
     saturn_vdp1_hw_write_cmd((volatile uint16_t*)VDP1_VRAM, s_slot++, &c);
 }
 
@@ -601,7 +642,7 @@ static void d_begin(void* u)
     s_cursor = -1;
     s_has_card = 0;
     s_is_room = 0;
-    s_lroom = s_lname = 0;
+    s_lroom = s_lname = s_llobby = 0;
 }
 
 static void d_room(void* u, const char* game, const char* line)
@@ -886,6 +927,22 @@ static void tile(int x0, int y0, int x1, int y1)
     rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 0x282830u);
 }
 
+static void thumb(int x0, int y0, int x1, int y1)
+{   /* the game's cover fitted to the box, as ondraw.c thumb(); NO ART without one */
+    int d;
+    if (!s_cover) { tile(x0, y0, x1, y1); return; }
+    if (s_cover_h > s_cover_w) { d = (x1 - x0 + 1 - (y1 - y0 + 1) * 16 / 25) / 2; x0 += d; x1 -= d; }
+    else { d = (y1 - y0 - (x1 - x0)) / 2; y0 += d; y1 -= d; }
+    cmd_scaled(x0, y0, x1, y1, s_cover, s_cover_w, s_cover_h);
+}
+
+static void cover(void)
+{   /* the room's head, as ondraw.c cover() */
+    if (!s_cover) { tile(12, 48, 43, 79); return; }
+    if (s_cover_h > s_cover_w) cmd_scaled(12, 48, 41, 93, s_cover, s_cover_w, s_cover_h);
+    else cmd_scaled(12, 52, 41, 81, s_cover, s_cover_w, s_cover_h);
+}
+
 static void chevron(int x, int base, uint32_t c)
 {   /* the crumb's separator */
     static const int8_t k[5][2] = { { 0, -6 }, { 1, -5 }, { 2, -4 }, { 1, -3 }, { 0, -2 } };
@@ -1152,7 +1209,7 @@ static void end_lroom(void)
     strcpy(t, r->host);
     strcat(t, "'s room");
     crumb("Online", t);
-    tile(12, 48, 43, 79);
+    cover();
     s_clip = 250;
     tx(F_TITLE, r->game, 50, 61, C_TXT, bgat(54));
     in[0] = '\0';
@@ -1267,7 +1324,123 @@ static void end_lname(void)
     list_end();
 }
 
+/* a square of fill with one character centred: a player's initial, New room's "+" (ondraw.c letter) */
+static void letter(const char* s, int x, int y, int d, uint32_t fill)
+{
+    char t[2];
+    t[0] = s[0];
+    t[1] = '\0';
+    rect(x, y, x + d - 1, y + d - 1, fill);
+    s_al = 2;
+    tx(F_SMALL, t, x + d / 2, y + d / 2 + 4, C_TXT, fill);
+}
+
+/* ondraw.c bars: 3 bars, none while the ping is unknown */
+static void bars(int x, int yb, uint16_t ms, uint32_t bg)
+{
+    int n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
+    if (!known(ms)) return;
+    for (int i = 0; i < 3; i++) rect(x + 3 * i, yb - 3 - 2 * i, x + 3 * i + 1, yb, i < n ? k : mixc(bg, C_DIM, 90));
+}
+
+static int top_of(int sel, int vis) { return sel >= vis ? sel - vis + 1 : 0; }
+
+/* A Lite disc's lobby as ondraw.c lobby(): ROOMS (New room, then this disc's rooms with the cover) and IN THE LOBBY;
+ * the panel's More row in the menu's classic-link bar; a room's join choice as the room's dialog over it. */
+static void end_llobby(void)
+{
+    const panel_llobby_t* l = &s_ll;
+    char t[48];
+    int first = l->can_create ? 0 : 1, n = l->nr + 1, sel, top;
+    list_begin();
+    header();
+    {   /* the status chip: Online, then the players */
+        uint32_t k = C_GRN, f;
+        strcpy(t, "Online \x7F ");
+        num(t, l->online);
+        int w = tw(F_SMALL, t, 0), x0 = 266 - w - 20;
+        f = mixc(bgat(18), BLACK, 110);
+        rect(x0, 11, 266, 25, k);
+        rect(x0 + 1, 12, 265, 24, f);
+        rect(x0 + 6, 16, x0 + 10, 20, k);
+        tx(F_SMALL, t, x0 + 14, 22, mixc(k, 0xFFFFFFu, 150), f);
+    }
+    hintbar(l->hint, l->n_hint);
+    crumb("Online", "Lobby");
+    if (l->status[0]) { s_al = 1; s_clip = 170; tx(F_SMALL, l->status, 308, 45, C_DIM, bgat(40)); }
+    box(12, 48, 178, 170, c_box(), c_edge());
+    box(191, 48, 308, 170, c_box(), l->cur == PANEL_LL_PLAYERS && !l->dl ? C_ACC : c_edge());
+    strcpy(t, "ROOMS \x7F ");
+    num(t, l->nr);
+    caption(t, 18, 59);
+    strcpy(t, "IN THE LOBBY \x7F ");
+    num(t, l->np);
+    caption(t, 197, 59);
+    sel = l->cur == PANEL_LL_NEW ? 0 : l->cur == PANEL_LL_ROOM ? l->cur_arg + 1 : -1;
+    top = sel >= first ? top_of(sel - first, 4) + first : first;
+    for (int i = top; i < n && i < top + 4; i++) {
+        int y = 63 + 26 * (i - top), on = i == sel;
+        uint32_t bg = on ? selbar(14, y, 176, y + 24) : c_box();
+        if (!i) {
+            letter("+", 18, y + 6, 13, mixc(bg, C_ACC, 120));
+            tx(F_BODY, "New room", 36, y + 16, on ? C_TXT : C_LIT, bg);
+            continue;
+        }
+        const panel_llroom_t* r = &l->room[i - 1];
+        thumb(18, y + 4, 30, y + 20);
+        bars(164, y + 15, r->ping, bg);
+        s_clip = 120;
+        tx(F_BODY, l->game, 36, y + 11, on ? C_TXT : C_LIT, bg);
+        strcpy(t, r->priv ? "Private" : r->host);
+        strcat(t, " \x7F ");
+        num(t, r->n);
+        strcat(t, " in room");
+        if (r->playing) strcat(t, " \x7F playing");
+        s_clip = 136;
+        tx(F_SMALL, t, 36, y + 22, on ? C_LIT : C_DIM, bg);
+    }
+    for (int j = 0; j < l->np && j < 6; j++) {
+        int y = 63 + 17 * j;
+        letter(l->peer[j].name, 197, y + 3, 10, C_ACC);
+        bars(294, y + 12, l->peer[j].ping, c_box());
+        s_clip = 76;
+        tx(F_BODY, l->peer[j].name, 212, y + 12, C_LIT, c_box());
+    }
+    if (l->more[0]) {   /* the classic link's bar: the panel's More row */
+        int on = l->cur == PANEL_LL_MORE && !l->dl;
+        uint32_t lf = on ? mixc(c_box(), C_ACC, 150) : c_box();
+        box(12, 175, 308, 194, lf, on ? C_HI : c_edge());
+        s_clip = 220;
+        tx(F_BODY, l->more, 20, 188, C_TXT, lf);
+        s_al = 1;
+        tx(F_BODY, "Open", 300, 188, C_HI, lf);
+    }
+    if (l->dl) {
+        uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
+        int y = 67;
+        box(90, 57, 230, 57 + 32 + 16 * l->n_opt, f, edge);
+        s_clip = 130;
+        tx(F_TITLE, l->dl_title, 100, y + 13, C_TXT, f);
+        for (int i = 0; i < l->n_opt; i++) {
+            int yy = y + 20 + 16 * i;
+            uint32_t bf = i == l->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
+            tx(F_SMALL, l->opt[i], 102, yy + 11, i == l->dl_sel ? C_TXT : C_LIT, bf);
+        }
+    }
+    list_end();
+}
+
 static char s_lgame[40];
+static void d_llobby(void* u, const panel_llobby_t* l)
+{
+    (void)u;
+    s_ll = *l;
+    pretty(l->game ? l->game : "", s_lgame, sizeof(s_lgame));
+    s_ll.game = s_lgame;
+    s_llobby = 1;
+}
+
 static void d_lroom(void* u, const panel_lroom_t* r)
 {
     (void)u;
@@ -1283,9 +1456,11 @@ static void d_end(void* u)
     (void)u;
     if (s_has_card) end_card();
     else if (s_lroom) end_lroom();
+    else if (s_llobby) end_llobby();
     else if (s_lname) end_lname();
     else if (s_is_room) end_room();
     else end_list();
 }
 
-const panel_draw_t screen_ops = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname };
+const panel_draw_t screen_ops = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname,
+                                   d_llobby };

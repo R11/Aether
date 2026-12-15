@@ -9,3 +9,5 @@ mkdir -p "$OUT"
 cc -std=c99 -Wall -Wextra -Werror -DSB_FRONT_AETHER -I"$TOP" -I"$TOP/panel" -I"$TOP/panel/tests" -o "$OUT/test_card" \
     "$HERE/test_card.c" "$TOP/panel/tests/fake_sbc.c" "${PANEL_SRC:-$TOP/panel/panel.c}"
 "$OUT/test_card"
+cc -std=c99 -Wall -Wextra -Werror -I"$TOP/aether" -o "$OUT/test_cover" "$HERE/test_cover.c" "$TOP/aether/cover.c" -DCOVER_HOST
+"$OUT/test_cover"

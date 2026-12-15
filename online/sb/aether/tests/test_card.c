@@ -11,8 +11,9 @@
 #define BM 0xBEA659FFu
 
 typedef struct {
-    int  n_card, n_window, n_text, n_rows, wx, wy, ww, wh, n_room, n_lroom, n_lname;
+    int  n_card, n_window, n_text, n_rows, wx, wy, ww, wh, n_room, n_lroom, n_lname, n_llobby;
     panel_lroom_t lr;
+    panel_llobby_t ll;
     panel_lname_t ln;
     int  kind;
     char title[64], status[64], detail[64], hint[64], text[8][64], rgame[64], rline[64];
@@ -62,9 +63,11 @@ static void d_room(void* u, const char* game, const char* line)
 
 static void d_lroom(void* u, const panel_lroom_t* r) { (void)u; shot.n_lroom++; shot.lr = *r; }
 static void d_lname(void* u, const panel_lname_t* n) { (void)u; shot.n_lname++; shot.ln = *n; }
+static void d_llobby(void* u, const panel_llobby_t* l) { (void)u; shot.n_llobby++; shot.ll = *l; }
 
-static const panel_draw_t with_card = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname };
-static const panel_draw_t no_card = { 0, d_begin, d_window, d_text, d_list, d_end, 0, 0, 0, 0 };
+static const panel_draw_t with_card = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname,
+                                        d_llobby };
+static const panel_draw_t no_card = { 0, d_begin, d_window, d_text, d_list, d_end, 0, 0, 0, 0, 0 };
 
 static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0 };
 static panel_t P;
@@ -359,6 +362,69 @@ static void test_lite_room(void)
     host.only_game = 0;
 }
 
+#define DH 0xFE60B651u
+
+/* A Lite disc's lobby: Bomberman's rooms (another game's left out), three players, two of them free. */
+static void lite_lobby(void)
+{
+    host.only_game = BM;
+    fake_rooms_on();
+    sbc_helper_caps |= SB_CAP_PINGS;
+    fake.st.lobby = SB_LB_IN;
+    fake_game(BM, SB_GAME_HERE | SB_GAME_PLAYABLE, "SATURN BOMBERMAN");
+    fake_game(DH, SB_GAME_PLAYABLE, "DIE HARD ARCADE");
+    fake_peer(1, "MAC", SB_W_MENU, BM)->ping = 31;
+    fake_peer(2, "KAZ", SB_W_MENU, 0)->ping = 140;
+    fake_peer(3, "ANNA", SB_W_MENU, BM)->ping = 52;
+    fake_peer(4, "PETE", SB_W_MENU, DH);
+    sb_room_entry_t* e = fake_room(1, 0, BM, 10, "MAC", 1);
+    e->taken = 2;
+    e->n_idx = 2;
+    e->idx[0] = 1;
+    e->idx[1] = 3;
+    e = fake_room(2, 0, DH, 2, "PETE", 4);
+    e->taken = 1;
+    e->n_idx = 1;
+    e->idx[0] = 4;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+}
+
+static void test_lite_lobby(void)
+{
+    start("card: a Lite lobby is Aether's: New room and this disc's rooms on the left, the free players on the right");
+    lite_lobby();
+    const panel_llobby_t* l = &shot.ll;
+    CHECK(shot.n_llobby == 1 && shot.n_rows == 0 && shot.n_window == 0, "the whole screen (%d), no list", shot.n_llobby);
+    if (shot.n_llobby != 1) { host.only_game = 0; return; }
+    CHECK(!strcmp(l->game, "SATURN BOMBERMAN"), "game '%s'", l->game);
+    CHECK(l->can_create && l->nr == 1 && !strcmp(l->room[0].host, "MAC") && l->room[0].n == 2 && !l->room[0].priv &&
+          l->room[0].ping == 31, "rooms %d: '%s' %d", l->nr, l->room[0].host, l->room[0].n);
+    CHECK(l->np == 1 && !strcmp(l->peer[0].name, "KAZ") && l->peer[0].ping == 140, "free %d '%s'", l->np, l->peer[0].name);
+    CHECK(l->online == 4, "online %d", l->online);
+    CHECK(l->cur == PANEL_LL_NEW, "the cursor on New room (%d)", l->cur);
+    CHECK(l->n_hint && l->hint[0].key == PANEL_KEY_A, "A first (%d)", l->n_hint);
+    (void)panel_input(&P, PANEL_DOWN);
+    panel_draw(&P, &with_card);
+    CHECK(shot.ll.cur == PANEL_LL_ROOM && shot.ll.cur_arg == 0, "Down: the room (%d %d)", shot.ll.cur, shot.ll.cur_arg);
+    (void)panel_input(&P, PANEL_A);
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_llobby == 1 && shot.ll.dl && shot.ll.n_opt >= 2, "A: the join choice over the lobby (%d, %d opts)",
+          shot.ll.dl, shot.ll.n_opt);
+    (void)panel_input(&P, PANEL_B);
+    (void)panel_input(&P, PANEL_DOWN);
+    panel_draw(&P, &with_card);
+    CHECK(!shot.ll.dl && shot.ll.cur == PANEL_LL_PLAYERS, "B, Down past the rooms: the players (%d)", shot.ll.cur);
+    host.only_game = 0;
+
+    start("card: a lobby off a Lite disc stays the list");
+    lite_lobby();
+    host.only_game = 0;
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_llobby == 0 && shot.n_window == 1, "a window (%d %d)", shot.n_llobby, shot.n_window);
+}
+
 static void test_name_screen(void)
 {
     start("card: the name screen is Aether's keyboard: rows of keys, < > Delete Done, Start for Done");
@@ -406,6 +472,7 @@ int main(void)
     test_lists();
     test_room_look();
     test_lite_room();
+    test_lite_lobby();
     test_name_screen();
     printf("test_card: %d checks, %d failed\n", checks, fails);
     return fails != 0;

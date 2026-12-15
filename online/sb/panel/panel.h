@@ -94,6 +94,27 @@ typedef struct {
     uint8_t        n_hint;
 } panel_lroom_t;
 
+/* A Lite disc's lobby (Aether's ondraw.c lobby): New room and the disc's rooms on the left, the free players on the right,
+ * the panel's More row under them; a room's join choice (PANEL_S_RJOIN) as a dialog over it. */
+#define PANEL_LL_ROOMS 8
+#define PANEL_LL_PEERS 12
+enum { PANEL_LL_NONE, PANEL_LL_NEW, PANEL_LL_ROOM, PANEL_LL_PLAYERS, PANEL_LL_MORE };   /* the cursor */
+typedef struct { char host[13]; uint8_t n, seats, priv, playing, mine; uint16_t ping; } panel_llroom_t;
+typedef struct { char name[13]; uint16_t ping; } panel_llpeer_t;
+typedef struct {
+    const char*    game;
+    char           status[48];                     /* the room's news or the lobby's line */
+    uint8_t        online, nr, np, can_create, cur, cur_arg;
+    panel_llroom_t room[PANEL_LL_ROOMS];
+    panel_llpeer_t peer[PANEL_LL_PEERS];
+    char           more[PANEL_ROW_W + 1];          /* the More row's text; "": none */
+    uint8_t        dl, dl_sel, n_opt;               /* the join choice */
+    char           dl_title[40];
+    const char*    opt[4];
+    panel_hint_t   hint[PANEL_HINTS];
+    uint8_t        n_hint;
+} panel_llobby_t;
+
 extern const char panel_keys[];        /* the name keyboard: 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7), then < > Delete Done */
 enum { PANEL_KEY_LT = 37, PANEL_KEY_GT, PANEL_KEY_DEL, PANEL_KEY_DONE, PANEL_KEY_N };
 typedef struct {
@@ -119,6 +140,7 @@ typedef struct {
     void (*room)(void* u, const char* game, const char* line); /* our room's head, before its list; NULL: none */
     void (*lroom)(void* u, const panel_lroom_t* r);            /* a Lite disc's room, the whole screen; NULL: the list */
     void (*lname)(void* u, const panel_lname_t* n);            /* the name keyboard; NULL: the list */
+    void (*llobby)(void* u, const panel_llobby_t* l);          /* a Lite disc's lobby, the whole screen; NULL: the list */
 #endif
 } panel_draw_t;
 
