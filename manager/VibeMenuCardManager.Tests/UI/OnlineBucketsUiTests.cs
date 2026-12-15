@@ -295,13 +295,13 @@ public class OnlineBucketsUiTests
         using var card = new TempCard();
         using var data = new TempCard();
         MakeCard(card.Dir);
-        // R11's feed (AetherFeed): one game, untested on hardware, its patch next to games.json
+        // R11's feed (AetherFeed): one game, played on real Saturns, its patch next to games.json
         byte[] src = new byte[2352 * 2], tgt = new byte[2352 * 2]; tgt[100] = 7;
         byte[] bps = VibeMenuCardManager.Tests.Online.BpsWriter.Simple(src, tgt);
         string md5(byte[] x) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(x));
         string feed = $$"""
             {"format":1,"games":[{"disc":"SBNEW","title":"NEW GAME 2P","match_id":"0BADF00D","seats":2,"min_players":2,"players_per_saturn":1,
-             "aether_ready":true,"aether_compat":1,"source":{"release":"New Game (USA)","tracks":[{"track":1,"md5":"{{md5(src)}}","size":{{src.Length}}}]},
+             "aether_ready":true,"aether_compat":1,"played":"2026-12-12","source":{"release":"New Game (USA)","tracks":[{"track":1,"md5":"{{md5(src)}}","size":{{src.Length}}}]},
              "target":{"track01_md5":"{{md5(tgt)}}","bps":"patches/SBNEW.bps","bps_sha256":"{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bps))}}"},
              "hardware":"untested","version":"v0.1","changes":"Initial Release"}]}
             """;
@@ -343,7 +343,7 @@ public class OnlineBucketsUiTests
         Assert.Equal(titles, offlineTitles);
         Assert.Equal("1 new game(s) added.", texts.s1);
         Assert.StartsWith("Could not check right now", texts.Item2);
-        Assert.Contains("Not yet tested on a real Saturn", texts.chips);                            // the feed's hardware status
+        Assert.Contains("Played on real Saturns", texts.chips);                                     // the feed's played date
         Assert.Contains(Core.Online.AetherFeed.LoadKept(data.Dir).Games, g => g.Title == "NEW GAME 2P"); // kept for the next start
     }
 }

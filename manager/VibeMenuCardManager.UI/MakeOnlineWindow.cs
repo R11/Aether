@@ -323,8 +323,7 @@ public sealed class MakeOnlineWindow : Window
         if (g.Base.FirstOrDefault()?.Product is string p) _chips.Children.Add(Chip(p));
         _chips.Children.Add(Chip(Players(g)));
         if (g.PerSaturn > 1) _chips.Children.Add(Chip($"{g.PerSaturn} on each Saturn"));
-        if (g.Hardware == "proven") _chips.Children.Add(Chip("Tested on a real Saturn"));          // R11's feed
-        else if (g.Hardware == "untested") _chips.Children.Add(Chip("Not yet tested on a real Saturn", "Warn"));
+        if (g.Hardware is not null) { var (pt, warn) = OnlinePlayed.Chip(g); _chips.Children.Add(Chip(pt, warn ? "Warn" : "Text")); }
         bool soon = g.Patches.Count == 0;
         var b = g.Base.FirstOrDefault();
         _dump.Text = b?.Redump is string r

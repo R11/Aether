@@ -36,7 +36,7 @@ public static partial class OnlineIndex
     /// them from the card, menu/src/onterms.h), written with every card build.</summary>
     public static readonly byte[] Terms = Encoding.ASCII.GetBytes(
         "Lobby\tWhere you land online. Rooms left, free players right.\n" +
-        "Room\tUp to 12 people. The game sets how many play; the rest watch.\n" +
+        "Room\tUp to 16 people. The game sets how many play; the rest watch.\n" +
         "Host\tPicks the game, starts and ends it, can remove players.\n" +
         "Seat\tA player slot in this game. A on an open seat takes it.\n" +
         "Ready\tSet to start.\n" +

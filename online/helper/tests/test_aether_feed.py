@@ -39,6 +39,13 @@ class Committed(unittest.TestCase):
         self.assertEqual({e["disc"] for e in feed if e.get("lite") is True}, set(mk.AETHER_LITE))
         self.assertTrue(all(isinstance(e.get("lite"), bool) for e in feed))
 
+    def test_only_the_played_list_is_played(self):
+        feed = mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]
+        self.assertEqual({e["disc"]: e["played"] for e in feed if "played" in e}, mk.PLAYED)
+        self.assertEqual(mk.PLAYED, {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12",
+                                     "SBGH": "2026-12-12", "SBTANK": "2026-12-12", "SBFPS": "2026-12-14",
+                                     "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"})
+
 
 IP = b"SEGA SEGASATURN ".ljust(0x20) + b"T-99999G  ".ljust(0x20) + b"JU".ljust(16)
 
@@ -88,8 +95,8 @@ class Discs(unittest.TestCase):
                        feed=self.feed, patches=self.patches, compat=1, ready_set={"SBGAME"},
                        display_name=kw.pop("display_name", "Game (Aether)"), **kw)
 
-    def check(self, compat=1, ready_set=frozenset({"SBGAME"}), lite_set=frozenset()):
-        return mk.check(self.feed, self.patches, self.games, compat, ready_set, lite_set=lite_set)
+    def check(self, compat=1, ready_set=frozenset({"SBGAME"}), lite_set=frozenset(), played=None):
+        return mk.check(self.feed, self.patches, self.games, compat, ready_set, lite_set=lite_set, played=played or {})
 
 
 class Make(Discs):
@@ -248,6 +255,20 @@ class Make(Discs):
         mk.set_ready(self.feed, {"SBGAME"}, lite_set={"SBGAME"})
         self.assertEqual(self.check(lite_set=frozenset({"SBGAME"})), [])
         self.assertEqual(self.check(), ["SBGAME: lite True, but it is not in AETHER_LITE"])
+
+    def test_the_played_date_follows_the_played_list_and_survives_a_rebuild(self):
+        e = self.make(played={})
+        self.assertNotIn("played", e)
+        on = {"SBGAME": "2026-12-12"}
+        self.assertEqual(self.check(played=on), ["SBGAME: played None, but PLAYED says '2026-12-12'"])
+        mk.set_ready(self.feed, {"SBGAME"}, played=on)
+        self.assertEqual(self.check(played=on), [])
+        self.assertEqual(self.check(), ["SBGAME: played '2026-12-12', but PLAYED says None"])
+        self.assertEqual(self.make(played=on)["played"], "2026-12-12")            # a rebuild keeps it
+        self.assertEqual(self.check(played={"SBGAME": "12/12/2026"}),
+                         ["SBGAME: played '2026-12-12', but PLAYED says '12/12/2026'", "SBGAME: played date '12/12/2026' (YYYY-MM-DD)"])
+        mk.set_ready(self.feed, {"SBGAME"}, played={})
+        self.assertNotIn("played", mk.load_feed(self.feed)["games"][0])
 
     def test_source_fields_come_from_the_entry_s_own_retail_disc(self):
         self.make()

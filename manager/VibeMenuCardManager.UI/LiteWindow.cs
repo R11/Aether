@@ -235,8 +235,7 @@ public sealed class LiteWindow : Window
         if (RegionOf(g) is { Length: > 0 } region) _chips.Children.Add(Chip(region));
         if (g.Base.FirstOrDefault()?.Product is string p) _chips.Children.Add(Chip(p));
         _chips.Children.Add(Chip(Players(g)));
-        if (g.Hardware == "proven") _chips.Children.Add(Chip("Tested on a real Saturn"));
-        else if (g.Hardware == "untested") _chips.Children.Add(Chip("Not yet tested on a real Saturn", "Warn"));
+        if (g.Hardware is not null) { var (pt, warn) = OnlinePlayed.Chip(g); _chips.Children.Add(Chip(pt, warn ? "Warn" : "Text")); }
         var b = g.Base.FirstOrDefault();
         _dump.Text = b?.Redump is string r
             ? $"{r}\nfrom Redump" + (b.Tosec is string t ? $", or the TOSEC {t}" : "") + ". Other dumps of this disc will not work."

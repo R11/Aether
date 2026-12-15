@@ -11,6 +11,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
+   "played": "2026-12-12",
    "aether_compat": 1,
    "source": {
     "release": "Saturn Bomberman (USA) (1S)",
@@ -970,6 +971,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-14",
    "aether_compat": 1,
    "source": {
     "release": "Fire Prowrestling S - 6Men Scramble (Japan) (2M)",
@@ -1348,6 +1350,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-12",
    "aether_compat": 1,
    "source": {
     "release": "Guardian Heroes (USA)",
@@ -1495,6 +1498,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-14",
    "aether_compat": 1,
    "source": {
     "release": "Keriotosse! (Japan)",
@@ -1902,6 +1906,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-12",
    "aether_compat": 1,
    "source": {
     "release": "Fighters Megamix (USA) (RE)",
@@ -2432,6 +2437,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-14",
    "aether_compat": 1,
    "source": {
     "release": "Radiant Silvergun (Japan)",
@@ -2831,6 +2837,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-12",
    "aether_compat": 1,
    "source": {
     "release": "Duke Nukem 3D (USA) (Death Tank Zwei)",
@@ -3600,6 +3607,7 @@
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
+   "played": "2026-12-12",
    "aether_compat": 1,
    "source": {
     "release": "Winter Heat (USA)",

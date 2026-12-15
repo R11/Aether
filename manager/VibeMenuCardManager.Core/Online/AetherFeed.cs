@@ -17,7 +17,7 @@ public sealed record AetherFeedTrack(int Track, string Md5, long Size);
 public sealed record AetherFeedGame(string Disc, string Title, uint MatchId, int Seats, int MinPlayers, int PerSaturn, string Release,
                                     IReadOnlyList<AetherFeedTrack> Tracks, string TargetMd5, string Bps, string BpsSha256,
                                     string Hardware, string? Notes, string? Product = null, string? Region = null,
-                                    string Version = "", string Changes = "", string? DisplayName = null, bool? Lite = null);   /* lite: the disc plays from any drive (Aether Online Lite); null when the feed does not say */     /* version and changes: mandatory */   /* display_name: "<plain retail title> (Aether)" (switchboard main 7a0fee9) */   /* source.product/region: the retail IP.BIN's */
+                                    string Version = "", string Changes = "", string? DisplayName = null, bool? Lite = null, string? Played = null);   /* played: the date of a clean game on real Saturns (YYYY-MM-DD), else null */   /* lite: the disc plays from any drive (Aether Online Lite); null when the feed does not say */     /* version and changes: mandatory */   /* display_name: "<plain retail title> (Aether)" (switchboard main 7a0fee9) */   /* source.product/region: the retail IP.BIN's */
 
 public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes);
 
@@ -33,6 +33,7 @@ public static partial class AetherFeed
     [GeneratedRegex("^[0-9A-F]{8}$")] private static partial Regex IdRe();
     [GeneratedRegex("^[0-9a-f]{32}$")] private static partial Regex Md5Re();
     [GeneratedRegex("^[0-9a-f]{64}$")] private static partial Regex ShaRe();
+    [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")] private static partial Regex DateRe();
 
     /// <summary>The feed's offered games and the notes on the rest; null when it is not format 1 or does not read.</summary>
     public static AetherFeedList? Parse(string json)
@@ -165,7 +166,7 @@ public static partial class AetherFeed
             var patch = new OnlinePatch(channel.FeedBase + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
-                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite));
+                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played));
         }
         return new OnlineGames { Games = games, Origin = origin, Notes = notes };
     }
@@ -196,6 +197,7 @@ public static partial class AetherFeed
         return new AetherFeedGame(disc, title, uint.Parse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture), seats, min, per, release,
                                   tracks, md5, bps, sha, hw, Str(e, "notes"), Str(src, "product") is { Length: > 0 } pr ? pr : null, Str(src, "region"),
                                   Str(e, "version")!, Str(e, "changes")!, Str(e, "display_name") is { Length: > 0 } dn ? dn : null,
-                                  e.TryGetProperty("lite", out var lite) && lite.ValueKind is JsonValueKind.True or JsonValueKind.False ? (bool?)lite.GetBoolean() : null);
+                                  e.TryGetProperty("lite", out var lite) && lite.ValueKind is JsonValueKind.True or JsonValueKind.False ? (bool?)lite.GetBoolean() : null,
+                                  Str(e, "played") is string pd && DateRe().IsMatch(pd) ? pd : null);
     }
 }

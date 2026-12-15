@@ -4,7 +4,7 @@
     python3 mkaether.py make DISC RETAIL.cue BUILT.cue --hardware proven|untested [--not-ready] [--notes TEXT]
                              [--version vN.N --changes TEXT]   (needed when the disc changed; asked on a terminal)
     python3 mkaether.py source DISC RETAIL.cue    the entry's source.product and source.region from the retail IP.BIN
-    python3 mkaether.py ready                     every entry's aether_ready and lite from AETHER_READY / AETHER_LITE
+    python3 mkaether.py ready                     every entry's aether_ready, lite and played from AETHER_READY / AETHER_LITE / PLAYED
     python3 mkaether.py names                     every entry's display_name from DISPLAY_NAMES (metadata only: no version bump)
     python3 mkaether.py check                     every entry against its patch, games.json and sbhelper (also a test)
 
@@ -13,7 +13,7 @@ after Track 01 must be the retail one byte for byte (the Card Manager copies the
 none of Sega's library data the retail disc lacks (mkdisc.py --zero-unread zeroed it). Track 01's BPS against the
 Redump Track 01 goes to aether/patches/<DISC>.bps, applied back and compared before it is kept, and the entry to
 aether/games.json (replaced if there): disc, title, display_name (DISPLAY_NAMES: "<plain retail title> (Aether)", no player-count tag), match_id, seats, min_players, players_per_saturn (games.json's),
-aether_ready (AETHER_READY), lite (AETHER_LITE), aether_compat (helper/sbhelper.py AETHER_COMPAT), source {release (games.json's source
+aether_ready (AETHER_READY), lite (AETHER_LITE), played (PLAYED: its date, only for a game played on real Saturns), aether_compat (helper/sbhelper.py AETHER_COMPAT), source {release (games.json's source
 image), product and region (the retail IP.BIN's product number and area codes), tracks: [{track, md5, size}]}, target {track01_md5 (the built disc's), bps, bps_sha256}, hardware (proven | untested), notes, version and changes (mandatory: a new entry is v0.1,
 "Initial Release"; a changed disc needs a higher version and what changed).
 Deterministic: the same discs make the same files.
@@ -21,7 +21,7 @@ Deterministic: the same discs make the same files.
 check: for each entry, the patch is there with its sha256 and its BPS header says the listed source Track 01 size;
 the source Track 01 md5 is games.json's for that disc; the target Track 01 md5 is one games.json lists for it
 (track01_md5 or track01_md5_probe); aether_compat is sbhelper's; the match id and seats are
-games.json's; aether_ready is true exactly for AETHER_READY and lite for AETHER_LITE; source.product and source.region are there; version and changes are there,
+games.json's; aether_ready is true exactly for AETHER_READY, lite for AETHER_LITE and played is PLAYED's date; source.product and source.region are there; version and changes are there,
 and an entry whose target md5 differs from the committed feed's (git HEAD) has a higher version. So a disc rebuilt without its patch, or a patch for a disc that is no longer published, fails.
 
 The BPS reader is the Aether Card Manager's (Bps.cs); the writer is its tools/omsat/mkpatches.py plus a match of moved
@@ -54,6 +54,10 @@ AREAS = "JTUBKAEL"
 AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
 AETHER_LITE = frozenset({"SBBOMB"})
+# Played on real Saturns: the date of a clean two-Saturn game; a game-level fact kept across rebuilds (the user, 2026-12-15)
+PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
+          "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # What a person sees: the plain retail title plus " (Aether)", never a player count or tag. Reviewed by the user.
 DISPLAY_NAMES = {
     "SBBOMB": "Saturn Bomberman (Aether)",
@@ -498,7 +502,7 @@ def name_problem(name):
 
 
 def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=None, patches=None, compat=None,
-         ready_set=AETHER_READY, version=None, changes=None, ask=_tty_ask, display_name=None, lite_set=AETHER_LITE):
+         ready_set=AETHER_READY, version=None, changes=None, ask=_tty_ask, display_name=None, lite_set=AETHER_LITE, played=None):
     """The entry and patch for one disc; returns the entry. ready None: in ready_set. A new entry is FIRST_VERSION /
     FIRST_CHANGES (unless given); an entry whose target md5 changes needs a higher version and its changes: given, or
     asked (ask(prompt), on a terminal), else PatchError; an unchanged one keeps its own."""
@@ -541,6 +545,7 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
              "source": {"release": release(pub), "product": product, "region": region, "tracks": tracks},
              "target": {"track01_md5": md5(target), "bps": "patches/%s.bps" % disc, "bps_sha256": sha256(patch)},
              "hardware": hardware}
+    entry = _with_played(entry, (PLAYED if played is None else played).get(disc))
     doc = load_feed(feed)
     old = next((e for e in doc["games"] if e["disc"] == disc), None)
     if old is None:
@@ -605,11 +610,23 @@ def set_names(feed=None, names=None):
     return out
 
 
-def set_ready(feed=None, ready_set=AETHER_READY, lite_set=AETHER_LITE):
+def _with_played(e, date):
+    """e with "played" right after "lite" when date, without it otherwise."""
+    out = {k: v for k, v in e.items() if k != "played"}
+    if not date:
+        return out
+    keys = list(out)
+    at = keys.index("lite") + 1 if "lite" in keys else len(keys)
+    return dict(list(out.items())[:at] + [("played", date)] + list(out.items())[at:])
+
+
+def set_ready(feed=None, ready_set=AETHER_READY, lite_set=AETHER_LITE, played=None):
+    played = PLAYED if played is None else played
     doc = load_feed(feed)
-    for e in doc["games"]:
+    for i, e in enumerate(doc["games"]):
         e["aether_ready"] = e["disc"] in ready_set
         e["lite"] = e["disc"] in lite_set
+        doc["games"][i] = _with_played(e, played.get(e["disc"]))
     save_feed(doc, feed)
     return sorted(e["disc"] for e in doc["games"] if e["aether_ready"])
 
@@ -626,7 +643,7 @@ def _committed(feed=None):
         return None
 
 
-def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_READY, before="git", lite_set=AETHER_LITE):
+def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_READY, before="git", lite_set=AETHER_LITE, played=None):
     """[problems]; empty when the feed agrees with its patches, games.json, sbhelper and AETHER_READY, every entry has a
     version (vN[.N[.N]]) and its changes, and an entry whose target md5 differs from `before` (default: the feed as
     committed) has a higher version."""
@@ -637,6 +654,7 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
     games = games if games is not None else sb_games()
     compat = compat if compat is not None else aether_compat()
     pdir = patches or PATCHES
+    played = PLAYED if played is None else played
     out = []
     if doc.get("format") != FORMAT:
         out.append("format is not %d" % FORMAT)
@@ -671,6 +689,10 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
                                                                         "" if d in ready_set else "not "))
         if e.get("lite") is not (d in lite_set):
             out.append("%s: lite %r, but it is %sin AETHER_LITE" % (d, e.get("lite"), "" if d in lite_set else "not "))
+        if e.get("played") != played.get(d):
+            out.append("%s: played %r, but PLAYED says %r" % (d, e.get("played"), played.get(d)))
+        if played.get(d) is not None and not DATE_RE.match(played[d]):
+            out.append("%s: played date %r (YYYY-MM-DD)" % (d, played[d]))
         r = e["source"].get("region")
         if not e["source"].get("product") or not r or set(r) - set(AREAS):
             out.append("%s: source product %r, region %r" % (d, e["source"].get("product"), r))

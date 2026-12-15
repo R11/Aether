@@ -1,8 +1,8 @@
 """The game feed: online/aether/games.json (made by online/tools/mkaether.py), the one games list Aether's tools read.
 
 The Card Manager reads the same feed (manager/.../Online/AetherFeed.cs). Format 1:
-    {"format": 1, "games": [{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
-     source {release, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware, notes?}]}
+    {"format": 1, "games": [{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, lite, played?,
+     aether_compat, source {release, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware, notes?}]}
 A game is offered when aether_ready is true, aether_compat is AETHER_COMPAT, and the switchboard's games.json (online/games.json)
 does not call its disc a relay disc (Aether's rooms play lockstep; the switchboard's flag decides the rest).
 
