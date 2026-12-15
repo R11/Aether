@@ -126,6 +126,7 @@ int om_pd_slots(int about, om_pd_slotfn a, void *x)
         int h = om_uf_height(&om_face_label) > hs ? om_uf_height(&om_face_label) : hs;
         e |= a(x, PS_LABEL, 0, 88, h);
         e |= a(x, PS_TITLE, 0, 128, ht);
+        e |= a(x, PS_AVER, 0, 72, h);                               /* "0.3 BETA 99" (test_pabout.c) */
         e |= a(x, PS_ABY, 0, 192, h);
         e |= a(x, PS_ALINK, 0, 192, h);
         e |= a(x, PS_AHEAD, 0, 288, h);

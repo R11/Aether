@@ -92,12 +92,13 @@ static void layout(void)
     CHECK(OM_PA_LOGO_Y + OM_PA_LOGO_H - 1 < OM_PA_HDR_Y1);
     CHECK(OM_PA_LOGO_X + OM_PA_LOGO_W + 4 <= OM_PA_TEXT_X);
     CHECK(OM_PA_TEXT_X1 < h->x1);
-    /* the four lines one under another, inside the band */
+    /* the five lines one under another, inside the band */
     CHECK(OM_PA_BASE_LABEL - ss >= h->y0 + 1);
     CHECK(OM_PA_BASE_LABEL + sd < OM_PA_BASE_BY - ls);
     CHECK(OM_PA_BASE_BY + ld < OM_PA_BASE_LINK - ss);
     CHECK(OM_PA_BASE_LINK + 2 < OM_PA_BASE_VER - om_face_title.asc);   /* the link's underline */
-    CHECK(OM_PA_BASE_VER + om_face_title.desc <= OM_PA_HDR_Y1);
+    CHECK(OM_PA_BASE_VER + om_face_title.desc < OM_PA_BASE_VER2 - ss);  /* the version line under the tag */
+    CHECK(OM_PA_BASE_VER2 + sd <= OM_PA_HDR_Y1);
     /* each fits its box */
     CHECK(om_uf_width_tracked(&om_face_small, "ABOUT", OM_PD_TRACK8) <= tw);
     CHECK(om_uf_width(&om_face_label, OM_PA_BY) <= tw);
@@ -105,6 +106,10 @@ static void layout(void)
     CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG) <= tw);
     CHECK(om_uf_width(&om_face_title, OM_VERSION_TAG) <= 128);          /* its slot (pdraw.c about_open) */
     CHECK_STR(OM_VERSION_TAG, "FARKUS & RUDGER");                       /* the same on every build: no widest */
+    CHECK(om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST) <= tw);
+    CHECK(om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST) <= 72);  /* its slot (pgeom.c PS_AVER) */
+    printf("about: version \"%s\" %d of 72 px\n", OM_VERSION_LINE2_WIDEST,
+           om_uf_width(&om_face_small, OM_VERSION_LINE2_WIDEST));
     printf("about: tag \"%s\" %d of 128 px\n", OM_VERSION_TAG, om_uf_width(&om_face_title, OM_VERSION_TAG));
     CHECK(om_uf_width(&om_face_label, OM_PA_BY) <= 192 && om_uf_width(&om_face_small, OM_PA_LINK) <= 192);
     CHECK(om_uf_width_tracked(&om_face_small, OM_PA_HEADING, OM_PD_TRACK8) <= lw);

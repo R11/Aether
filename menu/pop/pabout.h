@@ -8,22 +8,23 @@
 #include <stdint.h>
 
 /* the header: the navy tile with the lockup (plogo.c, gen_aboutlogo.py), and the lines beside it */
-#define OM_PA_HDR_Y1    86                  /* the header band: om_pd_box[PB_HDR]'s top and sides, down to here */
+#define OM_PA_HDR_Y1    91                  /* the header band: om_pd_box[PB_HDR]'s top and sides, down to here */
 #define OM_PA_LOGO_W    88
 #define OM_PA_LOGO_H    68
 #define OM_PA_LOGO_X    16
 #define OM_PA_LOGO_Y    16
 #define OM_PA_TEXT_X    112                 /* the lines beside the tile, up to OM_PA_TEXT_X1 */
 #define OM_PA_TEXT_X1   300
-#define OM_PA_BASE_LABEL   29               /* baselines: "ABOUT", the creators, the link, the version */
-#define OM_PA_BASE_BY      45
-#define OM_PA_BASE_LINK    60
-#define OM_PA_BASE_VER     79
+#define OM_PA_BASE_LABEL   25               /* baselines: "ABOUT", the creators, the link, the tag, the version */
+#define OM_PA_BASE_BY      40
+#define OM_PA_BASE_LINK    55
+#define OM_PA_BASE_VER     72
+#define OM_PA_BASE_VER2    88
 /* the credits: a spaced heading, then the list */
-#define OM_PA_HEAD_Y    90
+#define OM_PA_HEAD_Y    93
 #define OM_PA_LIST_X0   18
 #define OM_PA_LIST_X1   299                 /* text right edge; the scroll thumb is right of it */
-#define OM_PA_LIST_Y0   106
+#define OM_PA_LIST_Y0   108
 #define OM_PA_ROW_H     14                  /* the small face's full height (pgeom.h OM_PD_ROW_H) */
 #define OM_PA_ROWS      6u
 #define OM_PA_THUMB_X   303

@@ -33,7 +33,9 @@ const om_pa_credit om_pa_credits[] = {
     C("Rudger", "Aether Online's switchboard, helper and game hooks (online/), and saturn-libs (NetLink I/O)",
       "saturn-libs: MIT; switchboard: BSD-3-Clause"),
     C("eaudunord", "XBAND patches of Winter Heat (W17) and Die Hard Arcade (H8); the NetLink tunnel "
-      "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server service", "none stated"),
+      "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server", "none stated"),
+    C("LikeAGFeld", "XBAND ports of Three Dirty Dwarves, WarCraft II and Keriotosse, the base of their Aether "
+      "Online discs", "BSD-3-Clause"),
     C("Catapult Entertainment", "XBAND logo, from Sega's NetLink H2H library (1996), in the XBAND & NetLink folder art",
       "none stated"),
     C("Felinni Marinas", "Saturn Rings cover project: cover art and title data", "none stated"),
