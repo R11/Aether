@@ -1,0 +1,130 @@
+/* menu/app/onglue.h -- Aether Online's link. BSD-3-Clause. */
+#ifndef OM_ONGLUE_H
+#define OM_ONGLUE_H
+#include <stdint.h>
+#include "sbc.h"
+#include "onui.h"
+
+#define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
+#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS)   /* 0x8435F: a menu client that
+                                             * shows rooms, ROOM with pings, Ready and the start's ms, and is sent
+                                             * the lobby's rows only when they change */
+#define OM_GLUE_TITLE  "AETHER"
+#define OM_GLUE_DIAL_S 30u                  /* the call's time limit, s */
+#define OM_GLUE_POLL   90u                  /* frames between POLLs: under 2 s at 50 and 60 Hz */
+#define OM_GLUE_MISSES 3u                   /* unanswered POLLs in a row: the link is lost */
+#define OM_GLUE_COUNT_S 5u
+#define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
+#define OM_GLUE_BACK_HOLD_S 0u              /* back from a room's game: no hold before the modem (was 3 s of "B Stay
+                                             * offline"; the user, 2026-12-10: the return is too slow), s */
+#define OM_GLUE_REATTACH_QUIET_MS 1200u     /* a kept call's re-attach: silence before the marker and HELLO, at least the
+                                             * helper's REATTACH_QUIET_S 1.0 (a relay call forwards a HELLO after less to
+                                             * the peer as game data; R11 #20 2026-12-11), as before 4b4b2e65 */
+#define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
+#define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
+
+int om_nh_modem(void);
+int om_nh_dial_begin(void);
+int om_nh_dial_step(void);
+void om_nh_hangup(void);
+int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
+
+/* A line is a disc when its id and seats are not 0 and it has the tab */
+#define OM_IDX_LINE  384u
+#define OM_IDX_TITLE 33u                    /* a title kept (the payload's 32 and its end) */
+#define OM_GLUE_GAMES SB_MAX_GAMES          /* Change game's list: the most one GAMES read gives */
+#define OM_GLUE_PICK  48u                   /* its rows when made from the card alone (onnet.c) */
+typedef int (*om_idx_read_fn)(uint32_t off, void *dst, uint32_t len);
+typedef struct {
+    uint32_t id;
+    om_game_rules g;
+    const char *dir, *title, *display;      /* in the scan's buffer: until each() returns */
+    uint32_t next;                          /* the next line's offset (a scan from there goes on) */
+    uint16_t k;                             /* the disc's number (0 first, the lines that are no disc not counted) */
+    uint8_t cwx;                            /* a fourth column "CWX": a room launch boots it with CWX, else JHL */
+} om_idx_line;
+/* each disc from offset off (number k there) to the end, or until each() returns non-zero: 0, < 0 a read failed */
+int om_idx_scan(om_idx_read_fn rd, uint32_t size, uint32_t off, uint16_t k,
+                int (*each)(const om_idx_line *l, void *ctx), void *ctx);
+/* The discs by number, as sbc_my_games asks for them (in order, the same one again after a full body):
+ * from where the last one ended, so once through the file; an earlier number reads from the start. */
+typedef struct {
+    om_idx_read_fn rd;
+    uint32_t size, next, id;
+    uint16_t k;                             /* the number at next */
+    int16_t at;                             /* the number kept (-1: none) */
+    char title[OM_IDX_TITLE];
+} om_idx_cur;
+void om_idx_cur_init(om_idx_cur *c, om_idx_read_fn rd, uint32_t size);
+const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id);   /* "" and id 0 past the last, or on a read error */
+
+enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
+typedef struct {
+    uint8_t st, again, tries, misses;       /* again: reconnecting (RECONNECTED, not the checklist) */
+    uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
+    uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
+    uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
+    uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
+    char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
+    uint8_t nseq;                           /* and its number (sb_room_t news_seq: a new one is shown) */
+    uint32_t hold;
+    uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
+    uint8_t cd;                             /* a start counted (until the room's start is over) */
+    uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
+    uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
+    uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
+    uint8_t ngames;
+    uint8_t games_gen;
+    uint32_t gid[OM_GLUE_PICK];
+    uint8_t nnot;                           /* and the room's games we have but not everyone does: their ids, and in */
+    uint32_t nid[OM_GLUE_GAMES], nthr;      /* nthr bit k the helper's THEIRS (another member has nid[k]) */
+    uint8_t touched;
+    uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
+    uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */
+    uint32_t next_poll;
+    const uint32_t *ids;                    /* New room's game rows' ids (om_glue_set_games); NULL: the row */
+    uint8_t n_ids;
+    uint8_t my_n;                           /* MY_GAMES after HELLO: the card's online games, by number */
+    const char *(*my_at)(int i, uint32_t *id);
+    sb_state_t state;
+    sb_rooms_t rooms;
+    uint8_t rhandle;                        /* our room as the last ROOM had it: its handle (0: none), its game, */
+    uint32_t rgame;                         /* and each om_room member's peer idx (0 us, FF unknown) */
+    uint8_t ridx[OM_ROOM_SLOTS];
+    sb_load_t load;                         /* the last LOAD (the game to mount) */
+    uint8_t load_out;                       /* it came outside a room (why 1): launched with no room */
+    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at */
+    uint32_t left_at;
+    uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
+                                             * again; set after om_glue_init */
+} om_glue;
+
+void om_glue_init(om_glue *g);
+void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n);
+void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id));
+/* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card (a byte arriving while it
+ * does would be lost: the UART is polled, its FIFO 16 bytes) */
+int om_glue_quiet(const om_glue *g);
+/* no SD command now (the music's refill included): a helper reply is due (a request went unanswered and stands) */
+int om_glue_sd_hold(const om_glue *g);
+/* the boot after a room's game (OM_ON_KEY_BACK): Online opens on our room, the modem at once (OM_GLUE_BACK_HOLD_S 0;
+ * u->ret, "B Stay offline", lasts until the modem step) */
+void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
+/* once a frame: the press's request (u->act, then cleared), then the link's next step */
+void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
+uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
+typedef struct { const char *name; uint8_t where, idx; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's */
+int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r);
+int om_glue_prelaunch(om_glue *g, uint32_t *game);
+uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);
+/* the menu's way out while online: a helper with SB_CAP_KEEP_LINE gets BYE 2 and the call is left up (no ATH0) for the
+ * next boot's re-attach; 1 = left up. 0: nothing done */
+int om_glue_exit(om_glue *g);
+/* the helper's remote pad (PAD, debug) at frame in SGL's PER_DGT_* bits, 0: none */
+uint16_t om_glue_pad(uint32_t frame);
+/* Change game's A on a game not everyone has. */
+const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
+/* sbc's ROOM as onui's room: names, seats (0-based there, 1-based here), watchers and their place in the wait line,
+ * the invited, the host; the game's min players / per-Saturn kept from r */
+void om_glue_room_of(const sb_room_t *s, om_room *r);
+#endif

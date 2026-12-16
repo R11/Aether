@@ -1,0 +1,1455 @@
+{
+  "counts": {
+    "exact": 2,
+    "fuzzy": 1,
+    "unmatched": 119,
+    "products": 3,
+    "jhl_only": 1,
+    "igr_conflict": 92,
+    "crc": 0,
+    "crc_verified": 2,
+    "dropped_title_keys": 109,
+    "collisions": 0,
+    "collisions_unresolved": 0
+  },
+  "games": [
+    {
+      "kai_name": "ASTAL - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "GS-9019"
+      ]
+    },
+    {
+      "kai_name": "BATTLE ARENA TOSHINDEN REMIX -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "MK81029-50"
+      ]
+    },
+    {
+      "kai_name": "BATTLE ARENA TOSHINDEN REMIX - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "81029"
+      ]
+    },
+    {
+      "kai_name": "BATTLE MONSTERS - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-18701G"
+      ]
+    },
+    {
+      "kai_name": "BIG HURT BASEBALL - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-8138H"
+      ]
+    },
+    {
+      "kai_name": "BLUE SEED - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 13,
+      "dropped_title_keys": [
+        "GS-9014"
+      ]
+    },
+    {
+      "kai_name": "BUG! - USA",
+      "products": [
+        "81004"
+      ],
+      "how": "exact",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 3
+    },
+    {
+      "kai_name": "CLASSMATE IF - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "CLOCKWORK KNIGHT -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "MK81007-50"
+      ]
+    },
+    {
+      "kai_name": "CLOCKWORK KNIGHT 2 - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "GS-9029"
+      ]
+    },
+    {
+      "kai_name": "CYBER SPEEDWAY - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "81205"
+      ]
+    },
+    {
+      "kai_name": "CYBERSLED - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "DAYTONA USA -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 8,
+      "dropped_title_keys": [
+        "MK81200-50"
+      ]
+    },
+    {
+      "kai_name": "DAYTONA USA - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 8,
+      "dropped_title_keys": [
+        "GS-9013"
+      ]
+    },
+    {
+      "kai_name": "DEADALUS - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "GS-9008"
+      ]
+    },
+    {
+      "kai_name": "F1 CHALLENGE -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "GALACTIC ATTACK - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-8116H"
+      ]
+    },
+    {
+      "kai_name": "GALAXY FIGHT - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-1504H"
+      ]
+    },
+    {
+      "kai_name": "GEX - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-15904H"
+      ]
+    },
+    {
+      "kai_name": "GREATEST NINE - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3
+    },
+    {
+      "kai_name": "IDOL JANSI SUCHIE (PS) - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2
+    },
+    {
+      "kai_name": "IN THE HUNT - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-10001H"
+      ]
+    },
+    {
+      "kai_name": "IRON STORM - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-12701H"
+      ]
+    },
+    {
+      "kai_name": "JOHNNY BAZOOKATONE - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-7909H"
+      ]
+    },
+    {
+      "kai_name": "LAST GLADIATORS - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-18901G"
+      ]
+    },
+    {
+      "kai_name": "LAYER SECTION - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "T-1101G"
+      ]
+    },
+    {
+      "kai_name": "MAGIC CARPET -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-5006H-50"
+      ]
+    },
+    {
+      "kai_name": "NIGHT WARRIORS - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-1208H"
+      ]
+    },
+    {
+      "kai_name": "OUTLAWS OF THE LOST DYNASTY - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "PANZER DRAGOON - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "GS-9015"
+      ]
+    },
+    {
+      "kai_name": "PANZER DRAGOON -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "MK81009-50"
+      ]
+    },
+    {
+      "kai_name": "PANZER DRAGOON - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "81009"
+      ]
+    },
+    {
+      "kai_name": "PANZER DRAGOON 2 - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "81022"
+      ]
+    },
+    {
+      "kai_name": "PRETTY FIGHTER X - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "T-15001G"
+      ]
+    },
+    {
+      "kai_name": "RACE DRIVIN - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-4802G"
+      ]
+    },
+    {
+      "kai_name": "RAYMAN -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-17701H-50"
+      ]
+    },
+    {
+      "kai_name": "ROBOTICA - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-8104H"
+      ]
+    },
+    {
+      "kai_name": "SIM CITY 2000 -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "MK81580-50"
+      ]
+    },
+    {
+      "kai_name": "SKELETON WARRIORS - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-13204H"
+      ]
+    },
+    {
+      "kai_name": "SLAM-N-JAM - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-15902H"
+      ]
+    },
+    {
+      "kai_name": "SOLAR ECLIPSE - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-15911H"
+      ]
+    },
+    {
+      "kai_name": "SWORD & SORCERY - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "T-5202G"
+      ]
+    },
+    {
+      "kai_name": "VAMPIRE HUNTER - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-1202G"
+      ]
+    },
+    {
+      "kai_name": "SHINOBI - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "GS-9010"
+      ]
+    },
+    {
+      "kai_name": "STREET FIGHTER MOVIE - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-1201G"
+      ]
+    },
+    {
+      "kai_name": "SHINING WISDOM - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 41,
+      "dropped_title_keys": [
+        "GS-9057"
+      ]
+    },
+    {
+      "kai_name": "SLAMDUNK - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "T-13301G"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "MK81005-50"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "GS-9001"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "81005"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER REMIX - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "GS-9039"
+      ]
+    },
+    {
+      "kai_name": "GRAN CHASER - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "GS-9022"
+      ]
+    },
+    {
+      "kai_name": "MINISOTA FATS POOL LEGEND - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-1302H"
+      ]
+    },
+    {
+      "kai_name": "NFL QUARTERBACK CLUB - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "NHL ALL-STAR HOCKEY - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "81102"
+      ]
+    },
+    {
+      "kai_name": "OFF WORLD INTERCEPTOR EXT - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "T-15908H"
+      ]
+    },
+    {
+      "kai_name": "PARODIUS - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4
+    },
+    {
+      "kai_name": "RAYMAN - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-17701H"
+      ]
+    },
+    {
+      "kai_name": "SIM CITY 2000 - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-12601H"
+      ]
+    },
+    {
+      "kai_name": "STREET FIGHTER MOVIE - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "T-8105H"
+      ]
+    },
+    {
+      "kai_name": "THEME PARK - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-5001H"
+      ]
+    },
+    {
+      "kai_name": "VICTORY GOAL - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "GS-9002"
+      ]
+    },
+    {
+      "kai_name": "VIRTUAL HYDLIDE - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "0602B308",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "GS-9012"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA RACING - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-4801H"
+      ]
+    },
+    {
+      "kai_name": "SHINOBI - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "T-2301H"
+      ]
+    },
+    {
+      "kai_name": "ROMANCE OF THE 3 KINGDOMS IV - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-7601H"
+      ]
+    },
+    {
+      "kai_name": "CORPSE KILLER - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-16201H"
+      ]
+    },
+    {
+      "kai_name": "DAYTONA USA - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 7,
+      "dropped_title_keys": [
+        "81200"
+      ]
+    },
+    {
+      "kai_name": "ASTAL - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "81019"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA COP - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "81015"
+      ]
+    },
+    {
+      "kai_name": "SEGA RALLY - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "81207"
+      ]
+    },
+    {
+      "kai_name": "NBA JAM TE - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-8102H"
+      ]
+    },
+    {
+      "kai_name": "DARK LEGEND - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-1305H"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER 2 - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "GS-9079"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA COP - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "GS-9060"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER 2 - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 7,
+      "dropped_title_keys": [
+        "81014"
+      ]
+    },
+    {
+      "kai_name": "SHINOBI X -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "MK81082-50"
+      ]
+    },
+    {
+      "kai_name": "VICTORY BOXING -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-6005H-50"
+      ]
+    },
+    {
+      "kai_name": "SEGA RALLY -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "MK81207-50"
+      ]
+    },
+    {
+      "kai_name": "DIGITAL PINBALL -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "MK81680-50"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA RACING -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-4801H-50"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA COP -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "MK81015-50"
+      ]
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER 2 -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 7,
+      "dropped_title_keys": [
+        "MK81014-50"
+      ]
+    },
+    {
+      "kai_name": "NHL QUARTERBACK CLUB - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "VIRTUA FIGHTER REMIX - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2
+    },
+    {
+      "kai_name": "MORTAL KOMBAT 2 - USA",
+      "products": [
+        "T-8103H"
+      ],
+      "how": "fuzzy:0.90",
+      "location": "06002800",
+      "jhl_only": true,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-8103H"
+      ]
+    },
+    {
+      "kai_name": "HANG ON - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "81202"
+      ]
+    },
+    {
+      "kai_name": "LAST GLADIATORS - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-4804H"
+      ]
+    },
+    {
+      "kai_name": "THE HORDE - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-15909H"
+      ]
+    },
+    {
+      "kai_name": "CLOCKWORK KNIGHT 2 -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "MK81021-50"
+      ]
+    },
+    {
+      "kai_name": "HI-OCTANE - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "T-5002H"
+      ]
+    },
+    {
+      "kai_name": "CYBERIA - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-12508H"
+      ]
+    },
+    {
+      "kai_name": "WINGARMS - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "GS-9038"
+      ]
+    },
+    {
+      "kai_name": "WINGARMS -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "MK81024-50"
+      ]
+    },
+    {
+      "kai_name": "CLOCKWORK KNIGHT -  JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "GS-9004"
+      ]
+    },
+    {
+      "kai_name": "CLOCKWORK KNIGHT -  USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "81007"
+      ]
+    },
+    {
+      "kai_name": "KAITEI DAISENSOU - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 13,
+      "dropped_title_keys": [
+        "T-15006G"
+      ]
+    },
+    {
+      "kai_name": "D - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-8106H"
+      ]
+    },
+    {
+      "kai_name": "THEME PARK -  UK",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "dropped_title_keys": [
+        "T-5001H-50"
+      ]
+    },
+    {
+      "kai_name": "DARIUS GAIDEN - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "060FF000",
+      "jhl_only": false,
+      "igr_conflict": false,
+      "num_cheats": 10,
+      "dropped_title_keys": [
+        "T-8123H"
+      ]
+    },
+    {
+      "kai_name": "BASES LOADED 96 - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-5703H"
+      ]
+    },
+    {
+      "kai_name": "GHEN WAR - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 6,
+      "dropped_title_keys": [
+        "81001"
+      ]
+    },
+    {
+      "kai_name": "REVOLUTION X - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-8107H"
+      ]
+    },
+    {
+      "kai_name": "COLLEGE SLAM - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-8111H"
+      ]
+    },
+    {
+      "kai_name": "GUARDIAN HEROES -  UK",
+      "products": [
+        "81035"
+      ],
+      "how": "exact",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 8,
+      "crc_keys": [
+        "81035"
+      ],
+      "dropped_title_keys": [
+        "MK81035-50"
+      ]
+    },
+    {
+      "kai_name": "2D0 ARUKOTOWA SANDOAHRU - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-6802G"
+      ]
+    },
+    {
+      "kai_name": "ALONE IN THE DARK 2 - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-10602G"
+      ]
+    },
+    {
+      "kai_name": "HANG ON GP '95 - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "GS-9032"
+      ]
+    },
+    {
+      "kai_name": "THE KING OF BOXING - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-6001G"
+      ]
+    },
+    {
+      "kai_name": "MEGAMAN X3 - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 9,
+      "dropped_title_keys": [
+        "T-1210G"
+      ]
+    },
+    {
+      "kai_name": "RED HEAT - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1
+    },
+    {
+      "kai_name": "ROAD RASH - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-5008H"
+      ]
+    },
+    {
+      "kai_name": "ROBO PIT - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-16603G"
+      ]
+    },
+    {
+      "kai_name": "SHELLSHOCK - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "T-7901H"
+      ]
+    },
+    {
+      "kai_name": "SIM CITY 2000 - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "GS-9027"
+      ]
+    },
+    {
+      "kai_name": "STEAMGEAR MASH - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-10301G"
+      ]
+    },
+    {
+      "kai_name": "SHINING WISDOM - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-12702H"
+      ]
+    },
+    {
+      "kai_name": "THEME PARK - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "T-10605G"
+      ]
+    },
+    {
+      "kai_name": "TOHSHINDEN S - JAP",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "GS-9078"
+      ]
+    },
+    {
+      "kai_name": "WINGARMS - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "81024"
+      ]
+    },
+    {
+      "kai_name": "WIPEOUT -  USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "81211"
+      ]
+    },
+    {
+      "kai_name": "WORLD SERIES BASEBALL - USA",
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "81109"
+      ]
+    }
+  ],
+  "collisions": {}
+}

@@ -1,0 +1,91 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// The switchboard's games manifest (online/games.json; Rudger's switchboard, BSD-3-Clause, imported into Aether):
+// the online discs the switchboard makes, each by match id with its name, method (lockstep or relay; "none" for
+// SBLOBBY and SBLINK), seats, min players and players per Saturn. It is bundled from the build's own tree (no pin): a
+// disc's match id moves when its hook changes, and the games.json and the Aether patch built for it move together
+// in the same commit. BuiltFrom is the switchboard commit its discs were built from.
+//
+// Join (OnlineGames.WithSwitchboard): our games list stays the source of our patches; an entry whose match id the
+// manifest has takes the manifest's seats, min players and players per Saturn (except a field the entry lists in its
+// "keep", e.g. Saturn Bomberman's two pads a console, which the manifest gives as one); a manifest disc with no Aether
+// entry is added as coming soon (no patch, so never offered for making, and never naming a line of ONLINE.IDX).
+using System.Reflection;
+using System.Text.Json;
+
+namespace VibeMenuCardManager.Core.Online;
+
+// Track01Md5: the made disc's Track 01 md5 (one build of every disc); null when the manifest gives none.
+public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, string DiscTitle, string Method, int Seats, int MinPlayers, int PerSaturn,
+                                     string? Track01Md5 = null)
+{
+    /// <summary>A made disc with this Track 01 md5 is the one the manifest lists (tools/omsat/sbmanifest.py at_pin).</summary>
+    public bool AtPin(string md5) => Track01Md5 != null && string.Equals(md5, Track01Md5, StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed record SwitchboardManifest
+{
+    public const string ResourceName = "switchboard_games.json";
+
+    public required IReadOnlyList<SwitchboardDisc> Discs { get; init; }
+    /// <summary>The games.json schema it was read as (1 or 2): ONLINE.MAN's games_json_schema.</summary>
+    public int Schema { get; init; } = 1;
+    /// <summary>The commit its discs were built from (games.json's "switchboard" "commit", 7 to 40 hex digits; null: none):
+    /// ONLINE.MAN's switchboard_commit, which lab mode's gate compares with it. The file cannot name its own commit.</summary>
+    public string? BuiltFrom { get; init; }
+
+    static readonly Lazy<SwitchboardManifest> EmbeddedOnce = new(() =>
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)
+                      ?? throw new InvalidOperationException($"{ResourceName} is not embedded");
+        using var r = new StreamReader(s);
+        return Parse(r.ReadToEnd()) ?? throw new InvalidOperationException($"the bundled {ResourceName} does not read");
+    });
+
+    /// <summary>The bundled manifest (online/games.json of this build).</summary>
+    public static SwitchboardManifest Embedded => EmbeddedOnce.Value;
+
+    static string? Str(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    static string? Md5(JsonElement e, string n) => Str(e, n) is { Length: 32 } m && m.All(Uri.IsHexDigit) ? m.ToLowerInvariant() : null;
+    static int? Int(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : null;
+
+    /// <summary>The schemas read: 1 and 2.</summary>
+    public static readonly IReadOnlySet<int> Schemas = new HashSet<int> { 1, 2 };
+
+    /// <summary>Schema 1 or 2; a disc that does not read is left out. Null for another schema or a body that does not read.</summary>
+    public static SwitchboardManifest? Parse(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || Int(root, "schema") is not { } schema || !Schemas.Contains(schema)) return null;
+            if (!root.TryGetProperty("discs", out var discs) || discs.ValueKind != JsonValueKind.Array) return null;
+            var list = new List<SwitchboardDisc>();
+            foreach (var d in discs.EnumerateArray())
+            {
+                if (d.ValueKind != JsonValueKind.Object || Str(d, "disc") is not { } disc || Str(d, "match_id") is not { Length: 8 } id
+                    || !uint.TryParse(id, System.Globalization.NumberStyles.HexNumber, null, out uint mid)) continue;
+                int seats = Int(d, "seats") ?? 0, min = Int(d, "min_players") ?? 0, per = Int(d, "players_per_saturn") ?? 0;
+                list.Add(new SwitchboardDisc(disc, mid, Str(d, "name") ?? disc, Str(d, "disc_title") ?? "", Str(d, "method") ?? "none", seats, min, per,
+                                             Md5(d, "track01_md5")));
+            }
+            string? built = root.TryGetProperty("switchboard", out var sbk) && sbk.ValueKind == JsonValueKind.Object
+                            && Str(sbk, "commit") is { } c && System.Text.RegularExpressions.Regex.IsMatch(c, "^[0-9a-f]{7,40}$") ? c : null;
+            return new SwitchboardManifest { Discs = list, Schema = schema, BuiltFrom = built };
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>The online discs (lockstep or relay, sane seats), by match id.</summary>
+    public Dictionary<uint, SwitchboardDisc> Playable() =>
+        Discs.Where(d => d.Method is "lockstep" or "relay" && d.Seats is >= 1 and <= 255 && d.MinPlayers is >= 1 and <= 255
+                         && d.MinPlayers <= d.Seats && d.PerSaturn is >= 1 and <= 2)
+             .GroupBy(d => d.MatchId).ToDictionary(g => g.Key, g => g.First());
+
+    /// <summary>Our games whose match id the manifest does not have (tools/omsat/sbmanifest.py check says the same).</summary>
+    public IEnumerable<OnlineGame> Missing(OnlineGames list)
+    {
+        var ids = Playable();
+        return list.Games.Where(g => !ids.ContainsKey(g.MatchId));
+    }
+}

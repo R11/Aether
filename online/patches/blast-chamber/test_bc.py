@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""The hook's rules (host_test.c over bc_logic.h), its source rules, and mkbc.py against the retail files.
+
+  /usr/bin/python3 -m unittest -v test_bc          (from patches/blast-chamber; needs a host cc)
+  BC_CUE="Blast Chamber (USA).cue" /usr/bin/python3 -m unittest -v test_bc      (+ the retail files and mkbc.py)
+  /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
+"""
+
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+
+SRC = ("host_test.c", "bc_logic.h")
+START, ABCS = 0x0800, 0x0F00
+CUE = os.environ.get("BC_CUE")
+
+
+def local_of(idb, hi, lo):
+    """The model: this console's wire pad from SGL's record: the digital (0x02) or 3D (0x15) pad's data, active high,
+    bits 0-2 clear; anything else no buttons."""
+    if idb not in (0x02, 0x15):
+        return 0
+    return ~(hi << 8 | lo) & 0xFFF8
+
+
+def game_of(pad):
+    if pad in (0xFFFF, 0xFFFE):
+        return 0
+    pad &= 0xFFF8
+    if pad & ABCS == ABCS:
+        pad &= ~START & 0xFFFF
+    return pad
+
+
+def record_of(k, seats, pad):
+    """Record k of the session's table: seats on port 1's tap connectors 0-5, a digital pad; else no pad."""
+    if k >= seats or k >= 6:
+        return bytes([0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]) + bytes(16)
+    d = ~game_of(pad) & 0xFFFF
+    return bytes([0x02, 0, d >> 8, d & 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]) + bytes(16)
+
+
+def run_host(script, edits=None):
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        for f in SRC:
+            text = (HERE / f).read_text().replace("\r\n", "\n")
+            if edits and f in edits:
+                old, new = edits[f]
+                assert text.count(old) == 1, (f, old)
+                text = text.replace(old, new)
+            (tmp / f).write_text(text)
+        flags = ["-w"] if edits else ["-Wall", "-Wextra", "-Werror"]
+        cc = subprocess.run([shutil.which("cc"), "-std=c99", "-O1"] + flags + ["-o", str(tmp / "t"),
+                            str(tmp / "host_test.c")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            universal_newlines=True)
+        if cc.returncode:
+            if not edits:
+                raise AssertionError("host_test.c does not build with -Werror:\n" + cc.stdout)
+            return None
+        return subprocess.run([str(tmp / "t")], input=script, stdout=subprocess.PIPE, universal_newlines=True,
+                              check=True).stdout.splitlines()
+    finally:
+        shutil.rmtree(str(tmp), ignore_errors=True)
+
+
+def plan():
+    """(case, command, expected line)."""
+    out = []
+    for r in [(0x02, 0xFF, 0xFF), (0x02, 0xFB, 0xFF), (0x02, 0x7F, 0xFF), (0x02, 0xFF, 0x7F), (0x02, 0x00, 0x00),
+              (0x02, 0xF0, 0xFF), (0x15, 0xFB, 0xFF), (0x16, 0xFB, 0xFF), (0xFF, 0x00, 0x00), (0x00, 0xFB, 0xFF),
+              (0x02, 0xFF, 0xF8), (0x02, 0xFF, 0xFA), (0xF1, 0x00, 0x00)]:
+        out.append(("local", "local %x %x %x" % r, "%04x" % local_of(*r)))
+    for p in (0, 0xFFFF, 0xFFFE, 0x0F00, 0x0F80, 0x0E00, 0x0B00, 0x0700, 0x0807, 0x8400, 0xFFF8, 0xFFFD, 0x0F07,
+              0x4000, 0x0008, 0x0800):
+        out.append(("game", "game %x" % p, "%04x" % game_of(p)))
+    for k in (0, 1, 3, 4, 5, 6, 14, 15, 20):
+        for seats in (1, 2, 4, 8):
+            for pad in (0, 0x8400, 0xFFFF, 0xFFFE, 0x0F00):
+                out.append(("record", "record %x %x %x" % (k, seats, pad), record_of(k, seats, pad).hex()))
+    return out
+
+
+CASES = sorted({c for c, _, _ in plan()})
+
+
+def logic_failures(edits=None):
+    """{case: (command, expected, got)} for every case the host build gets wrong (a build that fails: all)."""
+    cases = plan()
+    got = run_host("".join(cmd + "\n" for _, cmd, _ in cases), edits)
+    if got is None:
+        return {c: ("build", "", None) for c in CASES}
+    bad = {}
+    for (case, cmd, exp), line in zip(cases, got + [None] * len(cases)):
+        if line != exp:
+            bad.setdefault(case, (cmd, exp, line))
+    return bad
+
+
+@unittest.skipUnless(shutil.which("cc"), "no host cc")
+class Logic(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bad = logic_failures()
+
+    def check(self, name):
+        self.assertNotIn(name, self.bad, self.bad.get(name))
+
+
+for _name in CASES:
+    setattr(Logic, "test_" + _name, lambda self, n=_name: self.check(n))
+
+
+class Wire(unittest.TestCase):
+    """Our pad on the wire is what the helper and lsnet read."""
+
+    def test_leave_is_lsnets(self):
+        text = (REPO / "patches" / "common" / "lsnet.h").read_text()
+        self.assertIn("#define LS_LEAVE      0x0F00", text)
+        self.assertIn("#define BC_ABCS   0x0F00", (HERE / "bc_logic.h").read_text())
+
+
+HOOK_SRC = None                     # prove_fail.py's mutated hook.c
+
+
+def hook_src():
+    return HOOK_SRC if HOOK_SRC is not None else (HERE / "hook.c").read_text().replace("\r\n", "\n")
+
+
+def body(src, head):
+    """The text of the function whose definition line contains head, to its closing brace."""
+    i = src.index(head)
+    j = src.index("\n}\n", i)
+    return src[i:j]
+
+
+class Source(unittest.TestCase):
+    """hook.c's rules that the host build cannot run."""
+
+    def test_the_table_is_word_aligned(self):
+        """The game reads the table's words (0x06041054 mov.w @(2)): an odd table is an address error."""
+        self.assertRegex(hook_src(), r"unsigned char fake\[BC_RECS \* BC_REC\] __attribute__\(\(aligned\(4\)\)\)")
+
+    def test_session_table_literals(self):
+        """Every game literal of SGL's table pointer, pointed at G.per on arm and back on disarm."""
+        src = hook_src()
+        lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1)
+        self.assertEqual([int(x, 16) for x in re.findall(r"0x[0-9A-F]+", lits)],
+                         [0x060237C0, 0x060328D0, 0x06041114, 0x0020B0A0, 0x002107C4, 0x00210828, 0x00210868])
+        self.assertIn("per_point((unsigned long)&G.per);", body(src, "static void arm(void)"))
+        self.assertIn("per_point(SGL_PER);", body(src, "static void disarm(void)"))
+
+    def test_a_run_is_after_slsynch(self):
+        b = body(src := hook_src(), "void hook_synch(void)")
+        self.assertLess(b.index("SYNCH();"), b.index("step();"))
+        self.assertIn("if (S.seats && !S.armed)\n        arm();", b)
+
+    def test_the_clock_moves_by_frames(self):
+        """In a session NOW advances by the frame's nominal fields, never by the vblank count."""
+        b = body(hook_src(), "static void limit(long fields)")
+        self.assertIn("NOW = PREV + fields;", b)
+        self.assertNotIn("NOW = VBLANKS", b)
+        self.assertIn("limit(3 + PLAY_ADJ);", body(hook_src(), "void hook_limit_play(void)"))
+        self.assertIn("limit(1 - MENU_ADJ);", body(hook_src(), "void hook_limit_menu(void)"))
+
+    def test_arm_starts_the_clock_at_zero_and_seeds_rand(self):
+        b = body(hook_src(), "static void arm(void)")
+        self.assertIn("G.clock = NOW = PREV = IDLE_STAMP = 0;", b)
+        self.assertIn("*(volatile unsigned long *)(RAND_REENT + 48) = G.seed;", b)
+        self.assertIn("*(volatile unsigned long *)CLOCK_LIT = (unsigned long)&G.clock;", b)
+
+    def test_no_attract_online(self):
+        """The menus' idle stamp never lets NOW pass it by the attract's 0x708."""
+        src = hook_src()
+        self.assertLess(int(re.search(r"#define IDLE_MAX\s+(0x[0-9A-F]+)", src).group(1), 16), 0x708)
+        self.assertIn("if (NOW - IDLE_STAMP > IDLE_MAX)", body(src, "void hook_limit_menu(void)"))
+
+    def test_a_movie_never_waits(self):
+        """A movie steps a run only when its bundle is in, at most once a field, and never calls the wait."""
+        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
+        self.assertNotIn("ls_next", b)
+        self.assertNotIn("ls_wait", b)
+        self.assertIn("if (!ls_have() || G.stopped || VBLANKS == G.field)", b)
+
+    def test_a_movie_ends_together(self):
+        b = body(hook_src(), "long hook_movie(long a")
+        self.assertIn("S.local = LS_PAD_SYNC;", b)
+        self.assertIn("more |= ls_pad_of(k) < LS_PAD_ABSENT;", b)
+        self.assertIn("} while (more);", b)
+        self.assertIn("#define LS_SENDS_SYNC", hook_src())
+
+    def test_resets_leave_in_a_session(self):
+        b = body(hook_src(), "static void hook_reset(void)")
+        self.assertIn("if (S.seats)\n        ls_sysres();", b)
+        self.assertIn("ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);", body(hook_src(), "void hook_vbl(void)"))
+
+    def test_boot_moves_save_and_text2_before_zeroing(self):
+        b = body(hook_src(), "void hook_boot(void)")
+        save, t2 = b.index("(unsigned long *)SAVE_FROM"), b.index("for (to = text2; to < text2_end; )")
+        zero_hi = b.index("zero((unsigned long *)0x060572E0")
+        self.assertLess(save, zero_hi)
+        self.assertLess(t2, zero_hi)
+        self.assertIn("LS_SAVE->magic = 0;", b)
+
+    def test_boot_calls_no_text2_code(self):
+        """.text2 is copied by hook_boot: nothing it calls may live there."""
+        src = hook_src()
+        t2 = set(re.findall(r"^T2 [^(]*?(\w+)\(", src, re.M))
+        b = body(src, "void hook_boot(void)")
+        self.assertEqual([f for f in t2 if f + "(" in b], [])
+
+
+@unittest.skipUnless(CUE, "needs BC_CUE (the retail Redump image)")
+class Retail(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from mkdisc import Track, find, parse_cue
+        cue = Path(CUE)
+        t1 = Track(cue.parent / parse_cue(cue)[0])
+        pvd = t1.user(16)
+        root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
+        cls.files = {n: t1.extent(*find(t1, *root, n)[2:4]) for n in ("1STPROG.BIN", "2NDPROG.BIN")}
+
+    def word(self, addr):
+        name, base = ("1STPROG.BIN", 0x06004000) if addr >= 0x06000000 else ("2NDPROG.BIN", 0x00200100)
+        return struct.unpack(">I", self.files[name][addr - base:addr - base + 4])[0]
+
+    def test_table_literals_are_sgls(self):
+        lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", hook_src()).group(1)
+        for a in re.findall(r"0x[0-9A-F]+", lits):
+            self.assertEqual(self.word(int(a, 16)), 0x0600C5A0, a)
+
+    def test_clock_literal(self):
+        self.assertEqual(self.word(int(re.search(r"#define CLOCK_LIT (0x[0-9A-F]+)", hook_src()).group(1), 16)),
+                         0x0605A818)
+
+    def test_text2_fits_the_last_sector(self):
+        n = len(self.files["1STPROG.BIN"])
+        self.assertEqual(n, 340704)
+        self.assertGreaterEqual(-(-n // 2048) * 2048 - n, 1312)
+
+    def test_the_release_boot_enters_the_loader(self):
+        """The XBAND layout's system IP: the BIOS's first read and the IP's own last jsr both go to LOADER.BIN (the
+        first build left the jsr on the game's entry: a SEGA logo forever)."""
+        lib = os.environ.get("BC_LIB", str(REPO / "lib"))
+        if not (HERE / "build" / "hook.bin").exists() or not Path(lib, "LOADER.BIN").exists():
+            self.skipTest("no build/hook.bin or H2H library")
+        from mkdisc import Track, parse_cue
+        out = tempfile.mkdtemp(prefix="bc-")
+        try:
+            subprocess.run([sys.executable, str(HERE / "mkbc.py"), CUE, out, "--name", "T", "--lib", lib], check=True,
+                           stdout=subprocess.DEVNULL)
+            cue = Path(out, "T.cue")
+            t = Track(cue.parent / parse_cue(cue)[0])
+            ip = t.user(0) + t.user(1)
+            self.assertEqual(struct.unpack(">I", ip[0xF0:0xF4])[0], 0x00280000)
+            self.assertEqual(struct.unpack(">I", ip[0xFE0:0xFE4])[0], 0x00280000)
+            # The game's GFS sees only the root's first 40 records: every game file and directory is among them
+            # (the first build put the XBAND entries first and SOUND fell out: LOW_MEM load failure, a crash).
+            from mkdisc import records
+            pvd = t.user(16)
+            seen = [r[1] for r in records(t, struct.unpack("<I", pvd[158:162])[0],
+                                          struct.unpack("<I", pvd[166:170])[0])][:40]
+            for n in ("SOUND", "SSOUND", "THUMBS2", "VIEWS", "SINGLE75.AVS", "1STPROG.BIN"):
+                self.assertIn(n, seen)
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
+    def test_mkbc_builds_both_layouts(self):
+        if not (HERE / "build" / "hook.bin").exists():
+            self.skipTest("no build/hook.bin")
+        lib = os.environ.get("BC_LIB", str(REPO / "lib"))     # Sega's H2H library: never committed
+        for extra in ([], ["--plain"]) if Path(lib, "LOADER.BIN").exists() else (["--plain"],):
+            extra = extra + ["--lib", lib]
+            out = tempfile.mkdtemp(prefix="bc-")
+            r = subprocess.run([sys.executable, str(HERE / "mkbc.py"), CUE, out] + extra, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, universal_newlines=True)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            shutil.rmtree(out, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

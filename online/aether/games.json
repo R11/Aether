@@ -1,0 +1,3983 @@
+{
+ "format": 1,
+ "games": [
+  {
+   "disc": "SBBLAST",
+   "title": "BLAST CHAMBER",
+   "display_name": "Blast Chamber (Aether)",
+   "match_id": "3444CE4A",
+   "seats": 4,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": true,
+   "aether_compat": 1,
+   "source": {
+    "release": "Blast Chamber (USA)",
+    "product": "T-13003H",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "7491d990e6160c58d076c9c248aa9214",
+      "size": 90923616
+     },
+     {
+      "track": 2,
+      "md5": "f2e479f8003eddc34efeab39b6e92133",
+      "size": 14133168
+     },
+     {
+      "track": 3,
+      "md5": "2f37bee83076f377f13f76aaee168f1b",
+      "size": 16896768
+     },
+     {
+      "track": 4,
+      "md5": "5ff4e3e1d843d46bf8a1932051935c7f",
+      "size": 18900672
+     },
+     {
+      "track": 5,
+      "md5": "8fcce338c07ed0a81b8f7df869c3caac",
+      "size": 21671328
+     },
+     {
+      "track": 6,
+      "md5": "ab11861e715cb7ea3df5ea2686c09776",
+      "size": 25006464
+     },
+     {
+      "track": 7,
+      "md5": "12ea7dc147a76c4d9a8ea790607f3086",
+      "size": 27165600
+     },
+     {
+      "track": 8,
+      "md5": "4b5f509ac0e34bd25d258e8da060d736",
+      "size": 29562288
+     },
+     {
+      "track": 9,
+      "md5": "aeea515a4b22e9e2b77596fa5f2ba998",
+      "size": 21600768
+     },
+     {
+      "track": 10,
+      "md5": "cc18d6bad0658988c993b2bc5909d015",
+      "size": 21532560
+     },
+     {
+      "track": 11,
+      "md5": "4a006c5abb5a93924051bbc49e117726",
+      "size": 24472560
+     },
+     {
+      "track": 12,
+      "md5": "e8586c521de7efb9242a9d94b004b74f",
+      "size": 22089984
+     },
+     {
+      "track": 13,
+      "md5": "5d5e49fc2b798bb43b0d3e02e14e5421",
+      "size": 21803040
+     },
+     {
+      "track": 14,
+      "md5": "3e2ccdec521f94865105b4d106ab634c",
+      "size": 22010016
+     },
+     {
+      "track": 15,
+      "md5": "b437ff4e0b3c4b8c7b734e97c74cfbf4",
+      "size": 15723120
+     },
+     {
+      "track": 16,
+      "md5": "4c0b53c496b403bdb38ac0e15d5071b5",
+      "size": 21913584
+     },
+     {
+      "track": 17,
+      "md5": "d63be80c0bf6387637e7866f2ac1f81f",
+      "size": 22221696
+     },
+     {
+      "track": 18,
+      "md5": "4deb505f1cb4bd9080332c94c34fd0e5",
+      "size": 11282544
+     },
+     {
+      "track": 19,
+      "md5": "a5337bcdafe63efd17ee3c393d79b3ff",
+      "size": 22863792
+     },
+     {
+      "track": 20,
+      "md5": "d345988a46a94866e2181ee65aeb255e",
+      "size": 23256576
+     },
+     {
+      "track": 21,
+      "md5": "7ef290b1bb0fdfcef84f483583110fc7",
+      "size": 8575392
+     },
+     {
+      "track": 22,
+      "md5": "618df11889fc082d7996707add6bab7d",
+      "size": 1773408
+     },
+     {
+      "track": 23,
+      "md5": "2bf723f173b92a472ac0a620a775a1cc",
+      "size": 12319776
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "a11eb581ac053dde51cd72f054de3f5e",
+    "bps": "patches/SBBLAST.bps",
+    "bps_sha256": "2707e5d7676a98110197ea4d6bd7bccc10698b1c7c5d1ee49ff80a5647f07237"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release"
+  },
+  {
+   "disc": "SBBOMB",
+   "title": "SATURN BOMBERMAN",
+   "display_name": "Saturn Bomberman (Aether)",
+   "match_id": "20EB4DDD",
+   "seats": 10,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": true,
+   "played": "2026-12-12",
+   "aether_compat": 1,
+   "source": {
+    "release": "Saturn Bomberman (USA) (1S)",
+    "product": "MK-81070",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "b0911243c1b96bdab6ecb5a641e81b4b",
+      "size": 143399088
+     },
+     {
+      "track": 2,
+      "md5": "6cf8694e4652b638a7589a85abdcc118",
+      "size": 4330032
+     },
+     {
+      "track": 3,
+      "md5": "6b2b3eb8ce17075f9daeee2fc07e84bc",
+      "size": 28529760
+     },
+     {
+      "track": 4,
+      "md5": "20c1fec9b6829bf3ae7d767622c4255a",
+      "size": 27269088
+     },
+     {
+      "track": 5,
+      "md5": "6e606b02c71d5ed146b22eeb390ec7cc",
+      "size": 31688496
+     },
+     {
+      "track": 6,
+      "md5": "6d032ac3b587caee6e06bd39d6940128",
+      "size": 32570496
+     },
+     {
+      "track": 7,
+      "md5": "e08aac08551714aeb34327d21c616a49",
+      "size": 27012720
+     },
+     {
+      "track": 8,
+      "md5": "77266e3ff081b460e32002c3cfbd87b9",
+      "size": 21995904
+     },
+     {
+      "track": 9,
+      "md5": "da4a316ecbd0f40369068428acb6d9cc",
+      "size": 20086080
+     },
+     {
+      "track": 10,
+      "md5": "02e5d88b2811a1b52ab9114ff83c3d2e",
+      "size": 2721264
+     },
+     {
+      "track": 11,
+      "md5": "b1b207e910bc376fe08a1a036fd27613",
+      "size": 31410960
+     },
+     {
+      "track": 12,
+      "md5": "16c0278181f291b0344cab622744f9b1",
+      "size": 14984592
+     },
+     {
+      "track": 13,
+      "md5": "bd3e63820bf9b89d7d9f5e632cf51c5e",
+      "size": 29270640
+     },
+     {
+      "track": 14,
+      "md5": "d56f59d81d3ff83e9f5cd4dd8d901853",
+      "size": 21878304
+     },
+     {
+      "track": 15,
+      "md5": "7ff08e356f405cbb00ffd9c667f51c00",
+      "size": 7552272
+     },
+     {
+      "track": 16,
+      "md5": "9e658089097a78dcd571b276a3b6ed90",
+      "size": 30726528
+     },
+     {
+      "track": 17,
+      "md5": "8fb23367009b06a9d82a9ae39aa84648",
+      "size": 27527808
+     },
+     {
+      "track": 18,
+      "md5": "40ed58f5ae75c7d14493ca4c8cf7e72e",
+      "size": 5482512
+     },
+     {
+      "track": 19,
+      "md5": "83d37b18e5cf3eebf6044ff3975cd1d4",
+      "size": 2389632
+     },
+     {
+      "track": 20,
+      "md5": "9b0ca5975c7699d2c6b01b66c4fccffe",
+      "size": 1458240
+     },
+     {
+      "track": 21,
+      "md5": "2116ccf63c4022f3c37e2d4ffe093de3",
+      "size": 1587600
+     },
+     {
+      "track": 22,
+      "md5": "b9e689a59d62ecd5f87eb9c78c513efa",
+      "size": 7371168
+     },
+     {
+      "track": 23,
+      "md5": "8c898915a2710f8f1afae1ac8417f738",
+      "size": 6616176
+     },
+     {
+      "track": 24,
+      "md5": "491e67f1eaa1e692281a64889297902f",
+      "size": 7206528
+     },
+     {
+      "track": 25,
+      "md5": "8d11a241e5c17525a64a9a6371eae195",
+      "size": 7989744
+     },
+     {
+      "track": 26,
+      "md5": "2ffbdedb0b364bbeda8356a8b9cb8270",
+      "size": 7448784
+     },
+     {
+      "track": 27,
+      "md5": "041aabba52e7fd68b625f81127f3f546",
+      "size": 1378272
+     },
+     {
+      "track": 28,
+      "md5": "7386690ad7b5ad780b4acd1a381c4994",
+      "size": 1427664
+     },
+     {
+      "track": 29,
+      "md5": "fd51153abbdfb9ccbc0129ce5e8d7fcd",
+      "size": 26913936
+     },
+     {
+      "track": 30,
+      "md5": "a57f7cabe10c8341008ee48a780b896d",
+      "size": 1237152
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "6c908f887a23256257108b1e5a48ddad",
+    "bps": "patches/SBBOMB.bps",
+    "bps_sha256": "9ea68d49768581d3647e76b9d3e194a00e7fe3bd17c7e7e79aaa4706f22b0dda"
+   },
+   "hardware": "untested",
+   "version": "v0.16",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBCHO",
+   "title": "CHO ANIKI",
+   "display_name": "Cho Aniki (Aether)",
+   "match_id": "11659EE9",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan)",
+    "product": "T-2503G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "4cfc765d24e06db5872f599c05d7d7bd",
+      "size": 283082016
+     },
+     {
+      "track": 2,
+      "md5": "312318350d9e67b303334083f2d12c73",
+      "size": 25361616
+     },
+     {
+      "track": 3,
+      "md5": "94218e13c79640651c71bba09b3a64b4",
+      "size": 37707264
+     },
+     {
+      "track": 4,
+      "md5": "f46485c4aa0f306dbd230791833dbbe5",
+      "size": 12152784
+     },
+     {
+      "track": 5,
+      "md5": "216c0f19e84e7f9fdd7cdcd5edb7a75a",
+      "size": 16673328
+     },
+     {
+      "track": 6,
+      "md5": "17c76ed25a2650beab9b6a98a32c067a",
+      "size": 15643152
+     },
+     {
+      "track": 7,
+      "md5": "8adb5af82e4048a4e5088217c01e3b93",
+      "size": 15852480
+     },
+     {
+      "track": 8,
+      "md5": "98e9c5d930ba076d4f02e5154d545775",
+      "size": 14791728
+     },
+     {
+      "track": 9,
+      "md5": "689ef33f4dfaede2b850116299013c54",
+      "size": 11607120
+     },
+     {
+      "track": 10,
+      "md5": "f0a27fcd612dbf9ce5ef363fe8e126f8",
+      "size": 14772912
+     },
+     {
+      "track": 11,
+      "md5": "4eeca9a56cc5bbda4e0bb3f215abd363",
+      "size": 12771360
+     },
+     {
+      "track": 12,
+      "md5": "bdf3c9d7a99a3ab14183a009af032e12",
+      "size": 18773664
+     },
+     {
+      "track": 13,
+      "md5": "9201b2b0b4e6368fd47490957b71d854",
+      "size": 15365616
+     },
+     {
+      "track": 14,
+      "md5": "be914b0d7e5aed1692402c7d34f8418d",
+      "size": 29056608
+     },
+     {
+      "track": 15,
+      "md5": "e562b1d94d75c1ccd8f1d071308586ff",
+      "size": 24719520
+     },
+     {
+      "track": 16,
+      "md5": "1c56d43d76a3802f655e75c6ffd91f3a",
+      "size": 17061408
+     },
+     {
+      "track": 17,
+      "md5": "e955a20e78a6b5806f4bdd0a0dad59fe",
+      "size": 19107648
+     },
+     {
+      "track": 18,
+      "md5": "814024c3beae632c2022d5b0a2829724",
+      "size": 13907376
+     },
+     {
+      "track": 19,
+      "md5": "697319051a34fceaafad723789d61d53",
+      "size": 12319776
+     },
+     {
+      "track": 20,
+      "md5": "b68b4c4052abd02fabb3dbcc7c188f61",
+      "size": 19164096
+     },
+     {
+      "track": 21,
+      "md5": "0a7999f33f80d639eccfdd885150719e",
+      "size": 19420464
+     },
+     {
+      "track": 22,
+      "md5": "27c2ed7d07130aae1c07481bbfd72f29",
+      "size": 11936400
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "c9e0b442a32467b14a5b0270dae1e171",
+    "bps": "patches/SBCHO.bps",
+    "bps_sha256": "5b542842f1c7f692b95f5c7a86a57be855b1a36154507cbdfcb0d8fc587ee4fc"
+   },
+   "hardware": "untested",
+   "version": "v0.7",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBCOTTON",
+   "title": "COTTON BOOMERANG",
+   "display_name": "Cotton Boomerang (Aether)",
+   "match_id": "1CD04323",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Magical Night Dreams - Cotton Boomerang (Japan)",
+    "product": "T-9906G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "b84b0a35d3e4dec786862cb12e7a36bd",
+      "size": 34948368
+     },
+     {
+      "track": 2,
+      "md5": "a0504ac125aabae3312a9f61d0becd00",
+      "size": 3880800
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "8fb86e5a390899702be5d664d2003715",
+    "bps": "patches/SBCOTTON.bps",
+    "bps_sha256": "02cef40ae9e9866569e5db6fb14e54b9281a27eb461b4700812bcb3e86f5df56"
+   },
+   "hardware": "untested",
+   "version": "v0.7",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBDAY",
+   "title": "DAYTONA USA CE",
+   "display_name": "Daytona USA Circuit Edition (Aether)",
+   "match_id": "3E91E365",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Daytona USA Circuit Edition (Japan)",
+    "product": "GS-9100",
+    "region": "JTUBKAEL",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "e6809cf3f2feb49d7ca59a2a5ee651e4",
+      "size": 29395296
+     },
+     {
+      "track": 2,
+      "md5": "b202c6adf76e2ad6513b20420e83e09b",
+      "size": 50492736
+     },
+     {
+      "track": 3,
+      "md5": "32684eab13cc0f44b33f81149cf43d82",
+      "size": 44236416
+     },
+     {
+      "track": 4,
+      "md5": "5b2a63ffe86601bf31f4894aa54ab167",
+      "size": 55994064
+     },
+     {
+      "track": 5,
+      "md5": "0d130d01f61b540ea1dda07ce91d57c8",
+      "size": 48655824
+     },
+     {
+      "track": 6,
+      "md5": "3fb948853001ba8152d37a20856d6859",
+      "size": 54437040
+     },
+     {
+      "track": 7,
+      "md5": "1f58f82560471e53e4b21ed13fb4d32f",
+      "size": 64388352
+     },
+     {
+      "track": 8,
+      "md5": "a240def7166c29d958b3a093e0dc6e65",
+      "size": 1942752
+     },
+     {
+      "track": 9,
+      "md5": "a6004db793f3e2b6afbe94548ba48f48",
+      "size": 2086224
+     },
+     {
+      "track": 10,
+      "md5": "d70cf88ec72bfe28a1410719fe61f7d2",
+      "size": 1477056
+     },
+     {
+      "track": 11,
+      "md5": "1d19b9070b7c34ce335c08cc9b0f4430",
+      "size": 1735776
+     },
+     {
+      "track": 12,
+      "md5": "2f2f4282f0121047daaef1e4841c00c5",
+      "size": 2295552
+     },
+     {
+      "track": 13,
+      "md5": "3f3e1e40b0b65504eac20f81a3891ee6",
+      "size": 7117152
+     },
+     {
+      "track": 14,
+      "md5": "f688019435c4575e39ccd91857e1b1ae",
+      "size": 6352752
+     },
+     {
+      "track": 15,
+      "md5": "262a367d6a5021467dbe29f7fb5631ea",
+      "size": 6077568
+     },
+     {
+      "track": 16,
+      "md5": "ded42aa4f8c0469be0cfe9d9cdd2be7a",
+      "size": 5854128
+     },
+     {
+      "track": 17,
+      "md5": "e908cb4bdcc821cf07645f5462bae267",
+      "size": 6867840
+     },
+     {
+      "track": 18,
+      "md5": "02830b3a2fbbdcc0f9e9db5065fc3168",
+      "size": 16607472
+     },
+     {
+      "track": 19,
+      "md5": "5635a544f443ee16fdeb773fcf4f90fb",
+      "size": 48629952
+     },
+     {
+      "track": 20,
+      "md5": "5fb3ac4adab65ab518c36935a205ebf1",
+      "size": 1714608
+     },
+     {
+      "track": 21,
+      "md5": "847b1b9996fbee203570e56ea00ca023",
+      "size": 11571840
+     },
+     {
+      "track": 22,
+      "md5": "808de83a04ee3e966bbaed45cec62046",
+      "size": 19112352
+     },
+     {
+      "track": 23,
+      "md5": "57947d3fcda75049312025557469065a",
+      "size": 47983152
+     },
+     {
+      "track": 24,
+      "md5": "aeefc5ca1288f794ad98ca87890a1699",
+      "size": 45337152
+     },
+     {
+      "track": 25,
+      "md5": "d44894cd62fb1ebeef6c7123dc12cd88",
+      "size": 47717376
+     },
+     {
+      "track": 26,
+      "md5": "41b246d9edd122bbf25e5259d5a69059",
+      "size": 1726368
+     },
+     {
+      "track": 27,
+      "md5": "9f11ba36b1a03b432395248cbca696f6",
+      "size": 1940400
+     },
+     {
+      "track": 28,
+      "md5": "5fc1fad606d41814676e5cc0c87ceaa9",
+      "size": 1766352
+     },
+     {
+      "track": 29,
+      "md5": "fa143e805672c36d2eb7b2c33219e78d",
+      "size": 6174000
+     },
+     {
+      "track": 30,
+      "md5": "6cd5cfa4bf4c3020c07f10b783a31063",
+      "size": 6176352
+     },
+     {
+      "track": 31,
+      "md5": "09e29c1e363df54259f86733ce08e83b",
+      "size": 6108144
+     },
+     {
+      "track": 32,
+      "md5": "03a1cdc567e45e9c5165163711ba7d39",
+      "size": 44222304
+     },
+     {
+      "track": 33,
+      "md5": "a30e9badd0af6c30ebbc205ffb76f731",
+      "size": 64374240
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "ae37979e4e6898591a8842ee2f87c9cf",
+    "bps": "patches/SBDAY.bps",
+    "bps_sha256": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBDDP",
+   "title": "DODONPACHI",
+   "display_name": "DoDonPachi (Aether)",
+   "match_id": "A278D664",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "DoDonPachi (Japan)",
+    "product": "T-14419G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "52a1db1f0a2f60b8dc19e96a0ef39203",
+      "size": 27254976
+     },
+     {
+      "track": 2,
+      "md5": "9ea5da3f5355ba5fab21d8585a7d6621",
+      "size": 9723168
+     },
+     {
+      "track": 3,
+      "md5": "6976ecfddf36198c62de0af67ea228eb",
+      "size": 63529872
+     },
+     {
+      "track": 4,
+      "md5": "c583e99cc715f05e90232f729a526759",
+      "size": 75139344
+     },
+     {
+      "track": 5,
+      "md5": "6bb6d549a550ddeb4a834515773b2e2f",
+      "size": 65028096
+     },
+     {
+      "track": 6,
+      "md5": "0dfaad6f33868d09068f69627c7cffe0",
+      "size": 66385200
+     },
+     {
+      "track": 7,
+      "md5": "02d89b574bf0261378f89d88ab60f326",
+      "size": 69859104
+     },
+     {
+      "track": 8,
+      "md5": "ad7e243f55b7945c6a145ef7c2f07df0",
+      "size": 69144096
+     },
+     {
+      "track": 9,
+      "md5": "39788c56f8f31ff16364e0d36b014adf",
+      "size": 16005360
+     },
+     {
+      "track": 10,
+      "md5": "50ea32372d82349865bbcec803fc7c3f",
+      "size": 16231152
+     },
+     {
+      "track": 11,
+      "md5": "6eea2f429c79a57471545b1397526c49",
+      "size": 24265584
+     },
+     {
+      "track": 12,
+      "md5": "65893b90fd50ca3a8183debbec17cdda",
+      "size": 10847424
+     },
+     {
+      "track": 13,
+      "md5": "59b57004536dd64fc58b08cf64a76307",
+      "size": 17124912
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "6035df998c0f5eb64ec07d2dfbd6f534",
+    "bps": "patches/SBDDP.bps",
+    "bps_sha256": "6efd5f216692ec74bc8cae5d47e31821df150f163afa744a012fcfae58738d36"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBDEC",
+   "title": "DECATHLETE",
+   "display_name": "Decathlete (Aether)",
+   "match_id": "1A0BE2FF",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Decathlete for SegaNet (Japan)",
+    "product": "GS-7110",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "1a0b6e9a5e8214b6b3b390fda106e06a",
+      "size": 37810752
+     },
+     {
+      "track": 2,
+      "md5": "c50ce7f502124d21fa1d77b396efa39f",
+      "size": 10097136
+     },
+     {
+      "track": 3,
+      "md5": "f7fe3f9c45e998d7c2e7634c41b45b12",
+      "size": 46061568
+     },
+     {
+      "track": 4,
+      "md5": "5f8135034af502906594710037f2efcc",
+      "size": 1648752
+     },
+     {
+      "track": 5,
+      "md5": "241e79aa29adbf64b84bdde002636bd1",
+      "size": 1862784
+     },
+     {
+      "track": 6,
+      "md5": "79d1840e366beed9836472264849561c",
+      "size": 2116800
+     },
+     {
+      "track": 7,
+      "md5": "8de212636e45cab6aa4181c29efb3e92",
+      "size": 15191568
+     },
+     {
+      "track": 8,
+      "md5": "351f983b163a2be8a0f5ade8a92fc537",
+      "size": 985488
+     },
+     {
+      "track": 9,
+      "md5": "ebfb780706bae48db2b2aa605f5fd3cd",
+      "size": 1150128
+     },
+     {
+      "track": 10,
+      "md5": "2b83535cbc0225a2e6da3e0d92b269ee",
+      "size": 1048992
+     },
+     {
+      "track": 11,
+      "md5": "7fccb1b7a2214c4b1f3759f9bdb65495",
+      "size": 29193024
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "61cdf495cbbfddd3deea44cd700e6e59",
+    "bps": "patches/SBDEC.bps",
+    "bps_sha256": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBDHL",
+   "title": "DIE HARD ARCADE",
+   "display_name": "Die Hard Arcade (Aether)",
+   "match_id": "FE60B651",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Die Hard Arcade (USA)",
+    "product": "MK-81057",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "cf92e7e4283e4b00a74855d5ec98a35f",
+      "size": 66081792
+     },
+     {
+      "track": 2,
+      "md5": "c2d71bde84fc9af8dd1e5720cbcc3af0",
+      "size": 2601312
+     },
+     {
+      "track": 3,
+      "md5": "85df3b50609c53f754f171481b6273f5",
+      "size": 1161888
+     },
+     {
+      "track": 4,
+      "md5": "efe0ac794c1167d2bad32421ca450a41",
+      "size": 5872944
+     },
+     {
+      "track": 5,
+      "md5": "f191dd6dffa56742196ec720daffa21e",
+      "size": 1766352
+     },
+     {
+      "track": 6,
+      "md5": "42c75ad1416238292c55e17afc7cd2bb",
+      "size": 1070160
+     },
+     {
+      "track": 7,
+      "md5": "83266fde7c247aca8a0de1f9ca0ffc56",
+      "size": 2133264
+     },
+     {
+      "track": 8,
+      "md5": "e4888f84e10e2206d9914f1fa22e8876",
+      "size": 2081520
+     },
+     {
+      "track": 9,
+      "md5": "760b3dfe7376aa75071b782e03c81a3b",
+      "size": 1872192
+     },
+     {
+      "track": 10,
+      "md5": "915b5b0c16e5ddd11816f4eab3f34df0",
+      "size": 1154832
+     },
+     {
+      "track": 11,
+      "md5": "ed32b7793cf2f74765ce814b6fe3d3d2",
+      "size": 1319472
+     },
+     {
+      "track": 12,
+      "md5": "801bfcd8ca34fd51444c04b89cdd75da",
+      "size": 1227744
+     },
+     {
+      "track": 13,
+      "md5": "a177e9db04f414be9519d0cf356015dd",
+      "size": 1387680
+     },
+     {
+      "track": 14,
+      "md5": "8a010cffd204dbfaa31c84dd1ec2c1a0",
+      "size": 5915280
+     },
+     {
+      "track": 15,
+      "md5": "e59846ba890da8aa8d03ee345f48b943",
+      "size": 2304960
+     },
+     {
+      "track": 16,
+      "md5": "c80ff8299b8f24140228b95bb2003ab3",
+      "size": 6239856
+     },
+     {
+      "track": 17,
+      "md5": "a6015a00814e8418d9c7233b1253c615",
+      "size": 20166048
+     },
+     {
+      "track": 18,
+      "md5": "5c95d6bc835b2df1e1c4fd7fd7f57b06",
+      "size": 21518448
+     },
+     {
+      "track": 19,
+      "md5": "669f91ad5650b94fa8b211adf7378c8a",
+      "size": 20024928
+     },
+     {
+      "track": 20,
+      "md5": "4e62971b79237e157a207c94ea174616",
+      "size": 19533360
+     },
+     {
+      "track": 21,
+      "md5": "669f1ab98d792a473abb576febbf2065",
+      "size": 23468256
+     },
+     {
+      "track": 22,
+      "md5": "fa9f5496649f28e895f8921fefaf4849",
+      "size": 21657216
+     },
+     {
+      "track": 23,
+      "md5": "4432301817be08432aa7e4169e9d48a7",
+      "size": 33857040
+     },
+     {
+      "track": 24,
+      "md5": "f788f19b083ad42d06085d6c75878a45",
+      "size": 38488128
+     },
+     {
+      "track": 25,
+      "md5": "d3edbe3b038b04cafd133b6714fe2e3c",
+      "size": 23051952
+     },
+     {
+      "track": 26,
+      "md5": "ab61e186221e8f210b362d0e3b69f4b1",
+      "size": 20930448
+     },
+     {
+      "track": 27,
+      "md5": "009f3924c7ec74f180ef9fe50ad98540",
+      "size": 5447232
+     },
+     {
+      "track": 28,
+      "md5": "af737b95ea9a1e9181876f27692dae96",
+      "size": 7441728
+     },
+     {
+      "track": 29,
+      "md5": "4c7392849760b0a476deca423e02ecc5",
+      "size": 25947264
+     },
+     {
+      "track": 30,
+      "md5": "f0bbc4d53e59dd1a6492681c16a084ee",
+      "size": 2359056
+     },
+     {
+      "track": 31,
+      "md5": "fc766b3de52a54f18107bed9271485d6",
+      "size": 10019520
+     },
+     {
+      "track": 32,
+      "md5": "09fd4045daaa583a757279c92179d00f",
+      "size": 20474160
+     },
+     {
+      "track": 33,
+      "md5": "3a55d63133d10821d74c971ea71d32ba",
+      "size": 18333840
+     },
+     {
+      "track": 34,
+      "md5": "f52a9c4daff92f891f1393816f51a317",
+      "size": 21064512
+     },
+     {
+      "track": 35,
+      "md5": "296c5a824ad51e4cb7d93a78f5a65ecd",
+      "size": 22969632
+     },
+     {
+      "track": 36,
+      "md5": "6f5158c870fec789f80931eedeef7861",
+      "size": 21095088
+     },
+     {
+      "track": 37,
+      "md5": "67d2f535294cdf5092793c707e5d9db9",
+      "size": 32796288
+     },
+     {
+      "track": 38,
+      "md5": "7a1701e66b18e350944309a9e9cd28cf",
+      "size": 19582752
+     },
+     {
+      "track": 39,
+      "md5": "d3ca0aaffa6c787a28ea138a6fec690e",
+      "size": 22259328
+     },
+     {
+      "track": 40,
+      "md5": "62f3f6700131e7a9f16744b802986d09",
+      "size": 21151536
+     },
+     {
+      "track": 41,
+      "md5": "8412a5dea9daef44d52da36ab1cac417",
+      "size": 10758048
+     },
+     {
+      "track": 42,
+      "md5": "520459bda4d9c8ca6eea1cd4829da56d",
+      "size": 13462848
+     },
+     {
+      "track": 43,
+      "md5": "5ca41784e1b12e5eeea18664c4798920",
+      "size": 1952160
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "c0f64ab179c770ca542786eff5a77306",
+    "bps": "patches/SBDHL.bps",
+    "bps_sha256": "158cdb5762a4fd1566ff3e2da8327af0c7b15a2336b13d64ef0cf634cc81e248"
+   },
+   "hardware": "untested",
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBFPS",
+   "title": "FIRE PRO WRESTLING S",
+   "display_name": "Fire Pro Wrestling S (Aether)",
+   "match_id": "427EBFAF",
+   "seats": 6,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-14",
+   "aether_compat": 1,
+   "source": {
+    "release": "Fire Prowrestling S - 6Men Scramble (Japan) (2M)",
+    "product": "T-4308G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "737e83c03bb52f42a2d1e734cda1117b",
+      "size": 488802048
+     },
+     {
+      "track": 2,
+      "md5": "ee75a0501ddb1992f6308399d93ef753",
+      "size": 1625232
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "391a3c08e4a49b6fd77e79529d034fe0",
+    "bps": "patches/SBFPS.bps",
+    "bps_sha256": "14d5d1d82960552f449692e8f2de99cd7a4d63384e0fd86a73351aa7e75c0c7b"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBFV",
+   "title": "FIGHTING VIPERS",
+   "display_name": "Fighting Vipers (Aether)",
+   "match_id": "0C542E8C",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Fighting Vipers (USA) (6S)",
+    "product": "MK-81041",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "34aa336b0a11b0b29c54ef4e9573c814",
+      "size": 74857104
+     },
+     {
+      "track": 2,
+      "md5": "0b8afda86c2654bc7ee92ce469725395",
+      "size": 26243616
+     },
+     {
+      "track": 3,
+      "md5": "077dff64cefe597e2bf156e4fd049d36",
+      "size": 3864336
+     },
+     {
+      "track": 4,
+      "md5": "43ee0e70e22f2a0680b07a7058a5327b",
+      "size": 1079568
+     },
+     {
+      "track": 5,
+      "md5": "4b634541a7ede440d2034263e902f2c0",
+      "size": 8366064
+     },
+     {
+      "track": 6,
+      "md5": "a5e9d4134838e5ffa6018af7dee49531",
+      "size": 16113552
+     },
+     {
+      "track": 7,
+      "md5": "24d4a44dcebc7bd23c998deb934c3707",
+      "size": 25077024
+     },
+     {
+      "track": 8,
+      "md5": "796488c1c4c5e891385b811eba5661e6",
+      "size": 31145184
+     },
+     {
+      "track": 9,
+      "md5": "580ef01d353a08448cadf10e06001c7f",
+      "size": 27614832
+     },
+     {
+      "track": 10,
+      "md5": "e09ae5a67b8135dc790eb7519bf864fa",
+      "size": 30027984
+     },
+     {
+      "track": 11,
+      "md5": "4c33e6bdffcde9cf9ff4d5ff975c8d4b",
+      "size": 25037040
+     },
+     {
+      "track": 12,
+      "md5": "30b5da43e7fba7336a2d39275003ed2b",
+      "size": 20836368
+     },
+     {
+      "track": 13,
+      "md5": "e0ac6a92afdd58cd82c14abbf5cd969e",
+      "size": 22816752
+     },
+     {
+      "track": 14,
+      "md5": "d4d47451a85d827ca54db14e639f431c",
+      "size": 26196576
+     },
+     {
+      "track": 15,
+      "md5": "647a8c1ecaceb616b1eb179bbd31703d",
+      "size": 25044096
+     },
+     {
+      "track": 16,
+      "md5": "66f0e84ee5eae92b45d51e1a24886a86",
+      "size": 14431872
+     },
+     {
+      "track": 17,
+      "md5": "b3298871f878c2d0b92e28fcd355e5ce",
+      "size": 15290352
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "6695b3f7ecc6257e9ed6d4dbb4641421",
+    "bps": "patches/SBFV.bps",
+    "bps_sha256": "cdcc3a300dd4062fc57c76e961cbd047d073fea250b1277a9b703cf941943e5e"
+   },
+   "hardware": "untested",
+   "version": "v0.9",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBGAREG",
+   "title": "BATTLE GAREGGA",
+   "display_name": "Battle Garegga (Aether)",
+   "match_id": "3E7A892F",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Battle Garegga (Japan)",
+    "product": "T-10627G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "b0c6d96fe425ac8468f9ea0eff44143d",
+      "size": 17322480
+     },
+     {
+      "track": 2,
+      "md5": "00689fb6cae638c60d5ba5d7854a26f7",
+      "size": 1060752
+     },
+     {
+      "track": 3,
+      "md5": "d9cf4232d258ab86b56849ba5146ed12",
+      "size": 3292800
+     },
+     {
+      "track": 4,
+      "md5": "e43e0faec8246148544b2364f232334c",
+      "size": 8293152
+     },
+     {
+      "track": 5,
+      "md5": "536ee7e80487b303e9cd9f08cdcfc08a",
+      "size": 15763104
+     },
+     {
+      "track": 6,
+      "md5": "e9a8b95d43a16c98b59996e4087b26fb",
+      "size": 23287152
+     },
+     {
+      "track": 7,
+      "md5": "9d8e5c6ced03c8cc0b58f42ba68c7e2b",
+      "size": 28049952
+     },
+     {
+      "track": 8,
+      "md5": "ca46e1b6a75da81b0fa238164a700f9e",
+      "size": 22581552
+     },
+     {
+      "track": 9,
+      "md5": "a96589263cc9eb0f60705684b8fe70a7",
+      "size": 39744096
+     },
+     {
+      "track": 10,
+      "md5": "098d5ce70b0e6997a197c2b0a21b8230",
+      "size": 33826464
+     },
+     {
+      "track": 11,
+      "md5": "b1c75afe9e0c28ce50dc377a5501a211",
+      "size": 24818304
+     },
+     {
+      "track": 12,
+      "md5": "e956f05afcfd7b891240ef2e1ace3c9b",
+      "size": 39014976
+     },
+     {
+      "track": 13,
+      "md5": "93d611b2c20fb7ace9ae5b8b967a248b",
+      "size": 32845680
+     },
+     {
+      "track": 14,
+      "md5": "a810c1e8e7b9b2eb9eb0876cdb915e3e",
+      "size": 26815152
+     },
+     {
+      "track": 15,
+      "md5": "3ad94f1de120fa4c5cd57754110f8e9b",
+      "size": 1291248
+     },
+     {
+      "track": 16,
+      "md5": "d5a4d9bd1b6967b22c740ecb02a8a852",
+      "size": 8293152
+     },
+     {
+      "track": 17,
+      "md5": "fda625c935cdd2b46e5d3e79657c876c",
+      "size": 7900368
+     },
+     {
+      "track": 18,
+      "md5": "f16e0835c47b3d1041e1b5a985b48900",
+      "size": 1058400
+     },
+     {
+      "track": 19,
+      "md5": "068bb5e4929ed288f3371ce5b14d14df",
+      "size": 3405696
+     },
+     {
+      "track": 20,
+      "md5": "108b21122f854518adafad3ee8b00a0f",
+      "size": 10972080
+     },
+     {
+      "track": 21,
+      "md5": "d61adae1949e0505665a79295c7292c4",
+      "size": 16583952
+     },
+     {
+      "track": 22,
+      "md5": "d6880597562ed0ee0200d86c04171429",
+      "size": 22155840
+     },
+     {
+      "track": 23,
+      "md5": "b9d03f4f7e147111381b7ef33bcf4357",
+      "size": 29517600
+     },
+     {
+      "track": 24,
+      "md5": "c8b24730d9aec798d121b7b44047027c",
+      "size": 25702656
+     },
+     {
+      "track": 25,
+      "md5": "a6343e080a30df615204e1f4281d7e86",
+      "size": 35461104
+     },
+     {
+      "track": 26,
+      "md5": "f906e528c88f636f4370d5e42645f73f",
+      "size": 34386240
+     },
+     {
+      "track": 27,
+      "md5": "f5c181a7c0c1faf46144b127ebdc001e",
+      "size": 23061360
+     },
+     {
+      "track": 28,
+      "md5": "074d544e2ae71aa57f1aedfd0a7f5707",
+      "size": 30249072
+     },
+     {
+      "track": 29,
+      "md5": "591ec2add8dc5cc02ae98c099c7ad629",
+      "size": 31926048
+     },
+     {
+      "track": 30,
+      "md5": "2da94335877e30919f834ba98a7a07b7",
+      "size": 26699904
+     },
+     {
+      "track": 31,
+      "md5": "d60bea3bfcd888d8b352ca62469f0271",
+      "size": 1058400
+     },
+     {
+      "track": 32,
+      "md5": "735153f8fb4fdcacd264048eb719656d",
+      "size": 9066960
+     },
+     {
+      "track": 33,
+      "md5": "0d85c79db8d0f8b7c5d3345b237721b5",
+      "size": 8128512
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "8b3d1f11cbe425b5e77b2117629a2c28",
+    "bps": "patches/SBGAREG.bps",
+    "bps_sha256": "8413cb9ffbf52b418f39d39b71dd9949278aa4cebb0946b7ad16b0d5fa26b472"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBGFORCE",
+   "title": "GUARDIAN FORCE",
+   "display_name": "Guardian Force (Aether)",
+   "match_id": "0630E1E1",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Guardian Force (Japan)",
+    "product": "T-9905G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "bcfc800d2697f324f4092d0f3c0b1286",
+      "size": 21076272
+     },
+     {
+      "track": 2,
+      "md5": "d97dfba2f4a1e0d1272ca1f54eaea63d",
+      "size": 1764000
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "4a864eef3d7a066b1382bd03aca0f379",
+    "bps": "patches/SBGFORCE.bps",
+    "bps_sha256": "3009e8c216002ee42687a6d967214b52f891d5e29bac703eff8c235fc55ff1d3"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBGH",
+   "title": "GUARDIAN HEROES",
+   "display_name": "Guardian Heroes (Aether)",
+   "match_id": "E7558C56",
+   "seats": 6,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-12",
+   "aether_compat": 1,
+   "source": {
+    "release": "Guardian Heroes (USA)",
+    "product": "MK-81035",
+    "region": "UT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "bfd0671f56d4580627f3a607cf1044a8",
+      "size": 77460768
+     },
+     {
+      "track": 2,
+      "md5": "0349ab9b396e6c6e843e5b84f1c30c20",
+      "size": 24378480
+     },
+     {
+      "track": 3,
+      "md5": "946c8607ddc063dd5daa1249e0f2ae07",
+      "size": 38904432
+     },
+     {
+      "track": 4,
+      "md5": "5d1884ff397b715cfb297c39192427f9",
+      "size": 15048096
+     },
+     {
+      "track": 5,
+      "md5": "2d175bb7f138fc7bbf3e2573a0636c1c",
+      "size": 19070016
+     },
+     {
+      "track": 6,
+      "md5": "727089391f56fd849995fbfbe8a779e8",
+      "size": 17209584
+     },
+     {
+      "track": 7,
+      "md5": "f9c830a15898c6727fcc760917f9c56d",
+      "size": 19563936
+     },
+     {
+      "track": 8,
+      "md5": "fe8f23e5c76539ddba5f47dc649bd06a",
+      "size": 15339744
+     },
+     {
+      "track": 9,
+      "md5": "90906e2af2a8d0d773a6f045edf417ca",
+      "size": 21817152
+     },
+     {
+      "track": 10,
+      "md5": "ec2d268bf93b862b1efa18993fbc697c",
+      "size": 14326032
+     },
+     {
+      "track": 11,
+      "md5": "e1f4514f41a0ff85caf607eb224ab0d3",
+      "size": 33414864
+     },
+     {
+      "track": 12,
+      "md5": "4e91fba92ad4ee7c8c33cafd4bf1b62c",
+      "size": 20511792
+     },
+     {
+      "track": 13,
+      "md5": "efb39330978d37862c92e0c86e65c916",
+      "size": 18310320
+     },
+     {
+      "track": 14,
+      "md5": "35819acbfd29980fffc4f8d48dbf07e4",
+      "size": 35541072
+     },
+     {
+      "track": 15,
+      "md5": "b91f16314bf6eca68b2e5b28df743c40",
+      "size": 22360464
+     },
+     {
+      "track": 16,
+      "md5": "402ad6e1a122e2436979549c737e03cf",
+      "size": 21073920
+     },
+     {
+      "track": 17,
+      "md5": "f81b0a3a5e02d9f40a3f52f7038c5662",
+      "size": 13749792
+     },
+     {
+      "track": 18,
+      "md5": "73dadd8933ae9165590b8320535f0260",
+      "size": 12726672
+     },
+     {
+      "track": 19,
+      "md5": "fa6c2b8732a86526f1b53bd28ef8b555",
+      "size": 18359712
+     },
+     {
+      "track": 20,
+      "md5": "9b1f976df76ac2075bfe4fdff0e0fd24",
+      "size": 14504784
+     },
+     {
+      "track": 21,
+      "md5": "5dab092ac553ce9b863bc8884f6d461b",
+      "size": 22045296
+     },
+     {
+      "track": 22,
+      "md5": "4d40bc1bbe9b4475e6b1dfaad5593e03",
+      "size": 27981744
+     },
+     {
+      "track": 23,
+      "md5": "e1878abf0847f36eec7737247edb22f6",
+      "size": 16085328
+     },
+     {
+      "track": 24,
+      "md5": "0ac3f2b99273859b5a16f158fd29f38a",
+      "size": 17049648
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "e63914ffc595e8a5a2f34507b96b6656",
+    "bps": "patches/SBGH.bps",
+    "bps_sha256": "ef3c769a87e6100c6c11b5a74da4e03b3144e627d59f31af3cb083396f96a6d5"
+   },
+   "hardware": "untested",
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBKER4",
+   "title": "KERIOTOSSE",
+   "display_name": "Keriotosse (Aether)",
+   "match_id": "C1D6678E",
+   "seats": 4,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-14",
+   "aether_compat": 1,
+   "source": {
+    "release": "Keriotosse! (Japan)",
+    "product": "T-30306G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "dbad4a2f0025e096b9b1033c0fe44d8e",
+      "size": 86360736
+     },
+     {
+      "track": 2,
+      "md5": "d36b8a650f450d4c3701f24575a3b84c",
+      "size": 1234800
+     },
+     {
+      "track": 3,
+      "md5": "4d07e6f4261e3870656b8eb984544b90",
+      "size": 1940400
+     },
+     {
+      "track": 4,
+      "md5": "e6772ca283d5ef10b289ca138d413cc1",
+      "size": 23717568
+     },
+     {
+      "track": 5,
+      "md5": "52ddcb2a98f522400d02996131024667",
+      "size": 25606224
+     },
+     {
+      "track": 6,
+      "md5": "4022f726e642045b8a1a93db6e4dd2d0",
+      "size": 23771664
+     },
+     {
+      "track": 7,
+      "md5": "490c2a9787f08ec507922aa244830be4",
+      "size": 27015072
+     },
+     {
+      "track": 8,
+      "md5": "2735f872694b0eae411248ec813e7867",
+      "size": 24192672
+     },
+     {
+      "track": 9,
+      "md5": "5eb392493057566e39e4a37a178cbd5d",
+      "size": 28033488
+     },
+     {
+      "track": 10,
+      "md5": "2e61114eee75d6b7d462d5ffcc4a8665",
+      "size": 25380432
+     },
+     {
+      "track": 11,
+      "md5": "2d00725f9db8a00e3aec14bf3763adc0",
+      "size": 25665024
+     },
+     {
+      "track": 12,
+      "md5": "0365c4b4dd7a446008df20bd2186c498",
+      "size": 24387888
+     },
+     {
+      "track": 13,
+      "md5": "d0f07b57879330e77bce7ed867bc7bb2",
+      "size": 1110144
+     },
+     {
+      "track": 14,
+      "md5": "4d300fd9eddcc4ada7779350ec05acb2",
+      "size": 1058400
+     },
+     {
+      "track": 15,
+      "md5": "0f696537b2c3399373dfbd2d95c75f07",
+      "size": 1058400
+     },
+     {
+      "track": 16,
+      "md5": "5a6e42b87b37a237d6c34149b878790d",
+      "size": 1058400
+     },
+     {
+      "track": 17,
+      "md5": "3fac763f2bb8d9ad4ef859ffb40f3304",
+      "size": 1058400
+     },
+     {
+      "track": 18,
+      "md5": "5df664edd5a6c177d83049f7d7ff78d5",
+      "size": 1058400
+     },
+     {
+      "track": 19,
+      "md5": "27a34dccd6e06a587064675005368ec1",
+      "size": 1058400
+     },
+     {
+      "track": 20,
+      "md5": "c16daea780806ccb057508414fae019c",
+      "size": 1058400
+     },
+     {
+      "track": 21,
+      "md5": "92f3d1db88db9f0bc94a0491fe7fedc7",
+      "size": 1058400
+     },
+     {
+      "track": 22,
+      "md5": "176b87f11d019413d9037f1fba2e9c24",
+      "size": 1058400
+     },
+     {
+      "track": 23,
+      "md5": "a20ec3df8c8bac1d526131e6cfaeb354",
+      "size": 1058400
+     },
+     {
+      "track": 24,
+      "md5": "ad019e80415de3888190cbcb2dc57e04",
+      "size": 1124256
+     },
+     {
+      "track": 25,
+      "md5": "9ca786951e8691944b81aabd3e994a37",
+      "size": 1058400
+     },
+     {
+      "track": 26,
+      "md5": "3a0b1f1b4fb490e222cf1e83702c9701",
+      "size": 1058400
+     },
+     {
+      "track": 27,
+      "md5": "f39b726bd9e77eadd1f50c30c1009644",
+      "size": 1058400
+     },
+     {
+      "track": 28,
+      "md5": "87b7e32dda77183ab6ba547201ee3b86",
+      "size": 1058400
+     },
+     {
+      "track": 29,
+      "md5": "64337facd446e7842e806e7ce61f815e",
+      "size": 1058400
+     },
+     {
+      "track": 30,
+      "md5": "198e107ec04c484e2f698c591fa7a9a0",
+      "size": 1058400
+     },
+     {
+      "track": 31,
+      "md5": "d3865260085108227b5fc915588cc0e7",
+      "size": 1058400
+     },
+     {
+      "track": 32,
+      "md5": "43ab214c50d94acf05085d4fa27418e9",
+      "size": 1058400
+     },
+     {
+      "track": 33,
+      "md5": "3e0b37249eab64a80582d09e296210ac",
+      "size": 1058400
+     },
+     {
+      "track": 34,
+      "md5": "dd94b9bfc99672d6da8338409d148f7f",
+      "size": 1058400
+     },
+     {
+      "track": 35,
+      "md5": "90e23d9deec06d019307cb748fb13262",
+      "size": 1058400
+     },
+     {
+      "track": 36,
+      "md5": "ec3fcfd3bef2b92a0f12c40fa750c6a4",
+      "size": 1058400
+     },
+     {
+      "track": 37,
+      "md5": "e33bee60d3d85b7b1c7b44acdf95ca4b",
+      "size": 1058400
+     },
+     {
+      "track": 38,
+      "md5": "d69fd7c3111e6b7c19f5b5ecb4ca58a7",
+      "size": 1058400
+     },
+     {
+      "track": 39,
+      "md5": "2d55d424a2df5eb3ddf008576b8bbf9b",
+      "size": 1058400
+     },
+     {
+      "track": 40,
+      "md5": "4e278d07b0888aa79a03a35031991b58",
+      "size": 1058400
+     },
+     {
+      "track": 41,
+      "md5": "e3c94caf7824c705d654b71eb89af028",
+      "size": 1058400
+     },
+     {
+      "track": 42,
+      "md5": "b739568f134b73e0964e97eabecc7dfe",
+      "size": 1058400
+     },
+     {
+      "track": 43,
+      "md5": "1d33946a1e3b32b910e89ad54099fd67",
+      "size": 1058400
+     },
+     {
+      "track": 44,
+      "md5": "dfa1b291b4d41cf892dbafee98a5502e",
+      "size": 1058400
+     },
+     {
+      "track": 45,
+      "md5": "4a90983ce00f27652e9daeaf3a0afd4f",
+      "size": 1208928
+     },
+     {
+      "track": 46,
+      "md5": "2c134c273d742ef098f585f6638d98f0",
+      "size": 1058400
+     },
+     {
+      "track": 47,
+      "md5": "f62fddd71cd715670b867536c0e373ed",
+      "size": 1058400
+     },
+     {
+      "track": 48,
+      "md5": "cb7f50ca833533db84a7a0421b56028c",
+      "size": 1058400
+     },
+     {
+      "track": 49,
+      "md5": "ef86b3bb7ed80abd5c5937b6a0ba9e7e",
+      "size": 1058400
+     },
+     {
+      "track": 50,
+      "md5": "2c200d9290f8374f7bbe52abdf601956",
+      "size": 1058400
+     },
+     {
+      "track": 51,
+      "md5": "1da6d0052c53b1c622c0a141609e0912",
+      "size": 1058400
+     },
+     {
+      "track": 52,
+      "md5": "789c6a578e5740b54b79f9d971f3ddbe",
+      "size": 1058400
+     },
+     {
+      "track": 53,
+      "md5": "e538ed3ec12a6e6b2dabf5c2ffc884fd",
+      "size": 1058400
+     },
+     {
+      "track": 54,
+      "md5": "5d842a240cf506f07730a6f7767d4b01",
+      "size": 1420608
+     },
+     {
+      "track": 55,
+      "md5": "b9d063d05a9e1e486695f7cd2285f1f9",
+      "size": 1446480
+     },
+     {
+      "track": 56,
+      "md5": "8f186971c78361adc52551ab8fdb50f8",
+      "size": 1058400
+     },
+     {
+      "track": 57,
+      "md5": "76dca736417f7836582ee2c6ecffe771",
+      "size": 1058400
+     },
+     {
+      "track": 58,
+      "md5": "121fbadc2a778ee0ebd01d531a225734",
+      "size": 1058400
+     },
+     {
+      "track": 59,
+      "md5": "59606ed5160c9959a2c238af02ec10cd",
+      "size": 1058400
+     },
+     {
+      "track": 60,
+      "md5": "af328a2777a7aaceb34827a3dd7df294",
+      "size": 1058400
+     },
+     {
+      "track": 61,
+      "md5": "ae34b9856cdf75235abb381726d42a42",
+      "size": 1058400
+     },
+     {
+      "track": 62,
+      "md5": "51353dd0809c86801b96d4f38e34cfa7",
+      "size": 1058400
+     },
+     {
+      "track": 63,
+      "md5": "b4787dfc64671d0e346eda1ca38b4353",
+      "size": 1058400
+     },
+     {
+      "track": 64,
+      "md5": "00f73cf5715a8a43171d74a0e6c5a806",
+      "size": 1058400
+     },
+     {
+      "track": 65,
+      "md5": "dc35d6b52ac7add94a6d52f480bf89d4",
+      "size": 1058400
+     },
+     {
+      "track": 66,
+      "md5": "dc35d6b52ac7add94a6d52f480bf89d4",
+      "size": 1058400
+     },
+     {
+      "track": 67,
+      "md5": "dc35d6b52ac7add94a6d52f480bf89d4",
+      "size": 1058400
+     },
+     {
+      "track": 68,
+      "md5": "2a02454486e9aab53cde483b93f63c6e",
+      "size": 1058400
+     },
+     {
+      "track": 69,
+      "md5": "4019effc599fe7f3c9d4829dad6976a1",
+      "size": 1119552
+     },
+     {
+      "track": 70,
+      "md5": "37ae1954654a38f363618670fef93014",
+      "size": 1058400
+     },
+     {
+      "track": 71,
+      "md5": "80d3deeefc4d05fb7c62ced66860b5d1",
+      "size": 1058400
+     },
+     {
+      "track": 72,
+      "md5": "216ea56aa3378636e145bf4541377a2d",
+      "size": 1058400
+     },
+     {
+      "track": 73,
+      "md5": "c95a3df6442e5c7f31f234e938eb369c",
+      "size": 1058400
+     },
+     {
+      "track": 74,
+      "md5": "b4e31b7bb004de4bb5ca4801d5780a90",
+      "size": 1058400
+     },
+     {
+      "track": 75,
+      "md5": "d8d254eaecde0af53872a3963843ab51",
+      "size": 1204224
+     },
+     {
+      "track": 76,
+      "md5": "b611bb87761ff45dc23a4acffc06ad3f",
+      "size": 1058400
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "e74be6efd2de94b6b076580d27327ae1",
+    "bps": "patches/SBKER4.bps",
+    "bps_sha256": "8ff3e316cd95a2a58932efdbad0abd78a3ac082d0ed33f17ba34d3f559074f17"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBMEGA",
+   "title": "FIGHTERS MEGAMIX",
+   "display_name": "Fighters Megamix (Aether)",
+   "match_id": "99C1ECA1",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-12",
+   "aether_compat": 1,
+   "source": {
+    "release": "Fighters Megamix (USA) (RE)",
+    "product": "MK-81073",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "ce4bfcd83a6efdba045d0ced146b9fa4",
+      "size": 59397408
+     },
+     {
+      "track": 2,
+      "md5": "e0fdd0ec04b47f3aadab2ed902052737",
+      "size": 1427664
+     },
+     {
+      "track": 3,
+      "md5": "f0c2bdb7561da91d3a3dd47e7608d1cb",
+      "size": 1437072
+     },
+     {
+      "track": 4,
+      "md5": "8b1a85548ce0d3ded44947b6fca4a240",
+      "size": 1432368
+     },
+     {
+      "track": 5,
+      "md5": "61c4e79b0ce606f012da437a1ab6bf72",
+      "size": 1716960
+     },
+     {
+      "track": 6,
+      "md5": "e560446ff5c1200839192e286ec5d545",
+      "size": 2053296
+     },
+     {
+      "track": 7,
+      "md5": "97a1795762fb4caac60c9a54b120489e",
+      "size": 2798880
+     },
+     {
+      "track": 8,
+      "md5": "c65c59b980afaf35810fab548f74ad4b",
+      "size": 11353104
+     },
+     {
+      "track": 9,
+      "md5": "0519eaad3e8aba74c4c7f049ac0eafef",
+      "size": 15652560
+     },
+     {
+      "track": 10,
+      "md5": "2c88bad807824aea24b2d46445d46793",
+      "size": 8650656
+     },
+     {
+      "track": 11,
+      "md5": "7fc2181abd83bd4e0e6d0d4095511c0b",
+      "size": 16579248
+     },
+     {
+      "track": 12,
+      "md5": "caa999b9c77ce93e0120d3b81e6dbd3c",
+      "size": 16593360
+     },
+     {
+      "track": 13,
+      "md5": "9773de7c12a4214c8f2c2f9426f343e4",
+      "size": 16591008
+     },
+     {
+      "track": 14,
+      "md5": "8dd0c5b8d85e7d47d8968d584ba0bc57",
+      "size": 16583952
+     },
+     {
+      "track": 15,
+      "md5": "8c27b0a151afce97f30f1525067c93e0",
+      "size": 16591008
+     },
+     {
+      "track": 16,
+      "md5": "4e96b935ee2adefcec7b5cc5ffae202c",
+      "size": 16579248
+     },
+     {
+      "track": 17,
+      "md5": "829b150a8fbe1eb9f7c7223f4a258221",
+      "size": 16588656
+     },
+     {
+      "track": 18,
+      "md5": "2348ef7641f545cf45b33ded508842aa",
+      "size": 13933248
+     },
+     {
+      "track": 19,
+      "md5": "e0486f69f6d585b4f3edce0c7a69a073",
+      "size": 16588656
+     },
+     {
+      "track": 20,
+      "md5": "cecbd9d8521034a65824bbc59fbe4bbc",
+      "size": 16588656
+     },
+     {
+      "track": 21,
+      "md5": "b76ac0b1223eaf59a716b53a74f2e621",
+      "size": 16579248
+     },
+     {
+      "track": 22,
+      "md5": "99cf053fe4e0643a0f0103beb591b080",
+      "size": 16591008
+     },
+     {
+      "track": 23,
+      "md5": "ba79751cfa531d6d45ce4c062f18b9bf",
+      "size": 13933248
+     },
+     {
+      "track": 24,
+      "md5": "a23596da3d5b017e867f324ba85009f5",
+      "size": 13942656
+     },
+     {
+      "track": 25,
+      "md5": "72a37d3d27dd27d09a7dad0f4aeec81b",
+      "size": 13933248
+     },
+     {
+      "track": 26,
+      "md5": "6e72a22603365ae4b052138d1ab53d5f",
+      "size": 13942656
+     },
+     {
+      "track": 27,
+      "md5": "0e57ed8e8bd330c32cb11f4a56c1bbe0",
+      "size": 13937952
+     },
+     {
+      "track": 28,
+      "md5": "a128ac66deebefc44a59862e0725e0bf",
+      "size": 13933248
+     },
+     {
+      "track": 29,
+      "md5": "f1345a069f77b14b8e6dc4f3fe5881a5",
+      "size": 13942656
+     },
+     {
+      "track": 30,
+      "md5": "315fac39265b3101633a4efdca72ee63",
+      "size": 13940304
+     },
+     {
+      "track": 31,
+      "md5": "2651f732ad2ca42d03b8f720743b7c1f",
+      "size": 13937952
+     },
+     {
+      "track": 32,
+      "md5": "28fba07325bc6f9dac7ca3d8ee29f747",
+      "size": 14140224
+     },
+     {
+      "track": 33,
+      "md5": "20829b5a307ef1c071be8c442d14f11d",
+      "size": 13940304
+     },
+     {
+      "track": 34,
+      "md5": "4372b50f7adf1738315096bac4a6ee31",
+      "size": 13935600
+     },
+     {
+      "track": 35,
+      "md5": "07bec0f6e3e71a7388d74c1baa69b37c",
+      "size": 13942656
+     },
+     {
+      "track": 36,
+      "md5": "022ec5b37a6db459c28893979608e1f8",
+      "size": 17176656
+     },
+     {
+      "track": 37,
+      "md5": "15822fb9a2c1ba9f05cdfc5097e33aa0",
+      "size": 13933248
+     },
+     {
+      "track": 38,
+      "md5": "95d68eca9d7add7c9034518b4097cdac",
+      "size": 13942656
+     },
+     {
+      "track": 39,
+      "md5": "469c9d6ca1d40d09fb4e91e37a81282a",
+      "size": 13933248
+     },
+     {
+      "track": 40,
+      "md5": "f0c6cf926fe469cee3bad9cbcd246fc9",
+      "size": 13942656
+     },
+     {
+      "track": 41,
+      "md5": "7a9384742ebf13c31a8840b50d05e9fd",
+      "size": 13937952
+     },
+     {
+      "track": 42,
+      "md5": "fededb9876f1197db64a27b7db340eb8",
+      "size": 41566896
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "1fbecd8def62703c2c4ed6d8f91ee6ae",
+    "bps": "patches/SBMEGA.bps",
+    "bps_sha256": "127ea95e51a700abeb114247d1eb7b9fcd1bbdf0c02c83281fa3b4462c4c4386"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBOASIS",
+   "title": "THE LEGEND OF OASIS",
+   "display_name": "The Legend of Oasis (Aether)",
+   "match_id": "E4225CD8",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Legend of Oasis, The (USA)",
+    "product": "MK-81302",
+    "region": "JTU",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "eb0ba70a984d74fceec62f35b26e999d",
+      "size": 81986016
+     },
+     {
+      "track": 2,
+      "md5": "32c4e767dae54b54df39ea5002c0993f",
+      "size": 1058400
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "24144489fa702eb4cb2457eae0747195",
+    "bps": "patches/SBOASIS.bps",
+    "bps_sha256": "2104337a108a7e4674d91d6fefbda58ea2a83e8f060b76cff563152188603f6d"
+   },
+   "hardware": "untested",
+   "version": "v0.9",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBPB3",
+   "title": "PUZZLE BOBBLE 3",
+   "display_name": "Puzzle Bobble 3 (Aether)",
+   "match_id": "F32C55BD",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Puzzle Bobble 3 for SegaNet (Japan)",
+    "product": "GS-7113",
+    "region": "JTUBKAEL",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "bcb5eaa2fa33c83582e711bb05f67b14",
+      "size": 27386688
+     },
+     {
+      "track": 2,
+      "md5": "8b735dd362597f288697ab818e494329",
+      "size": 1058400
+     },
+     {
+      "track": 3,
+      "md5": "421b775df4faf40d5257b3b6b11aecac",
+      "size": 13013616
+     },
+     {
+      "track": 4,
+      "md5": "d825d6a67665b9285720ec6a293724ae",
+      "size": 16238208
+     },
+     {
+      "track": 5,
+      "md5": "57865a455ad15b24e2dc2710bcba14a9",
+      "size": 16261728
+     },
+     {
+      "track": 6,
+      "md5": "39ceafd5aba5da3897fa6e4dd8ae48df",
+      "size": 5026224
+     },
+     {
+      "track": 7,
+      "md5": "345b66c0ea8d8a35e1496b437649a545",
+      "size": 8295504
+     },
+     {
+      "track": 8,
+      "md5": "6cb81efb20ac62872655fe3a4b40bce2",
+      "size": 46249728
+     },
+     {
+      "track": 9,
+      "md5": "16587842b549b2176eea55c61ceed24a",
+      "size": 48298320
+     },
+     {
+      "track": 10,
+      "md5": "c5eec32f43a5f50a333426e3bafc318e",
+      "size": 46781280
+     },
+     {
+      "track": 11,
+      "md5": "bc5820f9d47bc6601e830aad3f95c356",
+      "size": 45878112
+     },
+     {
+      "track": 12,
+      "md5": "eab05e23b3e3c17f2b8091373d6b1ff8",
+      "size": 1578192
+     },
+     {
+      "track": 13,
+      "md5": "70c15b550b7160dabbe49a82523f634a",
+      "size": 9212784
+     },
+     {
+      "track": 14,
+      "md5": "c3cd83596c44828016d3a12905d002ec",
+      "size": 1234800
+     },
+     {
+      "track": 15,
+      "md5": "df7abc680072467c193dfc1cc3b7133d",
+      "size": 1778112
+     },
+     {
+      "track": 16,
+      "md5": "a1799a7c4f4fff752463775321c7527e",
+      "size": 24961776
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "7c1aad1c5cc70ce4bef8242810e6772f",
+    "bps": "patches/SBPB3.bps",
+    "bps_sha256": "290fe093b4ce7672aeaad0bcc24be50cf2298dd0bdb160cfa136624e046dc434"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBPUYO",
+   "title": "PUYO PUYO SUN",
+   "display_name": "Puyo Puyo Sun (Aether)",
+   "match_id": "871472C4",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Puyo Puyo Sun for SegaNet (Japan)",
+    "product": "GS-7111",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "9e6bf1712a802ead8d2d1d87cbe37a5d",
+      "size": 467615232
+     },
+     {
+      "track": 2,
+      "md5": "f03beaa40fae873db474a2712013943a",
+      "size": 5774160
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "0b2c7afe39ec75f2f01a7895887bc1fe",
+    "bps": "patches/SBPUYO.bps",
+    "bps_sha256": "1b82241b1504c158854d9d089c5fc7add54f2e1cb9fea9541d088af0f487e31e"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBRALJ",
+   "title": "SEGA RALLY CHAMP. PLUS",
+   "display_name": "Sega Rally Championship Plus (Aether)",
+   "match_id": "F78CFE65",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Sega Rally Championship Plus (Japan)",
+    "product": "GS-9116",
+    "region": "JT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "18ef32c494da9957aea796ce04e2abf5",
+      "size": 32643408
+     },
+     {
+      "track": 2,
+      "md5": "8b07d6dfb82fe38554f3b870193b4a84",
+      "size": 9847824
+     },
+     {
+      "track": 3,
+      "md5": "36c4f4f7c0a0e9ace0cdc39c1f3a64fc",
+      "size": 40821312
+     },
+     {
+      "track": 4,
+      "md5": "8d60d3d84b00817a2eb0b7bb5a343f86",
+      "size": 35214144
+     },
+     {
+      "track": 5,
+      "md5": "975ab74d143c08942bcc81ef0114f547",
+      "size": 26953920
+     },
+     {
+      "track": 6,
+      "md5": "2e1dd47d1284a53e5a8c6e113a7064e4",
+      "size": 31928400
+     },
+     {
+      "track": 7,
+      "md5": "598565f20d3bc803feb65265a2a54ec1",
+      "size": 27995856
+     },
+     {
+      "track": 8,
+      "md5": "0fb60a090727a065d5a9be66b7c89d51",
+      "size": 47705616
+     },
+     {
+      "track": 9,
+      "md5": "e12c2131105b7600f7c45714559f2e1d",
+      "size": 44339904
+     },
+     {
+      "track": 10,
+      "md5": "9f326ef2c85c01e5e9e6ae95696a6026",
+      "size": 49883568
+     },
+     {
+      "track": 11,
+      "md5": "476678413757228720ca3013313973ca",
+      "size": 52578960
+     },
+     {
+      "track": 12,
+      "md5": "28de29b514c6813163bb0b306ef0523e",
+      "size": 45243072
+     },
+     {
+      "track": 13,
+      "md5": "95a6961999ddb2ede0e1fdc18d8e268b",
+      "size": 11136720
+     },
+     {
+      "track": 14,
+      "md5": "20ac93e3c8c9a5edc7e97dab90b733fa",
+      "size": 1778112
+     },
+     {
+      "track": 15,
+      "md5": "585338a12714e2f12f6f2c14fb09cbce",
+      "size": 1862784
+     },
+     {
+      "track": 16,
+      "md5": "9f54837b8862242fa5293e8a3fdfc0f4",
+      "size": 1639344
+     },
+     {
+      "track": 17,
+      "md5": "dc370c03381691320326d8683ea93d82",
+      "size": 2300256
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "c469b842db2f62359c7839f9531f6531",
+    "bps": "patches/SBRALJ.bps",
+    "bps_sha256": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBRSG",
+   "title": "RADIANT SILVERGUN",
+   "display_name": "Radiant Silvergun (Aether)",
+   "match_id": "D9B290D9",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-14",
+   "aether_compat": 1,
+   "source": {
+    "release": "Radiant Silvergun (Japan)",
+    "product": "T-32902G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "86a11ab20e5f78ee4244cadda558cc25",
+      "size": 192158400
+     },
+     {
+      "track": 2,
+      "md5": "94de566fad4efc5151062c0bed949436",
+      "size": 4090128
+     },
+     {
+      "track": 3,
+      "md5": "324b2e803efae6d8cc9e13dd40c6bbf3",
+      "size": 6976032
+     },
+     {
+      "track": 4,
+      "md5": "edcaa5fcb9512ad5fba9b210cecdee0b",
+      "size": 1891008
+     },
+     {
+      "track": 5,
+      "md5": "5b31a4c3176dd4c91b8f82f2c5b0dbcc",
+      "size": 2074464
+     },
+     {
+      "track": 6,
+      "md5": "8251382087010ba25edea5bc85281b8e",
+      "size": 3892560
+     },
+     {
+      "track": 7,
+      "md5": "f1305c224506b3dfcd231180953c6963",
+      "size": 6470352
+     },
+     {
+      "track": 8,
+      "md5": "9ee4df89e141171ca9e2589a65746368",
+      "size": 1571136
+     },
+     {
+      "track": 9,
+      "md5": "b207527bad5ecb37a480e90309cfb4e5",
+      "size": 5129712
+     },
+     {
+      "track": 10,
+      "md5": "bb741b47ce91b91e4811f7e83f3669ac",
+      "size": 10741584
+     },
+     {
+      "track": 11,
+      "md5": "6bbc52cdb9975309e0255b58287fe9d2",
+      "size": 5473104
+     },
+     {
+      "track": 12,
+      "md5": "f666733ba5365255a5eb2e2d35da4d80",
+      "size": 2791824
+     },
+     {
+      "track": 13,
+      "md5": "0eaac426f3b74370108b2cd3d95f3ba5",
+      "size": 1058400
+     },
+     {
+      "track": 14,
+      "md5": "daa154f2608c1c9d32171932c1814700",
+      "size": 1288896
+     },
+     {
+      "track": 15,
+      "md5": "94c4d819413908c1e2279665de54ae35",
+      "size": 4621680
+     },
+     {
+      "track": 16,
+      "md5": "c50c4fe08cf713676c0b2a4ff3de4154",
+      "size": 10600464
+     },
+     {
+      "track": 17,
+      "md5": "53c9448237616e6a976774b7e8a8b4a6",
+      "size": 7566384
+     },
+     {
+      "track": 18,
+      "md5": "7a174891cc291cd1ffa5b88e34ebb77f",
+      "size": 5548368
+     },
+     {
+      "track": 19,
+      "md5": "4cb76ac43894490d99cc670088967675",
+      "size": 15269184
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "6329f65298b71f3b9e47f218723ec94c",
+    "bps": "patches/SBRSG.bps",
+    "bps_sha256": "ca1c416fe693510a4f38e0ea7a7f7434ea33e233cc44d170fc568c61a59a81e8"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBSFA",
+   "title": "STREET FIGHTER ALPHA",
+   "display_name": "Street Fighter Alpha (Aether)",
+   "match_id": "E074E35A",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Street Fighter Alpha - Warriors' Dreams (USA)",
+    "product": "T-1206H",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "bdc3ac318f0b249b07399d7a7c4eeea4",
+      "size": 26535264
+     },
+     {
+      "track": 2,
+      "md5": "a81c7cbfd9616308ce93d283e9c4bba8",
+      "size": 4762800
+     },
+     {
+      "track": 3,
+      "md5": "0b91088da0a353073bc60efe6508c5b3",
+      "size": 10252368
+     },
+     {
+      "track": 4,
+      "md5": "ba4b21d652d9d4e1183849edb662ab2b",
+      "size": 1477056
+     },
+     {
+      "track": 5,
+      "md5": "122899348f092faf4f2614f107d03eb7",
+      "size": 1498224
+     },
+     {
+      "track": 6,
+      "md5": "55485b50cf985770cc920e86521b4a1e",
+      "size": 6110496
+     },
+     {
+      "track": 7,
+      "md5": "6e6509123e98dbed619c51bd8b78a34e",
+      "size": 1074864
+     },
+     {
+      "track": 8,
+      "md5": "70b4718b31f87b2db2ac7b27bf49819d",
+      "size": 3022320
+     },
+     {
+      "track": 9,
+      "md5": "7ad8add81ccf1b8835ba6175a3a0cb86",
+      "size": 1390032
+     },
+     {
+      "track": 10,
+      "md5": "96f8bb282f7cd3b28a028f8aed59c3d9",
+      "size": 10993248
+     },
+     {
+      "track": 11,
+      "md5": "0b0830b980331a60b4b71e80275e7ad4",
+      "size": 11811744
+     },
+     {
+      "track": 12,
+      "md5": "bfaf67a4085b70ec8f14f813e1dee90d",
+      "size": 11402496
+     },
+     {
+      "track": 13,
+      "md5": "cdcffe28757adf90aebd1012d4ce076a",
+      "size": 11400144
+     },
+     {
+      "track": 14,
+      "md5": "31e5af65c49cb37da04cf45916ce06ed",
+      "size": 11249616
+     },
+     {
+      "track": 15,
+      "md5": "e35beafd644743984a3880797a5fa3eb",
+      "size": 12362112
+     },
+     {
+      "track": 16,
+      "md5": "14eaf7b5880deb9b05bd23852ea79cf1",
+      "size": 13347600
+     },
+     {
+      "track": 17,
+      "md5": "5d1f1fb287e64022195ebf4698afaf1f",
+      "size": 13780368
+     },
+     {
+      "track": 18,
+      "md5": "02f36c2a7e7330f3c02ff3e017bfa626",
+      "size": 10748640
+     },
+     {
+      "track": 19,
+      "md5": "473390ba0b51d47f82474a61f1c3d425",
+      "size": 15160992
+     },
+     {
+      "track": 20,
+      "md5": "fdfe001b96b38b285e1bf283146d65b0",
+      "size": 11976384
+     },
+     {
+      "track": 21,
+      "md5": "2f0a34907f71b2adec58ad53e4865ed7",
+      "size": 18169200
+     },
+     {
+      "track": 22,
+      "md5": "5d35ebde64695a94ad3c84fe905f4071",
+      "size": 16386384
+     },
+     {
+      "track": 23,
+      "md5": "300fd7586be11f2966ec41d178b7e1d3",
+      "size": 17839920
+     },
+     {
+      "track": 24,
+      "md5": "c7be306172c6afc57ca1fb18e107e90a",
+      "size": 21040992
+     },
+     {
+      "track": 25,
+      "md5": "baaf99b86129c3315410227001e81989",
+      "size": 13700400
+     },
+     {
+      "track": 26,
+      "md5": "51e6481500ace361d87d81706fabd958",
+      "size": 25189920
+     },
+     {
+      "track": 27,
+      "md5": "af32545a24eff11c9b47f952c7c7185b",
+      "size": 24164448
+     },
+     {
+      "track": 28,
+      "md5": "50b7e11a3c53afa95405750d9f601a69",
+      "size": 22101744
+     },
+     {
+      "track": 29,
+      "md5": "c3e4a8a12f9a09871a93a62ea528d225",
+      "size": 16066512
+     },
+     {
+      "track": 30,
+      "md5": "ec66cd4475e8b0ec03f1f359e5907dbf",
+      "size": 23160144
+     },
+     {
+      "track": 31,
+      "md5": "a2bb33ce6e41a82ef63f2e6576f4c162",
+      "size": 23216592
+     },
+     {
+      "track": 32,
+      "md5": "654db69e25c1abf7426275e2b2d06539",
+      "size": 16238208
+     },
+     {
+      "track": 33,
+      "md5": "cd89abd7a097563a62658d29bbf0279f",
+      "size": 23679936
+     },
+     {
+      "track": 34,
+      "md5": "4df3302e5a9304aa507357d93a7c7af8",
+      "size": 18707808
+     },
+     {
+      "track": 35,
+      "md5": "7d6bda25d96edaa1f76afecea062a426",
+      "size": 18070416
+     },
+     {
+      "track": 36,
+      "md5": "c73a319fc2ad6f9d4f52205427440f64",
+      "size": 6091680
+     },
+     {
+      "track": 37,
+      "md5": "23b63d40c3bf7f6ee95a40de5248baa1",
+      "size": 7879200
+     },
+     {
+      "track": 38,
+      "md5": "4c0b1e0f7b368607428dc3355b15eb53",
+      "size": 4381776
+     },
+     {
+      "track": 39,
+      "md5": "2f887149b8b83ca4b676a8abb7bfa1dc",
+      "size": 6860784
+     },
+     {
+      "track": 40,
+      "md5": "d0dfc472f934a740314f28f0507b6e40",
+      "size": 19192320
+     },
+     {
+      "track": 41,
+      "md5": "8aaa924f45d520ec683f5beede80e66f",
+      "size": 5750640
+     },
+     {
+      "track": 42,
+      "md5": "d3b936aa821e4f7745436c0bdebfd56e",
+      "size": 4668720
+     },
+     {
+      "track": 43,
+      "md5": "513f6023ac17b68e75709dd6374303cb",
+      "size": 5821200
+     },
+     {
+      "track": 44,
+      "md5": "a5c0953ef810863f1f583018a0904a14",
+      "size": 5080320
+     },
+     {
+      "track": 45,
+      "md5": "b6bdb1aa49d9e961c417e415fb23d4ae",
+      "size": 6091680
+     },
+     {
+      "track": 46,
+      "md5": "bd158315522e3c315a2699eb90f1f12e",
+      "size": 4280640
+     },
+     {
+      "track": 47,
+      "md5": "ae8332bc4b3638c125599cc146688fbe",
+      "size": 5538960
+     },
+     {
+      "track": 48,
+      "md5": "fd5d1ba8c5fda49833442e75e2cdba16",
+      "size": 7869792
+     },
+     {
+      "track": 49,
+      "md5": "55cc8e44aad16688297c9ff1a3cc1380",
+      "size": 15685488
+     },
+     {
+      "track": 50,
+      "md5": "cc17277460b3b2c2f95111075641482a",
+      "size": 15692544
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "7c1f37437c97c79ac8c65eb0ea5603f5",
+    "bps": "patches/SBSFA.bps",
+    "bps_sha256": "9656cfa556264b74f3651a00a0c05435cac0499b9383e0dcf30c7a5c8bdd6dfe"
+   },
+   "hardware": "untested",
+   "version": "v0.7",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBTANK",
+   "title": "DEATH TANK ZWEI",
+   "display_name": "Death Tank Zwei (Aether)",
+   "match_id": "F3088D4F",
+   "seats": 7,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-12",
+   "aether_compat": 1,
+   "source": {
+    "release": "Duke Nukem 3D (USA) (Death Tank Zwei)",
+    "product": "MK-81071",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "653f4d65c053e2f5b44ab1bd09ceb69a",
+      "size": 70153104
+     },
+     {
+      "track": 2,
+      "md5": "a63c5fac1d54338a6096faac064ca451",
+      "size": 1105440
+     },
+     {
+      "track": 3,
+      "md5": "991e447203c1e56dc18150b83c3040ae",
+      "size": 1058400
+     },
+     {
+      "track": 4,
+      "md5": "1f0732bc7a5bebfb2b9c33fb4339ae08",
+      "size": 1058400
+     },
+     {
+      "track": 5,
+      "md5": "1e27c041004893ae69c5f298c248ee70",
+      "size": 1185408
+     },
+     {
+      "track": 6,
+      "md5": "b664f72c076a161f49f9bf9c266405ae",
+      "size": 1152480
+     },
+     {
+      "track": 7,
+      "md5": "93dc624d7cffecbd0880ba78a5118e98",
+      "size": 22167600
+     },
+     {
+      "track": 8,
+      "md5": "a7e96f95d2581886a6a2184e7a04d45a",
+      "size": 29315328
+     },
+     {
+      "track": 9,
+      "md5": "632f939db1b45ab250ef34c483d3df11",
+      "size": 46292064
+     },
+     {
+      "track": 10,
+      "md5": "b2d3f29bab7472c69766f7cdbe819f6b",
+      "size": 37236864
+     },
+     {
+      "track": 11,
+      "md5": "e171cebd19781d82ed5c4ef1bf572dd9",
+      "size": 36996960
+     },
+     {
+      "track": 12,
+      "md5": "145e8e9cb7082500290f3168b7a99475",
+      "size": 49961184
+     },
+     {
+      "track": 13,
+      "md5": "ebc7353d6ce3c82a9e890f54fe73eec7",
+      "size": 16783872
+     },
+     {
+      "track": 14,
+      "md5": "680495c688f8934a0b326e9483511210",
+      "size": 31450944
+     },
+     {
+      "track": 15,
+      "md5": "1e20c37dbab6e3490c1a6c3e3772b7c9",
+      "size": 26532912
+     },
+     {
+      "track": 16,
+      "md5": "8e9bed84973225c6588c1a6edad02850",
+      "size": 28214592
+     },
+     {
+      "track": 17,
+      "md5": "f9e2552d91c4ccd188c03cbd0f58fdf4",
+      "size": 38676288
+     },
+     {
+      "track": 18,
+      "md5": "8300664521d2f92f4dd4339b49d7dda4",
+      "size": 39271344
+     },
+     {
+      "track": 19,
+      "md5": "3ab1b84634cf110803cda204cd310cd7",
+      "size": 32650464
+     },
+     {
+      "track": 20,
+      "md5": "5f6b74f692d235058c2918754f2ade37",
+      "size": 46484928
+     },
+     {
+      "track": 21,
+      "md5": "da0bdb55f6c916032c629d53f077d5b7",
+      "size": 1832208
+     },
+     {
+      "track": 22,
+      "md5": "b25fcb487235f5e21787ed1684eaea0f",
+      "size": 1768704
+     },
+     {
+      "track": 23,
+      "md5": "30dfb49edecca0409b10cca14cb715c1",
+      "size": 2991744
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "a6a42265abdf1c5154853a3df2e1e72d",
+    "bps": "patches/SBTANK.bps",
+    "bps_sha256": "c9e9a745521b5f13b99c58b886108e1adadb9f240f01a9d436ce7d29b084964e"
+   },
+   "hardware": "untested",
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBTDD3",
+   "title": "THREE DIRTY DWARVES",
+   "display_name": "Three Dirty Dwarves (Aether)",
+   "match_id": "9CC23CB8",
+   "seats": 3,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Three Dirty Dwarves (USA)",
+    "product": "T-30401H",
+    "region": "UT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "14aad12cee42a5d1119cf3c8560e7d3a",
+      "size": 190095696
+     },
+     {
+      "track": 2,
+      "md5": "e84a37c3467a8b0665460a6a99a43c71",
+      "size": 38556336
+     },
+     {
+      "track": 3,
+      "md5": "42d156f563b4ded0891339c2c56ab74e",
+      "size": 33193776
+     },
+     {
+      "track": 4,
+      "md5": "c8d942b2afa3ccfd64cd9030e118911b",
+      "size": 34398000
+     },
+     {
+      "track": 5,
+      "md5": "5d2a68ff6bfba3e4e319cf5b144600d7",
+      "size": 29959776
+     },
+     {
+      "track": 6,
+      "md5": "d118f105b35c129a15c57efb8b8af500",
+      "size": 32163600
+     },
+     {
+      "track": 7,
+      "md5": "e91a8d8c2496f0d198916e99e754b8d1",
+      "size": 28400400
+     },
+     {
+      "track": 8,
+      "md5": "aca0227a167dbafa35d2d8046aaa8260",
+      "size": 38718624
+     },
+     {
+      "track": 9,
+      "md5": "0517b1c5d27c157d4fe9d2dc497846b3",
+      "size": 31295712
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "dbf35d65411553125d3185bb7c83521b",
+    "bps": "patches/SBTDD3.bps",
+    "bps_sha256": "2d2aa422550f355822e2ac183f9fdb3d3db0b2fd00e69583a06868a9f371ca7f"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBTUSK",
+   "title": "SHADOWS OF THE TUSK",
+   "display_name": "Shadows of the Tusk (Aether)",
+   "match_id": "708F32FA",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Shadows of the Tusk (Japan)",
+    "product": "T-14319G",
+    "region": "JTUBKAEL",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "f474b0c3418a7516a77ad05ab7ee6ba2",
+      "size": 66561600
+     },
+     {
+      "track": 2,
+      "md5": "e206cde27e2f4d67f3552b53658a4090",
+      "size": 25573296
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "14ceb38b43fb7e93083b6f2180c3a6ef",
+    "bps": "patches/SBTUSK.bps",
+    "bps_sha256": "5479769b209007719fe0625753d5649e37eb598e5d163f9a2d3a28236f844dd2"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBVF2",
+   "title": "VIRTUA FIGHTER 2",
+   "display_name": "Virtua Fighter 2 (Aether)",
+   "match_id": "6D6A0788",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Virtua Fighter 2 (USA) (RE)",
+    "product": "MK-81014",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "59931fdb3d121315268ca2a6348ad8d6",
+      "size": 60267648
+     },
+     {
+      "track": 2,
+      "md5": "07683eb9fd420644b7db4eda0f7c5946",
+      "size": 14403648
+     },
+     {
+      "track": 3,
+      "md5": "50810936fd2ecfe528a40e617e2336a2",
+      "size": 16870896
+     },
+     {
+      "track": 4,
+      "md5": "35e36d12dbf4629e2f6ee374d894b3c4",
+      "size": 14575344
+     },
+     {
+      "track": 5,
+      "md5": "2ccedbcfd6c0d3b928456c07acc9084e",
+      "size": 14643552
+     },
+     {
+      "track": 6,
+      "md5": "7cb174c4c913a96df2d653856b45474f",
+      "size": 13528704
+     },
+     {
+      "track": 7,
+      "md5": "313358f4c0dcca31e96e8c6053a62bfa",
+      "size": 17745840
+     },
+     {
+      "track": 8,
+      "md5": "b3c2be0042908bc479968c4c00725fe6",
+      "size": 16659216
+     },
+     {
+      "track": 9,
+      "md5": "9312f1b066e6adda9fa6e6a7d35a9032",
+      "size": 16506336
+     },
+     {
+      "track": 10,
+      "md5": "ac7c16bf082250e59e05c4ee28b6ebcd",
+      "size": 17063760
+     },
+     {
+      "track": 11,
+      "md5": "6792ece1e42e0d8721cfab60d02a7666",
+      "size": 13622784
+     },
+     {
+      "track": 12,
+      "md5": "2189e13bf0574cb06950996470434581",
+      "size": 16826208
+     },
+     {
+      "track": 13,
+      "md5": "391cd073963bba6b21e6ac8f3cbf72a4",
+      "size": 13643952
+     },
+     {
+      "track": 14,
+      "md5": "234ecc5fd1285a28a5226f64f7876cf5",
+      "size": 6343344
+     },
+     {
+      "track": 15,
+      "md5": "ddff85373529c38c5494624a40ea660f",
+      "size": 1411200
+     },
+     {
+      "track": 16,
+      "md5": "d6ca856883520e413207343614833bd6",
+      "size": 3339840
+     },
+     {
+      "track": 17,
+      "md5": "9bd0168225b4bab95b2e08b194d11163",
+      "size": 8951712
+     },
+     {
+      "track": 18,
+      "md5": "3378a2ca6ad9a4cb98a1ae94a9b6b9cb",
+      "size": 1766352
+     },
+     {
+      "track": 19,
+      "md5": "59785945e2dcb8c3600e1f3b040c9225",
+      "size": 1970976
+     },
+     {
+      "track": 20,
+      "md5": "be972e293e7aee43ca11678290103219",
+      "size": 2787120
+     },
+     {
+      "track": 21,
+      "md5": "6b0196835b4c3bdd4df40187b361f442",
+      "size": 32415264
+     },
+     {
+      "track": 22,
+      "md5": "ec83a7cd08cb84ae2009a027dc332adf",
+      "size": 27492528
+     },
+     {
+      "track": 23,
+      "md5": "feffdc944fa0a4f19dac1c107ef9a618",
+      "size": 32180064
+     },
+     {
+      "track": 24,
+      "md5": "588d464d5ed225982472224e2167bb02",
+      "size": 31062864
+     },
+     {
+      "track": 25,
+      "md5": "1c4f5fe3fa05303d46a39c05e705f0c9",
+      "size": 27530160
+     },
+     {
+      "track": 26,
+      "md5": "9621689e65d55bb40e4f8fdaf2990a0c",
+      "size": 30463104
+     },
+     {
+      "track": 27,
+      "md5": "8afc3981d4a8c4c2c7d6a5530dbe9962",
+      "size": 38720976
+     },
+     {
+      "track": 28,
+      "md5": "0cbf9c7ada266c2b8063d3452b26e57a",
+      "size": 30681840
+     },
+     {
+      "track": 29,
+      "md5": "3172b3c135a6631cca9246479abb4802",
+      "size": 24851232
+     },
+     {
+      "track": 30,
+      "md5": "76bdcd061eb321f8a5dcafc60dc3e6af",
+      "size": 25763808
+     },
+     {
+      "track": 31,
+      "md5": "7b47b18a029b70a27990fbb0bd035c7b",
+      "size": 26789280
+     },
+     {
+      "track": 32,
+      "md5": "92f300ecdcba72ff1f3c1d3301d7a64e",
+      "size": 28278096
+     },
+     {
+      "track": 33,
+      "md5": "cc8dcb9a0a632a385f75325ce51f173e",
+      "size": 14918736
+     },
+     {
+      "track": 34,
+      "md5": "67a19bee2b2f4e56381dcf5f46b35b13",
+      "size": 13634544
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "2728314e6a969e93bd00505c3addddb2",
+    "bps": "patches/SBVF2.bps",
+    "bps_sha256": "8ef42b27acbc4f8fa8ff4f58fd48f592e83d30c8ff10b41656a2ba39b0c03287"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBVFR",
+   "title": "VIRTUA FIGHTER REMIX",
+   "display_name": "Virtua Fighter Remix (Aether)",
+   "match_id": "267FF9B3",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Virtua Fighter Remix for SegaNet (Japan)",
+    "product": "SG-7103",
+    "region": "JT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "f205e50169703a8a00adc8d54717f73c",
+      "size": 16097088
+     },
+     {
+      "track": 2,
+      "md5": "34491c9b795c17e58df517a4a47fda36",
+      "size": 1970976
+     },
+     {
+      "track": 3,
+      "md5": "1f230c5ff766b12a0174e9a78fe2deb4",
+      "size": 1698144
+     },
+     {
+      "track": 4,
+      "md5": "5e2dc8ad39e7175969fd8f0ee1aeb903",
+      "size": 1237152
+     },
+     {
+      "track": 5,
+      "md5": "b892c69303c4e17129653813e207e9dd",
+      "size": 3539760
+     },
+     {
+      "track": 6,
+      "md5": "befe00179e11857b71bb56622c7728d3",
+      "size": 54051312
+     },
+     {
+      "track": 7,
+      "md5": "6d2c105471e7fa98257f1676ee7bb3be",
+      "size": 55095600
+     },
+     {
+      "track": 8,
+      "md5": "f9e769efb7080f09b14e2fe5fa29a47b",
+      "size": 54103056
+     },
+     {
+      "track": 9,
+      "md5": "0745c43853d30e3c13c8aed45a031e4e",
+      "size": 54905088
+     },
+     {
+      "track": 10,
+      "md5": "aa5ba71cdd1e65b45804ba137a4da0c6",
+      "size": 54413520
+     },
+     {
+      "track": 11,
+      "md5": "ac04472eb4cc9f936136b8c2efe911df",
+      "size": 54444096
+     },
+     {
+      "track": 12,
+      "md5": "a1288388e9465c641bed9580f66a473c",
+      "size": 52320240
+     },
+     {
+      "track": 13,
+      "md5": "35feca1b28e3267806faec51a6fda215",
+      "size": 55232016
+     },
+     {
+      "track": 14,
+      "md5": "60d35cfbe86dca918c9e441be0591aa6",
+      "size": 55403712
+     },
+     {
+      "track": 15,
+      "md5": "befe00179e11857b71bb56622c7728d3",
+      "size": 54051312
+     },
+     {
+      "track": 16,
+      "md5": "aa19fd9f44c61d83d1630dd73ee45f32",
+      "size": 9102240
+     },
+     {
+      "track": 17,
+      "md5": "8ee16cc3f6384c463f4e854ec7d24917",
+      "size": 1994496
+     },
+     {
+      "track": 18,
+      "md5": "4f2985a9c6d7362c93f393f19c40294c",
+      "size": 1940400
+     },
+     {
+      "track": 19,
+      "md5": "910f293600cd26d0ac9ef4bc5b948db8",
+      "size": 2542512
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "df21e54fe93d6dd11ad2dbebe52cc70e",
+    "bps": "patches/SBVFR.bps",
+    "bps_sha256": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"
+   },
+   "hardware": "untested",
+   "version": "v0.8",
+   "changes": "A disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBVON",
+   "title": "VIRTUAL-ON",
+   "display_name": "Virtual-On (Aether)",
+   "match_id": "EFE3800B",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Virtual-On for SegaNet (Japan)",
+    "product": "GS-7106",
+    "region": "JTUBKAEL",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "9a7754533f9ff9fe8715b0e57655a04e",
+      "size": 41345808
+     },
+     {
+      "track": 2,
+      "md5": "a26c1038873da39b1a78ad026f824e67",
+      "size": 21523152
+     },
+     {
+      "track": 3,
+      "md5": "544832947dc5953c1e9b74688a1e75f8",
+      "size": 21523152
+     },
+     {
+      "track": 4,
+      "md5": "cae9a099fc351a625e17d1cf97549a30",
+      "size": 21523152
+     },
+     {
+      "track": 5,
+      "md5": "d4f10cfb647ac2485ffbb091ecc1d105",
+      "size": 21523152
+     },
+     {
+      "track": 6,
+      "md5": "8653b51f8d8b4e9f11077ba6d8352462",
+      "size": 21523152
+     },
+     {
+      "track": 7,
+      "md5": "9c5620755f37a07d760ab39457dbdb02",
+      "size": 21523152
+     },
+     {
+      "track": 8,
+      "md5": "ad27084b3ba6d339ac9a24af8eb2b023",
+      "size": 21523152
+     },
+     {
+      "track": 9,
+      "md5": "b4d54ea134ffd347ac2ff82fa8fb93d3",
+      "size": 21523152
+     },
+     {
+      "track": 10,
+      "md5": "f2a4de54a1b66705b98b194fa2d6c9f0",
+      "size": 21523152
+     },
+     {
+      "track": 11,
+      "md5": "9db0d93a3580b0277a37bd3dcbf3d677",
+      "size": 21523152
+     },
+     {
+      "track": 12,
+      "md5": "f857858e3220366b7bb418629d67f010",
+      "size": 1058400
+     },
+     {
+      "track": 13,
+      "md5": "e89e80d2539b2eb0b270def168fc7f51",
+      "size": 1060752
+     },
+     {
+      "track": 14,
+      "md5": "a180cd00e2e50038b8a53635ec3e0654",
+      "size": 1060752
+     },
+     {
+      "track": 15,
+      "md5": "c53f02d9aa0e737d98334e2b4ff4357e",
+      "size": 10057152
+     },
+     {
+      "track": 16,
+      "md5": "4167572e29f07c44c66e8aab7c94e869",
+      "size": 15701952
+     },
+     {
+      "track": 17,
+      "md5": "66dc84b44013b80a5c7225e75b32a122",
+      "size": 16760352
+     },
+     {
+      "track": 18,
+      "md5": "bf623831e2e5ebfc9adf2f95e51b9d35",
+      "size": 16583952
+     },
+     {
+      "track": 19,
+      "md5": "6e7a53e13d9e7d96efe4b3f0ddceb84a",
+      "size": 4412352
+     },
+     {
+      "track": 20,
+      "md5": "cb718acea4f43bdf1bbffc2a0ef83245",
+      "size": 8293152
+     },
+     {
+      "track": 21,
+      "md5": "5246d392b899817673391f868b12f228",
+      "size": 4059552
+     },
+     {
+      "track": 22,
+      "md5": "9ede777e68119b45a9cd85b293d183f4",
+      "size": 4765152
+     },
+     {
+      "track": 23,
+      "md5": "2cf3a6e4bfe93593a30a9c5b747fd2c3",
+      "size": 1766352
+     },
+     {
+      "track": 24,
+      "md5": "b6f5fa8998da9de3007143620b510ed2",
+      "size": 5470752
+     },
+     {
+      "track": 25,
+      "md5": "211b3a1a13b01aa20677d87eafa21dc7",
+      "size": 9175152
+     },
+     {
+      "track": 26,
+      "md5": "777af65d8b9ac07155338036775d3eeb",
+      "size": 1237152
+     },
+     {
+      "track": 27,
+      "md5": "35aa3d10d1bbd43545055dc43422c35a",
+      "size": 1237152
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "a3fb3b75438b7d7bee9129257c3344aa",
+    "bps": "patches/SBVON.bps",
+    "bps_sha256": "e882c07b7cae1ed7e8fd1ee59f9ca1ed37b7245ffe63e06ce8c84812bbdd4cab"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBWC2",
+   "title": "WARCRAFT II",
+   "display_name": "WarCraft II (Aether)",
+   "match_id": "0B92CDD7",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "WarCraft II - The Dark Saga (USA)",
+    "product": "T-5023H",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "634edb3622c00b75f55bbcf8d377420e",
+      "size": 617084832
+     },
+     {
+      "track": 2,
+      "md5": "b86c588e28c5498a85ac20701315d704",
+      "size": 17282496
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "2d513fce539dda01df36be745b6f1196",
+    "bps": "patches/SBWC2.bps",
+    "bps_sha256": "92d658a79a004894851bfc49bf5f8dd9d11fef3099ed30a130d98623991e1fca"
+   },
+   "hardware": "untested",
+   "version": "v0.6",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBWH4",
+   "title": "WINTER HEAT",
+   "display_name": "Winter Heat (Aether)",
+   "match_id": "5AD43FB7",
+   "seats": 4,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "played": "2026-12-12",
+   "aether_compat": 1,
+   "source": {
+    "release": "Winter Heat (USA)",
+    "product": "MK-81129",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "3a10f37b8fec880a0981868242809b28",
+      "size": 57442896
+     },
+     {
+      "track": 2,
+      "md5": "6bdfd24de8ff94dd53bd4c9071481dc6",
+      "size": 2413152
+     },
+     {
+      "track": 3,
+      "md5": "961d8a26b6e2d5bf42fdfbba7612776c",
+      "size": 26989200
+     },
+     {
+      "track": 4,
+      "md5": "34124675ed0837fe4ffe608a0d7d898d",
+      "size": 33685344
+     },
+     {
+      "track": 5,
+      "md5": "779432a42a992b0a62bd0cbebafbce39",
+      "size": 13154736
+     },
+     {
+      "track": 6,
+      "md5": "b3d03f8196fa72b4ad24125a70ff17ea",
+      "size": 1208928
+     },
+     {
+      "track": 7,
+      "md5": "6f163017919e6bb1f6e50f25ef74297e",
+      "size": 1625232
+     },
+     {
+      "track": 8,
+      "md5": "d6ec02dd4ee2d4a1f1bb23fbfed3ee68",
+      "size": 1239504
+     },
+     {
+      "track": 9,
+      "md5": "359105b1d0cfda37d7788503d685d5f7",
+      "size": 2961168
+     },
+     {
+      "track": 10,
+      "md5": "af7266984164aaf63d15de0f747209fd",
+      "size": 37573200
+     },
+     {
+      "track": 11,
+      "md5": "519a360b0ee33b11cc2944a0e6577521",
+      "size": 13444032
+     },
+     {
+      "track": 12,
+      "md5": "abbae54ce1893ab00b9868c99010a7d6",
+      "size": 1531152
+     },
+     {
+      "track": 13,
+      "md5": "7fbce41874c9cc4be835e3e0faf78ea9",
+      "size": 34254528
+     },
+     {
+      "track": 14,
+      "md5": "cc1ac7e5b8399b64e7f7ca98a108c9e4",
+      "size": 34209840
+     },
+     {
+      "track": 15,
+      "md5": "2bb38ed482f8e6b1688ef56b2b01e6d6",
+      "size": 59545584
+     },
+     {
+      "track": 16,
+      "md5": "2db65ccff73288c38e01649ae568dbd6",
+      "size": 14756448
+     },
+     {
+      "track": 17,
+      "md5": "7a0b7035851d17e365f66df60b724efd",
+      "size": 17284848
+     },
+     {
+      "track": 18,
+      "md5": "952cc0f90eb2311071a9834440742ec0",
+      "size": 20949264
+     },
+     {
+      "track": 19,
+      "md5": "0eb8ca27d8ee8c2960322b3a993c5620",
+      "size": 1714608
+     },
+     {
+      "track": 20,
+      "md5": "fd2150d4defc95ec367fc70905820eed",
+      "size": 2309664
+     },
+     {
+      "track": 21,
+      "md5": "a6a909b5cb49c3ad7413aa1d62c4acaa",
+      "size": 1208928
+     },
+     {
+      "track": 22,
+      "md5": "cc8abed659f43d8c9de91d9bf151b882",
+      "size": 1208928
+     },
+     {
+      "track": 23,
+      "md5": "56c948c8ca29804631bf5dc2ccdf5c06",
+      "size": 1208928
+     },
+     {
+      "track": 24,
+      "md5": "9beeafcc51cdbe7c583ab1cc10367a74",
+      "size": 1208928
+     },
+     {
+      "track": 25,
+      "md5": "de1f80edd19ac03e63cb993129300bfe",
+      "size": 1208928
+     },
+     {
+      "track": 26,
+      "md5": "488f420821d07b318d00608ed399f89e",
+      "size": 1208928
+     },
+     {
+      "track": 27,
+      "md5": "69f729dac3b98ddc0ba06fd84a4240f7",
+      "size": 1208928
+     },
+     {
+      "track": 28,
+      "md5": "9a473c6ff7826c9b24e0bc9fe195ef83",
+      "size": 1208928
+     },
+     {
+      "track": 29,
+      "md5": "b9b0a7ed3131bce70c9977c4d0ceae84",
+      "size": 1208928
+     },
+     {
+      "track": 30,
+      "md5": "d5575ac4f777fd0e8f50902b6b641273",
+      "size": 1208928
+     },
+     {
+      "track": 31,
+      "md5": "5383dad509f006ffecb2e375c072fd61",
+      "size": 1208928
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "c6fecb91bbd2845735db718aedd471ed",
+    "bps": "patches/SBWH4.bps",
+    "bps_sha256": "9c6eed9473cc71b4ab9398f1e900e5363debe24cbaeb5772b9d7b45365d3b8a8"
+   },
+   "hardware": "untested",
+   "version": "v0.11",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  },
+  {
+   "disc": "SBWWS",
+   "title": "SEGA WORLDWIDE SOCCER 98",
+   "display_name": "Sega Worldwide Soccer 98 (Aether)",
+   "match_id": "A456ABB8",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": false,
+   "lite": false,
+   "aether_compat": 1,
+   "source": {
+    "release": "Sega Worldwide Soccer 98 (Japan)",
+    "product": "GS-9187",
+    "region": "JTUBKAEL",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "764ac185df0074cf9e38235f1a0d7505",
+      "size": 266112336
+     },
+     {
+      "track": 2,
+      "md5": "2c17326a8263c3eec83193a424949c16",
+      "size": 35665728
+     },
+     {
+      "track": 3,
+      "md5": "7894afbe0a853e824b630f79e5ba20b3",
+      "size": 33224352
+     },
+     {
+      "track": 4,
+      "md5": "c5222c02101fec3b3258c022b0acd83a",
+      "size": 52223808
+     },
+     {
+      "track": 5,
+      "md5": "a63fe92d8cedbf418f9d87f7dc73ec3e",
+      "size": 17407152
+     },
+     {
+      "track": 6,
+      "md5": "ce8d79e4875693e6934a8cbabe204b3f",
+      "size": 3440976
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "482a171723fa7eb978c57027e1cf532f",
+    "bps": "patches/SBWWS.bps",
+    "bps_sha256": "7c47165be9d53c34651625d25715930ee9a2547a003798ec8535a36f0f405389"
+   },
+   "hardware": "untested",
+   "version": "v0.10",
+   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+  }
+ ]
+}

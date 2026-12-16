@@ -1,0 +1,105 @@
+/* menu/host-tests/test_onhint.c -- Aether Online: button bars match the canvas. BSD-3-Clause. */
+#include "th.h"
+#include "onui.h"
+#include "onhint.h"
+
+static void bar(om_onui *u, const char *want)   /* want = "A Go online|B Back|ST Settings" (red/green/dim marked !/+/-) */
+{
+    om_hint h[7];
+    char got[160] = "", one[40];
+    uint8_t i, n = om_hints(u, h);
+    static const char *const k[] = { "A", "B", "C", "X", "Y", "Z", "R", "ST" };
+    for (i = 0; i < n; i++) {
+        snprintf(one, sizeof one, "%s%s%s %s", i ? "|" : "", h[i].tone == OM_HT_RED ? "!" : h[i].tone == OM_HT_GREEN ? "+" :
+                 h[i].tone == OM_HT_DIM ? "-" : "",
+                 k[h[i].key], h[i].label);
+        strcat(got, one);
+    }
+    CHECK_STR(got, want);
+}
+
+int main(void)
+{
+    om_onui u;
+    om_onui_init(&u, "GARY");
+    u.sc = OM_SC_LIBRARY; u.sel = 0;                          /* the Online row, offline */
+    bar(&u, "A Go online|B Back|ST Settings");
+    u.sel = 1;                                                /* a game row: the library's own bar */
+    bar(&u, "A Play|B Back");
+    u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
+    bar(&u, "A Open|X Players|!C Disconnect|B Library");
+    u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "ORIN");         /* F2.1: on a player */
+    bar(&u, "A Player card|X Players|!C Disconnect|B Library");   /* A opens the card (audit B7) */
+    strcpy(u.me, "GARY"); strcpy(u.hl.name, "GARY");          /* our own row: nothing for A */
+    bar(&u, "X Players|!C Disconnect|B Library");
+    strcpy(u.hl.name, "ORIN");
+    u.hl.kind = OM_HL_NONE;
+    u.sc = OM_SC_ROOM; u.is_host = 1;
+    bar(&u, "+ST Start|Y Change game|X Invite|B Leave");   /* no place under the cursor: no A */
+    u.is_host = 0;
+    bar(&u, "R Help|B Leave");                        /* F5.3, F6.3 */
+    {   /* in a seat: A says what it does on the place under the cursor (2026-12-03); no Ready (2026-12-06) */
+        static const om_game_rules g4 = { 4, 2, 1 };
+        strcpy(u.me, "GARY");
+        om_room_init(&u.room, "RUDGER", &g4, 0);
+        om_room_join(&u.room, "GARY", 0);
+        u.sel = 0;
+        bar(&u, "A Player card|R Help|B Leave");        /* RUDGER's seat */
+        u.sel = 1;
+        bar(&u, "A Watch|R Help|B Leave");               /* ours: Watch, its one action */
+        u.sel = 2;
+        bar(&u, "A Take seat P3|R Help|B Leave");
+        om_room_watch(&u.room, "GARY");
+        om_room_join(&u.room, "MAYU", 1);
+        u.sel = 4;
+        bar(&u, "A Join the line|R Help|B Leave");      /* watching (the places: 4 seats, then us) */
+        om_room_wait(&u.room, "GARY");
+        bar(&u, "A Watch instead|R Help|B Leave");      /* in the line */
+        u.is_host = 1; strcpy(u.me, "RUDGER"); u.sel = 0;
+        om_room_join(&u.room, "ORIN", 0);
+        u.sel = 1;
+        bar(&u, "+ST Start|A Move\xE2\x80\xA6|Y Change game|X Invite|B Leave");   /* the host on another player */
+        u.sel = 3;
+        bar(&u, "+ST Start|A Take seat P4|Y Change game|X Invite|B Leave");   /* an open seat */
+        u.nogame = 1;                                        /* a new room: Start waits, Y picks the game */
+        bar(&u, "-ST Start|A Take seat P4|Y Pick game|X Invite|B Leave");
+        u.nogame = 0;
+        u.is_host = 0;
+        memset(&u.room, 0, sizeof u.room);
+        u.sel = 0;
+    }
+    u.sc = OM_SC_PLAYERS;
+    bar(&u, "A Open|B Back");                                /* no Y Free only: nothing handled it (audit B8) */
+    u.sess.in_room = 1;
+    bar(&u, "A Open|B Back");                                /* a guest in a room opens the card (audit B4) */
+    u.is_host = 1;
+    bar(&u, "A Invite|B Done");                              /* F3.5: the host invites */
+    u.is_host = 0;
+    u.sess.in_room = 0;
+    u.sc = OM_SC_PLAYER;
+    bar(&u, "A OK|B Back");                                  /* F2.3 */
+    u.sc = OM_SC_SETTINGS; u.sel = 1;
+    bar(&u, "A Change|B Back");                              /* F1.b6 */
+    u.sel = 4;
+    bar(&u, "A Open|B Back");                                /* G.3 */
+    u.sc = OM_SC_TERMS;
+    bar(&u, "B Back");                                       /* G.4 */
+    u.sc = OM_SC_NAME;
+    bar(&u, "A Type|B Delete|X Cancel|ST Done");             /* the name keyboard, renaming */
+    u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
+    bar(&u, "B Cancel");
+    u.ret = 1;                                                /* back from a room's game, before the modem */
+    bar(&u, "B Stay offline");
+    u.ret = 0;
+    u.sess.st = OM_SS_OFF;
+    bar(&u, "A Try again|B Back");
+    u.sc = OM_SC_NAME;
+    bar(&u, "A Type|B Delete|X Cancel|ST Done");             /* the first time too */
+    u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;
+    bar(&u, "R Close|B Close");
+    u.dl = OM_DL_DISCONNECT;                                  /* any other dialog: A OK */
+    bar(&u, "A OK");
+    u.dl = OM_DL_GO_ONLINE;                                   /* F1.2 */
+    bar(&u, "A OK|B Cancel");
+    return th_done("test_onhint");
+}

@@ -1,0 +1,630 @@
+/* menu/host-tests/test_libupd.c -- a stale LIBRARY.IDX brought up to date by the console (libupd.h; user report
+ * 2026-12-02: a card changed since the Card Manager last indexed it was rescanned at every start-up, as the menu never
+ * wrote the index). The REAL om_card_load (card.c, libupd.c, libfix.c, satfs.c, sd.c, sdwrite.c) over fake_satiator.c,
+ * on contract/fixtures/scan_tree.json written out as a card, then games added and removed (gen_libupd.py's variants).
+ * Gates: the updated LIBRARY.IDX is byte for byte the card builders' index of the changed card (tools/omsat scan +
+ * disc sets + the user's titles by path; the Card Manager's ports are pinned to the same goldens), build date 0; only
+ * the new root names are listed and read; the next start-up reads it with no scan; a power cut at any write step
+ * leaves a whole index (old or new) and the next start-up finishes the job; DiscSets.Assign matches discsets.json;
+ * the time of a 1-game add on an 842-game card. BSD-3-Clause. */
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "th.h"
+#include "card.h"
+#include "libfix.h"
+#include "libidx.h"
+#include "libupd.h"
+#include "om_fmt.h"
+#include "browse.h"
+#include "satiator.h"
+#include "sd.h"
+#include "sdwrite.h"
+
+typedef struct { const char *path; const char *const *dirs, *const *files; } lu_dir;
+typedef struct { const char *path, *product, *area, *device, *title, *cues; } lu_sys;
+#include "libupd_cases.inc"
+
+extern uint64_t fake_us;
+extern int om_lu_fail_load;
+extern uint32_t (*om_lu_now)(void);
+extern uint32_t om_lu_deadline;
+static uint32_t clock_frames(void) { return 1000u; }
+extern int fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_mut_n, fake_mut_cut;
+void fake_reboot(void);
+static uint8_t gdb[300000], art[140000], lib[220000] __attribute__((aligned(4))), vrt[16384];
+static om_scan_work work;
+static char root[] = "/tmp/omsat_libupd_XXXXXX";
+static om_card c;
+static uint64_t s_t[8];
+static const char *s_step[8];
+static int s_nst;
+
+static void st(void *ctx, const char *line)
+{
+    (void)ctx;
+    if (s_nst < 8) { s_t[s_nst] = fake_us; s_step[s_nst++] = line; }
+}
+
+static void put(const char *rel, const void *data, uint32_t n)
+{
+    char p[700];
+    FILE *f;
+    snprintf(p, sizeof p, "%s/%s", root, rel);
+    f = fopen(p, "wb");
+    if (n) fwrite(data, 1, n, f);
+    fclose(f);
+}
+
+static uint8_t *get(const char *rel, uint32_t *n)
+{
+    char p[700];
+    FILE *f;
+    uint8_t *b;
+    long k;
+    snprintf(p, sizeof p, "%s/%s", root, rel);
+    if (!(f = fopen(p, "rb"))) { *n = 0; return NULL; }
+    fseek(f, 0, SEEK_END); k = ftell(f); fseek(f, 0, SEEK_SET);
+    b = malloc((size_t)k + 1);
+    *n = (uint32_t)fread(b, 1, (size_t)k, f);
+    fclose(f);
+    return b;
+}
+
+static void rm(const char *rel)
+{
+    char p[700];
+    snprintf(p, sizeof p, "%s/%s", root, rel);
+    remove(p);
+}
+
+static void rmtree(const char *abs)
+{
+    DIR *d = opendir(abs);
+    struct dirent *e;
+    char p[1200];
+    struct stat sb;
+    if (!d) { remove(abs); return; }
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        snprintf(p, sizeof p, "%s/%s", abs, e->d_name);
+        if (!stat(p, &sb) && S_ISDIR(sb.st_mode)) rmtree(p); else remove(p);
+    }
+    closedir(d);
+    rmdir(abs);
+}
+
+static void field(uint8_t *b, int off, int n, const char *s)
+{
+    size_t k = strlen(s);
+    memcpy(b + off, s, k < (size_t)n ? k : (size_t)n);
+}
+
+static void sysid_file(const char *rel, const lu_sys *s)
+{   /* omsat.iphdr.make_system_id's bytes (test_scan.c f_sysid) */
+    uint8_t b[2048];
+    memset(b, ' ', 0xD0); memset(b + 0xD0, 0, sizeof b - 0xD0);
+    field(b, 0, 16, "SEGA SEGASATURN ");
+    field(b, 0x20, 10, s->product); field(b, 0x38, 8, s->device);
+    field(b, 0x40, 10, s->area); field(b, 0x60, 112, s->title);
+    put(rel, b, sizeof b);
+}
+
+/* the card (everything but /aether) replaced by a variant: folders, files, IP.BIN headers, cue sheets (a cue's first
+ * FILE carries the cue's System ID; a cue the fixture gives no FILE names reads it from "<name>.bin", not an image) */
+static void card(const lu_dir *dirs, const lu_sys *sys)
+{
+    DIR *d = opendir(root);
+    struct dirent *e;
+    char p[1200], rel[600];
+    uint32_t i, k;
+    while ((e = readdir(d)) != NULL)
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "aether")) {
+            snprintf(p, sizeof p, "%s/%s", root, e->d_name);
+            rmtree(p);
+        }
+    closedir(d);
+    for (i = 0; dirs[i].path; i++) {
+        if (dirs[i].path[0]) { snprintf(p, sizeof p, "%s/%s", root, dirs[i].path); mkdir(p, 0755); }
+        for (k = 0; dirs[i].files[k]; k++) {
+            snprintf(rel, sizeof rel, "%s%s%s", dirs[i].path, dirs[i].path[0] ? "/" : "", dirs[i].files[k]);
+            put(rel, "x", 1);
+        }
+    }
+    for (i = 0; sys[i].path; i++) {
+        const char *path = sys[i].path;
+        size_t n = strlen(path);
+        if (n > 4 && !strcmp(path + n - 4, ".cue")) {
+            char text[800] = "", track[600], names[400], *t;
+            const char *sl = strrchr(path, '/');
+            size_t dl = sl ? (size_t)(sl - path) + 1 : 0;
+            if (sys[i].cues) {
+                strcpy(names, sys[i].cues);
+                for (t = strtok(names, "|"); t; t = strtok(NULL, "|")) {
+                    strcat(text, "FILE \""); strcat(text, t); strcat(text, "\" BINARY\r\n");
+                }
+                strcpy(names, sys[i].cues);
+                if ((t = strchr(names, '|'))) *t = 0;
+                snprintf(track, sizeof track, "%.*s%s", (int)dl, path, names);
+            } else {
+                snprintf(track, sizeof track, "%.*s.bin", (int)(n - 4), path);
+                strcat(text, "FILE \""); strcat(text, track + dl); strcat(text, "\" BINARY\r\n");
+            }
+            strcat(text, "  TRACK 01 MODE1/2048\r\n");
+            put(path, text, (uint32_t)strlen(text));
+            sysid_file(track, &sys[i]);
+        } else
+            sysid_file(path, &sys[i]);
+    }
+}
+
+static int boot(const om_card_bufs *b);
+/* the index's online bucket rows (om_bk_name at the root): listed at every start-up, before the round robin */
+static uint32_t bucket_rows(void)
+{
+    uint32_t i, n = 0;
+    int k;
+    for (i = 1; i < c.lib.nfolders; i++)
+        for (k = 0; k < OM_BK_COUNT; k++)
+            n += !strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), om_bk_name(k));
+    return n;
+}
+static int boot(const om_card_bufs *b)
+{
+    s_nst = 0;
+    return om_card_load(&c, b, st, NULL);
+}
+
+static int same_file(const char *rel, const uint8_t *want, uint32_t n)
+{
+    uint32_t k;
+    uint8_t *f = get(rel, &k);
+    int ok = f && k == n && !memcmp(f, want, n);
+    if (f && !ok) {
+        uint32_t i;
+        for (i = 0; i < k && i < n && f[i] == want[i]; i++) ;
+        printf("test_libupd: %s differs: %u B vs %u B, first at %u\n", rel, (unsigned)k, (unsigned)n, (unsigned)i);
+    }
+    free(f);
+    return ok;
+}
+
+static int same_file_quiet(const char *rel, const uint8_t *want, uint32_t n)
+{
+    uint32_t k;
+    uint8_t *f = get(rel, &k);
+    int ok = f && k == n && !memcmp(f, want, n);
+    free(f);
+    return ok;
+}
+
+static const char *title_of(const char *path)
+{
+    uint32_t i;
+    om_lib_entry e;
+    for (i = 0; i < c.lib.count; i++) {
+        om_libidx_entry(&c.lib, i, &e);
+        if (!strcmp(e.path, path)) return e.title;
+    }
+    return NULL;
+}
+
+static void assign_gate(void)
+{
+    static om_ds_item it[DS_N];
+    static uint16_t fl[DS_N];
+    static uint8_t scr[200000];
+    uint32_t i, bad = 0;
+    for (i = 0; i < DS_N; i++) {
+        it[i].path = DS[i].path; it[i].product = DS[i].product;
+        it[i].disc = (uint8_t)DS[i].disc; it[i].total = (uint8_t)DS[i].total;
+    }
+    CHECK_INT(om_ds_assign(it, DS_N, fl, scr, sizeof scr), OM_OK);
+    for (i = 0; i < DS_N; i++)
+        if ((fl[i] >> 4) != DS[i].set || !!(fl[i] & 4) != (int)DS[i].alt) {
+            if (bad++ < 5) printf("test_libupd: discsets case %u (%s): %u/%u vs %u/%u\n", (unsigned)i, DS[i].path,
+                                   (unsigned)(fl[i] >> 4), (unsigned)!!(fl[i] & 4), DS[i].set, DS[i].alt);
+        }
+    CHECK_INT(bad, 0);
+    printf("test_libupd: DiscSets.Assign: %u of %u images as discsets.json\n", (unsigned)(DS_N - bad), (unsigned)DS_N);
+}
+
+/* the stale case: the Card Manager's index of BASE on the card, then the card changed to v */
+static const lu_dir *s_bdirs = BASE_DIRS;              /* the card before the change, its Card Manager index, its */
+static const lu_sys *s_bsys = BASE_SYS;                /* USEREDIT.INI ("": none) */
+static const uint8_t *s_bcm = BASE_CM;
+static uint32_t s_bcmn = sizeof BASE_CM;
+static const char *s_ue = "";
+
+static void stale_case(const om_card_bufs *b, const char *name, const lu_dir *dirs, const lu_sys *sys,
+                       const uint8_t *want, uint32_t wn, int want_lists, uint32_t want_scanned)
+{
+    int op0, w0, s0;
+    card(s_bdirs, s_bsys);
+    if (s_ue[0]) put("aether/USEREDIT.INI", s_ue, (uint32_t)strlen(s_ue)); else rm("aether/USEREDIT.INI");
+    put("aether/LIBRARY.IDX", s_bcm, s_bcmn);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    card(dirs, sys);
+    op0 = fake_c_opendir;
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(om_lu_last.incremental, 1);
+    CHECK_INT(om_lu_last.wrote, 1);
+    CHECK_INT(fake_c_opendir - op0, want_lists + (int)om_lu_last.checked);   /* the root (fingerprint), each kept
+                * folder row once (games added inside), then the new folders only (a row twice: the scan looks, then lists) */
+    CHECK_INT(om_lu_last.scanned, want_scanned);
+    CHECK(same_file("aether/LIBRARY.IDX", want, wn));       /* the card builders' index of the changed card */
+    CHECK(c.lib.count * 32 + 64 <= wn && !memcmp(c.lib.table, want + 64, 32 * c.lib.count));
+    printf("test_libupd: %s: +%u names, -%u images, %u kept, %u scanned, %u kept read again, %d folder listings, "
+           "%u B written\n", name, (unsigned)om_lu_last.added, (unsigned)om_lu_last.removed, (unsigned)om_lu_last.kept,
+           (unsigned)om_lu_last.scanned, (unsigned)om_lu_last.reread, fake_c_opendir - op0, (unsigned)om_lu_last.len);
+    op0 = fake_c_opendir; w0 = fake_c_write; s0 = fake_c_open;   /* the next start-up: no scan, nothing written */
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_INT(fake_c_opendir - op0, 1 + (int)om_lu_last.checked);   /* the root, then each folder row listed once */
+    CHECK_INT(om_lu_last.checked, c.lib.nfolders - 1);
+    CHECK_INT(fake_c_write - w0, 0);
+    CHECK_INT(fake_c_open - s0, 3);                         /* GAMES.DB, ART.PAK, LIBRARY.IDX: no IP.BIN, no cue read */
+}
+
+static void sweep(const om_card_bufs *b)
+{   /* the power cut at every mutating step of the update's save */
+    int k, steps = 0;
+    for (k = 1; k < 400; k++) {
+        int done, rc;
+        uint32_t n;
+        uint8_t *f, *g;
+        om_libidx li;
+        card(ADD_DIRS, ADD_SYS);
+        rm("aether/LIBRARY.IDX.NEW");
+        fake_reboot();
+        put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+        fake_mut_n = 0;
+        fake_mut_cut = k;
+        (void)boot(b);
+        done = fake_mut_n < k;
+        fake_mut_cut = -1;
+        fake_reboot();
+        /* a whole index on the card: LIBRARY.IDX (old or new), or only LIBRARY.IDX.NEW, complete */
+        f = get("aether/LIBRARY.IDX", &n);
+        if (f) CHECK((n == sizeof BASE_CM && !memcmp(f, BASE_CM, n)) || (n == sizeof ADD_CM && !memcmp(f, ADD_CM, n)));
+        else {
+            g = get("aether/LIBRARY.IDX.NEW", &n);
+            CHECK(g && om_libidx_open(&li, g, n) == OM_OK && n == sizeof ADD_CM && !memcmp(g, ADD_CM, n));
+            free(g);
+        }
+        free(f);
+        rc = boot(b);                                         /* the next start-up: ends with the new index */
+        CHECK_INT(rc, OM_OK);
+        CHECK(title_of("Racing/Sega Rally/rally.iso") && !strcmp(title_of("Racing/Sega Rally/rally.iso"), "My Rally"));
+        CHECK(same_file("aether/LIBRARY.IDX", ADD_CM, sizeof ADD_CM));
+        CHECK_INT(boot(b), OM_OK);
+        CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+        steps++;
+        if (done) break;
+    }
+    printf("test_libupd: power cut at each of %d mutating steps of the save: a whole index every time\n", steps - 1);
+    CHECK(steps >= 5);                                       /* open .NEW, its write, unlink, rename: a cut at each */
+}
+
+#define BIGN 700u
+#define BIGC 142u
+static void big_card(const om_card_bufs *b)
+{   /* 842 games: 700 root folders of one image, a "Collection" of 142; the index the update keeps, then one added */
+    static om_lib_entry ent[BIGN + BIGC + 1];
+    static uint16_t ord[BIGN + BIGC + 1];
+    static om_lib_folder fold[2];
+    static char pool[120000], paths[BIGN + BIGC][40];
+    static const char *names[BIGN + 4];
+    static uint16_t scratch[BIGN + 4];
+    static uint8_t idx[200000];
+    lu_sys s = { "", "T-0000X", "U", "CD-1/1", "BIG", NULL };
+    char p[700];
+    om_libw w;
+    uint32_t i, n, len;
+    uint64_t t0;
+    int op0, w0, gaps;
+    {   /* nothing but the big card's names at the root */
+        DIR *d = opendir(root);
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL)
+            if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && strcmp(e->d_name, "aether")) {
+                snprintf(p, sizeof p, "%s/%s", root, e->d_name);
+                rmtree(p);
+            }
+        closedir(d);
+    }
+    om_libw_init(&w, ent, BIGN + BIGC + 1, ord, fold, 2, pool, sizeof pool);
+    om_libw_folder(&w, "", 0xFFFF);
+    om_libw_folder(&w, "Collection", 0);
+    snprintf(p, sizeof p, "%s/Collection", root); mkdir(p, 0755);
+    for (i = 0; i < BIGN + BIGC; i++) {
+        om_lib_entry e;
+        memset(&e, 0, sizeof e);
+        if (i < BIGN) {
+            snprintf(p, sizeof p, "%s/Game %04u", root, (unsigned)i); mkdir(p, 0755);
+            snprintf(paths[i], sizeof paths[i], "Game %04u/game.iso", (unsigned)i);
+            names[i] = paths[i];
+        } else
+            snprintf(paths[i], sizeof paths[i], "Collection/c%03u.iso", (unsigned)(i - BIGN));
+        sysid_file(paths[i], &s);
+        e.path = paths[i]; e.title = ""; e.disc = e.disc_total = 1; e.area = om_area_flags("U"); e.image_type = 2;
+        e.folder = (uint16_t)(i < BIGN ? 0 : 1);
+        om_libw_entry(&w, &e);
+    }
+    {
+        static char tops[BIGN + 1][16];
+        for (i = 0; i < BIGN; i++) { snprintf(tops[i], sizeof tops[i], "Game %04u", (unsigned)i); names[i] = tops[i]; }
+        names[BIGN] = "Collection";
+        n = BIGN + 1;
+    }
+    CHECK_INT(om_libw_finish(&w, 1, om_fingerprint(names, n, scratch), 0, idx, sizeof idx, &len), OM_OK);
+    put("aether/LIBRARY.IDX", idx, len);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_INT(c.lib.count, BIGN + BIGC);
+    /* one game added */
+    snprintf(p, sizeof p, "%s/Game %04u", root, BIGN); mkdir(p, 0755);
+    snprintf(p, sizeof p, "Game %04u/game.iso", BIGN);
+    sysid_file(p, &s);
+    op0 = fake_c_opendir; w0 = fake_c_write; t0 = fake_us; gaps = 0;
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, BIGN + BIGC + 1);
+    CHECK_INT(om_lu_last.scanned, 1);
+    CHECK_INT(om_lu_last.added, 1);
+    CHECK_INT(fake_c_opendir - op0, 3);                       /* the root, the Collection row, the new folder */
+    {
+        uint32_t k;
+        uint64_t at = t0;
+        printf("test_libupd: 1 game added to an 842-game card (%u B index), model clock (a read 296 KB/s, a command "
+               "1 ms):\n", (unsigned)om_lu_last.len);
+        for (k = 0; k < (uint32_t)s_nst; k++) {
+            printf("    %8.1f ms  %s\n", (double)(s_t[k] - at) / 1000.0, k ? s_step[k - 1] : "(start)");
+            at = s_t[k];
+        }
+        printf("    %8.1f ms  %s\n", (double)(fake_us - at) / 1000.0, s_nst ? s_step[s_nst - 1] : "");
+        gaps = (fake_c_write - w0) - 1;
+        printf("    total %.1f ms model, + %d V-blank gaps between the save's 2 KB writes (sdwrite.h; <= %.0f ms on NTSC)\n",
+               (double)(fake_us - t0) / 1000.0, gaps, gaps * 16.683);
+    }
+    op0 = fake_c_opendir;
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_INT(fake_c_opendir - op0, 2);                       /* the root, the Collection row */
+    /* a game added inside the Collection folder (no root name changes): found by the row's listing, indexed */
+    snprintf(p, sizeof p, "Collection/c%03u.iso", (unsigned)BIGC);
+    sysid_file(p, &s);
+    op0 = fake_c_opendir; w0 = fake_c_write; t0 = fake_us;
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, BIGN + BIGC + 2);
+    CHECK_INT(om_lu_last.changed, 1);
+    printf("test_libupd: 1 game added inside a folder of that card: %.1f ms model, %d folder listings, %u images read\n",
+           (double)(fake_us - t0) / 1000.0, fake_c_opendir - op0, (unsigned)om_lu_last.scanned);
+    op0 = fake_c_opendir; t0 = fake_us;
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    {
+        uint64_t with = fake_us - t0, without;
+        om_lu_fail_load = OM_E_CRC;                            /* the same start-up with no folder rows checked */
+        t0 = fake_us;
+        CHECK_INT(boot(b), OM_OK);
+        without = fake_us - t0;
+        om_lu_fail_load = 0;
+        printf("test_libupd: a start-up with no change on it: card load %.1f ms model, %.1f ms without the check; the "
+               "check: the LIBCHK.BIN look and 1 folder row of %u entries, %.1f ms\n", (double)with / 1000.0,
+               (double)without / 1000.0, BIGC + 1, (double)(with - without) / 1000.0);
+        (void)op0;
+    }
+}
+
+int main(void)
+{
+    om_card_bufs b = { gdb, sizeof gdb, art, sizeof art, lib, sizeof lib, &work, vrt, sizeof vrt };
+    uint32_t n;
+    uint8_t *f;
+    char sum[3][41];
+    int op0;
+    assign_gate();
+    CHECK(mkdtemp(root) != NULL);
+    setenv("FAKE_SD_ROOT", root, 1);
+    {
+        char p[700];
+        snprintf(p, sizeof p, "%s/aether", root); mkdir(p, 0755);
+    }
+    f = th_load(FIX("tiny.games.db"), &n); put("aether/GAMES.DB", f, n); free(f);
+    f = th_load(FIX("tiny.art.pak"), &n); put("aether/ART.PAK", f, n); free(f);
+
+    /* games added (a 2-disc set, a game folder, a loose root image), removed (a folder, a loose image), both */
+    stale_case(&b, "added", ADD_DIRS, ADD_SYS, ADD_CM, sizeof ADD_CM, 4, 4);
+    CHECK_STR(title_of("Racing/Sega Rally/rally.iso"), "My Rally");     /* a kept game's rename, untouched */
+    CHECK_STR(title_of("RPG/Grandia/disc2.cue"), "Grandia Remix");
+    stale_case(&b, "removed", REM_DIRS, REM_SYS, REM_CM, sizeof REM_CM, 1, 0);
+    stale_case(&b, "both", BOTH_DIRS, BOTH_SYS, BOTH_CM, sizeof BOTH_CM, 4, 4);
+    /* disc sets (DiscSets.Resolve, the Card Manager's rule): a new disc joins its game's other disc, already on the
+     * card -- the kept images of that disc count are read again, so the set is formed as the Card Manager forms it */
+    s_bdirs = J1_DIRS; s_bsys = J1_SYS; s_bcm = J1_CM; s_bcmn = sizeof J1_CM;
+    stale_case(&b, "a disc joins its game", J2_DIRS, J2_SYS, J2_CM, sizeof J2_CM, 2, 1);
+    {
+        uint32_t i, sets = 0;
+        om_lib_entry e;
+        for (i = 0; i < c.lib.count; i++) {
+            om_libidx_entry(&c.lib, i, &e);
+            if (strstr(e.path, "Lunar (Disc")) { CHECK((e.flags >> 4) != 0); sets |= e.flags >> 4; }
+        }
+        CHECK(sets != 0);
+    }
+    /* the user's own sets and keys (USEREDIT.INI [DISCSETS], [MATCH]): a pair of single discs, a disc split off, a set
+     * of one (none), a hand-picked key for a new game; the kept user-set images read again for their own disc numbers */
+    s_bdirs = U1_DIRS; s_bsys = U1_SYS; s_bcm = U1_CM; s_bcmn = sizeof U1_CM; s_ue = U1_UE;
+    stale_case(&b, "user sets", U2_DIRS, U2_SYS, U2_CM, sizeof U2_CM, 3, 2);
+    /* no index: the whole card scanned, the user's sets and keys applied: the Card Manager's index (no titles) */
+    put("aether/USEREDIT.INI", U2_UE, (uint32_t)strlen(U2_UE));
+    rm("aether/LIBRARY.IDX");
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_SCAN_MISSING);
+    CHECK(same_file("aether/LIBRARY.IDX", U2_SCAN, sizeof U2_SCAN));
+    card(J2_DIRS, J2_SYS);
+    rm("aether/USEREDIT.INI");
+    rm("aether/LIBRARY.IDX");
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK(same_file("aether/LIBRARY.IDX", J2_SCAN, sizeof J2_SCAN));
+    s_bdirs = BASE_DIRS; s_bsys = BASE_SYS; s_bcm = BASE_CM; s_bcmn = sizeof BASE_CM; s_ue = "";
+    rm("aether/USEREDIT.INI");
+
+    /* 2026-12-03: games added and removed INSIDE folders the index lists (no root name changes, so the fingerprint
+     * stays): each folder row is listed at start-up; the changed ones (a nested online bucket, Homebrew, Racing) are
+     * scanned again, the index made as the Card Manager makes it, renames inside them kept */
+    card(N1_DIRS, N1_SYS);
+    put("aether/LIBRARY.IDX", N1_CM, sizeof N1_CM);
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_INT(om_lu_last.changed, 0);
+    card(N2_DIRS, N2_SYS);
+    op0 = fake_c_opendir;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(om_lu_last.changed, 3);                         /* XBAND & NetLink/USA, Homebrew, Racing */
+    CHECK(same_file("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM));
+    CHECK_STR(title_of("XBAND & NetLink/USA/Duke Nukem 3D/duke.iso"), "Duke XBAND");   /* renamed, its folder rescanned */
+    CHECK_STR(title_of("Homebrew/a.iso"), "Alpha");
+    CHECK_STR(title_of("RPG/Grandia/disc1.cue"), "Grandia Remix");                     /* an unchanged folder's */
+    CHECK(title_of("Racing/Sega Rally/rally.iso") == NULL);                            /* removed */
+    CHECK(title_of("XBAND & NetLink/USA/Daytona CCE/d.iso") != NULL && title_of("Homebrew/c.iso") != NULL);
+    printf("test_libupd: inside folders: %u rows listed, %u changed, %u images scanned again, %d folder listings\n",
+           (unsigned)om_lu_last.checked, (unsigned)om_lu_last.changed, (unsigned)om_lu_last.scanned,
+           fake_c_opendir - op0);
+    {
+        int w1 = fake_c_write, o1 = fake_c_open;
+        CHECK_INT(boot(&b), OM_OK);                           /* the next start-up: listed, the same, nothing written */
+        CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+        CHECK_INT(om_lu_last.changed, 0);
+        CHECK_INT(fake_c_write - w1, 0);
+        CHECK_INT(fake_c_open - o1, 3);                       /* GAMES.DB, ART.PAK, LIBRARY.IDX: no IP.BIN read */
+    }
+    /* LIBUPD.BIN not loaded on an index that fits the card: the index as it is, no "stale" line */
+    om_lu_fail_load = OM_E_CRC;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK(same_file("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM));
+    om_card_summary(&c, sum);
+    CHECK(strstr(sum[2], "LIBRARY.IDX: ") == sum[2]);
+    om_lu_fail_load = 0;
+    /* the clock: past the deadline, one row a start-up, the next one's place kept in LIBCHK.BIN; every row is listed in
+     * turn, so all three changes are found within as many start-ups as the card has rows */
+    {
+        int boots = 0, rows;
+        put("aether/LIBRARY.IDX", N1_CM, sizeof N1_CM);
+        rm("aether/LIBCHK.BIN");
+        om_lu_now = clock_frames;
+        om_lu_deadline = 0;
+        CHECK_INT(boot(&b), OM_OK);
+        rows = (int)c.lib.nfolders - 1;
+        for (boots = 1; boots < 3 * rows; boots++) {
+            CHECK_INT(om_lu_last.checked, 1 + bucket_rows());     /* the buckets (XBAND & NetLink here), then one row */
+            CHECK_INT(om_lu_last.cut, 1);
+            if (same_file_quiet("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM)) break;
+            CHECK_INT(boot(&b), OM_OK);
+        }
+        CHECK(same_file("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM));
+        CHECK(boots <= rows + 3);
+        {
+            uint32_t n;
+            uint8_t *f = get("aether/LIBCHK.BIN", &n);
+            CHECK(f && n == 4);
+            free(f);
+        }
+        printf("test_libupd: one row a start-up (the clock past the deadline): the 3 changes indexed after %d start-ups "
+               "(%d rows)\n", boots, rows);
+        om_lu_now = NULL;
+        rm("aether/LIBCHK.BIN");
+    }
+    /* 2026-12-10 (the AETHER card): a disc added to /AetherOnlineGames (SBLINK) waited for the round robin to reach
+     * that row: past the deadline, one row a start-up, ~32 start-ups on the user's 37 rows, and Aether Online could not
+     * load it meanwhile ("the Saturn cannot load it"). The online buckets' rows are listed at every start-up, first, the
+     * deadline or not; the round robin goes on as before (its cursor moves one row) */
+    {
+        uint32_t i, fb = 0, cur[2] = { 0, 0 }, n;
+        uint8_t *f;
+        card(O1_DIRS, O1_SYS);
+        put("aether/LIBRARY.IDX", O1_CM, sizeof O1_CM);
+        rm("aether/LIBCHK.BIN");
+        CHECK_INT(boot(&b), OM_OK);
+        CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+        for (i = 1; i < c.lib.nfolders; i++)
+            if (!strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), "AetherOnlineGames")) fb = i;
+        CHECK(fb != 0);
+        card(O2_DIRS, O2_SYS);                                /* SBLINK added to the bucket */
+        cur[0] = fb;                                          /* the round robin's next row: the one after the bucket */
+        put("aether/LIBCHK.BIN", cur, 4);
+        om_lu_now = clock_frames;
+        om_lu_deadline = 0;
+        CHECK_INT(boot(&b), OM_OK);                           /* a late start-up */
+        CHECK(same_file("aether/LIBRARY.IDX", O2_CM, sizeof O2_CM));   /* RED before: one round-robin row only */
+        CHECK_INT(bucket_rows(), 2);                          /* AetherOnlineGames, XBAND & NetLink */
+        CHECK_INT(om_lu_last.checked, 2 + 1);                 /* the buckets, then one row of the round robin */
+        f = get("aether/LIBCHK.BIN", &n);
+        CHECK(f && n == 4 && f[0] == (uint8_t)((fb + 1) % (c.lib.nfolders - 1)));   /* the cursor moved one row */
+        free(f);
+        om_lu_now = NULL;
+        rm("aether/LIBCHK.BIN");
+    }
+    /* the update's status line */
+    card(BASE_DIRS, BASE_SYS);
+    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    card(ADD_DIRS, ADD_SYS);
+    CHECK_INT(boot(&b), OM_OK);
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "INDEX UPDATED: 13 games, 15 folders");
+
+    /* no index at all: the whole card scanned, the card builders' index written (no titles: none to keep) */
+    rm("aether/LIBRARY.IDX");
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_SCAN_MISSING);
+    CHECK(same_file("aether/LIBRARY.IDX", ADD_SCAN, sizeof ADD_SCAN));
+    op0 = fake_c_opendir;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_INT(fake_c_opendir - op0, 1 + (int)om_lu_last.checked);
+
+    /* no GAMES.DB this start-up: the list is shown, never saved (keys would be lost) */
+    card(BASE_DIRS, BASE_SYS);
+    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    card(ADD_DIRS, ADD_SYS);
+    f = get("aether/GAMES.DB", &n);
+    put("aether/GAMES.DB", "OMSATGDBgarbage", 15);
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK(c.db_rc != OM_OK);
+    CHECK_INT(om_lu_last.wrote, 0);
+    CHECK(same_file("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM));
+    put("aether/GAMES.DB", f, n); free(f);
+
+    /* LIBUPD.BIN cannot be loaded (missing, another build's, a read error): the stale index lists the card as it is,
+     * no scan, nothing written, named in the status line; the next start-up that can load it updates the index */
+    card(BASE_DIRS, BASE_SYS);
+    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    card(ADD_DIRS, ADD_SYS);
+    om_lu_fail_load = OM_E_CRC;
+    op0 = fake_c_opendir;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_IDX_KEPT);
+    CHECK_INT(c.lib.count, 9);
+    CHECK_INT(fake_c_opendir - op0, 1);
+    CHECK_STR(title_of("Racing/Sega Rally/rally.iso"), "My Rally");
+    CHECK(same_file("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM));
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "STALE LIBRARY.IDX, UPDATE FAILED rc -6");
+    rm("aether/LIBRARY.IDX");                                 /* no index at all and no LIBUPD.BIN: nothing to list */
+    CHECK_INT(boot(&b), OM_E_CRC);
+    put("aether/LIBRARY.IDX", BASE_CM, sizeof BASE_CM);
+    om_lu_fail_load = 0;
+    CHECK_INT(boot(&b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK(same_file("aether/LIBRARY.IDX", ADD_CM, sizeof ADD_CM));
+
+    sweep(&b);
+    big_card(&b);
+    return th_done("test_libupd");
+}

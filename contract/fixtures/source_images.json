@@ -1,0 +1,295 @@
+{
+ "about": "The user's disc image as tracks (tools/omsat/sourceimage.py, Core/Online/SourceImage.cs) and the made Aether Online disc's cue (made_cue / MadeCue) for game folder 'Game (USA)', Track 01 file 'Game (USA) (Track 01).bin'. files: zero-filled files of these sizes beside `open` (written from `text`); expect null: not a data disc. tracks: [no, mode, file, file type, offset, length, iso, indices, extra, whole file, raw length].",
+ "cases": [
+  {
+   "name": "split tracks (Redump)",
+   "open": "Game (USA).cue",
+   "files": {
+    "Game (USA) (Track 01).bin": 47040,
+    "Game (USA) (Track 02).bin": 23520,
+    "Game (USA) (Track 03).bin": 11760
+   },
+   "text": "FILE \"Game (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\nFILE \"Game (USA) (Track 02).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    FLAGS DCP\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\nFILE \"Game (USA) (Track 03).bin\" BINARY\r\n  TRACK 03 AUDIO\r\n    INDEX 01 00:00:00\r\n",
+   "expect": {
+    "kind": "cue",
+    "tracks": [
+     [
+      1,
+      "MODE1/2352",
+      "Game (USA) (Track 01).bin",
+      "BINARY",
+      0,
+      47040,
+      false,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [],
+      true,
+      47040
+     ],
+     [
+      2,
+      "AUDIO",
+      "Game (USA) (Track 02).bin",
+      "BINARY",
+      0,
+      23520,
+      false,
+      [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        150
+       ]
+      ],
+      [
+       "FLAGS DCP"
+      ],
+      true,
+      23520
+     ],
+     [
+      3,
+      "AUDIO",
+      "Game (USA) (Track 03).bin",
+      "BINARY",
+      0,
+      11760,
+      false,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [],
+      true,
+      11760
+     ]
+    ],
+    "names": {
+     "2": "Game (USA) (Track 02).bin",
+     "3": "Game (USA) (Track 03).bin"
+    },
+    "cue": "FILE \"Game (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\nFILE \"Game (USA) (Track 02).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    FLAGS DCP\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\nFILE \"Game (USA) (Track 03).bin\" BINARY\r\n  TRACK 03 AUDIO\r\n    INDEX 01 00:00:00\r\n"
+   }
+  },
+  {
+   "name": "one merged .bin, cut at INDEX 00 else 01",
+   "open": "merged.cue",
+   "files": {
+    "merged.bin": 94080
+   },
+   "text": "FILE merged.bin BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    PREGAP 00:02:00\n    INDEX 01 00:00:20\n  TRACK 03 AUDIO\n    INDEX 00 00:00:30\n    INDEX 01 00:00:32\n",
+   "expect": {
+    "kind": "merged .bin",
+    "tracks": [
+     [
+      1,
+      "MODE1/2352",
+      "merged.bin",
+      "BINARY",
+      0,
+      47040,
+      false,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [],
+      false,
+      47040
+     ],
+     [
+      2,
+      "AUDIO",
+      "merged.bin",
+      "BINARY",
+      47040,
+      23520,
+      false,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [
+       "PREGAP 00:02:00"
+      ],
+      false,
+      23520
+     ],
+     [
+      3,
+      "AUDIO",
+      "merged.bin",
+      "BINARY",
+      70560,
+      23520,
+      false,
+      [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        2
+       ]
+      ],
+      [],
+      false,
+      23520
+     ]
+    ],
+    "names": {
+     "2": "Game (USA) (Track 02).bin",
+     "3": "Game (USA) (Track 03).bin"
+    },
+    "cue": "FILE \"Game (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\nFILE \"Game (USA) (Track 02).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    PREGAP 00:02:00\r\n    INDEX 01 00:00:00\r\nFILE \"Game (USA) (Track 03).bin\" BINARY\r\n  TRACK 03 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:00:02\r\n"
+   }
+  },
+  {
+   "name": "a cue naming an .iso as MODE1/2048",
+   "open": "t.cue",
+   "files": {
+    "t.iso": 16384
+   },
+   "text": "FILE \"t.iso\" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n",
+   "expect": {
+    "kind": "TOSEC .iso",
+    "tracks": [
+     [
+      1,
+      "MODE1/2352",
+      "t.iso",
+      "BINARY",
+      0,
+      16384,
+      true,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [],
+      true,
+      18816
+     ]
+    ],
+    "names": {},
+    "cue": "FILE \"Game (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+   }
+  },
+  {
+   "name": "CloneCD",
+   "open": "c.ccd",
+   "files": {
+    "c.img": 70560
+   },
+   "text": "[CloneCD]\nVersion=3\n[TRACK 1]\nMODE=1\nINDEX 1=0\n[TRACK 2]\nMODE=0\nINDEX 0=12\nINDEX 1=14\n",
+   "expect": {
+    "kind": "CloneCD .img",
+    "tracks": [
+     [
+      1,
+      "MODE1/2352",
+      "c.img",
+      "BINARY",
+      0,
+      28224,
+      false,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [],
+      false,
+      28224
+     ],
+     [
+      2,
+      "AUDIO",
+      "c.img",
+      "BINARY",
+      28224,
+      42336,
+      false,
+      [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        2
+       ]
+      ],
+      [],
+      false,
+      42336
+     ]
+    ],
+    "names": {
+     "2": "Game (USA) (Track 02).bin"
+    },
+    "cue": "FILE \"Game (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\nFILE \"Game (USA) (Track 02).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:00:02\r\n"
+   }
+  },
+  {
+   "name": "a TOSEC .iso on its own",
+   "open": "tosec.iso",
+   "files": {
+    "tosec.iso": 8192
+   },
+   "text": null,
+   "expect": {
+    "kind": "TOSEC .iso",
+    "tracks": [
+     [
+      1,
+      "MODE1/2352",
+      "tosec.iso",
+      "BINARY",
+      0,
+      8192,
+      true,
+      [
+       [
+        1,
+        0
+       ]
+      ],
+      [],
+      true,
+      9408
+     ]
+    ],
+    "names": {},
+    "cue": "FILE \"Game (USA) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+   }
+  },
+  {
+   "name": "Track 01 is audio: not a data disc",
+   "open": "a.cue",
+   "files": {
+    "a.bin": 9408
+   },
+   "text": "FILE \"a.bin\" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n",
+   "expect": null
+  }
+ ]
+}

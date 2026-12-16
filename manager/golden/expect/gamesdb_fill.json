@@ -1,0 +1,14 @@
+{
+ "omsat_pin": "a25d48f",
+ "dates": {
+  "610-6342": 19951201,
+  "GS-9001": 19950402,
+  "NOPE-1": 19990101,
+  "T-4507G": 19971218,
+  "T-8113H": 19960115
+ },
+ "filled": 3,
+ "len": 407,
+ "sha256": "934c1d3b52070f7a7f5660f124149c0aef565de031d09898a334397cb1290d95",
+ "source": "omsat.gamesdb.fill_dates (mkcases.py --gamesdb-fill)"
+}

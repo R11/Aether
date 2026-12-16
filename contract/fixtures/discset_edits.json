@@ -1,0 +1,371 @@
+{
+ "about": "USEREDIT.INI [DISCSETS] (the Card Manager's disc-set editor) merged with the detected sets: tools/omsat/discsets.py parse_overrides/resolve and Core DiscSetOverrides.Parse/DiscSets.Resolve. items: [path, product, disc, total] in LIBRARY.IDX order; expect per item: [set id, alternate, disc, total] as LIBRARY.IDX gets them; expect_written: the parsed section written back.",
+ "cases": [
+  {
+   "name": "no user sets: the detection rule alone",
+   "items": [
+    [
+     "A (Disc 1)/a.cue",
+     "T-1",
+     1,
+     2
+    ],
+    [
+     "A (Disc 2)/a.cue",
+     "T-1",
+     2,
+     2
+    ],
+    [
+     "A (Disc 1) [b]/a.cue",
+     "T-1",
+     1,
+     2
+    ],
+    [
+     "B/b_1.cue",
+     "T-2",
+     1,
+     3
+    ],
+    [
+     "B/b_2.cue",
+     "T-2",
+     2,
+     3
+    ],
+    [
+     "C.iso",
+     "T-3",
+     1,
+     1
+    ]
+   ],
+   "useredit": "",
+   "expect": [
+    [
+     1,
+     false,
+     1,
+     2
+    ],
+    [
+     1,
+     false,
+     2,
+     2
+    ],
+    [
+     1,
+     true,
+     1,
+     2
+    ],
+    [
+     2,
+     false,
+     1,
+     3
+    ],
+    [
+     2,
+     false,
+     2,
+     3
+    ],
+    [
+     0,
+     false,
+     1,
+     1
+    ]
+   ],
+   "expect_written": ""
+  },
+  {
+   "name": "the user's pick launches and the user's disc numbers win",
+   "items": [
+    [
+     "Policenauts (Disc 1) (English v1.01)/POLICENAUTS_1.cue",
+     "T-70302G",
+     1,
+     3
+    ],
+    [
+     "Policenauts (Disc 1) (English v1.01) (AI Dub by Farkus)/POLICENAUTS_1.cue",
+     "T-70302G",
+     1,
+     3
+    ],
+    [
+     "Policenauts (Disc 2) (English v1.01)/POLICENAUTS_2.cue",
+     "T-70302G",
+     2,
+     3
+    ],
+    [
+     "Policenauts (Disc 3) (English v1.01)/POLICENAUTS_3.cue",
+     "T-70302G",
+     3,
+     3
+    ],
+    [
+     "Other/OTHER.cue",
+     "T-99999G",
+     1,
+     1
+    ]
+   ],
+   "useredit": "[T-70302G]\ntitle=Policenauts\n\n[MATCH]\nOther/OTHER.cue=T-99999G\n\n[DISCSETS]\nPolicenauts (Disc 1) (English v1.01) (AI Dub by Farkus)/POLICENAUTS_1.cue=1 Policenauts\nPolicenauts (Disc 1) (English v1.01)/POLICENAUTS_1.cue=1a Policenauts\nPolicenauts (Disc 3) (English v1.01)/POLICENAUTS_3.cue=2 Policenauts\nPolicenauts (Disc 2) (English v1.01)/POLICENAUTS_2.cue=3 Policenauts\n",
+   "expect": [
+    [
+     1,
+     true,
+     1,
+     3
+    ],
+    [
+     1,
+     false,
+     1,
+     3
+    ],
+    [
+     1,
+     false,
+     3,
+     3
+    ],
+    [
+     1,
+     false,
+     2,
+     3
+    ],
+    [
+     0,
+     false,
+     1,
+     1
+    ]
+   ],
+   "expect_written": "[DISCSETS]\nPolicenauts (Disc 1) (English v1.01) (AI Dub by Farkus)/POLICENAUTS_1.cue=1 Policenauts\nPolicenauts (Disc 1) (English v1.01)/POLICENAUTS_1.cue=1a Policenauts\nPolicenauts (Disc 3) (English v1.01)/POLICENAUTS_3.cue=2 Policenauts\nPolicenauts (Disc 2) (English v1.01)/POLICENAUTS_2.cue=3 Policenauts\n"
+  },
+  {
+   "name": "a user set tags discs the header does not; set ids stay in library order",
+   "items": [
+    [
+     "Tr/Disc A.iso",
+     "T-5",
+     1,
+     1
+    ],
+    [
+     "Tr/Disc B.iso",
+     "T-5",
+     1,
+     1
+    ],
+    [
+     "Z (Disc 1)/z.cue",
+     "T-6",
+     1,
+     2
+    ],
+    [
+     "Z (Disc 2)/z.cue",
+     "T-6",
+     2,
+     2
+    ]
+   ],
+   "useredit": "[DISCSETS]\nTr/Disc B.iso=2 Tr\nTr/Disc A.iso=1 Tr\n",
+   "expect": [
+    [
+     1,
+     false,
+     1,
+     2
+    ],
+    [
+     1,
+     false,
+     2,
+     2
+    ],
+    [
+     2,
+     false,
+     1,
+     2
+    ],
+    [
+     2,
+     false,
+     2,
+     2
+    ]
+   ],
+   "expect_written": "[DISCSETS]\nTr/Disc B.iso=2 Tr\nTr/Disc A.iso=1 Tr\n"
+  },
+  {
+   "name": "a number with only alternates still launches; names match ignoring case",
+   "items": [
+    [
+     "P1/p.cue",
+     "T-7",
+     1,
+     2
+    ],
+    [
+     "P1 alt/p.cue",
+     "T-7",
+     1,
+     2
+    ],
+    [
+     "P2/p.cue",
+     "T-7",
+     2,
+     2
+    ]
+   ],
+   "useredit": "[DISCSETS]\nP1 alt/p.cue=1 P\nP1/p.cue=1a p\nP2/p.cue=2a P\n",
+   "expect": [
+    [
+     1,
+     true,
+     1,
+     2
+    ],
+    [
+     1,
+     false,
+     1,
+     2
+    ],
+    [
+     1,
+     false,
+     2,
+     2
+    ]
+   ],
+   "expect_written": "[DISCSETS]\nP1 alt/p.cue=1 P\nP1/p.cue=1a P\nP2/p.cue=2a P\n"
+  },
+  {
+   "name": "split up: the detected set is gone",
+   "items": [
+    [
+     "P1/p.cue",
+     "T-7",
+     1,
+     2
+    ],
+    [
+     "P1 alt/p.cue",
+     "T-7",
+     1,
+     2
+    ],
+    [
+     "P2/p.cue",
+     "T-7",
+     2,
+     2
+    ]
+   ],
+   "useredit": "[DISCSETS]\nP2/p.cue=0\n",
+   "expect": [
+    [
+     0,
+     false,
+     1,
+     2
+    ],
+    [
+     0,
+     false,
+     1,
+     2
+    ],
+    [
+     0,
+     false,
+     2,
+     2
+    ]
+   ],
+   "expect_written": "[DISCSETS]\nP2/p.cue=0\n"
+  },
+  {
+   "name": "one disc number is no set; bad lines are skipped; an image is in one set only",
+   "items": [
+    [
+     "P1/p.cue",
+     "T-7",
+     1,
+     2
+    ],
+    [
+     "P1 alt/p.cue",
+     "T-7",
+     1,
+     2
+    ],
+    [
+     "P2/p.cue",
+     "T-7",
+     2,
+     2
+    ],
+    [
+     "a.cue",
+     "",
+     1,
+     1
+    ],
+    [
+     "e=f.cue",
+     "",
+     1,
+     1
+    ]
+   ],
+   "useredit": "# comment\r\n[DISCSETS]\r\nP1/p.cue=1 P\r\nP2/p.cue=1 P\r\nP1 alt/p.cue=1a P\r\na.cue=1 A\r\na.cue=2 A\r\nb.cue=10 A\r\nc.cue=x A\r\nd.cue=2\r\ne=f.cue=2 A\r\n[OTHER]\r\nz.cue=1 Z\r\n",
+   "expect": [
+    [
+     0,
+     false,
+     1,
+     2
+    ],
+    [
+     0,
+     false,
+     1,
+     2
+    ],
+    [
+     0,
+     false,
+     2,
+     2
+    ],
+    [
+     1,
+     false,
+     1,
+     2
+    ],
+    [
+     1,
+     false,
+     2,
+     2
+    ]
+   ],
+   "expect_written": "[DISCSETS]\nP1/p.cue=1 P\nP2/p.cue=1 P\nP1 alt/p.cue=1a P\na.cue=1 A\ne=f.cue=2 A\n"
+  }
+ ]
+}
