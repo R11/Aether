@@ -1,7 +1,7 @@
 # Three Dirty Dwarves (USA): three players online, from the retail disc
 
 Three consoles, one player each: console k's pad is P*k*. Made from the **retail Redump image** of Three Dirty Dwarves
-(USA) (T-30401H V1.011, Track 01 md5 `14aad12cee42a5d1119cf3c8560e7d3a`) and Sega's H2H files in `lib/`, as
+(USA) (T-30401H V1.011, Track 01 md5 `14aad12cee42a5d1119cf3c8560e7d3a`) and the boot files in `lib/`, as
 Keriotosse and Guardian Heroes are. The game logic is **LikeAGFeld's Three Dirty Dwarves classic port** (val10-val12:
 its hook sites, game addresses, pad logic `tdd_logic.h` and online rules), on this repository's lockstep transport
 (`patches/common/lsnet.h`, `hook.mk`). Disc: SBTDD3 ("Three Dirty Dwarves (Aether)"); val12 itself stays a classic
@@ -25,7 +25,7 @@ The input is the retail disc only: `mk3dd.py` refuses any other Track 01 (val12,
 with sectors 0-1 set to Japan, md5 `80cea1ac...`, and every other build); every track after 01 is the player's own.
 All 80,823 Track 01 sectors rebuild from their 2,048-byte user data to the Redump md5, so a TOSEC image of the same disc
 normalises to it. The 1,230 new sectors go after the last retail file (80,673) with a fresh postgap. The layout is
-Sega's H2H one, built from the retail files:
+the online one, built from the retail files:
 
 - root: `0` = LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
   XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, TDD/;

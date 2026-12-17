@@ -1,7 +1,7 @@
 # Keriotosse! (Japan): four players online, from the retail disc
 
 Four consoles, one player each: console k's pad is P*k*. Made from the **retail Redump image** of Keriotosse! (Japan)
-(T-30306G V1.003, Track 01 md5 `dbad4a2f0025e096b9b1033c0fe44d8e`) and Sega's H2H files in `lib/`, as Guardian
+(T-30306G V1.003, Track 01 md5 `dbad4a2f0025e096b9b1033c0fe44d8e`) and the boot files in `lib/`, as Guardian
 Heroes and Death Tank are. The game logic is **LikeAGFeld's Keriotosse classic port** (K10a with its atan2(0,0) fix,
 K11's GAME5 fix, see "GAME5 lightning"), on this repository's lockstep transport (`patches/common/lsnet.h`, `hook.mk`).
 Disc: SBKER4; the two-seat relay disc SBKERIO (classic build val6 rc r2) stays as it is.

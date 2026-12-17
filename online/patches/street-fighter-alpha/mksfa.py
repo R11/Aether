@@ -185,7 +185,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBSFA")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
     ap.add_argument("--plain", action="store_true", help="the stock boot and layout with SFAIP.BIN as the system IP, "
                     "the grown 1STREAD.PRG and the patched BACKUP.Z: an offline probe disc, never a release disc")
     a = ap.parse_args()
@@ -287,7 +287,7 @@ def main():
               "XBMAP.BIN"):
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
+            raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

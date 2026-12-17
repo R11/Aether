@@ -1,7 +1,7 @@
 # Die Hard Arcade (USA): two-player co-op online from the retail disc
 
 Disc: Die Hard Arcade (USA) MK-81057 V1.001 (19961101), NAS `mister/Saturn/5_OTHER/Die Hard Arcade (USA)/` (Track 01
-data md5 cf92e7e4283e4b00a74855d5ec98a35f, 42 CD-DA tracks); 0.BIN md5 a61f8d27fcf808efa87812f8c0878ebd. No H2H
+data md5 cf92e7e4283e4b00a74855d5ec98a35f, 42 CD-DA tracks); 0.BIN md5 a61f8d27fcf808efa87812f8c0878ebd. No boot
 files on the stock disc. The classic build H7 (its relay disc SBDH, retired for this one) is a different disc: its game is
 this 0.BIN with its own exchange patched in; this patch does not use it.
 

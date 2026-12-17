@@ -282,7 +282,7 @@ public class OnlineIndexTests
         using var t = new TempCard();
         string card = NewCard(t);
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTANK"), "SBTANK", 0x543DEA01, "DEATH TANK ZWEI");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTOUGE"), "SBTOUGE", 0xACDC7656, "TOUGE H2H H11");
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTOUGE"), "SBTOUGE", 0xACDC7656, "TOUGE KING H11");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBZ"), "SBZ", 0x9, "");
         GameRecord R(string key, string title) => new() { Key = key, TitleEn = title };
         File.WriteAllBytes(Path.Combine(card, "aether", "GAMES.DB"), GamesDb.Write(
@@ -293,7 +293,7 @@ public class OnlineIndexTests
              new LibEntry("AetherOnlineGames/SBZ/SBZ.cue", "T-14401G")],
             [new LibFolder("AetherOnlineGames", 0)], 1, 20261203));
         Assert.Equal(["543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n",
-                      "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE H2H H11\n",
+                      "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE KING H11\n",
                       "00000009 2 2 1 AetherOnlineGames/SBZ/\tTouge King The Spirits\n"],     // no title: its own entry's name
                      OnlineIndex.Lines(card, ListFixture.Parse("""{"version":1,"games":[]}""", "test")!));
     }

@@ -7,7 +7,7 @@ Redump has it (Track 01 md5 14aad12cee42a5d1119cf3c8560e7d3a). No classic build 
 
 The game's code changes are the user's Three Dirty Dwarves classic port's (val12) hook sites, on the retail files: 46
 pool words (SITES) of 0BOOT.DAT, LOGO.OVL, DUKSEGA.BIN and STAGE2/7/10/13/14.OVL, each checked against its retail
-word, and the online save's name in LOGO.OVL (3DWARVES_ON). The layout is Sega's H2H one, from the retail files and
+word, and the online save's name in LOGO.OVL (3DWARVES_ON). The layout is the online one, from the retail files and
 lib/'s: root `0` = LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, and TDD/ (the game directory: the retail root's own sectors, with its 19
 directories and every retail file at its retail LBA but 0BOOT.DAT, which moves past the last file and carries the hook
@@ -271,7 +271,7 @@ def main():
     ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
-    ap.add_argument("--lib", required=True, help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    ap.add_argument("--lib", required=True, help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
     ap.add_argument("--name", default="SBTDD3")
     a = ap.parse_args()
 
@@ -312,7 +312,7 @@ def main():
               "XBMAP.BIN"):
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
+            raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

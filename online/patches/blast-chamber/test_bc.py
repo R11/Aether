@@ -254,7 +254,7 @@ class Retail(unittest.TestCase):
         first build left the jsr on the game's entry: a SEGA logo forever)."""
         lib = os.environ.get("BC_LIB", str(REPO / "lib"))
         if not (HERE / "build" / "hook.bin").exists() or not Path(lib, "LOADER.BIN").exists():
-            self.skipTest("no build/hook.bin or H2H library")
+            self.skipTest("no build/hook.bin or boot files")
         from mkdisc import Track, parse_cue
         out = tempfile.mkdtemp(prefix="bc-")
         try:
@@ -279,7 +279,7 @@ class Retail(unittest.TestCase):
     def test_mkbc_builds_both_layouts(self):
         if not (HERE / "build" / "hook.bin").exists():
             self.skipTest("no build/hook.bin")
-        lib = os.environ.get("BC_LIB", str(REPO / "lib"))     # Sega's H2H library: never committed
+        lib = os.environ.get("BC_LIB", str(REPO / "lib"))     # the boot files: never committed
         for extra in ([], ["--plain"]) if Path(lib, "LOADER.BIN").exists() else (["--plain"],):
             extra = extra + ["--lib", lib]
             out = tempfile.mkdtemp(prefix="bc-")

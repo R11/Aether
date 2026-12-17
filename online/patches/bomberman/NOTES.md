@@ -24,7 +24,7 @@ file names it.
 ## What the patch does
 
 - `0` (the US disc's NetLink launcher: browser / online front end / PlanetWeb icons, never reaching XBAND.BIN on the rig)
-  becomes Sega's LOADER.BIN from the H2H library (md5 24302e3f..., the same file as Die Hard H7's `0`), and
+  becomes the boot files' LOADER.BIN (md5 24302e3f..., the same file as Die Hard H7's `0`), and
   the IP's first-read address and its own `jmp` literal (IP offset 0xE28) go from 0x06010000 to 0x00280000. With a
   modem the LOADER boots XBAND/XBAND.BIN, the switchboard; without one it shows the front end's "hit any button" screen.
 - Hook code is appended to `XBAND/H2HLIBUS.BIN` (loaded at 0x06002F00, 8850 bytes) at 0x06005194, and the file

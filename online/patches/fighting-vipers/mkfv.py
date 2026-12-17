@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a copy of Fighting Vipers (USA) laid out the way Sega's H2H library boots a game, with the network pad hook.
+"""Build a copy of Fighting Vipers (USA) laid out the way the boot files boot a game, with the network pad hook.
 
   mkfv.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFV] [--lib DIR] [--plain]
 
@@ -91,8 +91,8 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBFV")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
-    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no H2H layout")
+    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
+    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online layout")
     a = ap.parse_args()
 
     src_cue = Path(a.cue).resolve()
@@ -164,7 +164,7 @@ def main():
               "XBMAP.BIN"):
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
+            raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

@@ -1,7 +1,7 @@
 # Guardian Heroes (USA): six players online from the offline multitap read
 
 Disc: Guardian Heroes (USA) MK-81035 V1.002 (19960328), NAS `roms/sega/saturn/Guardian Heroes/` (Track 01 data, 23
-CD-DA tracks). No H2H files on the stock disc. Final online disc: NAS `Saturn/online/SBGH/SBGH.cue` (match id
+CD-DA tracks). No boot files on the stock disc. Final online disc: NAS `Saturn/online/SBGH/SBGH.cue` (match id
 A06F0BFF, Track 01 md5 2aa9b1f2a79adbaa73ebd2c7440c623a), MiSTer MGL `/media/fat/netlink-mgl/sb-gh.mgl`.
 
 ## Build

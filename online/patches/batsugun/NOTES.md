@@ -10,7 +10,7 @@ below); nothing has run on a bench yet.
 ```sh
 ./build.sh                                                            # build/hook.bin (HARNESS=1: build-harness/)
 /usr/bin/python3 -m unittest -v test_bats && /usr/bin/python3 prove_fail.py           # host cc only
-BATS_CUE="SRC.cue" BATS_LIB=<Sega's H2H files> /usr/bin/python3 -m unittest -v test_bats   # + both discs
+BATS_CUE="SRC.cue" BATS_LIB=<the boot files> /usr/bin/python3 -m unittest -v test_bats   # + both discs
 HARNESS=1 ./build.sh && BATS_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook   # rig/lsharness.py (Beetle)
 /usr/bin/python3 -I mkbats.py "SRC.cue" OUT --name SBBATS --lib DIR   # lockstep layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBBATS.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \

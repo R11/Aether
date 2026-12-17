@@ -3,7 +3,7 @@
 the built discs.
 
   /usr/bin/python3 -m unittest -v test_bats       (from patches/batsugun; needs a host cc)
-  BATS_CUE="Batsugun (Japan).cue" BATS_LIB=<Sega's H2H files> ./build.sh && /usr/bin/python3 -m unittest -v test_bats
+  BATS_CUE="Batsugun (Japan).cue" BATS_LIB=<the boot files> ./build.sh && /usr/bin/python3 -m unittest -v test_bats
                                                    (+ both discs mkbats.py makes)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 

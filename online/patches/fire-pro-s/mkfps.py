@@ -220,10 +220,10 @@ def layout(t1, lib, sysip, fpsip):
     blobs = {}
     for f in LIB_FILES:
         if not (lib / f).is_file():
-            raise PatchError("missing %s: Sega's H2H files go in %s (--lib DIR)" % (lib / f, lib))
+            raise PatchError("missing %s: the boot files go in %s (--lib DIR)" % (lib / f, lib))
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise PatchError("%s is not the H2H %s this was tested with" % (lib / f, f))
+            raise PatchError("%s is not the boot file %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -332,7 +332,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", help="build/hook.bin (its .sym beside it); without it no hook and no code change")
     ap.add_argument("--name", default="SBFPS")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
     ap.add_argument("--plain", action="store_true", help="the stock layout and boot (the hook in the system IP)")
     a = ap.parse_args()
     hook = sym = None

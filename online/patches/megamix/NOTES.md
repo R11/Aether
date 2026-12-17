@@ -1,7 +1,7 @@
 # Fighters Megamix (USA): two-player versus online, with the host's online save
 
 Disc: Fighters Megamix (USA) MK-81073 V1.004 (19970418), NAS `roms/sega/saturn/1_FIGHTING/Fighters Megamix/` (Track
-01 data, 41 CD-DA tracks); 1ST_READ.DAT md5 4daea65694c29511d9bef8af5ef8cbb9. No H2H files on the stock disc.
+01 data, 41 CD-DA tracks); 1ST_READ.DAT md5 4daea65694c29511d9bef8af5ef8cbb9. No boot files on the stock disc.
 
 ## Build
 

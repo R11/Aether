@@ -10,7 +10,7 @@ SOURCE and OUTDIR share a drive, else copies; an image with one .bin for every t
 one file per track), and out.desc: the Satiator's description of the image, which a disc's
 switchboard mounts to start another game (the Satiator menu writes the same bytes when it boots one). Never writes to SOURCE. Runs mkdisc.py and patches/*/mk*.py.
 The switchboard and hooks come from bin/ (the PATCH-YOUR-OWN kit) or build/ and patches/*/build/ (a checkout, after
-./build.sh and patches/*/build.sh). The lockstep discs made from a retail image also need Sega's H2H files in lib/
+./build.sh and patches/*/build.sh). The lockstep discs made from a retail image also need the boot files in lib/
 (--lib, SB_XBAND_LIB); those made from a classic build (no {lib} in their patch step's arguments) take them from it.
 SBWC2 is made from the Redump image and LikeAGFeld's classic build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue).
 """
@@ -33,9 +33,9 @@ from mkdesc import desc  # noqa: E402
 from mkdisc import cue_sheet, needs_split, split_cue, track01_md5  # noqa: E402
 from mkaether import DISPLAY_NAMES  # noqa: E402
 KIT = (HERE / "bin").is_dir()
-H2H_LIB = Path(os.environ.get("SB_XBAND_LIB", str(ONLINE / "lib")))
+BOOT_LIB = Path(os.environ.get("SB_XBAND_LIB", str(ONLINE / "lib")))
 WC2_RC2 = os.environ.get("SB_WC2_RC2")
-H2H_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
+BOOT_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
 IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
 REF_IMAGES = {"switchboard": "281cba7c1f5ab89228aaf2fced65f100", "bomb": "7df04cdd0bc5f8e63510aef2838ef355",
@@ -311,8 +311,8 @@ def make(name, cue, out, force=False):
         h = hook(script.split("/")[0], short)
         ref &= need(h, "run %spatches/%s/build.sh" % ("PROBE=1 " if PROBE else "", script.split("/")[0])) == \
             REF_IMAGES.get(short)
-        for f in H2H_FILES if any("{lib}" in e for e in extra) else ():   # a classic build carries its own
-            need(H2H_LIB / f, "Sega's H2H files go in %s (or --lib DIR); see docs/patch-your-own.md" % H2H_LIB)
+        for f in BOOT_FILES if any("{lib}" in e for e in extra) else ():   # a classic build carries its own
+            need(BOOT_LIB / f, "the boot files go in %s (or --lib DIR); see docs/patch-your-own.md" % BOOT_LIB)
         if any("{rc2}" in e for e in extra):
             need(WC2_RC2 or "", "the WarCraft II classic build RC2's .cue: --rc2 or SB_WC2_RC2 (patches/warcraft-ii)")
     got = track01_md5(cue)
@@ -330,7 +330,7 @@ def make(name, cue, out, force=False):
             src = split_cue(src, Path(tmp) / "s")
         if patch:
             run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name,
-                *[e.format(lib=H2H_LIB, rc2=WC2_RC2) for e in extra])
+                *[e.format(lib=BOOT_LIB, rc2=WC2_RC2) for e in extra])
             src = Path(tmp) / "p" / (name + ".cue")
         pin = ["--game-id", MATCH_IDS[name]] if name in MATCH_IDS and not PROBE else []
         zero = ["--zero-unread"] if zero_unread(patch) else []     # laid out with library files the retail disc lacks
@@ -358,15 +358,15 @@ def main():
     ap.add_argument("source", nargs="?", help="the game's .cue, or for 'all' a folder searched for .cue files")
     ap.add_argument("outdir", nargs="?")
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")
-    ap.add_argument("--lib", help="folder holding Sega's H2H files (default: lib/ here, or $SB_XBAND_LIB)")
+    ap.add_argument("--lib", help="folder holding the boot files (default: lib/ here, or $SB_XBAND_LIB)")
     ap.add_argument("--rc2", help="WarCraft II: the classic build RC2's .cue (default: $SB_WC2_RC2)")
     ap.add_argument("--probe", action="store_true", help="the lag probe hooks (PROBE=1 patches/*/build.sh): a bench "
                     "disc for sbhelper.py --lag-probe, not for games.json")
     a = ap.parse_args()
-    global H2H_LIB, PROBE, WC2_RC2
+    global BOOT_LIB, PROBE, WC2_RC2
     PROBE = a.probe
     if a.lib:
-        H2H_LIB = Path(a.lib)
+        BOOT_LIB = Path(a.lib)
     if a.rc2:
         WC2_RC2 = a.rc2
     g = a.game.upper()
