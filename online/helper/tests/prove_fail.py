@@ -320,8 +320,10 @@ MUTATIONS = [
     (PY, "a failed core load blocks loads", "if same and self.clock() - self.sent_at < LOAD_SETTLE_S:", "if same:"),
     (PY, "lobby waits on while away", "if self.entry and not (self.in_lobby and self.present and not "
      "self._house_blocked()):", "if self.entry and not self.in_lobby:"),
-    (PY, "no wait after a pairing", "                if \"wait\" not in self.mm_plan:\n"
-     "                    self.mm_plan.append(\"wait\")", "                if False:\n                    pass"),
+    (PY, "no wait after a pairing", "                if \"wait\" not in self.mm_plan and \"timeout\" not in "
+     "self.mm_plan:\n                    self.mm_plan.append(\"wait\")", "                if False:\n                    pass"),
+    (PY, "lobby: every member waits", "self._house_ok() and self.door)", "self._house_ok())"),
+    (PY, "lobby: a silent door stays the door", " or now - p.last_rx > DOOR_QUIET_S:", ":"),
     (PY, "status polled every second", "            self.next_status = now + POLL_S\n        self.mm_issued",
      "            self.next_status = now + 1.0\n        self.mm_issued"),
     (PY, "re-wait every 20 s", "self.next_rewait = now + random.uniform(*REWAIT_S)", "self.next_rewait = now + 20.0"),

@@ -7,6 +7,7 @@
 - Games: Saturn Bomberman, Winter Heat 4P, Die Hard Arcade 2P, Guardian Heroes (R11's switchboard discs).
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - No dialling at power-on unless **Go online at start** is on.
+- The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.

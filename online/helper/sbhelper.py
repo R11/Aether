@@ -2,10 +2,10 @@
 """
 sbhelper: the switchboard's helper (notes/design.md). Listens where the dial code's transparent
 route points, speaks the Saturn's control channel, and holds UDP links to peer helpers.
-While its Saturn is online it is in the lobby: it looks once in the matchmaker room, then waits there so the next
-newcomer finds it, and every helper it links with is introduced to the rest (a mesh). A player asks another to
-play; once accepted, either picks a game both have, both systems load it and the switchboard on that disc starts
-it without a menu step. A launched game that redials reaches this helper and rejoins the same relay.
+While its Saturn is online it is in the lobby: it looks once in the matchmaker room, and every helper it links with
+is introduced to the rest (a mesh); one member, the door, waits there so the next newcomer finds it. A player asks
+another to play; once accepted, either picks a game both have, both systems load it and the switchboard on that disc
+starts it without a menu step. A launched game that redials reaches this helper and rejoins the same relay.
 
 Environment (the daemon's launch contract): SBHELPER_HOST, SBHELPER_PORT, SBHELPER_PLAYER_FILE,
 SBHELPER_NETLINK (directory holding netlink.py, for the matchmaker calls), SBHELPER_UDP_PORT, SBHELPER_UDP_HOST,
@@ -252,6 +252,8 @@ LOOK_TRIES = 3              # a newcomer handed a dead helper's entry looks agai
 MERGE_S = (30.0, 45.0)      # a heal that met no helper outside our clique looks again then (doubling each step):
 MERGE_STEPS = 3             # two cliques that each look complete merge long before the REWAIT_S refresh
 LOOK_RETRY_S = 4.5          # a lobby member is unseen for up to POLL_S + MM_GAP_S after it was paired
+DOOR_QUIET_S = 4.0          # a door candidate unheard this long (INFO comes every INFO_S) is passed over
+DOOR_SETTLE_S = 5.0         # ... and a new one counts after this: the old door stands down once the new one waits
 IDLE_S = 120.0
 IDLE_LEAVE_S = 600.0
 GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long
@@ -941,6 +943,7 @@ class Links:
         self.need_heal = False
         self.merge_at, self.merge_step, self.look_out = None, 0, False   # the heal ladder (MERGE_S)
         self.entry = False              # we believe the matchmaker holds a waiting entry for us
+        self.door, self.door_seen = False, {}   # we are our lobby's door; hid -> when it became a door candidate
         self.next_status = self.next_rewait = self.heal_at = None
         self.mm_q = queue.Queue()
         self.mm_busy = 0
@@ -2158,6 +2161,9 @@ class Links:
         self.vouched = [v for v in self.vouched if now < v.until][-(MAX_PEERS - 1):] + [
             Vouch(token, addr, _ascii(name), p.hid, now)]
         log.info("%s introduced %s at %s:%d", p.label(), _ascii(name), addr[0], addr[1])
+        self.cands = [c for c in self.cands if not (c.lobby and c.addr == addr)]
+        if self.phase == "look" and self.look_cand == addr:
+            self.look_cand, self.look_next = None, now      # a member after all: the look goes on past it
 
     def _new_idx(self):
         used = {p.idx for p in self.peers.values()}
@@ -2819,9 +2825,34 @@ class Links:
         return any(self._household_peer(p) and not p.lflags & L_PRESENT and p.absent < HOUSE_BLOCK_S
                    for p in self.peers.values())
 
+    def _door_candidate(self, p, now):
+        if p.state != "linked" or not p.sess or p.members is None or now - p.last_rx > DOOR_QUIET_S:
+            return False
+        if p.lflags & (L_LOBBY | L_PRESENT | L_FULL | L_LEFT) != L_LOBBY | L_PRESENT:
+            return False
+        return p.ext_ip is None or not any(     # its household's Saturn may be in a stock wait (_house_blocked)
+            q is not p and q.ext_ip == p.ext_ip and q.state == "linked" and q.members is not None and
+            not q.lflags & L_PRESENT and q.absent < HOUSE_BLOCK_S for q in self.peers.values())
+
+    def _update_door(self, now):
+        """The lowest helper id among us and the linked lobby members that can wait is the lobby's door: only it
+        keeps a matchmaker entry. Every member reads the same INFO flags, so they agree once the mesh settles."""
+        seen = {}
+        for p in self.peers.values():
+            if self._door_candidate(p, now):
+                seen[p.hid] = self.door_seen.get(p.hid, now)
+        self.door_seen = seen
+        door = all(h > self.hid or now - t < DOOR_SETTLE_S for h, t in seen.items())
+        if door != self.door:
+            self.door = door
+            if self.in_lobby:
+                log.info("lobby door: %s", "us" if door else "another member")
+            if door and self.in_lobby and not self.entry:
+                self.need_heal = True   # a lobby that lost its door may have split: look once it waits
+
     def _want_entry(self):
         return (self.in_lobby and self.phase == "listen" and self.present and not self.full() and
-                self.ext is not None and self._house_ok())
+                self.ext is not None and self._house_ok() and self.door)
 
     def _mm_issue(self, op):
         now = self.clock()
@@ -2906,7 +2937,7 @@ class Links:
             if r:
                 log.info("matchmaker status room %s -> matched %s:%d", self.room, r[0], r[1])
                 self._lobby_cand(tuple(r))
-                if "wait" not in self.mm_plan:
+                if "wait" not in self.mm_plan and "timeout" not in self.mm_plan:
                     self.mm_plan.append("wait")     # popped from the queue: back to the end of it at once
         elif op == "match":
             log.info("matchmaker match room %s -> %s", self.room, "%s:%d" % tuple(r) if r else "nobody waiting")
@@ -2933,9 +2964,9 @@ class Links:
             return
         self.need_heal = nobody and self.look_kind == "join"
         if self.look_kind == "heal":
-            if self.look_out:                   # it reached another clique: the ladder is done
-                self.merge_at, self.merge_step = None, 0
-            elif self.merge_step < MERGE_STEPS:  # only our own clique (or nobody): another clique may be out there
+            if self.look_out:                   # it reached another clique: the ladder starts over
+                self.merge_step = 0
+            if self.merge_step < MERGE_STEPS:   # until that many heals in a row meet only our own clique
                 self.merge_at = self.clock() + random.uniform(*MERGE_S) * 2 ** self.merge_step
                 self.merge_step += 1
         self.phase, self.look_kind, self.look_cand = "listen", None, None
@@ -2945,6 +2976,8 @@ class Links:
         for p in self.active():
             if p.addr == addr or (p.ext_ip == addr[0] and p.ext_port == addr[1]):
                 return False
+        if any(v.addr == addr for v in self.vouched):
+            return False                # being introduced: a first contact beside it would fight its handshake
         if any(c.addr == addr for c in self.cands):
             return True
         lan = addr[1] if self.ext and addr[0] == self.ext[0] else 0     # same public address: no hairpin assumed
@@ -2987,6 +3020,7 @@ class Links:
             self.join_lobby()
         if self.in_lobby:
             self._lan_announce(now)
+        self._update_door(now)
         if self.mm_busy:
             return
         if self.entry and not (self.in_lobby and self.present and not self._house_blocked()):
@@ -3008,8 +3042,10 @@ class Links:
             if not self._house_ok():
                 self.entry = False      # a household member holds it now; its wait replaced ours
                 log.info("the household's lobby entry is held by another helper")
-            else:
+            elif self.door:
                 self._mm_issue("timeout")
+            else:                       # another member is the door: a pairing made just now still reaches us
+                self.mm_plan = ["status", "timeout"]
             return
         if not self.in_lobby:
             return
@@ -3035,13 +3071,19 @@ class Links:
             self._mm_issue("wait")
             return
         if not self.entry:
-            return
+            # not the door: a member that found nobody still heals (match only), as the door would
+            if self.door or self.phase != "listen" or not self.present or self.full():
+                return
+            if self.need_heal:
+                self.need_heal, self.heal_at = False, now + random.uniform(*HEAL_S)
         if self.heal_at is not None and now >= self.heal_at:
             self.heal_at = None
             self._start_look("heal")
         elif self.merge_at is not None and now >= self.merge_at:
             self.merge_at = None
             self._start_look("heal")
+        elif not self.entry:
+            return
         elif now >= self.next_rewait:
             if self.stun_host:
                 self.stun_next = now

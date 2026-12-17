@@ -150,7 +150,7 @@ class Lobby(unittest.TestCase):
         for l in self.all:
             l.close()
 
-    def make(self, name, pub=None, lan=None, port=20011, game=GAME_A, online=True, stagger=1.0):
+    def make(self, name, pub=None, lan=None, port=20011, game=GAME_A, online=True, stagger=1.0, hid=None):
         n = len(self.all) + 1
         pub = pub or "198.51.100.%d" % n
         lan = lan or "192.168.%d.%d" % (n, 10 + n)
@@ -158,6 +158,8 @@ class Lobby(unittest.TestCase):
         l = sb.Links(port=port, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
                      udp=sock, mm_sync=True, matchmaker=self.mm, stun=None)
         l.stun_host = None
+        if hid is not None:
+            l.hid = hid if isinstance(hid, bytes) else bytes([hid]) * 8     # the lowest linked id is the door
         l.ext = (pub, sock.ext)
         l.sock, l.name = sock, name
         l.set_local(name=name, game=game, title="T " + name, where=sb.W_SWITCHBOARD)
@@ -239,8 +241,8 @@ class Join(Lobby):
         for l in group:
             self.assertEqual((l.find, l.lobby_state()), (None, sb.LB_IN))
             self.assert_paced(l)
-            self.assertLessEqual(len(self.requests(l, "match")), 4)     # the join look (nobody: twice), one heal
-        self.assertEqual(sorted(self.mm.waiting()), sorted(l.ext[0] for l in group))
+            self.assertLessEqual(len(self.requests(l, "match")), 6)     # join look twice, a heal and a ladder step
+        self.until(lambda: len(self.mm.waiting()) == 1, 10, "one door waits")
         # each pair was introduced once (one helper they share), never twice
         self.assertLessEqual(sum(l.stats["intro_tx"] for l in group), 2 * 15)
 
@@ -314,6 +316,71 @@ class Join(Lobby):
         self.until(lambda: self.meshed([a, b]), 15, "found after 40 minutes")
 
 
+class Door(Lobby):
+    """One door per lobby: only one member keeps a waiting entry; when it goes, the next in line waits at once."""
+
+    def six(self):
+        group = [self.make("P%d" % i, stagger=2.0) for i in range(6)]
+        self.until(lambda: self.meshed(group), 30, "all six linked")
+        self.advance(sb.HEAL_S[1] + 20)
+        return group
+
+    def door(self, group):
+        self.until(lambda: len(self.mm.waiting()) == 1, 10, "one waiter")
+        return next(l for l in group if l.ext[0] == self.mm.waiting()[0])
+
+    def test_a_six_helper_lobby_has_one_waiter(self):
+        group = self.six()
+        d = self.door(group)
+        self.assertIs(d, min(group, key=lambda l: l.hid))
+        seen = []
+        for _ in range(240):
+            self.step(0.5)
+            seen.append(self.mm.waiting())
+            self.assertEqual([l.name for l in group if l.door], [d.name])
+        self.assertTrue(all(w in ([], [d.ext[0]]) for w in seen), seen)
+        gaps = [len(g) for g in "".join("1" if w else "0" for w in seen).split("1")]
+        self.assertLessEqual(max(gaps) * 0.5, sb.POLL_S + 2 * sb.MM_GAP_S)   # a heal's pop lasts to the door's status
+        for l in group:
+            self.assert_paced(l)
+
+    def test_the_door_leaving_hands_over_within_seconds(self):
+        group = self.six()
+        d = self.door(group)
+        d.set_online(False)
+        rest = [l for l in group if l is not d]
+        self.until(lambda: len(self.mm.waiting()) == 1 and self.mm.waiting()[0] != d.ext[0], 5, "the next door")
+        self.advance(30)
+        self.door(rest)
+
+    def test_a_silent_door_is_replaced_within_seconds(self):
+        group = self.six()
+        d = self.door(group)
+        self.net.down.add(d.sock)                               # it dies; its entry stays (about 15 minutes)
+        self.all.remove(d)
+        rest = [l for l in group if l is not d]
+        live = lambda: [ip for ip in self.mm.waiting() if ip != d.ext[0]]
+        self.until(lambda: len(live()) == 1, 8, "the next door waits")
+        self.advance(30)
+        self.assertEqual(len(live()), 1, live())
+
+    def test_a_newcomer_finds_the_lobby_after_the_door_leaves(self):
+        for gone in ("bye", "silent"):
+            self.tearDown()
+            self.setUp()
+            group = self.six()
+            d = self.door(group)
+            if gone == "bye":
+                d.set_online(False)
+            else:
+                self.net.down.add(d.sock)
+            self.all.remove(d)
+            rest = [l for l in group if l is not d]
+            self.advance(10)
+            late = self.make("LATE", pub="198.51.100.77")
+            self.until(lambda: self.meshed(rest + [late]), sb.CANDIDATE_S + 20, "a newcomer meets everyone (%s)" % gone)
+
+
 class SplitMM(LocalMM):
     """LocalMM whose match pops only waiters of the asker's own group while `wall` is set: the queue order a cold start
     can produce (every early look finds a member of its own cluster), made on purpose."""
@@ -362,10 +429,12 @@ class Split(Lobby):
         self.assertTrue(self.meshed(x) and self.meshed(y), [self.linked(l) for l in everyone])
         self.assertEqual([self.linked(l) for l in x], [sorted({"X0", "X1", "X2"} - {l.name}) for l in x])
         now = self.clock.t
-        self.assertTrue(all(l.phase == "listen" and l.entry and l.heal_at is None and not l.need_heal for l in everyone),
+        doors = [l for l in everyone if l.entry]
+        self.assertEqual(sorted(l.name[0] for l in doors), ["X", "Y"], [l.name for l in doors])    # one per clique
+        self.assertTrue(all(l.phase == "listen" and l.heal_at is None and not l.need_heal for l in everyone),
                         [(l.name, l.phase, l.entry, l.heal_at, l.need_heal) for l in everyone])
-        self.assertGreater(min(l.next_rewait for l in everyone) - now, self.MERGE_S)   # the refresh is not what merges
-        self.assertEqual(sorted(self.mm.waiting()), sorted(l.ext[0] for l in everyone))
+        self.assertGreater(min(l.next_rewait for l in doors) - now, self.MERGE_S)   # the refresh is not what merges
+        self.assertEqual(sorted(self.mm.waiting()), sorted(l.ext[0] for l in doors))
         self.mm.wall = None                                     # one room again: every waiter is findable
         n = len(self.mm.log)
         self.advance(self.MERGE_S, dt=0.5)
@@ -385,9 +454,8 @@ class Split(Lobby):
 
     def test_helpers_that_join_in_one_tick_are_one_lobby(self):
         """The cold start, by the measured rules alone (no wall): helpers whose looks and heal looks fall in the same
-        tick pop their own entries. The heal ladder merges most such starts within MERGE_S, not all: over seeds 0-99
-        for 2, 3 and 6 helpers, 291 of 300 merged within 120 s and every one by 348 s (main: about half over 120 s, the
-        rest at the 300-420 s refresh). These seeds (0-9) are pinned, each within 120 s."""
+        tick pop their own entries; the heal ladder merges most such starts within MERGE_S. Seeds 0-9 (and the helper
+        ids drawn from them) are pinned, each within 120 s."""
         split = []
         for n in (2, 3, 6):
             for seed in range(10):
@@ -395,7 +463,8 @@ class Split(Lobby):
                 self.setUp()
                 self.mm.wall = None
                 random.seed(seed)
-                group = [self.make("P%d" % i, stagger=0) for i in range(n)]
+                group = [self.make("P%d" % i, stagger=0, hid=random.getrandbits(64).to_bytes(8, "big"))
+                         for i in range(n)]
                 self.advance(self.MERGE_S, dt=0.5)
                 if not self.meshed(group):
                     acts = [q["action"] for q in self.mm.log if q["action"] != "status"]
@@ -426,10 +495,10 @@ class Household(Lobby):
     does while any member's Saturn left in the last HOUSE_BLOCK_S (it may be in a stock wait)."""
 
     def home(self):
-        m = self.make("MISTER", pub="203.0.113.5", lan="10.0.0.60", port=20011)
+        m = self.make("MISTER", pub="203.0.113.5", lan="10.0.0.60", port=20011, hid=0x10)
         self.advance(3)
-        d = self.make("DREAMPI", pub="203.0.113.5", lan="10.0.0.70", port=20012)
-        o1, o2 = self.make("OUT1"), self.make("OUT2")
+        d = self.make("DREAMPI", pub="203.0.113.5", lan="10.0.0.70", port=20012, hid=0x11)
+        o1, o2 = self.make("OUT1", hid=0x40), self.make("OUT2", hid=0x41)     # the household holds the door
         self.until(lambda: self.meshed([m, d, o1, o2]), 40, "household and outsiders all linked")
         return m, d, o1, o2
 
@@ -452,6 +521,7 @@ class Household(Lobby):
         other.set_present(False)                    # e.g. the DreamPi's Saturn dials a stock game
         self.advance(2)
         self.assertNotIn("203.0.113.5", self.mm.waiting())
+        self.until(lambda: self.mm.waiting() == [o1.ext[0]], 10, "an outsider is the door meanwhile")
         self.mm.answer({"action": "wait", "gameID": "04", "client_ip": sb.ip12("203.0.113.5"), "port": "1234"})
         stock = list(self.mm.rows[sb.ip12("203.0.113.5")])
         self.advance(sb.HOUSE_BLOCK_S - 10)
@@ -734,7 +804,8 @@ class StockGuard(Lobby):
         a, b = self.make("A"), self.make("B")
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         self.advance(10)
-        self.assertIn(a.ext[0], self.mm.waiting())
+        a, b = sorted((a, b), key=lambda l: l.hid)              # the door waits
+        self.assertEqual(self.mm.waiting(), [a.ext[0]])
         ip = sb.ip12(a.ext[0])
         self.until(lambda: self.mm.log[-1]["client_ip"] == ip and self.mm.log[-1]["t"] == self.clock.t, 10,
                    "a request from A just now")
@@ -745,7 +816,7 @@ class StockGuard(Lobby):
         self.mm.answer({"action": "wait", "gameID": "09", "client_ip": sb.ip12(a.ext[0]), "port": "5555"})
         self.advance(sb.GONE_LEAVE_S - 5)
         self.assertEqual(self.mm.rows[sb.ip12(a.ext[0])][0], "09")        # no lobby wait over the stock one
-        self.assertEqual(self.linked(a), ["B"])                             # links stay while it may come back
+        self.assertEqual(self.linked(a), [b.name])                          # links stay while it may come back
         a.set_present(True)
         self.until(lambda: a.ext[0] in self.mm.waiting(), 5, "waiting again once back")
 

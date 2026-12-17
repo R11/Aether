@@ -34,7 +34,7 @@ private networks. On a Mac, `python3` comes with the Command Line Tools or Homeb
 
 ## One helper per household
 
-The helper answers dial code 7926 on 127.0.0.1:20011 and waits in the matchmaker's lobby room -1, as Rudger's
+The helper answers dial code 7926 on 127.0.0.1:20011 and joins the matchmaker's lobby room -1, as Rudger's
 switchboard helper does, so Aether and switchboard discs share one helper. When Rudger's helper is already on a DreamPi
 (a `[server:7926]` route that is not ours, or `sbhelper.service`), `../dreampi/install.sh` reuses it and runs none of
 ours; Aether's own additions (pings, going back to Aether after a room's game, its own update checks) then wait for Rudger's
