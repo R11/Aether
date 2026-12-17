@@ -96,7 +96,9 @@ class Wired(unittest.TestCase):
 
     def test_each_disc_says_it_takes_the_remote_pad(self):
         self.assertRegex(self.src("sbc.h"), r"#define SB_CAPS +\(.*\| SB_CAP_DEBUG\)")
-        for path in ("main.c", "lobby/main.c", "linktest/main.c"):
+        self.assertRegex(self.src("main.c"), r"sb_hello_caps\(", "main.c")
+        self.assertIn("SB_CAPS |", self.src("look.h"))
+        for path in ("lobby/main.c", "linktest/main.c"):
             self.assertRegex(self.src(path), r"SB_CAPS \|", path)
         self.assertIn("else if (h[0] == LTC_PAD) sbc_pad_in(h + 1, hl - 1);", self.src("linktest/main.c"))
 
