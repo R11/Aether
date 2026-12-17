@@ -189,7 +189,6 @@ static int s_stat(const char* path, uint32_t* size, uint8_t* attr)
 #define MAN_REC  384u
 #define MAN_KEEP 360u    /* room kept for the plan's own discs, which are always forwarded */
 
-static uint8_t s_blk[MAN_REC + 4] __attribute__((aligned(4)));
 static const char* const s_plan[] = { "SBLINK", "SBWH4", "SBBOMB" };
 
 static int read_full(int fd, uint8_t* p, uint32_t n)
@@ -234,6 +233,7 @@ static int in_plan(const char* disc)
  * discs always (their room is kept back from the others). */
 static int man_forward(int fd, uint32_t recs)
 {
+    uint8_t s_blk[MAN_REC + 4] __attribute__((aligned(4)));   /* on the stack: the lab's RAM budget has no room for a static */
     uint32_t o, n = MAN_HEAD;
     if (!read_full(fd, s_blk, MAN_HEAD)) return 0;
     while (n && (s_blk[n - 1] == ' ' || s_blk[n - 1] == '\n')) n--;
