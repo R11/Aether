@@ -24,7 +24,7 @@ static volatile u8 t_leave;        /* our player leaves: every packet says LEAD 
 #define MAILBOX      ((volatile u32 *)0x002E5DB8UL)
 #define START_SEED   ((u32)LS_MAGIC << 16 | 2u << 8 | LS_TRANSPORT)
 #define WC2_PAD      0x060FCFBCUL      /* port 1, active high (Start A C B = 0x0F00), written every field */
-#define LIB_Q        8u                /* gameDataQueueSize: the pair of exchange k comes back at exchange k + LIB_Q */
+#define LIB_Q        8u                /* stats.queue: the pair of exchange k comes back at exchange k + LIB_Q */
 #define SEAT_RUNS    8u                /* runs with the other console's slot before its seat is taken as known */
 #define SEAT_ALONE   600u              /* runs whose bundles never carry the other console: it is gone */
 #define SEAT_FIELDS  (3u * 3600u)      /* fields for the whole seat handshake */
@@ -32,26 +32,28 @@ static volatile u8 t_leave;        /* our player leaves: every packet says LEAD 
 #define LEAVE_FIELDS 720u              /* leaving: the helper's RESET within 12 s (LS_STOP_S is 8 s), else SYSRES */
 
 /* the library's call table */
-#define XB_NETWORK_GAME     2
-#define XB_LOCAL_GAME       0
-#define XB_SESSION_CLOSED   (-405)
-#define XB_MISMATCHED_SIZES (-713)
-#define XB_ENTRIES          32
+#define LIB_NETWORK_GAME     2
+#define LIB_LOCAL_GAME       0
+#define LIB_SESSION_CLOSED   (-405)
+#define LIB_MISMATCHED_SIZES (-713)
+#define LIB_ENTRIES          32
 
-struct xb_info {
-    u16 gameDataQueueSize, roundTripLatency, packetSize, errorRecoveriesCount, badPacketCount, noDataCount,
-        redialCount, overrunErrorCount, parityErrorCount, frameErrorCount;
-    u32 bytesReadCount, bytesWrittenCount, packetCount;
+/* The glue reads these 32 bytes in this order: ten u16 counters, then three u32. */
+struct lib_stats {
+    u16 queue, rtt, size, rewinds, bad, empty, redials, overruns, parity, framing;
+    u32 rx_bytes, tx_bytes, packets;
 };
 
 /* At lib + 0x200: the library's info record (the glue checks it lies in the library), and at lib + 0x226/0x227 the receive
  * ring indices the glue's masked-load drain watches (here the received byte count, twice: never full). */
 struct lib_fixed {
-    struct xb_info info;
-    u8 pad[0x26 - sizeof(struct xb_info)];
+    struct lib_stats stats;
+    u8 pad[0x26 - sizeof(struct lib_stats)];
     volatile u8 widx, ridx;
 };
-_Static_assert(sizeof(struct xb_info) == 32, "the library's 32-byte info record");
+_Static_assert(sizeof(struct lib_stats) == 32 && __builtin_offsetof(struct lib_stats, framing) == 18 &&
+               __builtin_offsetof(struct lib_stats, rx_bytes) == 20 && __builtin_offsetof(struct lib_stats, packets) == 28,
+               "the library's 32-byte info record");
 __attribute__((section(".fixed"))) struct lib_fixed lib_fixed;
 
 static struct ch C;
@@ -104,7 +106,7 @@ static u32 x_init(void)
     t_sseed = MAILBOX[0];
     seed = MAILBOX[1];
     MAILBOX[0] = MAILBOX[1] = 0;                /* a reset must not find it again */
-    t_game = XB_LOCAL_GAME;
+    t_game = LIB_LOCAL_GAME;
     if (seed != START_SEED || !ls_take_seed(seed))
         return t_game;
     ch_init(&C);
@@ -124,22 +126,22 @@ static u32 x_init(void)
     }
     t_seat = st;
     t_peer = st ^ 1u;
-    t_game = XB_NETWORK_GAME;
+    t_game = LIB_NETWORK_GAME;
     return t_game;
 }
 
 static u32 x_master(void)
 {
-    return t_game == XB_NETWORK_GAME && t_seat == 0;
+    return t_game == LIB_NETWORK_GAME && t_seat == 0;
 }
 
 static u32 x_open(u32 size, u32 rate)
 {
     (void)rate;                                 /* the glue paces its own calls */
-    if (t_game != XB_NETWORK_GAME)
-        return (u32)XB_SESSION_CLOSED;
+    if (t_game != LIB_NETWORK_GAME)
+        return (u32)LIB_SESSION_CLOSED;
     if (size != CH_W)
-        return (u32)XB_MISMATCHED_SIZES;
+        return (u32)LIB_MISMATCHED_SIZES;
     t_open = 1;
     return 0;
 }
@@ -151,7 +153,7 @@ static u32 x_exchange(u32 local, u32 m, u32 s)
     u32 k = C.count;
 
     if (!t_open || t_closed)
-        return (u32)XB_SESSION_CLOSED;
+        return (u32)LIB_SESSION_CLOSED;
     while (!ch_room(&C))
         run_once();
     ch_put(&C, (const u8 *)local);
@@ -166,18 +168,18 @@ static u32 x_exchange(u32 local, u32 m, u32 s)
 
 static u32 x_info(void)
 {
-    struct xb_info *i = &lib_fixed.info;
+    struct lib_stats *i = &lib_fixed.stats;
 
-    i->gameDataQueueSize = LIB_Q;
-    i->roundTripLatency = (u16)((C.lat << 1) + 2);
-    i->packetSize = CH_W;
-    i->errorRecoveriesCount = (u16)C.rewinds;
-    i->badPacketCount = S.aux[LS_RX_BAD];
-    i->noDataCount = S.aux[LS_STALLS];
-    i->overrunErrorCount = (u16)S.ovr;
-    i->bytesReadCount = S.rxn;
-    i->bytesWrittenCount = S.txn;
-    i->packetCount = t_xchg;
+    i->queue = LIB_Q;
+    i->rtt = (u16)((C.lat << 1) + 2);
+    i->size = CH_W;
+    i->rewinds = (u16)C.rewinds;
+    i->bad = S.aux[LS_RX_BAD];
+    i->empty = S.aux[LS_STALLS];
+    i->overruns = (u16)S.ovr;
+    i->rx_bytes = S.rxn;
+    i->tx_bytes = S.txn;
+    i->packets = t_xchg;
     return (u32)i;
 }
 
@@ -271,7 +273,7 @@ static u32 x_name(void)
 }
 
 /* lib + 0x80 (hook.ld), the library's call indices. */
-__attribute__((section(".table"))) u32 (*const lib_table[XB_ENTRIES])() = {
+__attribute__((section(".table"))) u32 (*const lib_table[LIB_ENTRIES])() = {
     [0] = x_nop, [1] = x_nop, [2] = x_nop, [3] = x_nop, [4] = x_nop, [5] = x_nop, [6] = x_nop,
     [7] = (u32 (*)())x_exchange, [8] = x_info, [9] = x_init,
     [10] = x_name, [11] = x_name, [12] = x_name, [13] = x_name,
