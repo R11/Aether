@@ -973,6 +973,20 @@ MUTATIONS = [
      "    if (R.grant || T.phase == PH_RESULT) grant();"),
     (LAB["lab"], "lab: the manifest off by one", "memmove(lab_body + o, lab_man(), lab_card.man_len);",
      "memmove(lab_body + o, lab_man() + 1, lab_card.man_len);"),
+    (PY, "diag: the picker takes the first answer", "        if verdicts.get(name) == DG_OK:\n            return name",
+     "        if verdicts.get(name):\n            return name"),
+    (PY, "diag: a bad check up is fine", "elif out[\"up_bad\"] or out[\"up_junk\"] > DG_JUNK_OK", "elif out[\"up_junk\"] > DG_JUNK_OK"),
+    (PY, "diag: a refused speed failed", "        return dict(verdict=DG_NO, why=\"the modem did not answer at this speed\")",
+     "        return dict(verdict=DG_FAIL, why=\"the modem did not answer at this speed\")"),
+    (PY, "diag: any echo is good", "        if bytes(body) == dg_payload(self.run, self.me, seq):", "        if True:"),
+    (PY, "diag: a resend taken twice", "            if (hid, m.get(\"run\"), n) in self.seen:\n                return None",
+     "            pass"),
+    (PY, "diag: a redial loses the lobby", "not self._playing() and not self.diag.holds_seat() and",
+     "not self._playing() and"),
+    (PY, "diag: an unknown list loads it", "        if game == LT_MATCH:\n            return self.can_diag(hid)\n", ""),
+    (PY, "diag: a member starts it", "        if self.host != self.L.hid or self.go:\n            return\n        hids",
+     "        if self.go:\n            return\n        hids"),
+    (PY, "diag: the disc's bad count ignored", "down_bad=c.get(\"bad\", 0)", "down_bad=0"),
     (LAB["lab"], "lab: DIAL ignores its divisor", "int up = lt_redial(p[1], p[2], p[3], p[4], D.div,",
      "int up = lt_redial(p[1], p[2], p[3], p[4], 0,"),
     (LAB["lab"], "lab: DIAL hides a silent modem", "    lab_body[o++] = lt_div_answer();", "    lab_body[o++] = 0;"),
@@ -1140,6 +1154,8 @@ def main():
                 mods = ["test_satret"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
+            elif what.startswith("diag:"):
+                mods = ["test_diag"]
             elif what.startswith("leave:"):
                 mods = ["test_leave"]
             elif what.startswith("notes:"):

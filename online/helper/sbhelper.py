@@ -991,6 +991,7 @@ class Links:
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
+        self.diag = Diag(self)
         self.disc = None                # (game, (files, whole) our Saturn sent, (files, whole) of its file here)
         self.discs = DiscCheck(self)
 
@@ -2564,6 +2565,7 @@ class Links:
     def tick(self):
         now = self.clock()
         self.discs.tick(now)
+        self.diag.tick()
         for c in list(self.cands):
             if now >= c.deadline:
                 self.cands.remove(c)
@@ -3003,7 +3005,8 @@ class Links:
             elif self.touch_counts and now - self.last_touch >= IDLE_LEAVE_S and self.rooms.room() is None:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
                 why, self.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
-            elif (not self.present and not self._playing() and self.absent_since is not None and
+            elif (not self.present and not self._playing() and not self.diag.holds_seat() and
+                  self.absent_since is not None and
                   now - self.absent_since >= (LOAD_HOLD_S if self.loading or self.returning or self.held_away()
                                               else GONE_LEAVE_S)):
                 why, self.gone_left = "our Saturn has been away %.0f minutes" % ((now - self.absent_since) // 60), True
@@ -3124,6 +3127,8 @@ class Links:
             due.append(now + 0.25)
         if self.ls and self.ls.next_due() is not None:
             due.append(now + self.ls.next_due())
+        if self.diag.next_due() is not None:
+            due.append(now + self.diag.next_due())
         return max(0.0, min(due) - now) if due else None
 
     def close(self):
@@ -6203,6 +6208,8 @@ def _room_game(title, game=0):
 
 def game_seats(title, game=0):
     """(seats, kind, bytes per pad, lockstep delay) for a game, by its match id, else by its title."""
+    if game == LT_MATCH:
+        return ROOM_SEATS_MAX, K_DIAG, 1, 0
     g = _room_game(title, game)
     if g is None:
         return 2, K_RELAY, 1, 0
@@ -6509,7 +6516,10 @@ class Rooms:
         return p is not None and p.state == "linked" and p.sess is not None and not p.lflags & L_LEFT
 
     def has_game(self, hid, game):
-        """False only when we know that helper's list and the game is not in it."""
+        """False only when we know that helper's list and the game is not in it (the diagnostics disc: True only when
+        it is in a known list)."""
+        if game == LT_MATCH:
+            return self.can_diag(hid)
         if hid == self.L.hid:
             _, listing, plain = self.L.games_source()
             return plain or any(g == game for g, _ in listing)
@@ -6519,6 +6529,22 @@ class Rooms:
         if p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
             return True
         return game in p.games
+
+    def can_diag(self, hid):
+        """That console can load the diagnostics disc: its helper's list is known and has it. A Lite disc's helper
+        has no list (or only its own game), and a console never boots a disc it cannot load."""
+        if hid == self.L.hid:
+            _, listing, plain = self.L.games_source()
+            return not plain and any(g == LT_MATCH for g, _ in listing)
+        p = self.L.peers.get(hid)
+        if p is None or p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
+            return False
+        return LT_MATCH in p.games
+
+    def _say_no_diag(self, r, hids):
+        names = [self.name_of(h, r) for h in hids]
+        if names:
+            self._say(r, "%s can't run Diagnostics (Lite)" % ", ".join(names))
 
     def rooms_client(self, hid):
         if hid == self.L.hid:
@@ -6689,6 +6715,8 @@ class Rooms:
         st, L = r.start, self.L
         if st is None:
             return False
+        if st["kind"] == K_DIAG:
+            return L.diag.run == st["sid"] and L.diag.live()
         if st["kind"] != K_LOCKSTEP:
             for h in [x for x in st["plays"] if x]:
                 if h == L.hid:
@@ -6862,6 +6890,8 @@ class Rooms:
                 L.ls.on_release(why)
         if L.patch is not None and not L.patch.active and L.patch.game == game:
             L.end_patch(why)
+        if L.diag.run == sid:
+            L.diag.end(why)
         if L.want == game:
             L.want_done_t = max(L.want_t, L.want_done_t)
             L.want, L.want_until, L.want_launch = 0, None, False
@@ -6881,6 +6911,8 @@ class Rooms:
 
     def _still_playing(self, r):
         st = r.start
+        if st["kind"] == K_DIAG:            # through every console's redials, until the host leaves it or ends it
+            return self.L.diag.run == st["sid"] and self.L.diag.active()
         for h in [x for x in st["plays"] if x] + st["watchers"]:
             if h == self.L.hid:
                 where, game = self.L.local["where"], self.L.local["game"]
@@ -7196,6 +7228,8 @@ class Rooms:
         L.want, L.want_until, L.want_launch, L.want_pick = st["game"], now + WANT_S, False, True
         if st["kind"] == K_RELAY:
             self.mate = next((h for h in st["plays"] if h and h != me), None)
+        elif st["kind"] == K_DIAG:
+            L.diag.begin(st["sid"], st["lshost"], [h for h in st["plays"] if h])
         else:
             if L.ls is None:
                 L.ls = Lockstep(L)
@@ -7398,6 +7432,8 @@ class Rooms:
         if moves:
             self._say(r, ", ".join("%s to P%d" % (self.name_of(h, r), s + 1) for h, s in moves) + ": has the game")
         missing = [h for h in r.members if not self.has_game(h, game)] if game else []
+        if game == LT_MATCH:
+            self._say_no_diag(r, missing)
         self._changed(r, "game %08X %s, %d seats%s" % (game, r.title, len(r.seats), "; no game here: " + ", ".join(
             self.name_of(h, r) for h in missing) if missing else ""))
         return 0, len(missing)
@@ -7522,12 +7558,16 @@ class Rooms:
         while kind == K_LOCKSTEP and len(plays) > 1 and plays[-1] is None:
             plays.pop()                 # the pads past the last seated player are not plugged in
         players = [h for h in plays if h]
+        if kind == K_DIAG and self.L.hid not in players:
+            self._say(r, "The host's console can't load Diagnostics")
+            return E_NOT_IN_GAME, 1
         # every other member with the game runs it too (seated past the game's ports or watching), so the host can
         # seat it while it plays
         watchers = [h for h in r.members if kind == K_LOCKSTEP and h not in players and self._can_play(h) and
                     self.has_game(h, r.game)]
-        if (kind == K_RELAY and len(players) != 2) or not players or len(set(players) | set(watchers)) < 2:
-            return E_NOBODY, 0      # a host alone waits for someone
+        if (kind == K_RELAY and len(players) != 2) or not players or \
+                (kind != K_DIAG and len(set(players) | set(watchers)) < 2):
+            return E_NOBODY, 0      # a host alone waits for someone (the diagnostics test one console too)
         if count:
             r.count_end, r.count_n = self.L.clock() + START_COUNT_S, len(players)
             self._say(r, "Starting in %.0f s" % START_COUNT_S)     # a disc that shows no idle seconds reads this
@@ -7545,7 +7585,9 @@ class Rooms:
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S
         left = [h for h in r.members if h not in plays and h not in watchers]
         lack = [self.name_of(h, r) for h in left if not self.has_game(h, r.game)]
-        if lack:
+        if lack and kind == K_DIAG:
+            self._say_no_diag(r, [h for h in left if not self.has_game(h, r.game)])
+        elif lack:
             self._say(r, "%s %s have %s" % (", ".join(lack), "doesn't" if len(lack) == 1 else "don't",
                                             r.title or "the game"))
         self._changed(r, "start %08X %s: %d playing, %d watching%s" % (
@@ -8739,6 +8781,10 @@ class LinkTest:
             return
         now = self.clock()
         kind = body[0]
+        if kind in (LTD_DIAG, LTD_DIAG_PING, LTD_DIAG_ECHO):
+            if self.L is not None:
+                self.L.diag.on_datagram(p, body)
+            return
         if kind >= 0x10:  # lab mode hook (helper/lab_mode.py): lab helpers' datagrams (an older helper ignores them)
             if self.agent_notes and self.agent_notes.on_datagram(p, body):
                 return
@@ -8959,6 +9005,828 @@ NOTE_KEEP = 20
 NOTE_BURST, NOTE_RATE = 5, 1.0      # per sender: a burst of 5, then one a second; the rest are dropped and counted
 NOTE_COPIES = 2                     # each note goes twice (the link does not resend); the receiver drops the copy
 NOTE_SEEN = 64
+
+
+# ---- lobby diagnostics: the link test disc as a room's game; the disc side is linktest/lab.c's DIAL, LINE, SHOW ----
+
+K_DIAG = 3                  # a room kind beside K_RELAY and K_LOCKSTEP: every member that has the disc runs it
+LTD_DIAG = 0x30             # D_LT kind: a diagnostics message between helpers (JSON), its ping and echo
+LTD_DIAG_PING, LTD_DIAG_ECHO = 0x31, 0x32
+DG_SPEEDS = (("Fastest", 2), ("Faster", 3), ("Fast", 4), ("Standard", 8))   # UART divisors, fastest first
+DG_OK, DG_BAD, DG_NO, DG_FAIL, DG_NONE = "ok", "bad data", "not supported", "call failed", "not tested"
+DG_SHORT = {DG_OK: "ok", DG_BAD: "BAD", DG_NO: "no", DG_FAIL: "fail", DG_NONE: "--"}
+DG_LINE_FIELDS = 600        # a speed's LINE: 10 s of packets both ways
+DG_LINE_SIZE = 16
+DG_JUNK_OK = 16             # stray bytes a LINE may see at a window's edge (a packet cut off) and still be valid
+DG_DIAL_BUDGET = 120
+DG_STEP_RESEND_S = 1.0
+DG_GRACE_S = 30.0           # a step with no RESULT by its budget and this much more failed
+DG_RESEND_S, DG_RESEND_TRIES = 1.0, 30
+DG_PAIR_N, DG_PAIR_EVERY_S, DG_PAIR_WAIT_S = 100, 0.05, 3.0
+DG_PAIR_BYTES = 48
+DG_TABLE_S = 2.0
+DG_AT_FACTS = ("ATI0", "ATI3")      # the modem's own name for itself, asked before the first dial (never ATI2)
+DG_AT_LAST = "AT&V1"                # the call before's line report, asked before each later dial
+DG_PAL_TPF16 = 63000                # 16 x FRT ticks a field: NTSC 56,000-59,700, PAL 66,700-71,100 (either clock)
+LAB_STEP, LAB_GRANT, LAB_SHOW = 0x20, 0x23, 0x26        # linktest/labwire.h; helper/labwire.py is the lab's copy
+LAB_ACK, LAB_RESULT, LAB_START = 0x28, 0x29, 0x2E
+LAB_IDENT, LAB_LINE, LAB_DIAL = 0, 1, 2
+LAB_B5, LAB_B6 = 0xB5, 0xB6
+LAB_MIN = {0xB5: 16, 0xB6: 5, 0xB7: 11}
+LAB_COMMON = 30
+LAB_IDENT_MS = 3000         # IDENT reads the card's facts only in a window with time in it; no record is written then
+LAB_DIAL_LOST = 8           # a DIAL whose call did not come back: its body still says what happened
+REATTACHED_LT = "our Saturn re-attached"     # LinkTest.end's reason when the disc began again on the call
+C_WHITE, C_YELLOW, C_DIM, C_CYAN, C_GREEN, C_RED = range(6)     # linktest/screen.h
+
+
+def dg_speed_div(name):
+    return dict(DG_SPEEDS).get(name)
+
+
+def dg_video(tpf16):
+    if not tpf16:
+        return None
+    return "PAL" if tpf16 >= DG_PAL_TPF16 else "NTSC"
+
+
+def dg_line_rate(text):
+    """(line rate in bit/s, modulation) a modem's CONNECT or call report names; None for what it does not say."""
+    t = (text or "").upper()
+    rate = mod = None
+    m = re.search(r"CONNECT\s+(\d{4,5})", t) or re.search(r"(?:RATE|SPEED)\D{0,12}(\d{4,5})", t)
+    if m:
+        rate = int(m.group(1))
+    m = re.search(r"\b(V\.?\s?(?:34|32\s?BIS|32B|32|22\s?BIS|22B|22|90|21|FC))\b", t)
+    if m:
+        mod = re.sub(r"\s", "", m.group(1)).replace("V", "V.", 1).replace("..", ".")
+    return rate, mod
+
+
+def dg_dial_verdict(dial):
+    """A speed settled by its DIAL alone (not run, the modem refused the speed, no call at it), else None."""
+    if dial is None:
+        return dict(verdict=DG_NONE, why="not run")
+    if dial.get("verdict") in (DG_NO, DG_FAIL):
+        return dict(verdict=dial["verdict"], why=dial.get("why") or "")
+    if dial.get("div_answered") is False:
+        return dict(verdict=DG_NO, why="the modem did not answer at this speed")
+    if dial.get("status") not in (0, None) or dial.get("div_asked") and dial.get("div") != dial.get("div_asked"):
+        return dict(verdict=DG_FAIL, why="the call did not come up at this speed")
+    return None
+
+
+def dg_judge(dial, line, up):
+    """One speed's verdict and counts. dial: the DIAL's result with "status"; line: dict(status, result, common) or
+    None; up: the helper's count of the LINE's packets, dict(good, echoes, bad, junk)."""
+    early = dg_dial_verdict(dial)
+    if early is not None:
+        return early
+    if line is None or line.get("status") != 0 or not line.get("result"):
+        return dict(verdict=DG_FAIL, why="no line test on this call (status %s)" % (line or {}).get("status"))
+    r, c = line["result"], line.get("common") or {}
+    out = dict(up_sent=r.get("up_packets", 0), up_good=up.get("good", 0), up_bad=up.get("bad", 0),
+               up_junk=up.get("junk", 0), down_sent=up.get("echoes", 0), down_good=r.get("down_packets", 0),
+               down_bad=c.get("bad", 0), overruns=c.get("overruns", 0), framing=c.get("framing", 0))
+    med = (r.get("rtt256") or {}).get("median")
+    p90 = (r.get("rtt256") or {}).get("p90")
+    field_ms = 20.0 if dg_video(c.get("tpf16")) == "PAL" else 1000 / 59.94
+    out.update(rtt_ms=None if med is None else round(med * field_ms / 256, 1),
+               rtt_p90_ms=None if p90 is None else round(p90 * field_ms / 256, 1))
+    if not out["up_good"] or not out["down_good"]:
+        out.update(verdict=DG_FAIL, why="no packets made it %s" % ("up" if not out["up_good"] else "down"))
+    elif out["up_bad"] or out["up_junk"] > DG_JUNK_OK or out["down_bad"] or out["overruns"] or out["framing"]:
+        out.update(verdict=DG_BAD, why="garbled: up %d bad + %d stray bytes, down %d bad, %d overrun, %d framing" % (
+            out["up_bad"], out["up_junk"], out["down_bad"], out["overruns"], out["framing"]))
+    else:
+        out.update(verdict=DG_OK, why="every packet checked both ways")
+    return out
+
+
+def dg_pick(verdicts):
+    """The automatic choice: try the fastest serial speed first and fall back past one that is not supported, gave
+    bad data, lost its call or was not tried. verdicts: {speed name: verdict}. None: no speed worked."""
+    for name, _ in DG_SPEEDS:
+        if verdicts.get(name) == DG_OK:
+            return name
+    return None
+
+
+def dg_best(results):
+    """The measured best: the working speed with the shortest round trip (the faster one on a tie); None if none."""
+    ok = [(r.get("rtt_ms") if r.get("rtt_ms") is not None else 1e9, i, name)
+          for i, (name, _) in enumerate(DG_SPEEDS) for r in [results.get(name) or {}] if r.get("verdict") == DG_OK]
+    return min(ok)[2] if ok else None
+
+
+def dg_payload(run, sender, seq, n=DG_PAIR_BYTES):
+    """A ping's bytes, the same at both ends: run, sender, seq, a counting pattern, and a CRC-32 of it all."""
+    head = struct.pack(">I8sH", run & 0xFFFFFFFF, sender[:8].ljust(8, b"\0"), seq & 0xFFFF)
+    body = head + bytes((seq * 7 + i * 13 + sender[0]) & 0xFF for i in range(n))
+    return body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+
+class DgPairs:
+    """Helper to helper pings, each echoed whole: an echo not byte for byte what was sent is bad, one not back in
+    DG_PAIR_WAIT_S lost."""
+
+    def __init__(self, run, me, peers, clock, n=DG_PAIR_N, every=DG_PAIR_EVERY_S):
+        self.run, self.me, self.clock, self.n, self.every = run, me, clock, n, every
+        self.peers = {h: dict(sent=0, good=0, bad=0, rtts=[], out={}, next=0.0) for h in peers if h != me}
+
+    def due(self, now):
+        """[(hid, body)] the pings to send now."""
+        out = []
+        for h, s in self.peers.items():
+            if s["sent"] < self.n and now >= s["next"]:
+                seq = s["sent"]
+                s["sent"] += 1
+                s["out"][seq] = now
+                s["next"] = now + self.every
+                out.append((h, dg_payload(self.run, self.me, seq)))
+        return out
+
+    def next_due(self, now):
+        t = [s["next"] for s in self.peers.values() if s["sent"] < self.n]
+        t += [min(s["out"].values()) + DG_PAIR_WAIT_S for s in self.peers.values() if s["out"]]
+        return max(0.0, min(t) - now) if t else None
+
+    def echo_in(self, hid, body, now):
+        s = self.peers.get(hid)
+        if s is None or len(body) < 14:
+            return
+        seq = struct.unpack_from(">H", body, 12)[0]
+        sent = s["out"].pop(seq, None)
+        if sent is None:
+            return                      # a late echo, already counted lost, or never ours
+        if bytes(body) == dg_payload(self.run, self.me, seq):
+            s["good"] += 1
+            s["rtts"].append((now - sent) * 1000.0)
+        else:
+            s["bad"] += 1
+
+    def done(self, now):
+        return all(s["sent"] >= self.n and all(now - t >= DG_PAIR_WAIT_S for t in s["out"].values())
+                   for s in self.peers.values())
+
+    def result(self, hid, now):
+        s = self.peers[hid]
+        lost = sum(1 for t in s["out"].values() if now - t >= DG_PAIR_WAIT_S)
+        r = sorted(s["rtts"])
+        jit = (sum(abs(a - b) for a, b in zip(s["rtts"], s["rtts"][1:])) / (len(s["rtts"]) - 1)
+               if len(s["rtts"]) > 1 else None)
+        return dict(sent=s["sent"], good=s["good"], bad=s["bad"], lost=lost,
+                    rtt_ms=round(r[len(r) // 2], 1) if r else None,
+                    rtt_p90_ms=round(r[min(len(r) - 1, len(r) * 9 // 10)], 1) if r else None,
+                    jitter_ms=None if jit is None else round(jit, 1),
+                    verdict=DG_OK if s["good"] and not s["bad"] else DG_BAD if s["bad"] else DG_FAIL)
+
+
+class DgRelay:
+    """Diagnostics messages between helpers: each numbered and sent again every DG_RESEND_S until its ack."""
+
+    def __init__(self, send, clock):
+        self.send, self.clock = send, clock
+        self.n = 0
+        self.out = {}                   # (hid, n) -> [msg, next, tries]
+        self.seen = set()
+
+    def post(self, hid, msg):
+        self.n += 1
+        m = dict(msg, n=self.n)
+        self.out[(hid, self.n)] = [m, self.clock() + DG_RESEND_S, 1]
+        self.send(hid, m)
+
+    def on_msg(self, hid, m):
+        """The message if it is new (acked either way), None for an ack or one seen already."""
+        if m.get("op") == "ack":
+            self.out.pop((hid, m.get("n")), None)
+            return None
+        n = m.get("n")
+        if n is not None:
+            self.send(hid, dict(op="ack", n=n))
+            if (hid, m.get("run"), n) in self.seen:
+                return None
+            self.seen.add((hid, m.get("run"), n))
+        return m
+
+    def tick(self, now):
+        for key, v in list(self.out.items()):
+            if now >= v[1]:
+                if v[2] >= DG_RESEND_TRIES:
+                    del self.out[key]
+                    continue
+                v[1], v[2] = now + DG_RESEND_S, v[2] + 1
+                self.send(key[0], v[0])
+
+    def next_due(self, now):
+        return max(0.0, min(v[1] for v in self.out.values()) - now) if self.out else None
+
+
+def _dg_cell(r):
+    if not r:
+        return "--"
+    v = DG_SHORT.get(r.get("verdict"), "?")
+    if r.get("verdict") == DG_OK and r.get("rtt_ms") is not None:
+        v += " %d" % min(999, int(round(r["rtt_ms"])))
+    return v
+
+
+def dg_table(players, pairs, status=None):
+    """The host's table as (colour, line), 40 columns by 24 rows at most. players: [dict(name, facts, speeds, state)];
+    pairs: [(name a, name b, result or None)]."""
+    out = [(C_CYAN, "AETHER ONLINE DIAGNOSTICS")]
+    if status:
+        out.append((C_YELLOW, status[:40]))
+    out.append((C_DIM, "Saturn<->modem: ok+round trip ms,"))
+    out.append((C_DIM, " BAD garbled, no = modem refused"))
+    out.append((C_CYAN, "%-8s%-8s%-8s%-8s%-8s" % ("", "Fastest", "Faster", "Fast", "Standard")))
+    more = 0
+    for p in players:
+        if len(out) + 2 > 20:
+            more += 1
+            continue
+        sp = p.get("speeds") or {}
+        cells = [_dg_cell(sp.get(n)) for n, _ in DG_SPEEDS]
+        bad = any((sp.get(n) or {}).get("verdict") in (DG_BAD, DG_FAIL) for n, _ in DG_SPEEDS)
+        out.append((C_RED if bad else C_WHITE, ("%-8s%-8s%-8s%-8s%-8s" % ((p.get("name") or "?")[:7], *cells))
+                    .rstrip()))
+        f = p.get("facts") or {}
+        verdicts = {n: (sp.get(n) or {}).get("verdict") for n, _ in DG_SPEEDS}
+        pick, best = dg_pick(verdicts), dg_best(sp)
+        rate = next(((sp.get(n) or {}).get("rate") for n in (pick, best, "Standard") if n and
+                     (sp.get(n) or {}).get("rate")), None)
+        if any(v not in (None, DG_NONE) for v in verdicts.values()):
+            line = " auto %s best %s %s" % (pick or "none", best or "none", "%d" % rate if rate else "")
+        else:
+            line = " " + (p.get("state") or "waiting")
+        out.append((C_GREEN if pick else C_DIM, line[:40]))
+        if f and len(out) + 1 <= 20:
+            out.append((C_DIM, (" %s %s" % (f.get("video") or "", f.get("modem") or ""))[:40]))
+    if more:
+        out.append((C_DIM, "+%d more on the helper's log" % more))
+    if pairs:
+        out.append((C_CYAN, "Helper<->helper: round trip, lost"))
+        for a, b, r in pairs:
+            if len(out) >= 24:
+                break
+            if r is None:
+                out.append((C_DIM, ("%s-%s waiting" % (a[:9], b[:9]))[:40]))
+                continue
+            t = "%s-%s %s ms +-%s, %d lost" % (a[:8], b[:8], "--" if r.get("rtt_ms") is None else
+                                                 int(round(r["rtt_ms"])),
+                                                 "-" if r.get("jitter_ms") is None else int(round(r["jitter_ms"])),
+                                                 r.get("lost", 0))
+            if r.get("bad"):
+                t += ", %d BAD" % r["bad"]
+            out.append((C_RED if r.get("verdict") != DG_OK else C_WHITE, t[:40]))
+    return out[:24]
+
+
+def dg_show(session, lines):
+    """LAB_SHOW: the lines (colour, text) the disc shows as its whole screen."""
+    body = struct.pack(">IB", session, min(len(lines), 24))
+    for col, text in lines[:24]:
+        t = text.encode("ascii", "replace")[:40]
+        body += bytes([col, len(t)]) + t
+    return lt_pack(LT_CTRL, bytes([LAB_SHOW]) + body, 0)
+
+
+def dg_step(session, seq, sstep, probe, budget, params=b""):
+    hs = struct.pack(">QQ", int(time.monotonic() * 1e9) & (1 << 64) - 1, int(time.time() * 1e9) & (1 << 64) - 1)
+    return lt_pack(LT_CTRL, bytes([LAB_STEP]) + struct.pack(">IHBBB", session, seq, sstep, probe, 0) + hs +
+                   struct.pack(">HH", budget, len(params)) + params, 0)
+
+
+def dg_grant(session, seq, ms):
+    return lt_pack(LT_CTRL, bytes([LAB_GRANT]) + struct.pack(">IHH", session, seq, ms), 0)
+
+
+def dg_dial_params(div, cmds):
+    out = bytes([0, 0, 0, 0, 0, len(cmds)])
+    for fl, text in cmds:
+        t = text.encode("ascii")
+        out += bytes([fl, len(t)]) + t
+    return out + bytes([div])
+
+
+def dg_line_params(fields):
+    return struct.pack(">HBBBHB", DG_LINE_SIZE, 0, 2, 0, fields, 1)
+
+
+def _dg_str(b, o):
+    n = b[o]
+    return b[o + 1:o + 1 + n].decode("ascii", "replace"), o + 1 + n
+
+
+def dg_common(b):
+    """A RESULT body's common block (after its 12-byte head and two 6-byte stamps): what the diagnostics read."""
+    missed, tpf16, gap, draw, ovr, frm, bad = struct.unpack_from(">hIHIHHH", b, 24)
+    return dict(tpf16=tpf16, overruns=ovr, framing=frm, bad=bad)
+
+
+def dg_decode(probe, b):
+    """The IDENT, LINE and DIAL result bodies the diagnostics read (helper/labwire.py decode_result has them all)."""
+    if probe == LAB_IDENT:
+        ver, o = _dg_str(b, 0)
+        commit, o = _dg_str(b, o)
+        return dict(version=ver, commit=commit, satiator={1: True, 2: False}.get(b[o + 7]))
+    if probe == LAB_LINE:
+        v = struct.unpack_from(">IIIIIIIIH5H", b)
+        return dict(up_packets=v[2], down_packets=v[3], lost=v[4],
+                    rtt256=dict(zip(("min", "median", "p90", "p99", "max"),
+                                    (None if x == 0xFFFF else x for x in v[9:]))))
+    if probe == LAB_DIAL:
+        o, cmds = 2, []
+        for _ in range(b[1]):
+            text, o = _dg_str(b, o + 2)
+            cmds.append(text)
+        connect, o = _dg_str(b, o)
+        d = dict(commands=cmds, connect=connect, fallback=bool(b[o + 2]), div_asked=None, div=None,
+                 div_answered=None)
+        if len(b) >= o + 8:
+            d.update(div_asked=b[o + 5], div=b[o + 6], div_answered={1: True, 2: False}.get(b[o + 7]))
+        return d
+    return {}
+
+
+def _dg_reply(text):
+    """A modem command's answer as one line: its echo, OK and blank lines dropped."""
+    lines = [l.strip() for l in (text or "").replace("\r", "\n").split("\n")]
+    lines = [l for l in lines if l and l not in ("OK", "ERROR") and not l.upper().startswith("AT")]
+    return " ".join(lines)[:40]
+
+
+class DgConsole:
+    """Our Saturn's part of a room's diagnostics (LinkTest's lab hook): IDENT, then on the host's go a DIAL and a LINE
+    at each serial speed. A DIAL is the disc's own hang-up and redial; this run carries on through it."""
+
+    def __init__(self, diag, lt, run, fields=None):
+        self.diag, self.lt, self.run, self.fields = diag, lt, run, fields or DG_LINE_FIELDS
+        self.session = (run & 0x0FFFFFFF) or 1
+        self.clock = diag.clock
+        self.seq = 0
+        self.cur = None                 # the step in flight: dict(probe, seq, name, params, budget, sent, acked, parts)
+        self.queue = []
+        self.idented = False
+        self.online = False
+        self.go = False
+        self.ended = False
+        self.parser = None
+        self.facts = {}
+        self.results = {}               # speed name -> dg_judge's dict
+        self.dials = {}                 # speed name -> the DIAL's decoded result
+        self.up = None                  # the running LINE's up count
+        self.shown = None
+        self.show_t = -1e9
+
+    # -- LinkTest's lab hook --
+
+    def new_parser(self):
+        mins = dict(LT_MIN)
+        mins.update(LAB_MIN)
+        self.parser = LtParser(mins)
+        return self.parser
+
+    def on_lt_go(self, body):
+        self.online = True
+        self.shown = None
+        if self.cur is not None and not self.cur["acked"]:
+            self.cur["sent"] = None
+        if not self.idented and (self.cur is None or self.cur["probe"] != LAB_IDENT):
+            self.cur = None
+            self._start(dict(probe=LAB_IDENT, name="IDENT", budget=60, params=b""))
+        self.pump()
+
+    def call_closed(self, why):
+        self.online = False
+        if why == REATTACHED_LT:
+            self.idented = False        # the disc began again: its lab state is gone
+            if self.cur is not None and self.cur["probe"] != LAB_IDENT:
+                self._done(self.cur, None, "the console began again")
+
+    def holding(self):
+        return False
+
+    def raw_in(self, data):
+        return False
+
+    def on_packet(self, sync, head, total):
+        if sync == LT_CTRL and head and LAB_ACK <= head[0] <= LAB_START:
+            self._ctrl(head[0], bytes(head[1:]))
+            return True
+        if sync == LAB_B5 and len(head) >= 2:
+            if self.up is not None:
+                self.up["good"] += 1
+                if self.lt._to_saturn(lt_pack(LAB_B6, bytes(head[:2]), DG_LINE_SIZE)):
+                    self.up["echoes"] += 1
+            return True
+        return False
+
+    def on_datagram(self, p, body):
+        pass
+
+    # -- steps --
+
+    def plan(self):
+        """A DIAL then a LINE at each speed, the standard speed last so the call ends where every game dials."""
+        steps = []
+        for i, (name, div) in enumerate(DG_SPEEDS):
+            cmds = [(0, c) for c in DG_AT_FACTS] if i == 0 else [(2, DG_AT_LAST)]
+            steps.append(dict(probe=LAB_DIAL, name=name, speed=name, budget=DG_DIAL_BUDGET,
+                              params=dg_dial_params(div, cmds)))
+            steps.append(dict(probe=LAB_LINE, name=name, speed=name, budget=int(self.fields / 60) + 20,
+                              params=dg_line_params(self.fields)))
+        return steps
+
+    def begin(self):
+        """The host said go."""
+        if self.go:
+            return
+        self.go = True
+        self.queue = self.plan()
+        self.pump()
+
+    def _start(self, step):
+        self.seq = (self.seq + 1) & 0xFFFF or 1
+        step.update(seq=self.seq, sent=None, acked=False, parts={}, t=self.clock())
+        self.cur = step
+        if step["probe"] == LAB_LINE:
+            self.up = None
+        self.pump()
+
+    def pump(self):
+        now = self.clock()
+        c = self.cur
+        if c is None and self.go and self.idented and self.queue and self.online:
+            step = self.queue.pop(0)
+            if step["probe"] == LAB_LINE and self.dials.get(step["speed"], {}).get("verdict") is not None:
+                self._settle(step["speed"], None)
+                return self.pump()      # its DIAL said already: no line test at that speed
+            self._start(step)
+            return
+        if c is None or not self.online:
+            return
+        if not c["acked"] and (c["sent"] is None or now - c["sent"] >= DG_STEP_RESEND_S):
+            if c["probe"] == LAB_LINE and self.up is None:
+                self.up = dict(good=0, echoes=0, bad0=self.parser.bad if self.parser else 0,
+                               junk0=self.parser.junk if self.parser else 0, parser=self.parser)
+            if self.lt.deliver and self.lt.deliver(dg_step(self.session, c["seq"], 1, c["probe"], c["budget"],
+                                                          c["params"])):
+                c["sent"] = now
+        if now - c["t"] >= c["budget"] + DG_GRACE_S:
+            self._done(c, None, "no result in %d s" % (c["budget"] + DG_GRACE_S))
+
+    def _ctrl(self, typ, b):
+        if len(b) < 4 or struct.unpack_from(">I", b)[0] != self.session:
+            return
+        c = self.cur
+        if typ == LAB_START:
+            self.diag.start_pressed()
+            return
+        if typ == LAB_ACK and len(b) >= 17:
+            seq, probe, status = struct.unpack_from(">HBB", b, 4)
+            flags = b[14]
+            if c is None or seq != c["seq"] or c["acked"]:
+                return
+            c["acked"] = True
+            if status != 0:
+                self._done(c, dict(status=status), "the disc refused the step (status %d)" % status)
+            elif flags & 0x02:
+                self.lt.deliver(dg_grant(self.session, seq, LAB_IDENT_MS if probe == LAB_IDENT else 0))
+            return
+        if typ == LAB_RESULT and len(b) >= 12 + LAB_COMMON:
+            seq, sstep, probe, attempt, status, part, parts = struct.unpack_from(">HBBBBBB", b, 4)
+            if c is None or seq != c["seq"]:
+                self.lt.deliver(dg_grant(self.session, seq, 0))     # one we have (our GRANT was lost)
+                return
+            c["parts"][part] = b
+            if len(c["parts"]) < parts:
+                return
+            self.lt.deliver(dg_grant(self.session, seq, 0))
+            body = b"".join(c["parts"][i][12 + LAB_COMMON:] for i in range(parts))
+            com = dg_common(c["parts"][0])
+            try:
+                res = dg_decode(probe, body) if status in (0, LAB_DIAL_LOST) or probe == LAB_IDENT else {}
+            except (IndexError, struct.error, UnicodeDecodeError):
+                res = {}
+            self._done(c, dict(status=status, result=res, common=com), None)
+
+    def _done(self, c, w, why):
+        if self.cur is not c:
+            return
+        self.cur = None
+        p = c["probe"]
+        if p == LAB_IDENT:
+            r = (w or {}).get("result") or {}
+            self.idented = w is not None and w.get("status") in (0, 10, 11, 12, 13)
+            if self.idented:
+                self.facts.update(video=dg_video((w.get("common") or {}).get("tpf16")), disc=r.get("version"),
+                                  satiator=r.get("satiator"))
+                self.diag.console_ready(self.facts)
+        elif p == LAB_DIAL:
+            r = dict((w or {}).get("result") or {}, status=(w or {}).get("status"), why=why)
+            self.dials[c["speed"]] = r
+            if c["speed"] == DG_SPEEDS[0][0]:
+                names = [t for t in (_dg_reply(x) for x in r.get("commands") or []) if t]
+                if names:
+                    self.facts["modem"] = " / ".join(names)[:40]
+                    self.diag.console_ready(self.facts)
+            early = dg_dial_verdict(r) if w is not None else dict(verdict=DG_FAIL, why=why)
+            if early is not None:
+                r.update(early)
+        elif p == LAB_LINE:
+            up, self.up = self.up or {}, None
+            prs = up.get("parser")
+            cnt = dict(good=up.get("good", 0), echoes=up.get("echoes", 0),
+                       bad=(prs.bad - up.get("bad0", 0)) if prs is not None else 0,
+                       junk=(prs.junk - up.get("junk0", 0)) if prs is not None else 0)
+            self._settle(c["speed"], w, cnt)
+        self.pump()
+
+    def _settle(self, speed, line, up=None):
+        dial = self.dials.get(speed)
+        res = dg_judge(dial, line, up or {})
+        if dial is not None:
+            res.update(connect=dial.get("connect"), div=dial.get("div"), fallback=dial.get("fallback"))
+            res["rate"], res["mod"] = dg_line_rate(dial.get("connect"))
+        self.results[speed] = res
+        self.diag.speed_done(speed, res)
+
+    def finished(self):
+        return self.go and not self.queue and self.cur is None
+
+    def show(self, lines):
+        """Our screen, when it changed (only while the call is up: the disc keeps the last one through a redial)."""
+        if not self.online or not self.idented or lines == self.shown:
+            return
+        if self.lt.deliver and self.lt.deliver(dg_show(self.session, lines)):
+            self.shown = lines
+
+    def now_doing(self):
+        c = self.cur
+        if c is None:
+            return None
+        if c["probe"] == LAB_DIAL:
+            return "Calling again at %s speed" % c["speed"]
+        if c["probe"] == LAB_LINE:
+            return "Testing Saturn<->modem: %s" % c["speed"]
+        return "Reading this console"
+
+
+class Diag:
+    """A room's diagnostics on this helper: our console's part, our pings to the other helpers, and on the host's
+    helper everyone's results in one table."""
+
+    def __init__(self, links):
+        self.L = links
+        self.clock = links.clock
+        self.lt = None                  # the Helper's LinkTest (set when it makes us)
+        self.relay = DgRelay(self._send, self.clock)
+        self.run = None
+        self.host = None
+        self.members = []
+        self.con = None
+        self.pairs = None
+        self.go = False
+        self.players = {}               # host: hid -> dict(name, facts, speeds, state)
+        self.pair_res = {}              # host: (a, b) -> result
+        self.table_t = -1e9
+        self.ended = None
+        self.host_lines = None
+        self.pairs_sent = False
+
+    # -- the room --
+
+    def active(self):
+        return self.run is not None and self.ended is None
+
+    def begin(self, run, host, members):
+        """A room's start of the link test disc includes us: our console runs it when it calls in on that disc."""
+        if self.run == run:
+            return
+        self.end("a new diagnostics run")
+        self.run, self.host, self.members, self.ended, self.go = run, host, list(members), None, False
+        self.players = {h: dict(name=self._name(h), facts={}, speeds={}, state="loading the disc") for h in members}
+        self.pair_res = {}
+        self.pairs, self.pairs_sent, self.host_lines = None, False, None
+        self.con = None
+        if self.lt is not None and self.lt.lab is None:
+            self.con = DgConsole(self, self.lt, run)
+            self.lt.lab = self.con
+        log.info("diagnostics %08X: %d console(s), host %s", run, len(members), self._name(host))
+
+    def end(self, why):
+        if not self.active():
+            return
+        self.ended = why
+        if self.con is not None:
+            self.con.show((self.host_lines or self.table())[:22] +
+                          [(C_YELLOW, "Diagnostics over"), (C_DIM, "A+B+C+START: back to the menu")])
+            if self.lt is not None and self.lt.lab is self.con:
+                self.lt.lab = None
+        log.info("diagnostics %08X ends: %s", self.run, why)
+        self._log_table()
+
+    def holds_seat(self):
+        """Our Saturn is away for a redial the run asked for: the lobby keeps our place."""
+        return self.active() and self.con is not None and self.con.go and not self.con.finished()
+
+    def live(self):
+        """Host: some console has the disc up and has said what it is."""
+        return self.active() and any(p.get("state") in ("ready", "testing", "done") for p in self.players.values())
+
+    def left(self):
+        """Our Saturn left the disc (its menu or a game said HELLO): the host's leaving ends the run for everyone."""
+        if not self.active():
+            return
+        if self.host == self.L.hid:
+            self.end("the host left the diagnostics")
+        else:
+            self._to_host(dict(op="left"))
+            if self.con is not None and self.lt is not None and self.lt.lab is self.con:
+                self.lt.lab = None
+            self.con = None
+
+    def _name(self, h):
+        if h == self.L.hid:
+            return self.L.local.get("name") or "me"
+        p = self.L.peers.get(h)
+        return p.name if p is not None and p.name else h.hex()[:6]
+
+    # -- from our console --
+
+    def console_ready(self, facts):
+        self._to_host(dict(op="facts", facts=facts))
+
+    def start_pressed(self):
+        if self.host != self.L.hid or self.go:
+            return
+        hids = [h.hex() for h in self.members]
+        for h in self.members:
+            self._post(h, dict(op="go", members=hids))
+
+    def speed_done(self, speed, res):
+        self._to_host(dict(op="res", speed=speed, r=res))
+
+    # -- between helpers --
+
+    def _send(self, hid, m):
+        if hid == self.L.hid:
+            self._on(hid, m)
+            return
+        p = self.L.peers.get(hid)
+        if p is not None and p.state == "linked":
+            self.L._send(D_LT, bytes([LTD_DIAG]) + json.dumps(m, separators=(",", ":")).encode(), p)
+
+    def _post(self, hid, m):
+        m = dict(m, run=self.run)
+        if hid == self.L.hid:
+            self._on(hid, m)
+        else:
+            self.relay.post(hid, m)
+
+    def _to_host(self, m):
+        if self.host is not None:
+            self._post(self.host, m)
+
+    def on_datagram(self, p, body):
+        kind = body[0]
+        if kind == LTD_DIAG_PING:
+            self.L._send(D_LT, bytes([LTD_DIAG_ECHO]) + bytes(body[1:]), p)
+        elif kind == LTD_DIAG_ECHO:
+            if self.pairs is not None:
+                self.pairs.echo_in(p.hid, bytes(body[1:]), self.clock())
+        elif kind == LTD_DIAG:
+            try:
+                m = json.loads(bytes(body[1:]).decode("utf-8"))
+            except ValueError:
+                return
+            if isinstance(m, dict):
+                m = self.relay.on_msg(p.hid, m)
+                if m is not None:
+                    self._on(p.hid, m)
+
+    def _on(self, hid, m):
+        if m.get("run") != self.run or not self.active():
+            return
+        op = m.get("op")
+        if op == "go":
+            self.go = True
+            if self.con is not None:
+                self.con.begin()
+            peers = []
+            for x in m.get("members") or []:
+                try:
+                    peers.append(bytes.fromhex(x))
+                except ValueError:
+                    pass
+            self.pairs = DgPairs(self.run, self.L.hid, peers, self.clock)
+            return
+        if self.host != self.L.hid:
+            if op == "table" and self.con is not None:
+                self.host_lines = [(c, t) for c, t in m.get("lines") or []]
+            return
+        pl = self.players.setdefault(hid, dict(name=self._name(hid), facts={}, speeds={}, state=""))
+        if op == "facts":
+            pl["facts"].update(m.get("facts") or {})
+            if pl.get("state") not in ("testing", "done"):
+                pl["state"] = "ready"
+        elif op == "res":
+            pl["speeds"][m.get("speed")] = m.get("r") or {}
+            pl["state"] = "done" if len(pl["speeds"]) >= len(DG_SPEEDS) else "testing"
+        elif op == "left":
+            pl["state"] = "left"
+        elif op == "pair":
+            try:
+                other = bytes.fromhex(m.get("with") or "")
+            except ValueError:
+                return
+            self.pair_res[(hid, other)] = m.get("r") or {}
+        self.table_t = -1e9
+
+    # -- the table --
+
+    def table(self):
+        status = None
+        if not self.go:
+            ready = [p["name"] for p in self.players.values() if p.get("state") == "ready"]
+            status = "%d of %d ready: press START to test" % (len(ready), len(self.players)) \
+                if self.host == self.L.hid else "Waiting for the host to start"
+        pairs, seen = [], set()
+        for (a, b), r in sorted(self.pair_res.items(), key=lambda kv: (self._name(kv[0][0]), self._name(kv[0][1]))):
+            if (b, a) in seen:
+                continue
+            seen.add((a, b))
+            pairs.append((self._name(a), self._name(b), r))
+        players = [self.players[h] for h in self.members if h in self.players]
+        return dg_table(players, pairs, status)
+
+    def _log_table(self):
+        if self.host != self.L.hid or not self.players:
+            return
+        for h in self.members:
+            p = self.players.get(h) or {}
+            for name, _ in DG_SPEEDS:
+                r = (p.get("speeds") or {}).get(name)
+                if r:
+                    log.info("diagnostics %s %s: %s (%s); round trip %s ms; %s", p.get("name"), name,
+                             r.get("verdict"), r.get("why"), r.get("rtt_ms"), r.get("connect"))
+        for (a, b), r in self.pair_res.items():
+            log.info("diagnostics %s to %s: %s", self._name(a), self._name(b), r)
+
+    # -- every tick --
+
+    def next_due(self):
+        if not self.active():
+            return None
+        now = self.clock()
+        due = [0.5]
+        d = self.relay.next_due(now)
+        if d is not None:
+            due.append(d)
+        if self.pairs is not None and not self.pairs_sent:
+            d = self.pairs.next_due(now)
+            if d is not None:
+                due.append(d)
+        return min(due)
+
+    def tick(self):
+        now = self.clock()
+        self.relay.tick(now)
+        if not self.active():
+            return
+        L = self.L
+        L.last_touch = now                  # a diagnostics run is activity: the lobby's idle hang-up never ends it
+        if self.pairs is not None and not self.pairs_sent:
+            for hid, body in self.pairs.due(now):
+                p = L.peers.get(hid)
+                if p is not None and p.state == "linked":
+                    L._send(D_LT, bytes([LTD_DIAG_PING]) + body, p)
+            if self.pairs.done(now):
+                self.pairs_sent = True
+                for hid in self.pairs.peers:
+                    self._to_host(dict(op="pair", r=self.pairs.result(hid, now), **{"with": hid.hex()}))
+        if self.con is not None:
+            self.con.pump()
+            if self.host == L.hid:
+                lines = self.table()
+                if now - self.table_t >= DG_TABLE_S:
+                    self.table_t = now
+                    for h in self.members:
+                        if h != L.hid:
+                            self._post(h, dict(op="table", lines=lines))
+            else:
+                lines = self.host_lines or self.table()
+                if not self.go:
+                    lines = [lines[0], (C_YELLOW, "Waiting for the host to start")] + \
+                        [x for x in lines[1:] if x[0] != C_YELLOW]
+            doing = self.con.now_doing()
+            if doing and lines:
+                lines = [lines[0], (C_YELLOW, doing[:40])] + [x for x in lines[1:] if x[0] != C_YELLOW]
+            if self.con.finished():
+                lines = lines + [(C_DIM, "Done. A+B+C+START: back to the menu")]
+            self.con.show(lines[:24])
 
 
 def note_text(s):
@@ -9252,6 +10120,7 @@ class Helper:
         self.keep_line = False          # --keep-line: CAP_KEEP_LINE in WELCOME
         if links:
             links.lt = self.lt
+            links.diag.lt = self.lt
             links.on_want = self._partner_pick
             links.rooms.on_start = lambda game: self._partner_pick(game, "the room's start")
             links.rooms.on_unstart = self._unstart
@@ -9835,6 +10704,8 @@ class Helper:
                 L.my_save, L.save_due = None, bool(caps & CAP_SAVE)
                 L.set_local(name=name, where=W_SWITCHBOARD, partner=NO_HID)
                 L.set_present(True)
+                if self.game != LT_MATCH and L.diag.con is not None and L.diag.con.idented:
+                    L.diag.left()
             if returning and not self.launch_lobby:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
