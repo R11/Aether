@@ -97,7 +97,7 @@ SD card
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-Play Saturn games online in lobbies and rooms, over a NetLink modem.
+Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online runs on the edge model designed by **eaudunord**.
 
 **Getting online**
 
