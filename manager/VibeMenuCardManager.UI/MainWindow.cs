@@ -321,6 +321,7 @@ public sealed partial class MainWindow : Window
 
         Closing += OnClosing;
         OnlineBar = MakeOnlineBar();
+        OnlineBar.Rendered += () => { RefreshViewsList(); RefreshOnlineWelcome(); };   // the setup badge follows the helper
         Opened += async (_, _) => await OnlineBar.OnOpenedAsync();
         Content = BuildLayout();
         RefreshDriveList();
@@ -2026,7 +2027,7 @@ public sealed partial class MainWindow : Window
         };
         if (item.Badge is string badge)
         {
-            var color = item.BadgeColor ?? OnlineSetupBadge(_settings.OnlineSetupState).Color;
+            var color = item.BadgeColor ?? OnlineSetupBadge(OnlineSetupState).Color;
             count = new Border
             {
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(7, 1), Margin = new Thickness(8, 0, 0, 0), BorderThickness = new Thickness(1),

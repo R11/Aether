@@ -220,7 +220,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Tests: the bar drives this controller (fake processes and ports) instead of the real tunnel.</summary>
-    public void UseOnlineHelperForTests(OnlineHelperController ctl) => OnlineBar.Use(ctl);
+    public void UseOnlineHelperForTests(OnlineHelperController ctl) { OnlineBar.Use(ctl); RefreshViewsList(); RefreshOnlineWelcome(); }
 
     /// <summary>Opens Set up Aether Online at Manage for this computer and runs `act` there (the bar already asked
     /// for any confirmation, so the window does not ask again); the window stays open to show the result.</summary>
@@ -291,7 +291,17 @@ public sealed partial class MainWindow
         _ => ("Not set up", "Muted"),
     };
 
-    public string? OnlineSetupState => _settings.OnlineSetupState;
+    /// <summary>The setup's state for the sidebar and the welcome card: this PC's own tunnel as it is now when it is installed
+    /// (running: ready; failed or its port busy: attention; stopped: the setup window's last word, else ready), else what the
+    /// setup window last found (a DreamPi or another computer is not checked from here).</summary>
+    public string? OnlineSetupState => OnlineBar?.Controller is { Installed: true } c
+        ? c.State switch
+        {
+            HelperState.Running => "ready",
+            HelperState.Failed or HelperState.Busy => "attention",
+            _ => _settings.OnlineSetupState ?? "ready",
+        }
+        : _settings.OnlineSetupState;
     bool _onlineSetupOpen;
 
     // ---------------- the one-time welcome card ("Play online?") ----------------
@@ -325,11 +335,11 @@ public sealed partial class MainWindow
         return OnlineWelcomeCard;
     }
 
-    void RefreshOnlineWelcome() => OnlineWelcomeCard.IsVisible = !_settings.OnlineWelcomeDismissed && _settings.OnlineSetupState == null;
+    void RefreshOnlineWelcome() => OnlineWelcomeCard.IsVisible = !_settings.OnlineWelcomeDismissed && OnlineSetupState == null;
 
     /// <summary>The setup's own row in the sidebar, after the online buckets (and alone under ONLINE with no card open).</summary>
     NavViewItem OnlineSetupItem() =>
-        new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(_settings.OnlineSetupState).Text };
+        new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(OnlineSetupState).Text };
 
     /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
     /// ("Saturn Bomberman", "Keriotosse!"), else (a coming-soon disc from switchboard's manifest) its manifest name, else
