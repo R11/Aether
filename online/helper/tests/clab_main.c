@@ -231,6 +231,7 @@ void lt_redraw(void) { printf("REDRAW\n"); }
 const char* lt_connect_line(void) { return "CONNECT 14400/LAPM"; }
 int lt_modem_open(void) { return 1; }
 void lt_exit(void) { printf("EXIT\n"); }
+void lt_paint(void) { printf("PAINT\n"); }
 static int s_rows;                  /* "draw": scr_row prints its rows */
 void scr_row(int row, int col, int colour, const char* s)
 {

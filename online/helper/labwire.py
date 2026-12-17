@@ -10,7 +10,7 @@ import sbhelper as sb           # tests may swap in the module under test: labwi
 
 CAP_LAB = 0x8000
 LAB_VER, GO_VER, WIRE = 1, 2, 1
-T_STEP, T_ABORT, T_PING, T_GRANT, T_LOAD, T_GET, T_SHOW = 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26
+T_STEP, T_ABORT, T_PING, T_GRANT, T_LOAD, T_GET, T_SHOW, T_PAINT = 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27
 T_ACK, T_RESULT, T_PONG, T_SDREQ, T_SDDONE, T_DATA, T_START = 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E
 B5, B6, B7 = 0xB5, 0xB6, 0xB7
 LAB_MIN = dict(sb.LT_MIN)

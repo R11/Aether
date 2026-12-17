@@ -680,6 +680,9 @@ void lab_ctrl(uint8_t type, const uint8_t* b, int n)
     case LAB_T_SHOW:
         show(b + 4, n - 4);
         break;
+    case LAB_T_PAINT:
+        lt_paint();
+        break;
     default: break;
     }
 }

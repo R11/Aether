@@ -45,6 +45,9 @@ int  lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint8_t div, 
 uint8_t lt_divisor(void);           /* the call's UART divisor */
 uint8_t lt_div_answer(void);        /* the last dial at a non-standard divisor: 1 the modem answered AT there, 2 not */
 void lt_redraw(void);
+void lt_paint(void);                /* LAB_PAINT: the paint test once the lab's step is done */
+uint16_t lt_held(void);             /* the buttons held now (smpcpad.h) */
+int  lt_combo(void);                /* A+B+C+Start was held since the last call */
 const char* lt_connect_line(void);
 int  lt_modem_open(void);
 void lt_exit(void);

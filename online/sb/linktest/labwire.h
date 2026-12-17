@@ -10,7 +10,7 @@
 #define LAB_VER       1
 #define LAB_GO_VER    2              /* LT_GO's ver once the lab tail follows */
 #define LAB_WIRE      1              /* lsnet.h as compiled */
-enum { LAB_T_STEP = 0x20, LAB_T_ABORT, LAB_T_PING, LAB_T_GRANT, LAB_T_LOAD, LAB_T_GET, LAB_T_SHOW,
+enum { LAB_T_STEP = 0x20, LAB_T_ABORT, LAB_T_PING, LAB_T_GRANT, LAB_T_LOAD, LAB_T_GET, LAB_T_SHOW, LAB_T_PAINT,
        LAB_T_ACK = 0x28, LAB_T_RESULT, LAB_T_PONG, LAB_T_SDREQ, LAB_T_SDDONE, LAB_T_DATA, LAB_T_START };
 enum { LAB_P_IDENT, LAB_P_LINE, LAB_P_DIAL, LAB_P_FIFO, LAB_P_DECODE, LAB_P_XOR, LAB_P_SEAT, LAB_P_EXIT, LAB_P_END,
        LAB_P_N };

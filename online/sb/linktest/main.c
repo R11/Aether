@@ -16,6 +16,7 @@
 #include "lt.h"
 #include "ltio.h"
 #include "nlc.h"
+#include "paint.h"
 #include "satret.h"
 #include "sbc.h"
 #include "sbframe.h"
@@ -365,7 +366,8 @@ static bool lt_go(void)
     int n = 0, c = (int)strnlen(s_connect, 40), d = (int)strnlen(s_dial, 60), t = lab_go_tail(tail, sizeof(tail));
     char name[13];
     if (d > SB_MAX_BODY - 3 - c - t) d = SB_MAX_BODY - 3 - c - t;
-    if (!sbc_hello_as(SB_CAPS | CAP_LT | LAB_CAP_HELLO, 4, LT_MATCH, "AETHER DIAGNOSTICS", name)) return false;
+    if (!sbc_hello_as(SB_CAPS | CAP_LT | LAB_CAP_HELLO | SB_CAP_CONNTEST, 4, LT_MATCH, "AETHER DIAGNOSTICS", name))
+        return false;
     memcpy(s_name, name, sizeof(s_name));
     if (!(sbc_helper_caps & CAP_LT)) {
         say(C_RED, "This helper has no link test: update it");
@@ -1198,8 +1200,18 @@ static void redial(void)
         say(C_RED, "No helper answered on " SB_HELPER_CODE);
 }
 
+#ifdef LT_OVERLAY
+static bool s_ovl_done;                        /* back to the switchboard that called us, the call kept */
+#endif
+
 static void exit_to_menu(void)
 {
+#ifdef LT_OVERLAY
+    say(C_YELLOW, "Back to the room...");
+    draw();
+    s_ovl_done = true;
+    return;
+#endif
     say(C_YELLOW, "Back to the Satiator menu...");
     draw();
     if (!leave(true) && s_modem_dirty && s_open) (void)nlc_cmd("ATZ", 0, 0);
@@ -1298,9 +1310,27 @@ static void roll_second(void)
     s_dirty = true;
 }
 
+static bool s_want_paint;
+
+/* LAB_PAINT: out of the stream to the paint test's lockstep session on this call, then back into the stream. */
+static void paint_from_lab(void)
+{
+    if (s_state != ST_TEST) return;
+    s_state = ST_CONTROL;
+    U = 0;
+    sbc_reattach_marker();
+    int r = paint_run(lw_crc32(0, (const uint8_t*)s_name, (int)strnlen(s_name, 12)));
+    scr_clear();
+    if (r == PAINT_NO_CALL || saturn_io_modem_dcd() != 1) { call_lost(); return; }
+    sbc_reattach_marker();
+    if (!start_test()) { call_lost(); return; }
+    if (r == PAINT_NO_START) say(C_RED, "The paint test did not start");
+}
+
 static void field(void)
 {
     static uint32_t cfg_at, drawn;
+    if (s_want_paint) { s_want_paint = false; paint_from_lab(); s_dirty = true; return; }
     uint16_t in = presses();
     if (g_combo) { g_combo = false; s_want_exit = true; in = 0; }
     if (in) input(in);
@@ -1335,7 +1365,11 @@ static void field(void)
     if (s_dirty && (in || g_frames - drawn >= 10u)) { drawn = g_frames; draw(); }
 }
 
+#ifdef LT_OVERLAY
+int ovl_main(void)
+#else
 int main(void)
+#endif
 {
     uint32_t last = 0;
     g_fps = (TVSTAT & 0x0001) ? 50 : 60;
@@ -1345,12 +1379,23 @@ int main(void)
     draw();
     connect();
     s_dirty = true;
+#ifdef LT_OVERLAY
+    while (!s_ovl_done) {
+#else
     for (;;) {
+#endif
         tick_quiet();
         svc_if();
         if (lab_on) lab_poll();
         if (g_frames != last) { last = g_frames; field(); }
     }
+#ifdef LT_OVERLAY
+    labclk_off();
+    U = 0;
+    link_close();                       /* the call stays up for the switchboard's re-attach */
+    for (uint32_t end = g_frames + 8u * g_fps; before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) tick_quiet();
+    return 0;
+#endif
 }
 
 /* ---- lab mode's view of the link test (ltio.h) ---- */
@@ -1468,3 +1513,6 @@ void lt_exit(void) { exit_to_menu(); s_dirty = true; }
 uint8_t lt_divisor(void) { return s_div; }
 uint8_t lt_div_answer(void) { return s_div_answer; }
 void lt_redraw(void) { s_dirty = true; }
+void lt_paint(void) { s_want_paint = true; }
+uint16_t lt_held(void) { return g_held; }
+int lt_combo(void) { bool c = g_combo; g_combo = false; return c; }

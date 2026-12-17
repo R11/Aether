@@ -27,6 +27,7 @@
 #define SB_CAP_DEBUG   0x00010000u    /* helper: it may send PAD (--debug-remote); client: it merges PAD into its pad */
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
+#define SB_CAP_CONNTEST 0x00100000u   /* client: its switchboard runs the connection test in place (LOAD of it) */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
@@ -132,7 +133,8 @@ enum { SB_PH_IDLE = 0, SB_PH_LOADING = 1, SB_PH_WAITING = 2, SB_PH_PLAYING = 3 }
 enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_RO_ANSWER = 5, SB_RO_GAME = 6,
        SB_RO_PRIVATE = 7, SB_RO_SEAT = 8, SB_RO_REQUEST = 9, SB_RO_GRANT = 10, SB_RO_START = 11, SB_RO_DECIDE = 12,
        SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18,
-       SB_RO_READY = 19, SB_RO_UNREADY = 20 };   /* Ready only shows: Start does not wait for it */
+       SB_RO_READY = 19, SB_RO_UNREADY = 20,
+       SB_RO_DIAG = 21 };       /* host: the connection test for the room (a 1: auto-mash) */   /* Ready only shows: Start does not wait for it */
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
 enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_COUNT = 3, SB_DM_NONE = 0xFF };
 /* SB_RO_DECIDE's a, while the start waits for consoles that did not load. */

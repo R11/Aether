@@ -320,9 +320,20 @@ static void test_lite_room(void)
     start("card: the host's Lite room: its settings, a player's popup, a seat being picked, the countdown");
     lite_room(1);
     CHECK(r->is_host && !strcmp(r->you, "P1") && r->seat[0].mine, "ours, in P1");
-    CHECK(hint_is(r, 0, PANEL_KEY_S, "Start") && r->hint[0].tone == PANEL_TONE_GREEN && hint_is(r, 1, PANEL_KEY_A, "Watch") &&
+    CHECK(hint_is(r, 0, PANEL_KEY_S, "Start") && r->hint[0].tone == PANEL_TONE_GREEN && hint_is(r, 1, PANEL_KEY_A, "Choose") &&
           hint_is(r, 2, PANEL_KEY_Y, "Ready") && hint_is(r, 3, PANEL_KEY_X, "Invite") && hint_is(r, 4, PANEL_KEY_B, "Leave"),
           "the host's hints");
+    panel_input(&P, PANEL_A);
+    panel_draw(&P, &with_card);
+    CHECK(r->dl == PANEL_LDL_ACTS && r->n_opt == 3 && !strcmp(r->opt[0], "Watch") &&
+          !strcmp(r->opt[1], "Run connection test") && !strcmp(r->opt[2], "Test, auto-mash"),
+          "the host's own seat: the connection test (%d)", r->n_opt);
+    fake.log[0] = '\0';
+    panel_input(&P, PANEL_DOWN);
+    panel_input(&P, PANEL_DOWN);
+    panel_input(&P, PANEL_A);
+    CHECK(strstr(fake.log, "do 21 1 0;") != 0, "RO_DIAG auto from a Lite room: %s", fake.log);
+    panel_draw(&P, &with_card);
     panel_input(&P, PANEL_UP);
     panel_draw(&P, &with_card);
     CHECK(r->cur == PANEL_LC_DELAY && hint_is(r, 1, PANEL_KEY_A, "Change"), "on DELAY");

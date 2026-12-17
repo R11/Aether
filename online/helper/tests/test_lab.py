@@ -779,6 +779,19 @@ class Steps(unittest.TestCase):
                                 ["5", "0", ("Press START to begin the tests" + "x" * 20)[:40]]])
         self.assertEqual([v for k, v in d.lines if k == "FINAL"], ["0", "1", "0"])
 
+    def test_paint_leaves_for_the_paint_test_only_in_its_session(self):
+        """The lobby's paint test: LAB_PAINT of this session hands the call to the paint test; another's does nothing."""
+        d = Disc(self.card)
+        self.ident(d)
+        d.ctrl(lw.grant(SES, 1, 0))
+        d.do("poll 2")
+        d.ctrl(lw.ctrl(lw.T_PAINT, struct.pack(">I", SES + 1)))
+        d.do("poll 2", "mark other")
+        d.ctrl(lw.ctrl(lw.T_PAINT, struct.pack(">I", SES)))
+        d.do("poll 2")
+        d.run()
+        self.assertEqual([k for k, v in d.lines if k in ("PAINT", "MARK")], ["MARK", "PAINT"])
+
     def test_dial_refuses_a_command_that_changes_a_modem_for_good(self):
         bad = ["AT&W", "at&w0", "ATZ&Y1", "AT&Z0=5551212", "AT**", "AT%!0102FF", "ATI3%!1", "at%!zz",
                "AT& W", "AT* *", "AT%!0A 1234", "AT&\tW"]      # a modem ignores spaces (V.250); a tab is no better
