@@ -9614,6 +9614,9 @@ class Diag:
         if self.lt is not None and self.lt.lab is None:
             self.con = DgConsole(self, self.lt, run)
             self.lt.lab = self.con
+            if self.lt.active:                  # our Saturn is on the disc already: this call is the run's
+                self.lt.parser = self.con.new_parser()
+                self.con.on_lt_go(b"")
         log.info("diagnostics %08X: %d console(s), host %s", run, len(members), self._name(host))
 
     def end(self, why):

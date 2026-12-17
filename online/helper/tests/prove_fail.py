@@ -986,6 +986,8 @@ MUTATIONS = [
     (PY, "diag: an unknown list loads it", "        if game == LT_MATCH:\n            return self.can_diag(hid)\n", ""),
     (PY, "diag: a member starts it", "        if self.host != self.L.hid or self.go:\n            return\n        hids",
      "        if self.go:\n            return\n        hids"),
+    (PY, "diag: a console on the disc waits for a call", "            if self.lt.active:                  # our Saturn",
+     "            if False:                  # our Saturn"),
     (PY, "diag: the disc's bad count ignored", "down_bad=c.get(\"bad\", 0)", "down_bad=0"),
     (LAB["lab"], "lab: DIAL ignores its divisor", "int up = lt_redial(p[1], p[2], p[3], p[4], D.div,",
      "int up = lt_redial(p[1], p[2], p[3], p[4], 0,"),

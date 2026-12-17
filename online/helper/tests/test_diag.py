@@ -304,6 +304,17 @@ class RoomRun(test_rooms.Rooms):
         self.assertIn("auto Standard", "\n".join(self.h[1].shows[-1]))      # the host's table on B's screen too
         self.assertEqual(b.rooms.room().members, a.rooms.room().members)     # nobody lost a seat to a redial
 
+    def test_a_console_already_on_the_disc_joins_on_its_call(self):
+        """A player who booted the disc before the host started (or stayed on it from the last run) is in the run on
+        the call it has: no second LT_GO comes."""
+        a, b = self.room([{}, {}])
+        for h in self.h:
+            h.load()
+        self.until(lambda: all(h.lt.active for h in self.h), 20, "both on the disc")
+        a.rooms.start()
+        self.until(lambda: all(p["state"] == "ready" for p in a.diag.players.values()) and
+                   len(a.diag.players) == 2, 30, "both IDENTed on their calls")
+
     def test_the_host_leaving_ends_it_for_the_room(self):
         a, b = self.room([{}, {}])
         a.rooms.start()
