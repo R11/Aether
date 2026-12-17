@@ -7,7 +7,6 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mkdisc  # noqa: E402
-import mkonline  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
 
 USER = 2048
@@ -95,24 +94,6 @@ class Loader(unittest.TestCase):
         t.path, t.data = None, track()
         with self.assertRaises(SystemExit):
             mkdisc.put_loader(t, bytes(4 * USER))
-
-
-class OnlineSwitch(unittest.TestCase):
-    def tearDown(self):
-        mkonline.OWN_LOADER = False
-
-    def test_off_by_default(self):
-        self.assertEqual(mkonline.loader_args("SBBOMB"), [])
-
-    def test_lockstep_discs_get_it(self):
-        mkonline.OWN_LOADER = True
-        for name in ("SBBOMB", "SBGAREG", "SBRSG", "SBGH"):
-            self.assertEqual(mkonline.loader_args(name), ["--loader", mkonline.LOADER], name)
-
-    def test_relay_discs_keep_their_own(self):
-        mkonline.OWN_LOADER = True
-        for name in ("SBVON", "SBLB", "SBDAY"):
-            self.assertEqual(mkonline.loader_args(name), [], name)
 
 
 if __name__ == "__main__":

@@ -3,11 +3,15 @@
 
   mkdisc.py SRC.cue OUTDIR [--dial '#123#' --wait '#023#'] [--direct '#127*0*0*1#' ...]
             [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin] [--loader build/loader.bin]
+            [--own-boot [--keep-retail]]
 
-Reads XBMAP.BIN and the game's GAMEINFO.BIN from the source image, appends the
-payload (record inputs, library, game IP, FLD_KNL) to the switchboard, writes it
-over XBAND.BIN's extent in a new Track 01 with fresh EDC/ECC, and points a new
-cue at the untouched tracks (hard links where possible). Never writes to SRC.
+Reads the disc's description (AETHER.DSC in the root, else the old XBMAP.BIN and GAMEINFO.BIN), appends the payload
+(record inputs, library, game IP, launcher) to the switchboard, writes it over XBAND.BIN's extent in a new Track 01
+with fresh EDC/ECC, and points a new cue at the untouched tracks (hard links where possible). Never writes to SRC.
+
+--own-boot: the payload names the IP (and a kept library and launcher) on the disc instead of carrying copies; the
+switchboard's own launcher replaces FLD_KNL.BIN and the library is dropped (both zeroed, their records 0 bytes) unless
+--keep-retail; AETHER.DSC takes XBMAP.BIN's record and sector and GAMEINFO.BIN is zeroed.
 
 COVER.BIN: a zero-filled cover slot (COVER_SIZE), the last sectors of XBAND.BIN's old extent, named in the root
 (appended, so no file id moves); XBAND.BIN's record still ends at the payload. The Card Manager fills it on a Lite
@@ -31,6 +35,7 @@ from mkcue import mode1_sector  # noqa: E402
 SECTOR = 2352
 USER = 2048
 PAYLOAD_FMT = ">4sIIHBB32s24s24s96s12sIII"
+FILES_SIZE = 28             # --own-boot: "AOF1", the IP's, library's and launcher's lba and size (sb/main.c fd_files_t)
 COVER_SIZE = 53248          # 26 sectors: a 16-byte header and 160x160 (or 128x200) RGB555, the menu's ART.PAK hero
 
 
@@ -232,6 +237,103 @@ def cstr(b):
     return b.split(b"\x00", 1)[0].decode("ascii")
 
 
+DESC_NAME = "AETHER.DSC"
+DESC_MAGIC = "AETHER DISC 1"
+DESC_KEYS = ("title", "id", "game", "info", "ip", "track", "lib", "launcher")   # lib in info/, launcher in the root
+
+
+def desc_text(d):
+    """AETHER.DSC's bytes: the magic line, then `key value` lines; "-" is no library / our launcher."""
+    val = dict(d, id="%08X" % d["id"], track=str(d["track"]), lib=d["lib"] or "-", launcher=d["launcher"] or "-")
+    return ("\n".join([DESC_MAGIC] + ["%s %s" % (k, val[k]) for k in DESC_KEYS]) + "\n").encode("ascii")
+
+
+def desc_parse(raw):
+    lines = raw.decode("ascii").splitlines()
+    if not lines or lines[0] != DESC_MAGIC:
+        raise SystemExit("%s does not start %r" % (DESC_NAME, DESC_MAGIC))
+    d = dict(ln.split(" ", 1) for ln in lines[1:] if ln)
+    if sorted(d) != sorted(DESC_KEYS):
+        raise SystemExit("%s has %s, not %s" % (DESC_NAME, sorted(d), list(DESC_KEYS)))
+    d["id"], d["track"] = int(d["id"], 16), int(d["track"])
+    d["lib"], d["launcher"] = (None if d[k] == "-" else d[k] for k in ("lib", "launcher"))
+    return d
+
+
+def disc_desc(track, root):
+    """(description, its source bytes for the match id, the old files it came from): AETHER.DSC, or else the old
+    XBMAP.BIN and the GAMEINFO.BIN it names (the fallback for discs laid out before the description)."""
+    names = {r[1].upper(): r for r in records(track, *root)}
+    if DESC_NAME in names:
+        raw = track.extent(*names[DESC_NAME][2:4])
+        return desc_parse(raw), raw, []
+    xbmap = track.extent(*find(track, *root, "XBMAP.BIN")[2:4])
+    game_dir, info_dir, info_file = (cstr(xbmap[4 + 16 * k:20 + 16 * k]) for k in range(3))
+    info_rec = find(track, *root, info_dir)
+    gameinfo = track.extent(*find(track, info_rec[2], info_rec[3], info_file)[2:4])
+    assert len(gameinfo) == 288, "GAMEINFO must be 288 bytes"
+    d = dict(title=cstr(gameinfo[8:72]), id=struct.unpack(">I", gameinfo[0:4])[0], game=game_dir, info=info_dir,
+             ip=cstr(gameinfo[0xC8:0xD8]), track=xbmap[52], lib=cstr(gameinfo[0xD8:0xE8]), launcher="FLD_KNL.BIN")
+    return d, gameinfo, [("", "XBMAP.BIN"), (info_dir, info_file)]
+
+
+def drop_file(track, path, name):
+    """Zeroes file name (in directory path, "" the root) where no other file names its sectors and sets its record's
+    size to 0 (it keeps its place, so no record number moves)."""
+    dlba, dsize = root_of(track)
+    if path:
+        dlba, dsize = find(track, dlba, dsize, path)[2:4]
+    _, _, lba, size, _, rsec, roff = find(track, dlba, dsize, name)
+    full = (path + "/" if path else "") + name.upper()
+    others = set()
+    for p, (fl, fs) in iso_extents(track.data)[0].items():
+        if p != full:
+            others.update(range(fl, fl + -(-fs // USER)))
+    for k in range(lba, lba + -(-size // USER)):
+        if k not in others:
+            track.write_user(k, bytes(USER))
+    set_size(track, rsec, roff, 0)
+
+
+def root_of(track):
+    pvd = track.user(16)
+    return struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
+
+
+def set_size(track, rsec, roff, size):
+    sec = bytearray(track.user(rsec))
+    sec[roff + 10:roff + 18] = struct.pack("<I", size) + struct.pack(">I", size)
+    track.write_user(rsec, bytes(sec))
+
+
+def put_desc(track, d, old_map):
+    """AETHER.DSC (desc_text) in the root record and first sector of old_map (the old XBMAP.BIN), which then names
+    nothing else; the records after it in that sector move up or down by the name's difference."""
+    root = root_of(track)
+    _, _, lba, size, _, rsec, roff = find(track, *root, old_map)
+    body = desc_text(d)
+    if len(body) > USER:
+        raise SystemExit("%s is %d bytes, more than a sector" % (DESC_NAME, len(body)))
+    for k in range(lba, lba + -(-size // USER)):
+        track.write_user(k, bytes(USER))
+    track.write_user(lba, body + bytes(USER - len(body)))
+    sec = bytearray(track.user(rsec))
+    old = sec[roff:roff + sec[roff]]
+    n = (DESC_NAME + ";1").encode("ascii")
+    new = bytearray(33 + len(n) + (len(n) + 1) % 2)
+    new[0], new[1:32], new[32], new[33:33 + len(n)] = len(new), old[1:32], len(n), n
+    new[10:18] = struct.pack("<I", len(body)) + struct.pack(">I", len(body))
+    end = roff
+    while end < USER and sec[end]:
+        end += sec[end]
+    rest = sec[roff + len(old):end]
+    if roff + len(new) + len(rest) > USER:
+        raise SystemExit("the root sector has no room for %s" % DESC_NAME)
+    sec[roff:end] = bytes(new) + rest
+    sec[roff + len(new) + len(rest):] = bytes(USER - roff - len(new) - len(rest))
+    track.write_user(rsec, bytes(sec))
+
+
 def parse_cue(cue):
     files = re.findall(r'FILE\s+"([^"]+)"', Path(cue).read_text())
     if not files:
@@ -413,6 +515,9 @@ def main():
                                    "the switchboard leaves it at ADDR for the game's hook, at most MAX data bytes "
                                    "(needs --mailbox)")
     ap.add_argument("--loader", help="FILE (sb/build/loader.bin): our loader as root file `0`, in place of the old one")
+    ap.add_argument("--own-boot", action="store_true", help="the payload names the disc's files; our launcher, no "
+                    "library, AETHER.DSC (see above)")
+    ap.add_argument("--keep-retail", action="store_true", help="--own-boot keeps the disc's own library and launcher")
     ap.add_argument("--save-default", help="FILE: a BupDir (36 bytes) and data the host shares when it has no save "
                                            "NAME (bup_dir() makes one; needs --save)")
     a = ap.parse_args()
@@ -427,29 +532,30 @@ def main():
     assert pvd[1:6] == b"CD001", "track 1 is not ISO9660"
     root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
 
-    xbmap = t1.extent(*find(t1, root_lba, root_size, "XBMAP.BIN")[2:4])
-    game_dir, info_dir, info_file = (cstr(xbmap[4 + 16 * k:20 + 16 * k]) for k in range(3))
-    track_no = xbmap[52]
-
-    info_rec = find(t1, root_lba, root_size, info_dir)
-    gameinfo = t1.extent(*find(t1, info_rec[2], info_rec[3], info_file)[2:4])
-    assert len(gameinfo) == 288, "GAMEINFO must be 288 bytes"
-    game_id = struct.unpack(">I", gameinfo[0:4])[0]
-    title = cstr(gameinfo[8:72])
+    desc, desc_src, old_desc = disc_desc(t1, (root_lba, root_size))
+    game_dir, info_dir, track_no, game_id, title = desc["game"], desc["info"], desc["track"], desc["id"], desc["title"]
     if a.title is not None:
         if not 0 < len(a.title) <= 24 or not all(" " <= c <= "~" for c in a.title):
             raise SystemExit("--title is 1-24 printable ASCII characters: %r" % a.title)
         title = a.title
-    ip_name, lib_name = cstr(gameinfo[0xC8:0xD8]), cstr(gameinfo[0xD8:0xE8])
+    ip_name, lib_name, fld_name = desc["ip"], desc["lib"], desc["launcher"]
 
-    lib = t1.extent(*find(t1, info_rec[2], info_rec[3], lib_name)[2:4])
-    ip = t1.extent(*find(t1, root_lba, root_size, ip_name)[2:4])
-    fld = t1.extent(*find(t1, root_lba, root_size, "FLD_KNL.BIN")[2:4])
+    info_rec = find(t1, root_lba, root_size, info_dir)
+    lib_rec = find(t1, info_rec[2], info_rec[3], lib_name) if lib_name else None
+    ip_rec = find(t1, root_lba, root_size, ip_name)
+    fld_rec = find(t1, root_lba, root_size, fld_name) if fld_name else None
+    lib = t1.extent(*lib_rec[2:4]) if lib_rec else b""
+    ip = t1.extent(*ip_rec[2:4])
+    fld = t1.extent(*fld_rec[2:4]) if fld_rec else b""
+    if not a.own_boot and not (lib_rec and fld_rec):
+        raise SystemExit("%s names no library or launcher: only --own-boot builds it" % DESC_NAME)
     game_rec = find(t1, root_lba, root_size, game_dir)
     dir_fid = game_rec[0]
     first = next(r for r in records(t1, game_rec[2], game_rec[3]) if not r[4])
+    if a.own_boot and [r for r in records(t1, game_rec[2], game_rec[3])][2][1] != first[1]:
+        raise SystemExit("%s's record 2 is not its first file: the launcher loads record 2" % game_dir)
     # GAMEINFO's ID is shared between titles (H7 and H9 both say 00010004), so match on the files.
-    match_id = int(a.game_id, 16) if a.game_id else zlib.crc32(gameinfo + ip + lib + t1.extent(*first[2:4]))
+    match_id = int(a.game_id, 16) if a.game_id else zlib.crc32(desc_src + ip + lib + t1.extent(*first[2:4]))
     if not 0 < match_id <= 0xFFFFFFFF:
         raise SystemExit("game ID must be 1..FFFFFFFF")
 
@@ -478,18 +584,27 @@ def main():
         raise SystemExit("--save needs --mailbox")
     if a.save_default and not a.save:
         raise SystemExit("--save-default needs --save")
+    if a.keep_retail and not a.own_boot:
+        raise SystemExit("--keep-retail needs --own-boot")
     default = Path(a.save_default).read_bytes() if a.save_default else None
     payload = struct.pack(PAYLOAD_FMT, b"FDP5" if default is not None else b"FDP4" if a.save else b"FDP3" if a.mailbox else b"FDP2",
                           game_id, match_id, dir_fid, track_no,
                           len(a.direct), title.encode("ascii")[:31], field(a.dial, 24), field(a.wait, 24),
                           b"".join(d.ljust(24, b"\x00") for d in direct),
-                          field(a.name.upper(), 13)[:12], len(lib), len(ip), len(fld))
+                          field(a.name.upper(), 13)[:12], *((0, 0, FILES_SIZE) if a.own_boot else
+                                                           (len(lib), len(ip), len(fld))))
     if a.mailbox:
         payload += struct.pack(">I", int(a.mailbox, 16))
     if a.save:
         payload += save_tail(a.save, default)
     image = Path(a.image).read_bytes()
-    blob = pad4(image) + payload + pad4(lib) + pad4(ip) + pad4(fld)
+    if a.own_boot:
+        kept = (lib_rec, fld_rec) if a.keep_retail else (None, None)
+        extents = [v for r in kept for v in (r[2:4] if r else (0, 0))]
+        disc_files = b"AOF1" + struct.pack(">6I", ip_rec[2], len(ip), *extents)
+        blob = pad4(image) + payload + disc_files
+    else:
+        blob = pad4(image) + payload + pad4(lib) + pad4(ip) + pad4(fld)
     cover = cover_at(len(blob), -(-xb_size // USER) * USER)
     clash = cover_clashes(iso_extents(t1.data)[0], xb_lba + cover // USER)
     if clash:
@@ -515,6 +630,13 @@ def main():
 
     if a.loader:
         put_loader(t1, Path(a.loader).read_bytes())
+    if a.own_boot:
+        kept = a.keep_retail
+        for path, name in old_desc[1:] + ([] if kept else [(info_dir, n) for n in [lib_name] if n] +
+                                          [("", n) for n in [fld_name] if n]):
+            drop_file(t1, path, name)
+        put_desc(t1, dict(desc, lib=lib_name if kept else None, launcher=fld_name if kept else None),
+                 old_desc[0][1] if old_desc else DESC_NAME)
 
     zeroed = 0
     if a.zero_unread:
@@ -552,7 +674,12 @@ def main():
         lr = next(r for r in records(check, root_lba, root_size) if r[1] not in (".", ".."))
         assert check.extent(*lr[2:4]) == Path(a.loader).read_bytes(), "verify failed (loader)"
         print("loader   %s (%d bytes) as 0" % (a.loader, lr[3]))
-    print("files    %s %d B, %s %d B, FLD_KNL.BIN %d B" % (lib_name, len(lib), ip_name, len(ip), len(fld)))
+    if a.own_boot:
+        kept = "the disc's library %s and launcher %s" % (lib_name, fld_name) if a.keep_retail else \
+            "our launcher, no library"
+        print("boot     own: %s, IP %s %d B at lba %d, %s" % (kept, ip_name, len(ip), ip_rec[2], DESC_NAME))
+    else:
+        print("files    %s %d B, %s %d B, %s %d B" % (lib_name, len(lib), ip_name, len(ip), fld_name, len(fld)))
     print("XBAND.BIN lba %d: %d -> %d bytes (COVER.BIN at lba %d)" % (xb_lba, xb_size, len(blob), xb_lba + cover // USER))
     if a.zero_unread:
         print("zeroed   %d sectors nothing reads" % zeroed)
