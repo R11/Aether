@@ -2,7 +2,7 @@
 """Build a copy of an XBAND disc with the switchboard in place of XBAND/XBAND.BIN.
 
   mkdisc.py SRC.cue OUTDIR [--dial '#123#' --wait '#023#'] [--direct '#127*0*0*1#' ...]
-            [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin]
+            [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin] [--loader build/loader.bin]
 
 Reads XBMAP.BIN and the game's GAMEINFO.BIN from the source image, appends the
 payload (record inputs, library, game IP, FLD_KNL) to the switchboard, writes it
@@ -198,6 +198,36 @@ def append_record(track, dlba, dsize, name, lba, size, like):
     track.write_user(last, bytes(sec))
 
 
+LOADER_ADDR = 0x00280000      # the IP's first read: root file `0`
+
+
+def put_loader(track, loader):
+    """Our loader (build/loader.bin) as root file `0`, the rest of the old file's sectors zeroed unless another file
+    names them; SystemExit unless the IP reads `0` to LOADER_ADDR and `0` is the root's first file."""
+    if struct.unpack(">I", track.user(0)[0xF0:0xF4])[0] != LOADER_ADDR:
+        raise SystemExit("the IP's first read is not %08X: no loader to replace" % LOADER_ADDR)
+    pvd = track.user(16)
+    root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
+    first = next(r for r in records(track, *root) if r[1] not in (".", ".."))
+    if first[1] != "0" or first[4]:
+        raise SystemExit("the root's first file is %s, not 0" % first[1])
+    _, _, lba, size, _, rsec, roff = first
+    n = -(-size // USER)
+    if len(loader) > n * USER:
+        raise SystemExit("the loader (%d bytes) is bigger than 0's %d sectors" % (len(loader), n))
+    others = set()
+    for path, (fl, fs) in iso_extents(track.data)[0].items():
+        if path != "0":
+            others.update(range(fl, fl + -(-fs // USER)))
+    body = loader + bytes(n * USER - len(loader))
+    for k in range(n):
+        if k * USER < len(loader) or lba + k not in others:
+            track.write_user(lba + k, body[k * USER:(k + 1) * USER])
+    sec = bytearray(track.user(rsec))
+    sec[roff + 10:roff + 18] = struct.pack("<I", len(loader)) + struct.pack(">I", len(loader))
+    track.write_user(rsec, bytes(sec))
+
+
 def cstr(b):
     return b.split(b"\x00", 1)[0].decode("ascii")
 
@@ -382,6 +412,7 @@ def main():
     ap.add_argument("--save", help="NAME:ADDR:MAX (hex): a lockstep session shares the host's backup RAM save NAME; "
                                    "the switchboard leaves it at ADDR for the game's hook, at most MAX data bytes "
                                    "(needs --mailbox)")
+    ap.add_argument("--loader", help="FILE (sb/build/loader.bin): our loader as root file `0`, in place of the old one")
     ap.add_argument("--save-default", help="FILE: a BupDir (36 bytes) and data the host shares when it has no save "
                                            "NAME (bup_dir() makes one; needs --save)")
     a = ap.parse_args()
@@ -482,6 +513,9 @@ def main():
     append_record(t1, root_lba, root_size, "COVER.BIN;1", xb_lba + cover // USER, COVER_SIZE,
                   sec[xb_rec_off:xb_rec_off + 33])
 
+    if a.loader:
+        put_loader(t1, Path(a.loader).read_bytes())
+
     zeroed = 0
     if a.zero_unread:
         for lba in sorted(unread_sectors(t1.data)):
@@ -514,6 +548,10 @@ def main():
         print("mailbox  %08X" % int(a.mailbox, 16))
     if a.save:
         print("save     %s%s" % (a.save, ", default %d B" % len(default) if default is not None else ""))
+    if a.loader:
+        lr = next(r for r in records(check, root_lba, root_size) if r[1] not in (".", ".."))
+        assert check.extent(*lr[2:4]) == Path(a.loader).read_bytes(), "verify failed (loader)"
+        print("loader   %s (%d bytes) as 0" % (a.loader, lr[3]))
     print("files    %s %d B, %s %d B, FLD_KNL.BIN %d B" % (lib_name, len(lib), ip_name, len(ip), len(fld)))
     print("XBAND.BIN lba %d: %d -> %d bytes (COVER.BIN at lba %d)" % (xb_lba, xb_size, len(blob), xb_lba + cover // USER))
     if a.zero_unread:

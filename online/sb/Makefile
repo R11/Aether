@@ -52,7 +52,7 @@ LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o
        $(BUILDDIR)/font_8x8.o
 
 .PHONY: all clean
-all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin
+all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin
 
 $(BUILDDIR):
 	mkdir -p $(BUILDDIR)
@@ -135,6 +135,14 @@ $(BUILDDIR)/$(NAME).lst: $(BUILDDIR)/$(NAME).elf
 
 $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 	$(OBJCOPY) -O binary $< $@
+
+# Root file `0` (mkdisc.py --loader): no library, nothing but its own code.
+$(BUILDDIR)/loader.o: loader.c | $(BUILDDIR)
+	$(CC) -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra -c $< -o $@
+$(BUILDDIR)/loader.elf: $(BUILDDIR)/loader.o loader.ld
+	$(CC) -m2 -nostartfiles -nostdlib -T loader.ld -Wl,-Map,$(BUILDDIR)/loader.map $< -o $@
+$(BUILDDIR)/loader.bin: $(BUILDDIR)/loader.elf
+	$(OBJCOPY) -O binary -j .text -j .rodata -j .data $< $@
 
 clean:
 	rm -rf $(BUILDDIR)
