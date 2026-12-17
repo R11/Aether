@@ -34,6 +34,7 @@ import mkdisc  # noqa: E402
 from mkdisc import SECTOR, USER, Track, link_or_copy, mode1_sector, parse_cue, records, track01_md5  # noqa: E402,F401
 from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
+import front  # noqa: E402
 
 RETAIL_MD5 = "14aad12cee42a5d1119cf3c8560e7d3a"     # Redump Three Dirty Dwarves (USA), Track 01
 BOOT_MD5 = "77b65382a708c5f6814fda1a4f608041"       # its /0BOOT.DAT
@@ -271,7 +272,7 @@ def main():
     ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
-    ap.add_argument("--lib", required=True, help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, None, required=True)
     ap.add_argument("--name", default="SBTDD3")
     a = ap.parse_args()
 
@@ -306,13 +307,7 @@ def main():
     kip = tdd_ip(sysip, text2, sym)
     boot = system_ip(sysip)
 
-    lib = Path(a.lib)
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a, LIB_MD5)
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
@@ -445,6 +440,7 @@ def main():
     with open(str(out / (a.name + ".cue")), "w", newline="\n") as f:
         f.write(src.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
 
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     croot = _root(check)
     first = next(r for r in records(check, *croot) if r[1] not in (".", ".."))

@@ -14,9 +14,9 @@ The switchboard and hooks come from bin/ (the PATCH-YOUR-OWN kit) or build/ and 
 (--lib, SB_XBAND_LIB); those made from an XBAND build (no {lib} in their patch step's arguments) take them from it.
 SBWC2 is made from the Redump image and LikeAGFeld's XBAND build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue).
 --own-boot: each lockstep disc boots through our loader (sb/build/loader.bin, or bin/'s) in place of the old root file 0
-and our launcher, with no library and AETHER.DSC (mkdisc.py --own-boot); a disc that ships its own library and launcher
-(Saturn Bomberman's retail disc, Gungriffon II's source build) keeps them; WarCraft II and Radiant Silvergun get only
-the loader.
+and our launcher, with no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out
+with no lib/ files; a disc that ships its own library and launcher (Saturn Bomberman's retail disc, Gungriffon II's
+source build) keeps them.
 """
 
 import argparse
@@ -42,8 +42,7 @@ WC2_RC2 = os.environ.get("SB_WC2_RC2")
 H2H_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
 IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 LOADER = str(IMAGE.parent / "loader.bin")
-OWN_BOOT = False            # --own-boot: boot_args
-LOADER_ONLY = ("SBWC2", "SBRSG")    # their library slot and layout are not yet our boot chain's
+OWN_BOOT = False            # --own-boot: boot_args, patch_args
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
 REF_IMAGES = {"switchboard": "281cba7c1f5ab89228aaf2fced65f100", "bomb": "7df04cdd0bc5f8e63510aef2838ef355",
               "gh": "cfc08ea06898aefe768557c14c2fc743", "mega": "e229c352f6a772fe32a57b5558a026bb",
@@ -59,9 +58,15 @@ def boot_args(name):
     """mkdisc.py's boot chain arguments for a lockstep disc under --own-boot; a relay disc keeps its own."""
     if not OWN_BOOT or "--mailbox" not in GAMES[name].args:
         return []
-    if name in LOADER_ONLY:
-        return ["--loader", LOADER]
     return ["--loader", LOADER, "--own-boot"] + ([] if zero_unread(GAMES[name].patch) else ["--keep-retail"])
+
+
+def patch_args(name):
+    """The patch step's arguments: under --own-boot ours in place of lib/'s (no {lib}), else GAMES' with lib/ and RC2."""
+    extra = GAMES[name].patch[2]
+    if boot_args(name) and any("{lib}" in e for e in extra):
+        return ["--own-boot", "--loader", LOADER]
+    return [e.format(lib=H2H_LIB, rc2=WC2_RC2) for e in extra]
 
 
 def hook(patch, short):
@@ -324,7 +329,7 @@ def make(name, cue, out, force=False):
         h = hook(script.split("/")[0], short)
         ref &= need(h, "run %spatches/%s/build.sh" % ("PROBE=1 " if PROBE else "", script.split("/")[0])) == \
             REF_IMAGES.get(short)
-        for f in H2H_FILES if any("{lib}" in e for e in extra) else ():   # an XBAND build carries its own
+        for f in H2H_FILES if any("{lib}" in e for e in extra) and "--own-boot" not in patch_args(name) else ():
             need(H2H_LIB / f, "Sega's XBAND files go in %s (or --lib DIR); see docs/patch-your-own.md" % H2H_LIB)
         if any("{rc2}" in e for e in extra):
             need(WC2_RC2 or "", "the WarCraft II XBAND build RC2's .cue: --rc2 or SB_WC2_RC2 (patches/warcraft-ii)")
@@ -342,8 +347,7 @@ def make(name, cue, out, force=False):
         if needs_split(src):        # one .bin for the whole disc: the patch step and mkdisc.py take Redump's layout
             src = split_cue(src, Path(tmp) / "s")
         if patch:
-            run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name,
-                *[e.format(lib=H2H_LIB, rc2=WC2_RC2) for e in extra])
+            run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name, *patch_args(name))
             src = Path(tmp) / "p" / (name + ".cue")
         pin = ["--game-id", MATCH_IDS[name]] if name in MATCH_IDS and not PROBE else []
         zero = ["--zero-unread"] if zero_unread(patch) else []     # laid out with library files the retail disc lacks

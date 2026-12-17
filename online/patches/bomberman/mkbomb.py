@@ -20,6 +20,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "tools"))
+sys.path.insert(0, str(HERE.parent / "common"))
+import front  # noqa: E402
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue  # noqa: E402
 
 LIB_BASE = 0x06002F00
@@ -73,8 +75,12 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="BM8")
-    ap.add_argument("--loader", default=str(LOADER))
+    ap.add_argument("--loader", default=None, help="the old LOADER.BIN (default lib/'s), or with --own-boot ours "
+                    "(default sb/build/loader.bin)")
+    ap.add_argument("--own-boot", action="store_true", help="our loader in `0` and the tree mkdisc.py --own-boot "
+                    "--keep-retail leaves (AETHER/SB.BIN, AETHER.DSC)")
     a = ap.parse_args()
+    a.loader = a.loader or str(front.LOADER if a.own_boot else LOADER)
 
     src_cue = Path(a.cue).resolve()
     files = parse_cue(src_cue)
@@ -113,6 +119,7 @@ def main():
     newlib = bytes(lib) + b"\x00" * (HOOK_BASE - LIB_BASE - len(lib)) + hook
     if LIB_BASE + len(newlib) > LIB_END:
         raise SystemExit("hook too big: ends at %08X, past %08X" % (LIB_BASE + len(newlib), LIB_END))
+    old_lib = range(lrec[2], lrec[2] + -(-lrec[3] // USER))
     th = find(t1, xb[2], xb[3], LIB_HOME[0])
     home = find(t1, th[2], th[3], LIB_HOME[1])
     sec = bytearray(t1.user(lrec[5]))
@@ -136,9 +143,13 @@ def main():
     rewrite_file(t1, krec, bytes(krnl))
 
     loader = Path(a.loader).read_bytes()
-    if hashlib.md5(loader).hexdigest() != LOADER_MD5:
+    if not a.own_boot and hashlib.md5(loader).hexdigest() != LOADER_MD5:
         raise SystemExit("%s is not the XBAND LOADER.BIN this was tested with" % a.loader)
-    rewrite_file(t1, find(t1, *root, "0"), loader)
+    zrec = find(t1, *root, "0")
+    rewrite_file(t1, zrec, loader)
+    if a.own_boot:          # the retail launcher's tail and the moved library's first home: no file names them now
+        for k in list(range(zrec[2] + -(-len(loader) // USER), zrec[2] + -(-zrec[3] // USER))) + list(old_lib):
+            t1.write_user(k, bytes(USER))
     ip = bytearray(t1.user(0) + t1.user(1))
     if struct.unpack(">I", ip[IP_FIRST_READ:IP_FIRST_READ + 4])[0] != 0x06010000:
         raise SystemExit("IP first-read address is not the launcher's 06010000")
@@ -158,6 +169,7 @@ def main():
         if not (out / f).exists():
             link_or_copy(src_cue.parent / f, out / f)
     (out / ("%s.cue" % a.name)).write_text(cue_text)
+    front.finish(a, out / t1_name, keep=True)
 
     check = Track(out / t1_name)
     assert check.extent(*find(check, xb[2], xb[3], "H2HLIBUS.BIN")[2:4]) == newlib, "verify failed (lib)"
@@ -167,7 +179,8 @@ def main():
     print("0KRNL.BIN    literals %08X -> %08X, %08X -> %08X" % (GETPER_LIT, HOOK_BASE, STEP_LIT, sym["_hook_step"]))
     print("0KRNL.BIN    .text2 %d bytes at %08X" % (len(text2), TEXT2))
     print("0KRNL.BIN    save files %s01.. (retail: %s01..)" % (SAVE_NAMES[1].decode(), SAVE_NAMES[0].decode()))
-    print("0            XBAND LOADER.BIN (%d bytes), IP first read %08X" % (len(loader), LOADER_ADDR))
+    print("0            %s (%d bytes), IP first read %08X" % ("our loader" if a.own_boot else "XBAND LOADER.BIN",
+                                                              len(loader), LOADER_ADDR))
     print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
 

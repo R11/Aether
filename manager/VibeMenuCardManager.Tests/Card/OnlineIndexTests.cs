@@ -38,14 +38,15 @@ public static class OnlineDiscFixture
     static byte[] Pad4(byte[] b) => [.. b, .. new byte[(4 - b.Length % 4) % 4]];
 
     /// <summary>A switchboard disc at folder/stem.cue. magic FDP2 / FDP3 (+4 mailbox bytes) / FDP4 (+24);
-    /// ip: the Track 01 sector 0 (a System ID), else zeros.</summary>
+    /// ip: the Track 01 sector 0 (a System ID), else zeros; front, image: the image's folder and file.</summary>
     public static string Make(string folder, string stem, uint matchId, string title, bool payload = true,
-                              string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null, bool cover = false)
+                              string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null, bool cover = false,
+                              string front = "XBAND", string image = "XBAND.BIN")
     {
         Directory.CreateDirectory(folder);
-        byte[] image = [.. new byte[100], .. "FDP2"u8.ToArray(), .. Enumerable.Repeat((byte)0x11, 300)];
+        byte[] sb = [.. new byte[100], .. "FDP2"u8.ToArray(), .. Enumerable.Repeat((byte)0x11, 300)];
         byte[] lib = [.. Enumerable.Repeat((byte)'L', 1001)], ipf = [.. Enumerable.Repeat((byte)'I', 0x200)], fld = [.. Enumerable.Repeat((byte)'F', 77)];
-        var blob = new List<byte>(Pad4(image));
+        var blob = new List<byte>(Pad4(sb));
         if (payload)
         {
             var p = new byte[216];
@@ -71,9 +72,9 @@ public static class OnlineDiscFixture
         const int dataLba = 20;
         var sectors = new Dictionary<int, byte[]>();
         int coverLba = dataLba + (blob.Count + User - 1) / User + 1;
-        byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND", 19, 2048, true),
+        byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec(front, 19, 2048, true),
                        .. Rec("FLD_KNL.BIN;1", dataLba, 77, false), .. (cover ? Rec("COVER.BIN;1", coverLba, Core.Online.LiteCover.Size, false) : [])];
-        byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND.BIN;1", dataLba, blob.Count, false)];
+        byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec(image + ";1", dataLba, blob.Count, false)];
         var pvd = new byte[2048];
         pvd[0] = 1; "CD001"u8.CopyTo(pvd.AsSpan(1)); pvd[6] = 1;
         Rec("\0", 18, 2048, true).CopyTo(pvd, 156);

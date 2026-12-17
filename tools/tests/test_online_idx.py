@@ -21,8 +21,9 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: bytes = b""):
-    """A switchboard disc as mkdisc.py lays it out (the helper tests' make_disc); ip_title goes in the system IP."""
+def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: bytes = b"", image=("XBAND", "XBAND.BIN")):
+    """A switchboard disc as mkdisc.py lays it out (the helper tests' make_disc); ip_title goes in the system IP; image:
+    the switchboard image's folder and file."""
     folder.mkdir(parents=True, exist_ok=True)
     pad4 = lambda b: b + b"\0" * (-len(b) % 4)
     lib, ip, fld = b"L" * 1001, b"I" * 0x200, b"F" * 77
@@ -35,14 +36,14 @@ def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: byte
     pvd = bytearray(2048)
     pvd[0], pvd[1:6], pvd[6] = 1, b"CD001", 1
     pvd[156:156 + 34] = _rec("\0", 18, 2048, True)
-    root = _rec("\0", 18, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND", 19, 2048, True)
-    xdir = _rec("\0", 19, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND.BIN;1", 20, len(blob), False)
+    root = _rec("\0", 18, 2048, True) + _rec("\1", 18, 2048, True) + _rec(image[0], 19, 2048, True)
+    xdir = _rec("\0", 19, 2048, True) + _rec("\1", 18, 2048, True) + _rec(image[1] + ";1", 20, len(blob), False)
     sectors = {0: bytes(sysip), 16: bytes(pvd), 18: root, 19: xdir}
     for k in range(0, len(blob), 2048):
         sectors[20 + k // 2048] = blob[k:k + 2048]
     with open(folder / (stem + " (Track 01).bin"), "wb") as f:
         for lba in range(max(sectors) + 2):
-            f.write(b"\0" * 16 + sectors.get(lba, b"").ljust(2048, b"\0") + b"\0" * 288)
+            f.write(b"\0" + b"\xff" * 10 + b"\0" * 4 + b"\1" + sectors.get(lba, b"").ljust(2048, b"\0") + b"\0" * 288)
     (folder / (stem + ".cue")).write_text('FILE "%s (Track 01).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n' % stem)
 
 
@@ -197,3 +198,16 @@ def test_a_hidden_folder_is_not_listed(tmp_path):
     make_disc(on / "Sub" / ".old" / "Deeper", "SBWH4", 0x32EDF8AD, "WINTER HEAT 4P")
     lines = online_idx.entries(card)
     assert [l.split(" ", 1)[0] for l in lines] == ["20EB4DDD"], lines
+
+
+def test_a_disc_with_our_image_names_is_listed_and_one_with_the_old_names_still_is(tmp_path):
+    from omsat import buckets
+    on = tmp_path / "card" / "AetherOnlineGames"
+    make_disc(on / "NEW", "NEW", 0x21, "NEW NAMES", image=("AETHER", "SB.BIN"))
+    make_disc(on / "OLD", "OLD", 0x22, "OLD NAMES")
+    make_disc(on / "ELSE", "ELSE", 0x23, "ELSEWHERE", image=("XBAND", "SB.BIN"))
+    (tmp_path / "card" / "aether").mkdir()
+    got = online_idx.entries(tmp_path / "card")
+    assert [g.split("\t")[1].strip() for g in got] == ["NEW NAMES", "OLD NAMES"]
+    assert [buckets.detect(on / d / (d + ".cue")) for d in ("NEW", "OLD", "ELSE")] == \
+        [buckets.AETHER_ONLINE, buckets.AETHER_ONLINE, buckets.NONE]

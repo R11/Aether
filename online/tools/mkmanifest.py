@@ -64,7 +64,7 @@ def read(online, disc):
     if fixed is not None:
         e["fixed_delay"] = fixed    # only where set, so every other entry and schema 2 readers stay as they were
     e.update(source={"image": g.source, "track01_md5": g.md5}, track01_md5=t1)
-    return e, disc_version(sbhelper.xband_blob(str(cue)))
+    return e, disc_version(sbhelper.image_blob(str(cue)))
 
 
 def manifest(online, commit, version=None):

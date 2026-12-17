@@ -39,6 +39,7 @@ sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+import front  # noqa: E402
 import vcdiff  # noqa: E402
 
 VANILLA_SIZE = 488802048
@@ -47,8 +48,6 @@ XDELTA = HERE / "kactusken-v0.1-real-names-unlocked.xdelta"
 XDELTA_SHA256 = "a3093ffc0921a0fe7315b7588cb25ae02d16ad3e502afa4d735edac57bb485bf"
 ENGLISH_CRC32 = 0x99059042                               # kactusken's README for this patch
 ENGLISH_MD5 = "bc7fe293ff37a072a1a4074ac614c472"
-LIB_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-             "XBMAP.BIN")
 
 IP_SIZE = 0x2000                  # FPSIP.BIN: the IP's code and header end at 0xFFF (its header says 0x8000, all zero
 GAME_BASE = 0x06004000            # past 0x1000); its tail from 0x06002E40 holds the hook
@@ -193,7 +192,7 @@ def patch_game(t1, sym):
     return out
 
 
-def layout(t1, lib, sysip, fpsip):
+def layout(t1, blobs, sysip, fpsip):
     """Lays the English Track 1 (a Track, changed in place) out as an XBAND disc; returns what the check needs."""
     pvd = bytearray(t1.user(16))
     root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
@@ -216,14 +215,6 @@ def layout(t1, lib, sysip, fpsip):
     for n in range(IP_SIZE // USER):
         t1.write_user(n, bytes(sysip[n * USER:(n + 1) * USER]))
 
-    lib = Path(lib)
-    blobs = {}
-    for f in LIB_FILES:
-        if not (lib / f).is_file():
-            raise PatchError("missing %s: Sega's XBAND files go in %s (--lib DIR)" % (lib / f, lib))
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise PatchError("%s is not the XBAND %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -332,7 +323,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", help="build/hook.bin (its .sym beside it); without it no hook and no code change")
     ap.add_argument("--name", default="SBFPS")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, LIB)
     ap.add_argument("--plain", action="store_true", help="the stock layout and boot (the hook in the system IP)")
     a = ap.parse_args()
     hook = sym = None
@@ -363,8 +354,9 @@ def main():
         print("track01      md5 %s (plain: stock layout and boot%s)" % (hashlib.md5(t1.data).hexdigest(),
                                                                        ", the hook in the system IP" if hook else ""))
         return
-    loader, fpsip, stock = layout(t1, a.lib, sysip, fpsip)
+    loader, fpsip, stock = layout(t1, front.blobs(a, LIB_MD5, PatchError), sysip, fpsip)
     t1_path = write_out(t1, src_cue, files, out, a.name)
+    front.finish(a, t1_path)
 
     check = Track(t1_path)
     p = check.user(16)

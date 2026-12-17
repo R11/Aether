@@ -7983,8 +7983,12 @@ def _iso_records(read, lba, size):
         i += n
 
 
-def xband_blob(cue):
-    """XBAND/XBAND.BIN's bytes from a disc's Track 01, or None."""
+# The switchboard image on a disc: ours, then the old names (mkdisc.py FRONT, OLD_FRONT)
+IMAGE_PATHS = (("AETHER", "SB.BIN"), ("XBAND", "XBAND.BIN"))
+
+
+def image_blob(cue):
+    """AETHER/SB.BIN's (else XBAND/XBAND.BIN's) bytes from a disc's Track 01, or None."""
     bin_path = _cue_track1(cue)
     if bin_path is None:
         return None
@@ -7997,10 +8001,9 @@ def xband_blob(cue):
             if pvd[1:6] != b"CD001":
                 return None
             root = (struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0])
-            xb = next((r for r in _iso_records(read, *root) if r[0] == "XBAND" and r[3]), None)
-            if xb is None:
-                return None
-            fb = next((r for r in _iso_records(read, xb[1], xb[2]) if r[0] == "XBAND.BIN" and not r[3]), None)
+            dirs = {r[0]: r for r in _iso_records(read, *root) if r[3]}
+            fb = next((f for d, n in IMAGE_PATHS if d in dirs
+                       for f in _iso_records(read, dirs[d][1], dirs[d][2]) if f[0] == n and not f[3]), None)
             if fb is None or fb[2] > 4 << 20:
                 return None
             blob = b"".join(read(fb[1] + k) for k in range((fb[2] + SECTOR_USER - 1) // SECTOR_USER))[:fb[2]]
@@ -8015,9 +8018,9 @@ def disc_id(data):
 
 
 def read_disc_ids(cue):
-    """(match id, disc title, files id, whole id) from XBAND/XBAND.BIN's payload (mkdisc.py), or None if it has none.
+    """(match id, disc title, files id, whole id) from the image's payload (mkdisc.py), or None if it has none.
     The ids are the switchboard's own (main.c disc_ids): from the payload on, and the whole file."""
-    blob = xband_blob(cue)
+    blob = image_blob(cue)
     if blob is None:
         return None
     size = struct.calcsize(PAYLOAD_FMT)
@@ -8047,7 +8050,7 @@ def payload_extra(blob, end):
 
 
 def read_disc(cue):
-    """(match id, disc title) from the payload mkdisc.py put in XBAND/XBAND.BIN, or None if it has none."""
+    """(match id, disc title) from the payload mkdisc.py put in the image, or None if it has none."""
     got = read_disc_ids(cue)
     return got[:2] if got else None
 

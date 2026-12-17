@@ -29,6 +29,7 @@ sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 import mkdisc  # noqa: E402
 from mkdisc import SECTOR, USER, Track, link_or_copy, mode1_sector, parse_cue, records, track01_md5  # noqa: E402,F401
 from mkgh import dir_record, iso_key, path_table  # noqa: E402
+import front  # noqa: E402
 
 RETAIL_MD5 = "dbad4a2f0025e096b9b1033c0fe44d8e"     # Redump Keriotosse! (Japan), Track 01
 KERNEL_MD5 = "daaacf2be6ed894e2746f0a4333a477f"     # its /0 (78,056 bytes)
@@ -197,7 +198,7 @@ def main():
     ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
-    ap.add_argument("--lib", required=True, help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, None, required=True)
     ap.add_argument("--name", default="SBKER4")
     a = ap.parse_args()
 
@@ -227,13 +228,7 @@ def main():
     kip = keri_ip(sysip, text2, sym)
     boot = system_ip(sysip)
 
-    lib = Path(a.lib)
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a, LIB_MD5)
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
@@ -347,6 +342,7 @@ def main():
     with open(str(out / (a.name + ".cue")), "w", newline="\n") as f:
         f.write(src.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
 
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     croot = _root(check)
     first = next(r for r in records(check, *croot) if r[1] not in (".", ".."))

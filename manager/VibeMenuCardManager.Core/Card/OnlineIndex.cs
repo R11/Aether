@@ -164,8 +164,8 @@ public static partial class OnlineIndex
         }
     }
 
-    /// <summary>(match id, title) from the payload mkdisc.py put in XBAND/XBAND.BIN, or null when the disc has none
-    /// (sbhelper read_disc).</summary>
+    /// <summary>(match id, title) from the payload mkdisc.py put in AETHER/SB.BIN (else the old XBAND/XBAND.BIN), or null
+    /// when the disc has none (sbhelper read_disc).</summary>
     public static (uint MatchId, string Title)? ReadDisc(string cue)
     {
         string? bin = Track1(cue);
@@ -177,9 +177,11 @@ public static partial class OnlineIndex
             var pvd = ReadUser(f, 16);
             if (pvd.Length < 6 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return null;
             uint rootLba = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(158, 4)), rootSize = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(166, 4));
-            var xb = Records(f, rootLba, rootSize).FirstOrDefault(r => r.Name == "XBAND" && r.Dir);
-            if (xb.Name == null) return null;
-            var fb = Records(f, xb.Lba, xb.Size).FirstOrDefault(r => r.Name == "XBAND.BIN" && !r.Dir);
+            var dirs = Records(f, rootLba, rootSize).Where(r => r.Dir).ToList();
+            var fb = OnlineBuckets.Images.Select(i => (Dir: dirs.FirstOrDefault(r => r.Name == i.Dir), i.File))
+                .Where(x => x.Dir.Name != null)
+                .Select(x => Records(f, x.Dir.Lba, x.Dir.Size).FirstOrDefault(r => r.Name == x.File && !r.Dir))
+                .FirstOrDefault(r => r.Name != null);
             if (fb.Name == null || fb.Size > 4 << 20) return null;
             blob = ReadExtent(f, fb.Lba, fb.Size);
         }

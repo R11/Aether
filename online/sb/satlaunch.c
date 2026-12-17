@@ -139,7 +139,17 @@ static int read_bytes(const img_t* im, uint32_t lba, uint32_t at, uint8_t* out, 
 #define PAYLOAD_LEN 216u
 static uint32_t pad4(uint32_t v) { return (v + 3u) & ~3u; }
 
-/* mkdisc.py's payload in XBAND.BIN ("FDPn", its lib, IP and kernel sizes ending at the file's end): its match id. */
+/* The switchboard image: AETHER/SB.BIN, else the old XBAND/XBAND.BIN. */
+static int image_find(const img_t* im, uint32_t rl, uint32_t rs, uint32_t* fl, uint32_t* fs)
+{
+    static const char* const AT[2][2] = { { "AETHER", "SB.BIN" }, { "XBAND", "XBAND.BIN" } };
+    uint32_t dl, ds;
+    for (int k = 0; k < 2; k++)
+        if (iso_find(im, rl, rs, AT[k][0], &dl, &ds) && iso_find(im, dl, ds, AT[k][1], fl, fs)) return 1;
+    return 0;
+}
+
+/* mkdisc.py's payload in the image ("FDPn", its lib, IP and kernel sizes ending at the file's end): its match id. */
 static uint32_t payload_match(const img_t* im, uint32_t lba, uint32_t size)
 {
     static uint8_t win[3 + 2048];
@@ -193,7 +203,7 @@ static uint32_t folder_match(const char* dir)
 {
     char name[64], cue[SAT_DIR_MAX + 64], bin[64], path[SAT_DIR_MAX + 64];
     int is_dir, found = 0;
-    uint32_t secsize, rl, rs, xl, xs, fl, fs, match = 0;
+    uint32_t secsize, rl, rs, fl, fs, match = 0;
     if (satc_str_call(0xAA, dir, 0, 0)) return 0;
     while (s_next(name, sizeof(name), &is_dir))
         if (!is_dir && ends_ci(name, ".cue")) { found = 1; break; }
@@ -207,7 +217,7 @@ static uint32_t folder_match(const char* dir)
     if (pvd && pvd[0] == 1 && !memcmp(pvd + 1, "CD001", 5)) {
         rl = le32(pvd + 158);
         rs = le32(pvd + 166);
-        if (iso_find(&im, rl, rs, "XBAND", &xl, &xs) && iso_find(&im, xl, xs, "XBAND.BIN", &fl, &fs))
+        if (image_find(&im, rl, rs, &fl, &fs))
             match = payload_match(&im, fl, fs);
     }
     s_close(im.fd);

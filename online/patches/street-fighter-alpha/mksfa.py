@@ -34,6 +34,7 @@ from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records, 
 from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
 from mk3dd import AREAS, BOOT_AIP, LOADER_ADDR  # noqa: E402
 import onlinesave  # noqa: E402
+import front  # noqa: E402
 
 RETAIL_MD5 = "bdc3ac318f0b249b07399d7a7c4eeea4"     # Redump Street Fighter Alpha - Warriors' Dreams (USA)
 EXE_MD5 = "9c2314abf1266f6143fd9ca5e82b160c"        # 1STREAD.PRG (321,499 bytes, at 0x06008000)
@@ -185,7 +186,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBSFA")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, LIB)
     ap.add_argument("--plain", action="store_true", help="the stock boot and layout with SFAIP.BIN as the system IP, "
                     "the grown 1STREAD.PRG and the patched BACKUP.Z: an offline probe disc, never a release disc")
     a = ap.parse_args()
@@ -251,7 +252,6 @@ def main():
     raw[EXE] = moved(raw[EXE], exe_lba, len(grown))
     stock = list(names)
 
-    lib = Path(a.lib)
     if a.plain:
         boot = bytearray(ip) + bytearray(sysip[IP_FILE:])
         for n in range(16):
@@ -282,12 +282,7 @@ def main():
     for n in range(16):
         t1.write_user(n, boot[n * USER:(n + 1) * USER])
 
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a, LIB_MD5)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -361,6 +356,7 @@ def main():
     out = Path(a.outdir)
     t1_name = write(t1, src_cue, files, out, a.name)
 
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     p = check.user(16)
     croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]

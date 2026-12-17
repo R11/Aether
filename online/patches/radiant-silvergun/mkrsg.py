@@ -30,6 +30,7 @@ from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_
 from mkbomb import symbols  # noqa: E402
 from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
+import front  # noqa: E402
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000                  # RSIP.BIN: the stock header's 0x1000 becomes 0x2000
@@ -70,7 +71,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBRSG")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, LIB)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook as the system IP")
     a = ap.parse_args()
 
@@ -152,13 +153,7 @@ def main():
             len(hook), IP_BASE + HOOK_OFF, sym["_hook_entry"], FLD_TEMP))
         return
 
-    lib = Path(a.lib)
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the library %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a, LIB_MD5)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -220,12 +215,18 @@ def main():
             raise SystemExit("directory needs %d bytes, has %d" % (len(out_), size))
         return bytes(out_) + bytes(size - len(out_))
 
-    # The stock root's records are copied as they are (their subdirectories' `..` already point at its extent, now RSG/).
-    raw = {}
+    # The stock root's records are copied as they are (their subdirectories' `..` already point at its extent, now RSG/);
+    # with --own-boot the *.CDA records move with the audio tracks.
+    delta = nxt[0] + POSTGAP - old_end if a.own_boot else 0
+    raw, moved = {}, 0
     for r in recs:
         if r[1] not in (".", ".."):
             sec = t1.user(r[5])
             raw[r[1]] = bytes(sec[r[6]:r[6] + sec[r[6]]])
+            if delta and not r[4] and r[2] >= old_end:
+                rr = bytearray(raw[r[1]])
+                rr[2:10] = struct.pack("<I", r[2] + delta) + struct.pack(">I", r[2] + delta)
+                raw[r[1]], moved = bytes(rr), moved + 1
     stock = [r[1] for r in recs if r[1] not in (".", "..")]
     subdirs = [(r[1], r[2]) for r in recs if r[4] and r[1] not in (".", "..")]
     for n, _ in files_root:
@@ -273,6 +274,7 @@ def main():
     t1.write_user(16, bytes(pvd))
 
     write_out(t1, src_cue, files, out, t1_name, a.name)
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     p = check.user(16)
     croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]
@@ -287,7 +289,8 @@ def main():
     assert check.extent(*find(check, *croot, "RSIP.BIN")[2:4]) == bytes(rsip), "verify failed (RSIP.BIN)"
     print("RSIP.BIN     hook %d bytes at %08X (body %08X-%08X), mailbox %08X, jmp -> %08X, first read -> %08X" % (
         len(hook), IP_BASE + HOOK_OFF, sym["_hook_start"], sym["_hook_end"], MAILBOX, sym["_hook_entry"], FLD_TEMP))
-    print("layout       root at %d, %d new sectors from %d, track %d -> %d sectors" % (root_new, end - last, last, old_end, end + POSTGAP))
+    print("layout       root at %d, %d new sectors from %d, track %d -> %d sectors, %d audio records moved by %d" % (
+        root_new, end - last, last, old_end, end + POSTGAP, moved, delta))
     print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
 
 

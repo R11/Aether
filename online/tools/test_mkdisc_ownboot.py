@@ -1,5 +1,6 @@
 """online/tools/test_mkdisc_ownboot.py -- mkdisc.py --own-boot: the payload names the disc's files instead of carrying
-copies, the old launcher, library and descriptions leave the disc, and AETHER.DSC describes it."""
+copies, the old launcher, library and descriptions leave the disc and its tree, the image is AETHER/SB.BIN, and
+AETHER.DSC describes it."""
 import os
 import shutil
 import struct
@@ -21,8 +22,8 @@ from mkcue import mode1_sector  # noqa: E402
 
 USER = 2048
 SIZE = struct.calcsize(mkdisc.PAYLOAD_FMT)
-LIB, IP, FLD, GAME = (bytes((i * k + 3) & 0xFF or 1 for i in range(n)) for k, n in ((5, 3000), (7, 0x2000), (11, 77),
-                                                                                      (13, 2100)))
+LIB, IP, FLD, GAME, DAT = (bytes((i * k + 3) & 0xFF or 1 for i in range(n)) for k, n in ((5, 3000), (7, 0x2000), (11, 77),
+                                                                                           (13, 2100), (17, 900)))
 
 
 def rec(name, lba, size, is_dir=False):
@@ -57,11 +58,20 @@ DSC = b"AETHER DISC 1\ntitle TEST GAME\nid 00010004\ngame GAME\ninfo XBINFO\nip 
       b"launcher FLD_KNL.BIN\n"
 
 
+def path_table(big, dirs):
+    return b"".join(bytes([len(n), 0]) + struct.pack(">I" if big else "<I", lba) + struct.pack(">H" if big else "<H", par) +
+                    n + bytes(len(n) & 1) for n, lba, par in dirs)
+
+
+DIRS = ((b"\0", 18, 1), (b"GAME", 20, 1), (b"XBAND", 21, 1), (b"XBINFO", 19, 1))
+
+
 def track01(described=False):
     """Root 18 (FLD_KNL.BIN, GAME/, XBAND/, XBINFO/, XBIP.BIN, XBMAP.BIN), XBINFO/ 19 (GAMEINFO.BIN, XBLIB.BIN), GAME/ 20
-    (0.BIN), XBAND/ 21 (XBAND.BIN, room for COVER.BIN). described: AETHER.DSC in XBMAP.BIN's place and no GAMEINFO."""
+    (0.BIN), XBAND/ 21 (XBAND.BIN with room for COVER.BIN, XBAND.DAT), path tables 22 and 23. described: AETHER.DSC in
+    XBMAP.BIN's place and no GAMEINFO."""
     files = {"XBMAP.BIN": DSC if described else xbmap(), "GAMEINFO.BIN": gameinfo(), "XBLIB.BIN": LIB, "XBIP.BIN": IP,
-             "FLD_KNL.BIN": FLD, "0.BIN": GAME, "XBAND.BIN": b"#121#\x00".ljust(40 * USER, b"X")}
+             "FLD_KNL.BIN": FLD, "0.BIN": GAME, "XBAND.BIN": b"#121#\x00".ljust(40 * USER, b"X"), "XBAND.DAT": DAT}
     if described:
         del files["GAMEINFO.BIN"]
     at, lba = {}, 24
@@ -75,9 +85,13 @@ def track01(described=False):
     sub = lambda me, names: (rec("\0", me, USER, True) + rec("\1", 18, USER, True) +  # noqa: E731
                              b"".join(r(n) for n in names))
     info = ("XBLIB.BIN",) if described else ("GAMEINFO.BIN", "XBLIB.BIN")
-    sectors = {18: root, 19: sub(19, info), 20: sub(20, ("0.BIN",)), 21: sub(21, ("XBAND.BIN",))}
+    sectors = {18: root, 19: sub(19, info), 20: sub(20, ("0.BIN",)), 21: sub(21, ("XBAND.BIN", "XBAND.DAT")),
+               22: path_table(False, DIRS), 23: path_table(True, DIRS)}
     pvd = bytearray(USER)
     pvd[0], pvd[1:6], pvd[6] = 1, b"CD001", 1
+    size = len(sectors[22])
+    pvd[132:140], pvd[140:144], pvd[148:152] = struct.pack("<I", size) + struct.pack(">I", size), struct.pack("<I", 22), \
+        struct.pack(">I", 23)
     pvd[156:156 + 34] = rec("\0", 18, USER, True)
     sectors[16] = bytes(pvd)
     sectors[17] = b"\xffCD001"
@@ -115,8 +129,13 @@ class Disc(unittest.TestCase):
         return struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
 
     def blob(self, t):
-        xb = mkdisc.find(t, *mkdisc.find(t, *self.root(t), "XBAND")[2:4], "XBAND.BIN")
-        return t.extent(*xb[2:4])
+        return t.extent(*mkdisc.front_image(t)[1][2:4])
+
+    def names(self, t, *path):
+        d = self.root(t)
+        for p in path:
+            d = mkdisc.find(t, *d, p)[2:4]
+        return [r[1] for r in mkdisc.records(t, *d)]
 
     def payload(self, t):
         blob = self.blob(t)
@@ -134,31 +153,39 @@ class OwnBoot(Disc):
         for old in (LIB, IP, FLD):
             self.assertNotIn(old[:64], self.blob(t))
 
-    def test_no_old_launcher_library_or_description_bytes_are_left(self):
+    def test_the_image_and_its_folder_take_our_names(self):
         t = self.build("--own-boot")
-        for n, b in (("FLD_KNL.BIN", FLD), ("XBLIB.BIN", LIB), ("GAMEINFO.BIN", gameinfo())):
+        self.assertEqual(self.names(t, "AETHER"), [".", "..", "SB.BIN"])
+        self.assertEqual(mkdisc.front_image(t)[1][2], self.at["XBAND.BIN"])
+        self.assertNotIn(b"XBAND", b"".join(t.user(k) for k in (18, 21, 22, 23)))
+
+    def test_no_old_launcher_library_description_or_front_end_file_is_left(self):
+        t = self.build("--own-boot")
+        for n, b in (("FLD_KNL.BIN", FLD), ("XBLIB.BIN", LIB), ("GAMEINFO.BIN", gameinfo()), ("XBAND.DAT", DAT)):
             self.assertEqual(t.extent(self.at[n], len(b)), bytes(len(b)), n)
         self.assertNotIn(xbmap()[4:52], t.data)
-        self.assertEqual(mkdisc.find(t, *self.root(t), "FLD_KNL.BIN")[3], 0)
-        info = mkdisc.find(t, *self.root(t), "XBINFO")
-        self.assertEqual([mkdisc.find(t, *info[2:4], n)[3] for n in ("GAMEINFO.BIN", "XBLIB.BIN")], [0, 0])
-        self.assertNotIn("XBMAP.BIN", [r[1] for r in mkdisc.records(t, *self.root(t))])
+        self.assertEqual(self.names(t), [".", "..", "GAME", "AETHER", "XBIP.BIN", "AETHER.DSC", "COVER.BIN"])
+        self.assertEqual(t.user(19), bytes(USER))
+
+    def test_the_path_tables_follow_the_tree(self):
+        t = self.build("--own-boot")
+        want = ((b"\0", 18, 1), (b"AETHER", 21, 1), (b"GAME", 20, 1))
+        pvd = t.user(16)
+        n = struct.unpack("<I", pvd[132:136])[0]
+        self.assertEqual((t.user(22)[:n], t.user(23)[:n]), (path_table(False, want), path_table(True, want)))
 
     def test_the_description_takes_the_old_maps_place(self):
         t = self.build("--own-boot")
-        names = [r[1] for r in mkdisc.records(t, *self.root(t))]
-        self.assertEqual(names[:8], [".", "..", "FLD_KNL.BIN", "GAME", "XBAND", "XBINFO", "XBIP.BIN", "AETHER.DSC"])
         d = mkdisc.find(t, *self.root(t), "AETHER.DSC")
         self.assertEqual(d[2], self.at["XBMAP.BIN"])
         self.assertEqual(mkdisc.desc_parse(t.extent(*d[2:4])),
-                         dict(title="TEST GAME", id=0x10004, game="GAME", info="XBINFO", ip="XBIP.BIN", track=1,
+                         dict(title="TEST GAME", id=0x10004, game="GAME", info=None, ip="XBIP.BIN", track=1,
                               lib=None, launcher=None))
 
-    def test_the_game_directory_keeps_its_record_number(self):
+    def test_the_payload_counts_the_game_directory_in_the_new_root(self):
         t = self.build("--own-boot")
         v, _ = self.payload(t)
-        self.assertEqual(v[3], 3)
-        self.assertEqual([r[1] for r in mkdisc.records(t, *self.root(t))][3], "GAME")
+        self.assertEqual((v[3], self.names(t)[v[3]]), (2, "GAME"))
 
     def test_the_match_id_is_the_old_files_crc(self):
         a, b = self.build(name="a"), self.build("--own-boot", name="b")
@@ -170,6 +197,16 @@ class OwnBoot(Disc):
         got = sbhelper.read_disc_ids(str(self.cue))
         self.assertEqual(got[:2], (zlib.crc32(gameinfo() + IP + LIB + GAME), "TEST GAME"))
 
+    def test_a_second_pass_changes_nothing(self):
+        t = self.build("--own-boot")
+        tree = mkdisc.Track(self.cue.parent / "T SWITCHBOARD (Track 01).bin")
+        desc, _, old = mkdisc.disc_desc(tree, self.root(tree))
+        before = bytes(tree.data)
+        mkdisc.own_tree(tree, desc, old, False)
+        self.assertEqual(bytes(tree.data), before)
+        self.assertEqual(old, [])
+        self.assertTrue(t)
+
     def test_keep_retail_names_the_discs_own_library_and_launcher(self):
         t = self.build("--own-boot", "--keep-retail")
         v, rest = self.payload(t)
@@ -177,6 +214,9 @@ class OwnBoot(Disc):
                                                      self.at["FLD_KNL.BIN"], len(FLD)))
         self.assertEqual(t.extent(self.at["XBLIB.BIN"], len(LIB)), LIB)
         self.assertEqual(t.extent(self.at["FLD_KNL.BIN"], len(FLD)), FLD)
+        self.assertEqual(t.extent(self.at["XBAND.DAT"], len(DAT)), DAT)
+        self.assertEqual(self.names(t, "XBINFO"), [".", "..", "XBLIB.BIN"])
+        self.assertEqual(self.names(t, "AETHER"), [".", "..", "SB.BIN", "XBAND.DAT"])
         d = mkdisc.find(t, *self.root(t), "AETHER.DSC")
         self.assertEqual(mkdisc.desc_parse(t.extent(*d[2:4]))["lib"], "XBLIB.BIN")
 
@@ -186,7 +226,7 @@ class Described(Disc):
         for args in ((), ("--own-boot",)):
             t = self.build(*args, described=True, name="d%d" % len(args))
             v, rest = self.payload(t)
-            self.assertEqual((v[1], v[3], v[4], v[6].rstrip(b"\0")), (0x10004, 3, 1, b"TEST GAME"))
+            self.assertEqual((v[1], v[3], v[4], v[6].rstrip(b"\0")), (0x10004, 3 - len(args), 1, b"TEST GAME"))
             self.assertEqual(v[2], zlib.crc32(DSC + IP + LIB + GAME))
 
 
@@ -211,7 +251,7 @@ class OnlineSwitch(unittest.TestCase):
 
     def test_lockstep_discs_laid_out_with_the_old_files_boot_with_ours(self):
         mkonline.OWN_BOOT = True
-        for name in ("SBGAREG", "SBFV", "SBVF2", "SBGH", "SBBLAST"):
+        for name in ("SBGAREG", "SBFV", "SBVF2", "SBGH", "SBBLAST", "SBWC2", "SBRSG"):
             self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER, "--own-boot"], name)
 
     def test_retail_and_build_libraries_are_kept(self):
@@ -220,10 +260,14 @@ class OnlineSwitch(unittest.TestCase):
             self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER, "--own-boot", "--keep-retail"],
                              name)
 
-    def test_warcraft_and_silvergun_get_only_the_loader(self):
-        mkonline.OWN_BOOT = True
-        for name in ("SBWC2", "SBRSG"):
-            self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER], name)
+    def test_patch_steps_take_our_loader_instead_of_lib(self):
+        for own in (False, True):
+            mkonline.OWN_BOOT = own
+            for name in ("SBGAREG", "SBBOMB", "SBRSG"):
+                got = mkonline.patch_args(name)
+                self.assertEqual(got == ["--own-boot", "--loader", mkonline.LOADER], own, (name, got))
+                self.assertEqual(any(str(mkonline.H2H_LIB) in g for g in got), not own, (name, got))
+            self.assertEqual(mkonline.patch_args("SBWC2"), ["--rc2", str(mkonline.WC2_RC2)])
 
     def test_relay_discs_keep_their_own(self):
         mkonline.OWN_BOOT = True

@@ -93,15 +93,21 @@ public static class OnlineBuckets
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return OnlineKind.None; }
         var key = (Path.GetFullPath(image), fi.Length, fi.LastWriteTimeUtc);
         if (Cache.TryGetValue(key, out var k)) return k;
-        k = HasXbandBin(track) ? (image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
-                                     ? OnlineKind.AetherOnline : OnlineKind.Xband)
-                               : OnlineKind.None;
+        var front = FrontImage(track);
+        k = front == OnlineKind.None ? OnlineKind.None
+            : image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null ? OnlineKind.AetherOnline
+            : front == OnlineKind.Xband ? OnlineKind.Xband : OnlineKind.None;
         Cache[key] = k;
         return k;
     }
 
-    /// <summary>The ISO9660 root of the track holds a directory XBAND with a file XBAND.BIN.</summary>
-    public static bool HasXbandBin(string track)
+    /// <summary>A switchboard disc's image (mkdisc.py), then the old names: AETHER/SB.BIN, XBAND/XBAND.BIN.</summary>
+    internal static readonly (string Dir, string File, OnlineKind Kind)[] Images =
+        [("AETHER", "SB.BIN", OnlineKind.AetherOnline), ("XBAND", "XBAND.BIN", OnlineKind.Xband)];
+
+    /// <summary>AetherOnline when the track's ISO9660 root holds AETHER/SB.BIN, Xband when it holds XBAND/XBAND.BIN,
+    /// else None.</summary>
+    public static OnlineKind FrontImage(string track)
     {
         try
         {
@@ -120,12 +126,14 @@ public static class OnlineBuckets
                 return b;
             }
             var pvd = Sector(16);
-            if (pvd.Length < 170 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return false;
+            if (pvd.Length < 170 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return OnlineKind.None;
             uint rootLba = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(158)), rootSize = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(166));
-            var xb = Find(Sector, rootLba, rootSize, "XBAND", dir: true);
-            return xb is { } x && Find(Sector, x.Lba, x.Size, "XBAND.BIN", dir: false) != null;
+            foreach (var (dir, file, kind) in Images)
+                if (Find(Sector, rootLba, rootSize, dir, dir: true) is { } d && Find(Sector, d.Lba, d.Size, file, dir: false) != null)
+                    return kind;
+            return OnlineKind.None;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException) { return OnlineKind.None; }
     }
 
     static (uint Lba, uint Size)? Find(Func<long, byte[]> sector, uint lba, uint size, string name, bool dir)

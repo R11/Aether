@@ -72,8 +72,8 @@ static int      g_save_deflen;
 
 static uint32_t align4(uint32_t v) { return (v + 3u) & ~3u; }
 
-#define SB_IMAGE_BASE 0x06006000u   /* switchboard.ld: where the LOADER puts XBAND.BIN */
-static uint32_t g_disc[2];          /* sbc_hello_disc's ids of XBAND.BIN as loaded; 0: no payload */
+#define SB_IMAGE_BASE 0x06006000u   /* switchboard.ld: where the loader puts the image */
+static uint32_t g_disc[2];          /* sbc_hello_disc's ids of the image as loaded; 0: no payload */
 
 /* Reads only: main() runs it before anything writes .data, so the RAM still equals the file. */
 static void disc_ids(void)

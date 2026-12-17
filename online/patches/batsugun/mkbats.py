@@ -29,6 +29,7 @@ from mkcue import mode1_sector  # noqa: E402
 from mkbomb import symbols  # noqa: E402
 from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
+import front  # noqa: E402
 
 T1_MD5 = "f926cebcc89bc05f85133987c2dde2da"
 GAME_MD5 = "ac2f3a610b3b6e8c27fdc8852a6cda67"
@@ -149,7 +150,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBBATS")
-    ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, LIB)
     ap.add_argument("--plain", action="store_true", help="the stock layout, the grown IP as the system IP")
     a = ap.parse_args()
 
@@ -196,13 +197,7 @@ def main():
     if a.plain:
         end = old_track
     else:
-        lib = Path(a.lib)
-        blobs = {}
-        for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-                  "XBMAP.BIN"):
-            blobs[f] = (lib / f).read_bytes()
-            if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-                raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+        blobs = front.blobs(a, LIB_MD5)
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
@@ -318,6 +313,7 @@ def main():
             link_or_copy(src_cue.parent / f, out / f)
     (out / ("%s.cue" % a.name)).write_text(src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
 
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     p = check.user(16)
     croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]
