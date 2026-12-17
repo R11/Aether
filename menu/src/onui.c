@@ -402,7 +402,7 @@ const char *om_onui_ra_name(uint8_t ra)
 {
     static const char *const k[] = { "Take this seat", "Watch", "Join the wait line",
                                      "Watch instead", "Move to a seat", "Move to watching", "Remove from room",
-                                     "Player card" };
+                                     "Player card", "Run connection test", "Test, auto-mash" };
     return ra < sizeof k / sizeof k[0] ? k[ra] : "";
 }
 
@@ -420,9 +420,10 @@ static void room_acts(om_onui *u)
     }
     me = x && !strcmp(x->name, u->me);
     if (!x) { if (seat != 0xFFu) u->acts[n++] = OM_RA_TAKE; }
-    else if (me && x->role == OM_RM_PLAYER) u->acts[n++] = OM_RA_WATCH;
-    else if (me) u->acts[n++] = x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
-    else {
+    else if (me) {
+        u->acts[n++] = x->role == OM_RM_PLAYER ? OM_RA_WATCH : x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
+        if (u->is_host) { u->acts[n++] = OM_RA_TEST; u->acts[n++] = OM_RA_TEST_AUTO; }
+    } else {
         if (u->is_host && x->role == OM_RM_PLAYER) { u->acts[n++] = OM_RA_MOVE; u->acts[n++] = OM_RA_BENCH; }
         if (u->is_host) u->acts[n++] = OM_RA_KICK;
         u->acts[n++] = OM_RA_CARD;
@@ -460,6 +461,7 @@ static void room_act(om_onui *u, uint8_t ra)
     case OM_RA_BENCH:
         if (om_room_to_watching(&u->room, u->me, who) == OM_RR_OK) request(u, OM_LA_MOVE, OM_LA_SEAT_NONE, m);
         break;
+    case OM_RA_TEST: case OM_RA_TEST_AUTO: request(u, OM_LA_TEST, ra == OM_RA_TEST_AUTO, 0); break;
     case OM_RA_KICK: request(u, OM_LA_KICK, 0, m); break;   /* the helper's room update removes them (no local
                                                             * removal first: it would shift m[] under the request) */
     case OM_RA_CARD:

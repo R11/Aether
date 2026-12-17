@@ -501,6 +501,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
 #endif
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
     case OM_LA_DELAY: sbc_room_do(SB_RO_DELAY, a.a, 0); break;
+    case OM_LA_TEST: sbc_room_do(SB_RO_DIAG, a.a, 0); break;
     case OM_LA_GAMES: {                                    /* in a room the helper's GAMES are the room's: HERE ours,
                                                             * PLAYABLE every member's */
         sb_games_t gs;

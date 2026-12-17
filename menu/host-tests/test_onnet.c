@@ -406,6 +406,9 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_ST);
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_START);
+    u.act.kind = OM_LA_TEST; u.act.a = 1;                          /* the host's Test, auto-mash: ROOM_DO 21, a 1 */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DIAG); CHECK_INT(s_do[s_dos - 1][1], 1);
     u.act.kind = OM_LA_INVITE; u.act.a = 0; u.act.b = 9;           /* the player's peer idx goes as it is */
     frames(1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_INVITE); CHECK_INT(s_do[s_dos - 1][1], 9);

@@ -57,7 +57,9 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             *o++ = (char)('0' + (seat + 1) % 10);
             *o++ = 0; *o = 0;
             n = bar(out, n, t);
-        } else if (me && x->role == OM_RM_WATCHER)
+        } else if (me && u->is_host)                       /* our own seat as host: Watch, the connection test */
+            n = bar(out, n, "AChoose\0");
+        else if (me && x->role == OM_RM_WATCHER)
             n = bar(out, n, x->queue ? "AWatch instead\0" : "AJoin the line\0");
         else if (x && !me && !u->is_host)
             n = bar(out, n, "APlayer card\0");

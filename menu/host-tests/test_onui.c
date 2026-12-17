@@ -520,9 +520,18 @@ static void screens(void)
         om_lev ge;
         int k;
         u.nogame = 0;                                                /* the room has a game (the helper's ROOM) */
-        u.sel = 0; u.n_acts = 0; om_onui_press(&u, OM_PK_A);         /* P1, ours: Watch at once, no Change game */
-        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.n_acts, 1); CHECK_INT(u.acts[0], OM_RA_WATCH);
-        act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+        u.sel = 0; u.n_acts = 0; om_onui_press(&u, OM_PK_A);         /* P1, ours, the host's: the popup, no Change game */
+        CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_INT(u.n_acts, 3);
+        CHECK_STR(om_onui_ra_name(u.acts[0]), "Watch"); CHECK_STR(om_onui_ra_name(u.acts[1]), "Run connection test");
+        CHECK_STR(om_onui_ra_name(u.acts[2]), "Test, auto-mash");
+        om_onui_press(&u, OM_PK_B);
+        choose(&u, 0, OM_RA_TEST); act_is(&u, OM_LA_TEST, 0, 0);     /* ROOM_DO 21, a 0 */
+        choose(&u, 0, OM_RA_TEST_AUTO); act_is(&u, OM_LA_TEST, 1, 0);
+        u.is_host = 0; u.n_acts = 0; u.sel = 0; om_onui_press(&u, OM_PK_A);   /* a guest's own seat: no test */
+        CHECK_INT(u.n_acts, 1); CHECK_INT(u.acts[0], OM_RA_WATCH); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+        CHECK_INT(om_room_take_seat(&u.room, u.me, 1), OM_RR_OK);
+        u.is_host = 1; u.dl = OM_DL_NONE;
+        choose(&u, 0, OM_RA_WATCH); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
         CHECK_INT(om_room_take_seat(&u.room, u.me, 1), OM_RR_OK);
         for (k = 0; k < 8; k++) CHECK(strcmp(om_onui_ra_name((uint8_t)k), "Change game\xE2\x80\xA6"));
         u.sel = 0; memset(&u.act, 0, sizeof u.act);
@@ -674,8 +683,7 @@ static void room_settings(void)
     CHECK_INT(u.sc, OM_SC_CHANGE_GAME); om_onui_press(&u, OM_PK_B);
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, OM_RROW_DELAY);
     memset(&u.act, 0, sizeof u.act);
-    u.sel = 0; u.n_acts = 0; om_onui_press(&u, OM_PK_A);          /* our seat: Watch at once, no popup */
-    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.n_acts, 1); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+    choose(&u, 0, OM_RA_WATCH); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);   /* our seat, the host's: Watch from its popup */
     CHECK_INT(u.room.m[om_room_find(&u.room, "GARY")].role, OM_RM_WATCHER);
     u.sel = 0; u.sel = om_onui_room_nav(&u, OM_PK_UP);            /* watching: the rows are still there */
     CHECK_INT(u.sel, OM_RROW_DELAY);
