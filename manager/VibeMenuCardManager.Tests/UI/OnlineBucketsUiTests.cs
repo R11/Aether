@@ -151,7 +151,7 @@ public class OnlineBucketsUiTests
                 Assert.Contains(offered!, i => i.From == "!_NETLINK COUP TEST" && i.Target == BucketTarget.Homebrew && i.Name == "NETLINK COUP TEST");
                 Assert.Contains(offered!, i => i.From == "Duke Nukem 3D (USA)" && i.Target == BucketTarget.Usa);
                 Assert.Contains(offered!, i => i.From == "Bomb Online" && i.Target == BucketTarget.AetherOnline);
-                Assert.DoesNotContain(offered!, i => i.From.StartsWith("Daytona", StringComparison.Ordinal) || i.From.StartsWith("XBAND", StringComparison.Ordinal));
+                Assert.DoesNotContain(offered!, i => i.From.StartsWith("Daytona", StringComparison.Ordinal) || i.From.StartsWith("Classic Online", StringComparison.Ordinal));
                 Assert.Equal(2, w.Load!.BucketMoves.Count);
                 Assert.True(Directory.Exists(Path.Combine(card.Dir, "!_NETLINK COUP TEST")));
 

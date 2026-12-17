@@ -33,7 +33,7 @@ public class OnlineBucketsTests
         return r;
     }
 
-    /// <summary>A 2048-byte-sector .iso: the System ID at sector 0, a PVD, and /XBAND/XBAND.BIN when `xband`.</summary>
+    /// <summary>A 2048-byte-sector .iso: the System ID at sector 0, a PVD, and /XBAND/XBAND.BIN when `frontEnd`.</summary>
     static string Iso(string folder, string name, byte[] ip, bool frontEnd)
     {
         Directory.CreateDirectory(folder);

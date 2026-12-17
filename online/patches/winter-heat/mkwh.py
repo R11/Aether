@@ -296,7 +296,7 @@ def main():
     for addr, stock, name in LITS:
         print("00EXEC.EXE   literal %08X: %08X -> %08X (%s)" % (addr, stock, sym[name], name[1:]))
     print("save         %s (retail %s)" % (SAVE_NAME.decode(), RETAIL_SAVE.decode()))
-    print("layout       %s, %d sectors" % ("plain" if a.plain else "XBAND", total))
+    print("layout       %s, %d sectors" % ("plain" if a.plain else "online", total))
     print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("track01      md5 %s" % hashlib.md5(data).hexdigest())
 

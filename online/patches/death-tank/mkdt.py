@@ -266,7 +266,7 @@ def main():
             print("BONUS.BIN    literal %08X: %08X -> %08X (%s)" % (addr, stock, sym[name], name[1:]))
         print("BONUS.BIN    frame wait %08X -> %08X" % (WAIT, sym["_hook_wait"]))
     print("save         %s (retail %s)" % (SAVE_NAME.decode(), RETAIL_SAVE.decode()))
-    print("layout       %s, %d sectors" % ("plain" if a.plain else "XBAND", end + POSTGAP))
+    print("layout       %s, %d sectors" % ("plain" if a.plain else "online", end + POSTGAP))
     print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("track01      md5 %s" % hashlib.md5(data).hexdigest())
 
