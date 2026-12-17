@@ -41,7 +41,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ## Getting started
 
-1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases).
+1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases). The current build is 0.3 beta 6: **AetherCardManager-0.3-beta6-win-x64.zip** for Windows, **-osx-arm64.zip** for a Mac with Apple silicon (**-osx-x64.zip** for Intel) and **-linux-x64.tar.gz** for Linux. ARM PCs use the `win-arm64` or `linux-arm64` file.
 2. Format the SD card as FAT32 or exFAT, and copy your games onto it (see [Putting games on the card](#putting-games-on-the-card)).
 3. Open the Card Manager, pick the SD card and click **Prepare SD Card for Aether**.
 4. Put the card in the Satiator and power on.
@@ -264,7 +264,7 @@ You can remap the buttons in Settings > Controls: press A or Right on an action,
 
 ## Command line
 
-Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
+Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-beta6-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
 
 **Prepare a card, or update Aether on it.** This builds the game list and covers, then installs the menu, like **Prepare SD Card for Aether**. On a card that has Aether already, your settings, saves, favourites, edits, disc sets and covers are kept. Add `--covers-zip <the Rings cover zip>` or `--art-cache <a folder>` (looks covers up online) to give new games covers.
 
