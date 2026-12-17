@@ -4,6 +4,7 @@ the relay to the host's helper, the host's table, the redial that keeps a seat, 
 /usr/bin/python3 -m unittest -v test_diag"""
 
 import os
+import random
 import struct
 import sys
 import unittest
@@ -178,10 +179,62 @@ class Table(unittest.TestCase):
         self.assertIn("more on the helper's log", text)
 
 
-class Harness:
-    """A helper's LinkTest with a FakeDisc on its call: the call comes up when the disc dials, ends when it hangs up."""
+class PaintSim:
+    """The paint test on a console (linktest/paint.c): START, GO, then a run at a time, its pad up and the run's bundle
+    down, the picture from the bundles (PaintModel) and its report sent as pads (pt_local)."""
 
-    def __init__(self, links, clock, cfg=None):
+    def __init__(self, links, clock, me, desync=None, quit_early=False):
+        self.L, self.clock, self.me, self.desync, self.quit_early = links, clock, me, desync, quit_early
+        self.buf, self.model, self.run, self.sent = bytearray(), None, 0, -1
+        self.mine, self.done_t, self.t0, self.waits, self.auto = bytes(sb.PT_REP), None, None, 0, False
+        self.rng = random.Random(me)
+
+    def deliver(self, data):
+        self.buf.extend(data)
+        return True
+
+    def step(self):
+        ls = self.L.ls
+        if self.model is None:
+            if not (ls.pending and ls.game == sb.PAINT_MATCH):
+                return
+            seed, seed2 = struct.unpack(">I", ls.pending[6:10])[0], struct.unpack(">I", ls.pending[-4:])[0]
+            self.model = sb.PaintModel((seed >> 8) & 0xFF, seed2)
+            self.parser, self.auto, self.t0 = sb.LsDownParser(self.model.seats, 2), bool(seed2 & 1), self.clock()
+            ls.go(sb.PAINT_MATCH)
+        if self.done_t is not None:
+            return
+        for _ in range(64):
+            if self.sent < self.run:
+                b = sb.pt_auto(self.model.seed, self.me, self.run) if self.auto else \
+                    (1 << self.rng.randrange(15) if self.rng.random() < 0.3 else 0)
+                ls.from_saturn(sb.ls_up(self.run, sb.pt_local(self.model, self.run, b, self.mine), width=2))
+                self.sent = self.run
+            rows = self.parser.feed(bytes(self.buf))
+            self.buf.clear()
+            self.rows = getattr(self, "rows", []) + [r for _, r in rows]
+            if len(self.rows) <= self.run:
+                self.waits += 1
+                return
+            row = self.rows[self.run]
+            was = self.model.frozen_run
+            self.model.row(self.run, [int.from_bytes(row[2 * i:2 * i + 2], "big") for i in range(self.model.seats)])
+            if self.desync is not None and self.run == self.desync:
+                self.model.press(self.run, 0, 0)            # this console alone saw one more press
+            if was is None and self.model.frozen_run is not None:
+                fields = int(round((self.clock() - self.t0) * 60))
+                self.mine = sb.pt_report_bytes(self.model.crc, fields, self.waits)
+            self.run += 1
+            if self.model.done or (self.quit_early and self.run > 40):
+                self.done_t = self.clock()
+                return
+
+
+class Harness:
+    """A helper's LinkTest with a FakeDisc on its call: the call comes up when the disc dials, ends when it hangs up.
+    LAB_PAINT takes it to the paint test (PaintSim) and back to the stream after it."""
+
+    def __init__(self, links, clock, cfg=None, desync=None, quit_early=False):
         self.L, self.clock = links, clock
         self.disc = FakeDisc(clock, dict(dict(redial_s=3.0, delay_s=0.02), **(cfg or {})), sb)
         self.disc.connect_at = None             # it dials once the room's start reaches it
@@ -189,6 +242,11 @@ class Harness:
         self.lt.deliver = self._deliver
         links.lt = self.lt
         links.diag.lt = self.lt
+        links.ls = sb.Lockstep(links)
+        self.paint = PaintSim(links, clock, int.from_bytes(links.hid[:4], "big"), desync, quit_early)
+        links.ls.deliver = self.paint.deliver
+        self.painting = self.painted = False
+        self.paint_seen = 0
         self.shows = []
 
     def _deliver(self, pkt):
@@ -197,6 +255,8 @@ class Harness:
         mins = dict(sb.LT_MIN)
         mins.update(sb.LAB_MIN)
         for sync, head, _ in sb.LtParser(mins).feed(pkt):
+            if sync == sb.LT_CTRL and head[:1] == bytes([sb.LAB_PAINT]):
+                self.paint_seen += 1
             if sync == sb.LT_CTRL and head[:1] == bytes([sb.LAB_SHOW]):
                 n, o, lines = head[5], 6, []
                 for _ in range(n):
@@ -215,6 +275,19 @@ class Harness:
 
     def pump(self):
         d = self.disc
+        if self.paint_seen and not self.painting and not self.painted:     # its HELLO on the paint test
+            self.painting = True
+            self.lt.end(sb.REATTACHED_LT)
+            self.L.set_local(game=sb.PAINT_MATCH, where=sb.W_SWITCHBOARD)
+        if self.painting:
+            self.paint.step()
+            if self.paint.done_t is not None and self.clock() - self.paint.done_t >= 3.0:
+                self.painting, self.painted = False, True               # its HELLO and LT_GO on the test again
+                if self.L.ls.active:
+                    self.L.ls.end("our Saturn re-attached")
+                self.L.set_local(game=LT, where=sb.W_SWITCHBOARD)
+                self.lt.begin(lw.go_body(d.cfg["connect"], b"\\N3W2", d.cfg["caps"], b"261217-abcdef0"))
+            return
         if not d.connected and d.connect_at is not None and self.clock() >= d.connect_at:
             d.on_connected()
             self.L.set_local(game=LT, where=sb.W_SWITCHBOARD)
@@ -273,7 +346,7 @@ class RoomRun(test_rooms.Rooms):
         self.until(lambda: a.diag.active() and b.diag.active(), 10, "the start reaches both helpers")
         self.assertFalse(c.diag.active())
         news = [r.news[1] for r in [a.rooms.room()]]
-        self.assertIn("C can't run Diagnostics (Lite)", news[0])
+        self.assertIn("C can't run the test (old disc)", news[0])
         for h in self.h:
             h.load()
         self.until(lambda: all(p["state"] == "ready" for p in a.diag.players.values()), 30, "both consoles ready")
@@ -325,6 +398,154 @@ class RoomRun(test_rooms.Rooms):
         a.diag.left()
         self.until(lambda: a.rooms.room().phase == sb.PH_IDLE, 10, "the room is back")
         self.until(lambda: not b.diag.active(), 10, "B's run ends too")
+
+
+class FromTheRoom(RoomRun):
+    """The room's Run connection test: every member's switchboard runs it in place (a Lite disc's too), the speeds go
+    by themselves, then the paint test on the real lockstep path, and the room's game comes back after."""
+    BM = 0xAEE297A9
+
+    def setUp(self):
+        super().setUp()
+        for k, v in (("PT_RUNS", 240), ("PT_CUTOFF", 60)):
+            self.addCleanup(setattr, sb, k, getattr(sb, k))
+            setattr(sb, k, v)
+
+    def test_room(self, lite=(), old=(), desync=None, quit_early=()):
+        names = ["A", "B", "C"][:3 if old else 2]
+        ls = self.group(*names, games={self.BM: "SATURN BOMBERMAN"})
+        for l in ls:
+            if l.name in lite:              # a Lite disc sends no list: its helper is plain
+                l.games_source = lambda: (1, [], True)
+            l.conntest = l.name not in old  # an older switchboard cannot run it
+            l._info_all()
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.h = [Harness(l, self.clock, desync=desync if l.name == "B" else None, quit_early=l.name in quit_early)
+                  for l in ls if l.name not in old]
+        a = ls[0]
+        a.rooms.create()
+        a.rooms.set_game(self.BM, "SATURN BOMBERMAN")
+        self.advance(2.5)
+        for l in ls[1:]:
+            l.rooms.join(self.room_of(l, a).rid)
+            self.advance(1.0)
+        self.until(lambda: len(a.rooms.room().members) == len(ls), 10, "everyone in the room")
+        return ls
+
+    def run_it(self, a, auto=False):
+        self.assertEqual(a.rooms.run_test(auto), (0, len(self.h)))
+        self.until(lambda: all(h.L.diag.active() for h in self.h), 20, "the start reaches every console's helper")
+        self.assertTrue(all(h.L.diag.wants_console() for h in self.h))     # its switchboard is told: LOAD
+        for h in self.h:
+            h.load()
+        self.until(lambda: a.diag.go, 60, "it goes by itself once every console is ready")
+        self.until(lambda: a.diag.paint_res is not None, 900, "the paint test's result")
+        self.advance(4)
+        return a.diag.paint_res
+
+    def test_a_lite_console_runs_it_and_every_picture_is_the_same(self):
+        a, b = self.test_room(lite=("B",))
+        self.assertTrue(a.rooms.has_game(b.hid, LT))
+        v = self.run_it(a)
+        self.assertTrue(v["identical"], v)
+        self.assertEqual([r["name"] for r in v["rows"]], ["A", "B"])
+        self.assertTrue(all(r["same"] and r["secs"] > 0 for r in v["rows"]))
+        self.assertIsNotNone(v["delay"])
+        for h in self.h:
+            self.assertTrue(h.painted)
+            self.assertEqual(h.paint.model.crc, v["crc"])
+            shown = "\n".join(h.shows[-1])
+            self.assertIn("Picture identical on all consoles: yes", shown)
+            self.assertIn("Input delay", shown)
+            self.assertIn("back to the room", shown)
+        a.diag.left()
+        self.until(lambda: a.rooms.room().phase == sb.PH_IDLE, 10, "the room is back")
+        self.assertEqual(a.rooms.room().game, self.BM)              # its game, as before the test
+
+    def test_a_desynced_console_says_no(self):
+        a, b = self.test_room(desync=100)
+        v = self.run_it(a)
+        self.assertFalse(v["identical"])
+        self.assertEqual([r["same"] for r in v["rows"]], [True, False])
+        self.assertIn("Picture identical on all consoles: no", "\n".join(self.h[0].shows[-1]))
+
+    def test_auto_mash_is_the_seeds_pattern(self):
+        a, b = self.test_room()
+        v = self.run_it(a, auto=True)
+        self.assertTrue(v["identical"])
+        for h in self.h:
+            self.assertTrue(h.paint.auto)
+            self.assertEqual(h.paint.model.seed & 1, 1)
+
+    def test_an_older_disc_is_left_out_and_said_so(self):
+        a, b, c = self.test_room(old=("C",))
+        self.assertFalse(a.rooms.has_game(c.hid, LT))
+        self.assertEqual(a.rooms.run_test(), (0, 2))
+        self.assertIn("C can't run the test (old disc)", a.rooms.room().news[1])
+
+    def test_a_console_that_stops_painting_is_no_report(self):
+        a, b = self.test_room(quit_early=("B",))
+        v = self.run_it(a)
+        self.assertFalse(v["identical"])
+        self.assertIsNone(v["rows"][1]["crc"])
+
+
+class InPlace(test_rooms.Rooms):
+    """At the helper's call: a switchboard that says CAP_CONNTEST is sent LOAD of the test when its room starts it;
+    its diagnostics program's HELLO on the test or on the paint test is not leaving it, its own game's is."""
+    BM = 0xAEE297A9
+    DISC = 0x5F | sb.CAP_ROOMS | sb.CAP_MENU_RETURN
+
+    def helper(self, l):
+        pf = os.path.join(self.dir, l.name + ".txt")
+        with open(pf, "w") as f:
+            f.write(l.name + "\n")
+        return sb.Helper(pf, links=l, clock=self.clock)
+
+    def hello(self, h, call, game, caps):
+        body = bytes([5]) + struct.pack(">I", caps) + struct.pack(">I", game) + bytes([2]) + b"SB"
+        return sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, body))[0][0]
+
+    def poll(self, h, call):
+        return sb.Decoder().feed(h.handle(call, sb.T_POLL, 2, bytes([0, 0])))[0]
+
+    def test_the_room_start_loads_the_test_in_place(self):
+        a, b = self.group("A", "B", games={self.BM: "SATURN BOMBERMAN"})
+        a.conntest = True
+        ha, hb = self.helper(a), self.helper(b)
+        ca, cb = ha.new_call(), hb.new_call()
+        self.assertEqual(self.hello(ha, ca, self.BM, self.DISC | sb.CAP_CONNTEST), sb.T_WELCOME)
+        self.assertEqual(self.hello(hb, cb, self.BM, self.DISC | sb.CAP_CONNTEST), sb.T_WELCOME)
+        self.assertTrue(b.conntest)
+        a.rooms.create()
+        a.rooms.set_game(self.BM, "SATURN BOMBERMAN")
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2 and a.rooms.has_game(b.hid, LT), 10, "B in, in place")
+        self.assertEqual(a.rooms.run_test(), (0, 2))
+        self.until(lambda: b.diag.active(), 20, "the start reaches B")
+        t, _, body = self.poll(hb, cb)
+        self.assertEqual((t, struct.unpack(">I", body[:4])[0]), (sb.T_LOAD, LT))
+        self.hello(hb, cb, LT, self.DISC | sb.CAP_CONNTEST)                  # its diagnostics program
+        self.assertNotEqual(self.poll(hb, cb)[0], sb.T_LOAD)
+        b.diag.con.idented = b.diag.con.joined = True                        # it IDENTed
+        self.hello(hb, cb, sb.PAINT_MATCH, self.DISC | sb.CAP_CONNTEST)      # the paint test: still in the run
+        self.assertIsNotNone(b.diag.con)
+        b.diag.con.call_closed(sb.REATTACHED_LT)                             # its switchboard's re-attach ends the stream
+        self.hello(hb, cb, self.BM, self.DISC | sb.CAP_CONNTEST)            # back on its game: it left
+        self.assertIsNone(b.diag.con)
+        self.assertNotEqual(self.poll(hb, cb)[0], sb.T_LOAD)                 # and is not sent into it again
+
+    def test_a_switchboard_without_it_is_not_sent_load(self):
+        a, b = self.group("A", "B", games={self.BM: "SATURN BOMBERMAN"})
+        hb = self.helper(b)
+        cb = hb.new_call()
+        self.hello(hb, cb, self.BM, self.DISC)
+        self.assertFalse(b.conntest)
+        b.diag.begin(9, a.hid, [a.hid, b.hid])
+        b.want = LT
+        hb._partner_pick(LT, "test")
+        self.assertIsNone(hb.load)
 
 
 class Seat(test_rooms.Rooms):

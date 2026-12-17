@@ -8,7 +8,7 @@
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - No dialling at power-on unless **Go online at start** is on.
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
-- **Diagnostics** as a room game: the host picks it and presses START, and every console with the full card tests its link to its own modem at four serial speeds (Standard, Fast, Faster, Fastest) with checked data both ways, plus each helper to every other. The host's screen shows one table: what works per player, the shortest round trip, and what the automatic pick would choose. Lite players are told it is not on their disc.
+- **Run connection test** in the room (the host): every console in the room runs it from the disc it is on, Lite discs included, with no other disc to load. Each tests its link to its own modem at four serial speeds (Standard, Fast, Faster, Fastest) with checked data both ways, plus each helper to every other, then all play the **Paint test** together: 30 seconds of mashing buttons in lockstep, as in a game, where every press colours a block of the same picture. One table on every screen says what works per player, whether the picture came out identical on all consoles, the input delay the helper picked, and how long each console stalled. An auto-mash option presses for everyone, so runs can be compared. The room's game is back afterwards.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.

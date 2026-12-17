@@ -68,6 +68,7 @@ CAP_DEBUG = 0x10000         # WELCOME: --debug-remote, PAD may come; HELLO: the 
 CAP_KEEP_LINE = 0x20000     # WELCOME only: --keep-line, BYE_KEEP keeps the call for the menu's re-attach
 CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a test card driven remotely): never idle
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
+CAP_CONNTEST = 0x100000     # HELLO only: its switchboard runs the connection test in place (LT_MATCH, PAINT_MATCH)
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER)
 
@@ -138,6 +139,7 @@ L_LEFT = 0x80               # it left the lobby (offline, idle, Saturn off) but 
 ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on the helper call since it started
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
+X_CONNTEST = 0x08           # ... its Saturn's switchboard runs the connection test in place (CAP_CONNTEST)
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -458,6 +460,7 @@ RO_SWITCH = 15              # b: the game everyone switches to (0: restart the r
 RO_DELAY = 16               # a: the input delay mode (DM_*)
 RO_WAIT, RO_UNWAIT = 17, 18  # a member not in a game seat joins / leaves the wait line
 RO_READY, RO_UNREADY = 19, 20   # a member says it is ready (or not) for the next game; it only shows
+RO_DIAG = 21                # host: run the connection test (a: 1 auto-mash); the room's game comes back after it
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
@@ -979,6 +982,7 @@ class Links:
         self.drain_saturn = lambda: None                # read what our Saturn sent that is still unread (the Server's)
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
+        self.conntest = False           # our Saturn's switchboard runs the connection test in place (CAP_CONNTEST)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
@@ -1152,7 +1156,7 @@ class Links:
         # older helper stops reading at the members.
         hold = min(0xFFFF, int((now - p.echo_at) * 1000)) if p.echo else 0
         xf = (X_RETURNING if self.returning else 0) | (X_RECONNECTING if self.away_said() else 0) | \
-            (X_EDGE if self.sync == "edge" else 0)
+            (X_EDGE if self.sync == "edge" else 0) | (X_CONNTEST if self.conntest else 0)
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
         self._send(D_INFO, body, p)
@@ -1392,7 +1396,7 @@ class Links:
                 return p.title
             if p.games and game in p.games:
                 return p.games[game]
-        return ""
+        return {LT_MATCH: "CONNECTION TEST", PAINT_MATCH: PAINT_TITLE}.get(game, "")
 
     def drop(self, idx):
         hit = [p for p in self.peers.values() if idx == 0xFF or p.idx == idx]
@@ -3722,6 +3726,7 @@ class LsFeed:
         self.keepalive = False          # its hook sends an old run when it has sent nothing for a few fields
         self.max_quiet = 0.0            # the longest silence from our Saturn since its first keepalive
         self.p1_start = None            # the first frame P1's pad holds START
+        self.on_row = None              # each bundle as it comes in order: on_row(frame, row) (the paint test)
         self.v2, self.queue, self.queue_v2 = False, LS_QUEUE, LS_QUEUE2
         self.probe_t = None
         self.waiting = None             # the run our Saturn said it waits for
@@ -3890,6 +3895,8 @@ class LsFeed:
                     int.from_bytes(b[:self.width], "big") not in (LS_SYNC[self.width], LS_ABSENT[self.width]) and \
                     b[0] & LS_START_BIT:
                 self.p1_start = self.have
+            if self.on_row is not None:
+                self.on_row(self.have, b)
             self.digest.update(b)
             self.have += 1
             if self.have % LS_DIGEST_EVERY == 0:
@@ -4725,6 +4732,7 @@ class Lockstep:
         self.room = False               # a room's start: a console on its disc goes back to the room if it never plays
         self.probe = None
         self.ctl = None                 # --debug-remote: dict(bits, first, last, what, done) ORed into our pad's runs
+        self.paint = None               # the paint test's PaintModel, from the bundles our Saturn gets
 
     @property
     def save_wait(self):
@@ -4905,6 +4913,12 @@ class Lockstep:
                              x + 1, d, self.edge.schedule(f, x, d))
             log.info("lockstep %08X: --sync edge: every helper decides its own seat's pads; no host bundles", sid)
         self.game_seed = self._replay_seed(sid) or ls_session_seed(sid)
+        if game == PAINT_MATCH:             # the seed's low bit: auto-mash (paint.c)
+            pc = (self.rcfg or {}).get("paint") or {}
+            self.game_seed = (self.game_seed & ~1) | int(bool(pc.get("auto")))
+            self.paint = PaintModel(seats, self.game_seed)
+            self.feed.on_row = lambda f, b: self.paint.row(f, [int.from_bytes(b[2 * i:2 * i + 2], "big")
+                                                               for i in range(len(b) // 2)])
         if not self.rcfg and self.cfg:
             self._bench_inputs(sid, seats, width)
         nm = ("%d PLAYERS" % seats).encode()
@@ -5015,7 +5029,9 @@ class Lockstep:
             self.relay.record.close()
         if self.feed and self.feed.keepalive:
             log.info("lockstep %08X: our Saturn's longest silence %.2f s", self.sid, self.feed.max_quiet)
-        if self.room and self.pending and not self.active and over:
+        if self.game == PAINT_MATCH:
+            pass                                        # the diagnostics program takes our Saturn back itself
+        elif self.room and self.pending and not self.active and over:
             self.L.start_cancelled(self.game, why)      # never GO: no game to leave, its switchboard is told
         elif stop is not None:
             self._leave_for(stop)
@@ -6332,6 +6348,9 @@ class Room:
         self.count_end = None           # the clock time the host's Start countdown ends (None: none runs)
         self.count_n = 0                # the players that countdown's start had (Start pressed again answers it)
         self.away = set()               # host: the members whose Saturn the room was told is reconnecting
+        self.pre_test = None            # host: the (game, title) the connection test put aside
+        self.test_auto = False          # host: the test's paint presses are the auto-mash pattern
+        self.test_run = False           # host: the room's Run connection test started it (it goes by itself)
 
     def seat_of(self, hid):
         return next((i for i, s in enumerate(self.seats) if s and s[0] == hid), None)
@@ -6531,12 +6550,14 @@ class Rooms:
         return game in p.games
 
     def can_diag(self, hid):
-        """That console can load the diagnostics disc: its helper's list is known and has it. A Lite disc's helper
-        has no list (or only its own game), and a console never boots a disc it cannot load."""
+        """That console can run the connection test: its switchboard runs it in place (a Lite disc too), or its
+        helper's list is known and has the diagnostics disc (a console never boots a disc it cannot load)."""
         if hid == self.L.hid:
             _, listing, plain = self.L.games_source()
-            return not plain and any(g == LT_MATCH for g, _ in listing)
+            return self.L.conntest or (not plain and any(g == LT_MATCH for g, _ in listing))
         p = self.L.peers.get(hid)
+        if p is not None and p.xflags & X_CONNTEST:
+            return True
         if p is None or p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
             return False
         return LT_MATCH in p.games
@@ -6544,7 +6565,7 @@ class Rooms:
     def _say_no_diag(self, r, hids):
         names = [self.name_of(h, r) for h in hids]
         if names:
-            self._say(r, "%s can't run Diagnostics (Lite)" % ", ".join(names))
+            self._say(r, "%s can't run the test (old disc)" % ", ".join(names))
 
     def rooms_client(self, hid):
         if hid == self.L.hid:
@@ -6739,6 +6760,8 @@ class Rooms:
         if phase == PH_IDLE:
             r.deadline = r.expires = None
         log.info("room %08X: %s", r.rid, why)
+        if over:
+            self._back_from_test(r)
         if over and r.line:
             self._rotate(r)
         return True
@@ -6850,6 +6873,7 @@ class Rooms:
     def _cancel(self, r, why, send=True):
         r.phase, r.playing, r.deadline, r.expires = PH_IDLE, False, None, None
         r.count_end = None
+        self._back_from_test(r)
         if r.start:
             r.start["go"] = False
         if send:
@@ -7416,6 +7440,37 @@ class Rooms:
             return None, E_NOT_HOST
         return r, 0
 
+    def run_test(self, auto=False):
+        """Host: everyone in the room runs the connection test now, each console's switchboard in place (or the
+        diagnostics disc); the room's game comes back after it. auto: the paint test's presses are the auto-mash."""
+        r, err = self._host_room()
+        if err:
+            return err, 0
+        if r.phase == PH_PLAYING:
+            return E_PLAYING, 0
+        if r.phase != PH_IDLE or r.count_end is not None:
+            return E_STARTING, 0
+        keep = (r.game, r.title) if r.game != LT_MATCH else r.pre_test
+        err, _ = self.set_game(LT_MATCH, "CONNECTION TEST")
+        if err:
+            return err, 0
+        r.pre_test, r.test_auto, r.test_run = keep, auto, True
+        err, n = self._start(r, START_COUNT_S > 0)
+        if err:
+            self._back_from_test(r)
+        return err, n
+
+    def _back_from_test(self, r):
+        """The connection test is over or never started: the room's game is the one it had before."""
+        r.test_run = False
+        if r.pre_test is None or r.game != LT_MATCH:
+            return
+        game, title = r.pre_test
+        r.pre_test = None
+        r.game, r.title = game, title
+        self._set_seats(r, self._nseats(r))
+        log.info("room %08X: back to %08X %s after the connection test", r.rid, game, title)
+
     def set_game(self, game, title=None):
         """Host: the room's game; arg = members without it (they are left out when it starts)."""
         r, err = self._host_room()
@@ -7559,7 +7614,7 @@ class Rooms:
             plays.pop()                 # the pads past the last seated player are not plugged in
         players = [h for h in plays if h]
         if kind == K_DIAG and self.L.hid not in players:
-            self._say(r, "The host's console can't load Diagnostics")
+            self._say(r, "The host's console can't run the test")
             return E_NOT_IN_GAME, 1
         # every other member with the game runs it too (seated past the game's ports or watching), so the host can
         # seat it while it plays
@@ -7641,6 +7696,7 @@ class Rooms:
 
     def _stop_count(self, r):
         r.count_end = None
+        self._back_from_test(r)
         self._say_cancelled(r)
         self._changed(r, "the host cancelled the countdown")
         return 0, 0
@@ -7788,7 +7844,8 @@ class Rooms:
               "answer": self.answer, "game": self.set_game, "private": self.set_private, "delay": self.set_delay_mode,
               "seat": self.seat,
               "request": self.request, "grant": self.grant, "start": self.start, "decide": self.decide,
-              "end": self.end_game, "kick": self.kick, "switch": self.switch, "wait": self.wait}[op]
+              "end": self.end_game, "kick": self.kick, "switch": self.switch, "wait": self.wait,
+              "test": self.run_test}[op]
         return fn(**kw)
 
     def leave_all(self, why):
@@ -9025,6 +9082,10 @@ DG_RESEND_S, DG_RESEND_TRIES = 1.0, 30
 DG_PAIR_N, DG_PAIR_EVERY_S, DG_PAIR_WAIT_S = 100, 0.05, 3.0
 DG_PAIR_BYTES = 48
 DG_TABLE_S = 2.0
+DG_READY_WAIT_S = 45.0      # a test started from the room goes once every console is ready, or this long after one is
+DG_PAIRS_WAIT_S = 30.0      # after every speed: the pairs' results waited for this long at most, then the paint test
+DG_PAINT_LIMIT_S = 240.0    # the paint test with no result by then did not finish
+DG_LATE_S = 150.0           # a console not testing this long after the go is left out of the paint test
 DG_AT_FACTS = ("ATI0", "ATI3")      # the modem's own name for itself, asked before the first dial (never ATI2)
 DG_AT_LAST = "AT&V1"                # the call before's line report, asked before each later dial
 DG_PAL_TPF16 = 63000                # 16 x FRT ticks a field: NTSC 56,000-59,700, PAL 66,700-71,100 (either clock)
@@ -9038,6 +9099,149 @@ LAB_IDENT_MS = 3000         # IDENT reads the card's facts only in a window with
 LAB_DIAL_LOST = 8           # a DIAL whose call did not come back: its body still says what happened
 REATTACHED_LT = "our Saturn re-attached"     # LinkTest.end's reason when the disc began again on the call
 C_WHITE, C_YELLOW, C_DIM, C_CYAN, C_GREEN, C_RED = range(6)     # linktest/screen.h
+LAB_PAINT = 0x27            # helper to disc: leave the lab's stream for the paint test (linktest/labwire.h)
+PAINT_MATCH = 0x5041494E    # the paint test's lockstep "disc": the diagnostics program on any switchboard says it
+PAINT_TITLE = "PAINT TEST"
+PAINT_SEATS = 10            # the disc's lsnet seats (linktest/paint.c LS_SEATS)
+PAINT_DELAY = 4             # the first input delay; the room's mode moves it from there, as in a game
+PAINT_WAIT_S = 60.0         # host: consoles not on the paint test by then are left out
+PAINT_FPS = 60.0            # the ideal: one run a field
+# linktest/paintlogic.h: the picture, its end and the report must be the console's exactly
+PT_W, PT_H, PT_NCOL = 40, 26, 61
+PT_RUNS, PT_CUTOFF, PT_REPORT_RUNS, PT_REP = 1800, 300, 24, 8
+PT_MARK, PT_DONE_PAD, PT_SENT_PAD, PT_SYNC, PT_ABSENT = 0x8000, 0x8D00, 0x8E00, 0xFFFF, 0xFFFE
+M32 = 0xFFFFFFFF
+
+
+def pt_mix(seed, run, seat, button):
+    h = (seed ^ (run * 0x9E3779B1) ^ (seat * 0x85EBCA77) ^ (button * 0xC2B2AE3D)) & M32
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & M32
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & M32
+    return h ^ (h >> 16)
+
+
+def pt_auto(seed, me, run):
+    h = pt_mix(seed ^ 0x5A5A5A5A, run, me, 31)
+    return 0 if h & 3 else 1 << ((h >> 8) % 15)
+
+
+def pt_local(m, run, buttons, mine):
+    """The pad a console sends at run (paintlogic.h pt_local); mine: its 8 report bytes once frozen."""
+    if run < m.runs:
+        return buttons & 0x7FFF
+    if m.frozen_run is None or run <= m.frozen_run:
+        return PT_DONE_PAD
+    k = run - m.frozen_run - 1
+    return PT_MARK | (k % PT_REP) << 8 | mine[k % PT_REP] if k < PT_REPORT_RUNS else PT_SENT_PAD
+
+
+def pt_report_bytes(crc, fields, stalls):
+    return struct.pack(">IHH", crc & M32, min(fields, 0xFFFF), min(stalls, 0xFFFF))
+
+
+class PaintModel:
+    """The paint test from the bundle rows alone (paintlogic.h pt_row): every console's picture, when it is final, and
+    each seat's report of its own picture."""
+
+    def __init__(self, seats, seed, runs=None):
+        self.seats, self.seed, self.runs = min(seats, PAINT_SEATS), seed & M32, PT_RUNS if runs is None else runs
+        self.pic = bytearray(PT_W * PT_H)
+        self.prev = [0] * self.seats
+        self.rep = [bytearray(PT_REP) for _ in range(self.seats)]
+        self.have = [0] * self.seats
+        self.sent = [False] * self.seats
+        self.marked = [False] * self.seats
+        self.frozen_run = self.done_run = self.crc = None
+        self.presses = 0
+
+    def press(self, run, seat, button):
+        h = pt_mix(self.seed, run, seat, button)
+        w, hh = 1 + (h & 7), 1 + ((h >> 3) & 7)
+        x, y = (h >> 6) % PT_W, (h >> 12) % PT_H
+        c = 1 + (h >> 20) % (PT_NCOL - 1)
+        for j in range(y, min(y + hh, PT_H)):
+            for i in range(j * PT_W + x, j * PT_W + min(x + w, PT_W)):
+                self.pic[i] = (self.pic[i] * 3 + c) % PT_NCOL
+        self.presses += 1
+
+    def row(self, run, pads):
+        all_marked = True
+        for s in range(self.seats):
+            p = pads[s] if s < len(pads) else PT_ABSENT
+            if not p & PT_MARK:
+                all_marked = False
+                if self.frozen_run is None:
+                    down = p & ~self.prev[s] & 0xFFFF
+                    for b in range(15):
+                        if down & (1 << b):
+                            self.press(run, s, b)
+                    self.prev[s] = p
+                continue
+            if p in (PT_SYNC, PT_ABSENT):
+                continue
+            self.marked[s] = True
+            k = (p >> 8) & 0x7F
+            if k < PT_REP:
+                self.rep[s][k] = p & 0xFF
+                self.have[s] |= 1 << k
+            if p == PT_SENT_PAD:
+                self.sent[s] = True
+        if self.frozen_run is None and run >= self.runs and (all_marked or run >= self.runs + PT_CUTOFF):
+            self.frozen_run, self.crc = run, zlib.crc32(bytes(self.pic)) & M32
+        if self.frozen_run is not None and self.done_run is None and run > self.frozen_run:
+            if all(self.sent[s] or not self.marked[s] for s in range(self.seats)) or \
+                    run >= self.frozen_run + PT_REPORT_RUNS + PT_CUTOFF:
+                self.done_run = run
+
+    @property
+    def done(self):
+        return self.done_run is not None
+
+    def report(self, s):
+        """Seat s's (crc, fields, stalls), or None: not every byte came."""
+        if self.have[s] != 0xFF:
+            return None
+        return struct.unpack(">IHH", bytes(self.rep[s]))
+
+
+def pt_verdict(model, names, delay, delays=()):
+    """The paint test's result: identical only when every seat reported the picture the helper made from the rows."""
+    rows, same = [], model.crc is not None
+    for s in range(model.seats):
+        rep = model.report(s)
+        name = names[s] if s < len(names) else "P%d" % (s + 1)
+        if rep is None:
+            same = False
+            rows.append(dict(name=name, crc=None))
+            continue
+        crc, fields, stalls = rep
+        same = same and crc == model.crc
+        rows.append(dict(name=name, crc=crc, same=crc == model.crc, secs=fields / PAINT_FPS,
+                         stalled=max(0.0, (fields - model.runs) / PAINT_FPS), stalls=stalls))
+    return dict(identical=same and bool(rows), crc=model.crc, delay=delay, delays=sorted(set(delays)), rows=rows,
+                ideal=model.runs / PAINT_FPS, presses=model.presses)
+
+
+def pt_table(v):
+    """The paint test's lines (colour, text) for the top of the table."""
+    out = [(C_CYAN, "PAINT TEST: %d s of lockstep" % round(v["ideal"]))]
+    if v.get("waiting"):
+        return out + [(C_YELLOW, v["waiting"][:40])]
+    out.append((C_GREEN if v["identical"] else C_RED, "Picture identical on all consoles: %s" %
+                ("yes" if v["identical"] else "no")))
+    d = v.get("delays") or []
+    out.append((C_WHITE, ("Input delay %s frames (the helper's pick)" % v["delay"] if len(d) <= 1 else
+                          "Input delay %s frames (%d-%d)" % (v["delay"], d[0], d[-1]))[:40]))
+    out.append((C_DIM, "Ideal %.1f s. Took, stalled, stalls:" % v["ideal"]))
+    for r in v["rows"]:
+        if r["crc"] is None:
+            out.append((C_RED, ("%-8s no report" % r["name"][:8])[:40]))
+            continue
+        out.append((C_WHITE if r["same"] else C_RED, ("%-8s %5.1f s %4.1f s %4d %s" % (
+            r["name"][:8], r["secs"], r["stalled"], r["stalls"], "same" if r["same"] else "DIFFERENT"))[:40]))
+    return out
 
 
 def dg_speed_div(name):
@@ -9369,6 +9573,7 @@ class DgConsole:
         self.cur = None                 # the step in flight: dict(probe, seq, name, params, budget, sent, acked, parts)
         self.queue = []
         self.idented = False
+        self.joined = False             # it IDENTed once in this run: a HELLO on another disc later is it leaving
         self.online = False
         self.go = False
         self.ended = False
@@ -9379,6 +9584,8 @@ class DgConsole:
         self.up = None                  # the running LINE's up count
         self.shown = None
         self.show_t = -1e9
+        self.painting = False           # sent to the paint test: its call leaves this stream and comes back to it
+        self.paint_sent = None
 
     # -- LinkTest's lab hook --
 
@@ -9391,6 +9598,7 @@ class DgConsole:
     def on_lt_go(self, body):
         self.online = True
         self.shown = None
+        self.painting = False
         if self.cur is not None and not self.cur["acked"]:
             self.cur["sent"] = None
         if not self.idented and (self.cur is None or self.cur["probe"] != LAB_IDENT):
@@ -9400,6 +9608,8 @@ class DgConsole:
 
     def call_closed(self, why):
         self.online = False
+        if self.painting:
+            return                      # the paint test: the disc's lab state stands, its call comes back
         if why == REATTACHED_LT:
             self.idented = False        # the disc began again: its lab state is gone
             if self.cur is not None and self.cur["probe"] != LAB_IDENT:
@@ -9455,8 +9665,17 @@ class DgConsole:
             self.up = None
         self.pump()
 
+    def paint(self):
+        """The paint test: our Saturn leaves this stream for its lockstep session, and comes back to it after."""
+        self.painting, self.paint_sent = True, None
+        self.pump()
+
     def pump(self):
         now = self.clock()
+        if self.painting and self.online and (self.paint_sent is None or now - self.paint_sent >= DG_STEP_RESEND_S):
+            if self.lt.deliver and self.lt.deliver(lt_pack(LT_CTRL, bytes([LAB_PAINT]) +
+                                                           struct.pack(">I", self.session), 0)):
+                self.paint_sent = now
         c = self.cur
         if c is None and self.go and self.idented and self.queue and self.online:
             step = self.queue.pop(0)
@@ -9520,6 +9739,7 @@ class DgConsole:
         if p == LAB_IDENT:
             r = (w or {}).get("result") or {}
             self.idented = w is not None and w.get("status") in (0, 10, 11, 12, 13)
+            self.joined = self.joined or self.idented
             if self.idented:
                 self.facts.update(video=dg_video((w.get("common") or {}).get("tpf16")), disc=r.get("version"),
                                   satiator=r.get("satiator"))
@@ -9573,6 +9793,9 @@ class DgConsole:
             return "Testing Saturn<->modem: %s" % c["speed"]
         return "Reading this console"
 
+    def wants_console(self):
+        return not self.joined and not self.painting
+
 
 class Diag:
     """A room's diagnostics on this helper: our console's part, our pings to the other helpers, and on the host's
@@ -9595,6 +9818,13 @@ class Diag:
         self.ended = None
         self.host_lines = None
         self.pairs_sent = False
+        self._paint_reset()
+
+    def _paint_reset(self):
+        self.paint_cfg = None           # the paint test: dict(sid, plays, lshost, auto, t)
+        self.paint_res = None           # host: pt_verdict's, or dict(waiting) when it did not finish
+        self.paint_delays = set()       # the input delays its session played at (its lockstep host)
+        self.ready_t = self.speeds_t = self.go_t = None
 
     # -- the room --
 
@@ -9610,6 +9840,7 @@ class Diag:
         self.players = {h: dict(name=self._name(h), facts={}, speeds={}, state="loading the disc") for h in members}
         self.pair_res = {}
         self.pairs, self.pairs_sent, self.host_lines = None, False, None
+        self._paint_reset()
         self.con = None
         if self.lt is not None and self.lt.lab is None:
             self.con = DgConsole(self, self.lt, run)
@@ -9625,11 +9856,15 @@ class Diag:
         self.ended = why
         if self.con is not None:
             self.con.show((self.host_lines or self.table())[:22] +
-                          [(C_YELLOW, "Diagnostics over"), (C_DIM, "A+B+C+START: back to the menu")])
+                          [(C_YELLOW, "Diagnostics over"), (C_DIM, "A+B+C+START: back to the room")])
             if self.lt is not None and self.lt.lab is self.con:
                 self.lt.lab = None
         log.info("diagnostics %08X ends: %s", self.run, why)
         self._log_table()
+
+    def wants_console(self):
+        """Our Saturn is to come into the run (its switchboard runs it in place when told to by LOAD)."""
+        return self.active() and self.con is not None and self.con.wants_console()
 
     def holds_seat(self):
         """Our Saturn is away for a redial the run asked for: the lobby keeps our place."""
@@ -9661,6 +9896,18 @@ class Diag:
 
     def console_ready(self, facts):
         self._to_host(dict(op="facts", facts=facts))
+
+    def _auto_go(self, now):
+        """Host: a test started from the room's Run connection test goes by itself once every console is ready."""
+        r = self.L.rooms.room()
+        if self.host != self.L.hid or self.go or r is None or not r.start or r.start["sid"] != self.run or \
+                r.pre_test is None and not r.test_auto and not r.test_run:
+            return
+        ready = [h for h in self.members if self.players.get(h, {}).get("state") == "ready"]
+        if ready and self.ready_t is None:
+            self.ready_t = now
+        if ready and (len(ready) == len(self.members) or now - self.ready_t >= DG_READY_WAIT_S):
+            self.start_pressed()
 
     def start_pressed(self):
         if self.host != self.L.hid or self.go:
@@ -9714,8 +9961,11 @@ class Diag:
         if m.get("run") != self.run or not self.active():
             return
         op = m.get("op")
+        if op == "paint":
+            self._paint_begin(m)
+            return
         if op == "go":
-            self.go = True
+            self.go, self.go_t = True, self.clock()
             if self.con is not None:
                 self.con.begin()
             peers = []
@@ -9746,6 +9996,10 @@ class Diag:
             except ValueError:
                 return
             self.pair_res[(hid, other)] = m.get("r") or {}
+        elif op == "paint_res" and isinstance(m.get("v"), dict):
+            self.paint_res = m["v"]
+            log.info("diagnostics %08X paint test: identical %s, delay %s, %s", self.run, self.paint_res.get(
+                "identical"), self.paint_res.get("delay"), self.paint_res.get("rows"))
         self.table_t = -1e9
 
     # -- the table --
@@ -9763,7 +10017,83 @@ class Diag:
             seen.add((a, b))
             pairs.append((self._name(a), self._name(b), r))
         players = [self.players[h] for h in self.members if h in self.players]
-        return dg_table(players, pairs, status)
+        base = dg_table(players, pairs, status)
+        if self.paint_cfg is None:
+            return base
+        v = self.paint_res or dict(ideal=PT_RUNS / PAINT_FPS, waiting="Painting: %s" % (
+            "auto-mash" if self.paint_cfg.get("auto") else "mash any button!"))
+        return (base[:1] + pt_table(v) + base[1:])[:24]
+
+    # -- the paint test --
+
+    def _paint_due(self, now):
+        """Host: every console has its speeds (or left) and the pairs are in, or have had their time: the paint test,
+        for the consoles that finished (at most PAINT_SEATS), with the room's auto-mash choice."""
+        if self.host != self.L.hid or not self.go or self.paint_cfg is not None:
+            return
+        states = [self.players.get(h, {}).get("state") for h in self.members]
+        if "testing" in states or (any(st in ("ready", "loading the disc", "") for st in states) and
+                                   now - (self.go_t or now) < DG_LATE_S):
+            return
+        done = [h for h in self.members if self.players.get(h, {}).get("state") == "done"]
+        if not done:
+            return
+        if self.speeds_t is None:
+            self.speeds_t = now
+        want = sum(1 for a in done for b in done if a != b)
+        have = sum(1 for (a, b) in self.pair_res if a in done and b in done)
+        if have < want and now - self.speeds_t < DG_PAIRS_WAIT_S:
+            return
+        plays = done[:PAINT_SEATS]
+        lshost = self.L.hid if self.L.hid in plays else plays[0]
+        r = self.L.rooms.room()
+        m = dict(op="paint", sid=struct.unpack(">I", os.urandom(4))[0] | 1, plays=[h.hex() for h in plays],
+                 lshost=lshost.hex(), auto=bool(r is not None and r.test_auto))
+        log.info("diagnostics %08X: the paint test, %d console(s)%s", self.run, len(plays),
+                 ", auto-mash" if m["auto"] else "")
+        for h in set(plays) | {self.L.hid}:
+            self._post(h, m)
+
+    def _paint_begin(self, m):
+        try:
+            plays = [bytes.fromhex(x) for x in m.get("plays") or []]
+            lshost = bytes.fromhex(m.get("lshost") or "")
+        except ValueError:
+            return
+        if not plays or (self.paint_cfg and self.paint_cfg["sid"] == m.get("sid")):
+            return
+        L, now = self.L, self.clock()
+        self.paint_cfg = dict(sid=m.get("sid"), plays=plays, lshost=lshost, auto=bool(m.get("auto")), t=now)
+        self.paint_res, self.paint_delays = None, set()
+        if L.hid not in plays:
+            return
+        if L.ls is None:
+            L.ls = Lockstep(L)
+        r = L.rooms.room()
+        L.ls.configure_room(dict(sid=m["sid"], game=PAINT_MATCH, kind=K_LOCKSTEP, delay=PAINT_DELAY, pad=2,
+                                 lshost=lshost, plays=list(plays), watchers=[], go=False, t=now,
+                                 dmode=r.dmode if r is not None else DM_ADAPTIVE, paint=self.paint_cfg))
+        if self.con is not None:
+            self.con.paint()
+
+    def _paint_tick(self, now):
+        pc, ls = self.paint_cfg, self.L.ls
+        if pc is None:
+            return
+        if ls is not None and ls.rcfg is not None and ls.rcfg.get("sid") == pc["sid"] and not ls.rcfg.get("go") \
+                and now - pc["t"] >= PAINT_WAIT_S:
+            ls.rcfg["go"] = True                # the lockstep host starts without the consoles not there yet
+        if ls is not None and ls.sid == pc["sid"]:
+            if ls.relay is not None:
+                self.paint_delays.add(ls.relay.delay + ls.relay.shift)
+            if ls.host and ls.paint is not None and ls.paint.done and not pc.get("reported"):
+                pc["reported"] = True
+                d = ls.relay.delay + ls.relay.shift if ls.relay is not None else None
+                v = pt_verdict(ls.paint, [self._name(h) for h in pc["plays"]], d, self.paint_delays)
+                self._to_host(dict(op="paint_res", v=v))
+        if self.host == self.L.hid and self.paint_res is None and now - pc["t"] >= DG_PAINT_LIMIT_S:
+            self.paint_res = dict(ideal=PT_RUNS / PAINT_FPS, waiting="It did not finish")
+            self.table_t = -1e9
 
     def _log_table(self):
         if self.host != self.L.hid or not self.players:
@@ -9801,6 +10131,9 @@ class Diag:
             return
         L = self.L
         L.last_touch = now                  # a diagnostics run is activity: the lobby's idle hang-up never ends it
+        self._auto_go(now)
+        self._paint_due(now)
+        self._paint_tick(now)
         if self.pairs is not None and not self.pairs_sent:
             for hid, body in self.pairs.due(now):
                 p = L.peers.get(hid)
@@ -9827,8 +10160,9 @@ class Diag:
             doing = self.con.now_doing()
             if doing and lines:
                 lines = [lines[0], (C_YELLOW, doing[:40])] + [x for x in lines[1:] if x[0] != C_YELLOW]
-            if self.con.finished():
-                lines = lines + [(C_DIM, "Done. A+B+C+START: back to the menu")]
+            if self.con.finished() and (self.paint_cfg is None or any(t.startswith("Picture identical")
+                                                                      for _, t in lines)):
+                lines = lines + [(C_DIM, "Done. A+B+C+START: back to the room")]
             self.con.show(lines[:24])
 
 
@@ -10173,6 +10507,10 @@ class Helper:
             if self.launch_at is not None and self.launch_lobby:
                 self.launch_at, self.launch_lobby = None, 0     # the start is for this disc: no lobby reload
                 log.info("%s %08X: this disc; the lobby reload is off", what, game)
+            return
+        if game == LT_MATCH and self.saturn_caps & CAP_CONNTEST and L is not None and L.diag.wants_console():
+            self.load = (game, LOAD_PARTNER)
+            log.info("%s %08X: our Saturn's switchboard runs the connection test in place (LOAD)", what, game)
             return
         if self.saturn_caps & CAP_LOADS_DISCS:
             if self.client_games is not None and game not in self.client_games:
@@ -10674,6 +11012,8 @@ class Helper:
             again = prev == self.game and not call["caps"] & CAP_LOADS_DISCS and caps == call["caps"] | CAP_LOADS_DISCS
             call.update(hello=True, ver=ver, caps=caps, hello_game=self.game)
             self.saturn_ver, self.saturn_caps = ver, caps
+            if self.links:
+                self.links.conntest = bool(caps & CAP_CONNTEST)
             if not self.game:
                 self.sat_menu = bool(caps & CAP_LOADS_DISCS)
                 self.menu_title = self.title    # a menu or a switchboard disc: the page's theme may follow it
@@ -10707,13 +11047,16 @@ class Helper:
                 L.my_save, L.save_due = None, bool(caps & CAP_SAVE)
                 L.set_local(name=name, where=W_SWITCHBOARD, partner=NO_HID)
                 L.set_present(True)
-                if self.game != LT_MATCH and L.diag.con is not None and L.diag.con.idented:
+                if self.game not in (LT_MATCH, PAINT_MATCH) and L.diag.con is not None and L.diag.con.joined:
                     L.diag.left()
             if returning and not self.launch_lobby:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
             L = self.links
-            if caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
+            if caps & CAP_CONNTEST and L and L.want == LT_MATCH != self.game and L.diag.wants_console():
+                self.load = (LT_MATCH, LOAD_PARTNER)
+                log.info("connection test: our Saturn's switchboard runs it in place (LOAD on its next POLL)")
+            elif caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
                 if self.loaded_t == L.want_t:
                     log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                              L.want, self.game)
@@ -10953,6 +11296,8 @@ class Helper:
             err, arg = R.wait(op == RO_WAIT)
         elif op in (RO_READY, RO_UNREADY):
             err, arg = R.set_ready(op == RO_READY)
+        elif op == RO_DIAG:
+            err, arg = R.run_test(bool(a))
         else:
             return self._error(seq, E_BAD_BODY)
         log.info("ROOM_DO %d %d %08X -> %s", op, a, b, "error %d" % err if err else "OK %d" % arg)
@@ -11056,8 +11401,8 @@ class Companion:
     """What the page shows and does: every action is this helper's player's, under the same rules as its Saturn."""
 
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
-           "decide", "end", "kick", "lt_set", "switch", "restart", "delay")
-    HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
+           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "test")
+    HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay", "test")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
     def __init__(self, helper):
@@ -11285,6 +11630,8 @@ class Companion:
                 kw["watch"] = bool(req.get("watch"))
             if op == "decide":
                 kw["what"] = self.DECIDE[req["what"]]
+            if op == "test":
+                kw["auto"] = bool(req.get("auto"))
         except (KeyError, ValueError, TypeError, AttributeError):
             return 400, {"ok": False, "error": "Bad request."}
         r = R.room()
@@ -11792,6 +12139,7 @@ function renderRoom(r) {
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;
     if (!counting) h += `<div class="bar">` + (r.title ? btn("Start " + r.title, {op: "start"}, "go") : `<button class="go" disabled>Start</button><span class="sub">Pick a game first.</span>`) + `</div>`;
+    if (!counting) h += `<div class="bar">` + btn("Run connection test", {op: "test"}, "fit") + btn("... with auto-mash", {op: "test", auto: true}, "fit") + `<span class="sub">Every console in the room tests its link, then paints together.</span></div>`;
   }
   h += `<div class="bar">` + (host && r.seats.concat(r.watching).filter((x) => x.id).length > 1 ?
     confirmBtn("Leave the room", "Leave your room? The next player becomes the host.", {op: "leave"}, "no") : btn("Leave the room", {op: "leave"}, "no")) + `</div></section>`;

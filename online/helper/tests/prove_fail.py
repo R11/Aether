@@ -20,8 +20,26 @@ LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
+PAINT_H = os.path.join(SB, "linktest", "paintlogic.h")
 
 MUTATIONS = [
+    (LAB["lab"], "lab: LAB_PAINT ignored", "    case LAB_T_PAINT:\n        lt_paint();\n", "    case LAB_T_PAINT:\n"),
+    (PY, "paint: presses commute", "self.pic[i] = (self.pic[i] * 3 + c) % PT_NCOL", "self.pic[i] = (self.pic[i] + c) % PT_NCOL"),
+    (PY, "paint: the seat is not in the press", "                            self.press(run, s, b)",
+     "                            self.press(run, 0, b)"),
+    (PY, "paint: the verdict ignores the helper's picture", "        same = same and crc == model.crc", "        same = same"),
+    (PAINT_H, "paint disc: presses commute", "(st->pic[j][i] * 3u + c) % PT_NCOL", "(st->pic[j][i] + c) % PT_NCOL"),
+    (PAINT_H, "paint disc: the report's bytes out of place", "(PT_MARK | (k % PT_REP) << 8 | st->mine[k % PT_REP])",
+     "(PT_MARK | (k % PT_REP) << 8 | st->mine[0])"),
+    (PY, "diag: the test is not run in place", "        if game == LT_MATCH and self.saturn_caps & CAP_CONNTEST and L is not None and "
+     "L.diag.wants_console():", "        if False:"),
+    (PY, "diag: a Lite console cannot run it", "        if p is not None and p.xflags & X_CONNTEST:\n            return True\n", ""),
+    (PY, "diag: back into the test after it", "PAINT_MATCH) and L.diag.con is not None and L.diag.con.joined:",
+     "PAINT_MATCH) and L.diag.con is not None and L.diag.con.idented:"),
+    (PY, "diag: no paint test", "        for h in set(plays) | {self.L.hid}:\n            self._post(h, m)", "        pass"),
+    (PY, "diag: the room's game is not put back", "        if over:\n            self._back_from_test(r)", "        pass"),
+    (PY, "diag: auto-mash not in the seed", "            self.game_seed = (self.game_seed & ~1) | int(bool(pc.get(\"auto\")))",
+     "            pass"),
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
@@ -1101,6 +1119,7 @@ LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
+LAB_ENV[PAINT_H] = "PAINT_UNDER_TEST"
 
 
 def main():
@@ -1158,6 +1177,8 @@ def main():
                 mods = ["test_lite"]
             elif what.startswith("diag:"):
                 mods = ["test_diag"]
+            elif what.startswith("paint"):
+                mods = ["test_paint", "test_diag"]
             elif what.startswith("leave:"):
                 mods = ["test_leave"]
             elif what.startswith("notes:"):
