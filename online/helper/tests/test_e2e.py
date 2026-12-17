@@ -1083,8 +1083,13 @@ class Lobby(LobbyE2E):
         for i, (h, s) in enumerate(g[1:], 1):
             r, _ = s.state()
             self.assertEqual(set(self.others(r)) - {"P0"}, names - {"P%d" % i})
-        if self.distinct:
-            self.assertIn("timeout", [q["action"] for q in self.mm.log[n:] if q["client_ip"] == sb.ip12(h0.host)])
+        if self.distinct:                           # only the lobby's door holds an entry: it clears it, the rest hold none
+            mine = [q["action"] for q in self.mm.log[n:] if q["client_ip"] == sb.ip12(h0.host)]
+            door = re.findall(r"lobby door: (us|another member)", h0.log())
+            if door[-1:] == ["us"]:
+                self.assertIn("timeout", mine)
+            else:
+                self.assertNotIn("wait", mine)
 
     def test_ask_decline_accept_and_one_pick_starts_both_with_no_menu(self):
         import test_games
