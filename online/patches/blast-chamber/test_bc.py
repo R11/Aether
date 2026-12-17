@@ -250,7 +250,7 @@ class Retail(unittest.TestCase):
         self.assertGreaterEqual(-(-n // 2048) * 2048 - n, 1312)
 
     def test_the_release_boot_enters_the_loader(self):
-        """The XBAND layout's system IP: the BIOS's first read and the IP's own last jsr both go to LOADER.BIN (the
+        """The online-disc layout's system IP: the BIOS's first read and the IP's own last jsr both go to LOADER.BIN (the
         first build left the jsr on the game's entry: a SEGA logo forever)."""
         lib = os.environ.get("BC_LIB", str(REPO / "lib"))
         if not (HERE / "build" / "hook.bin").exists() or not Path(lib, "LOADER.BIN").exists():
@@ -266,7 +266,7 @@ class Retail(unittest.TestCase):
             self.assertEqual(struct.unpack(">I", ip[0xF0:0xF4])[0], 0x00280000)
             self.assertEqual(struct.unpack(">I", ip[0xFE0:0xFE4])[0], 0x00280000)
             # The game's GFS sees only the root's first 40 records: every game file and directory is among them
-            # (the first build put the XBAND entries first and SOUND fell out: LOW_MEM load failure, a crash).
+            # (the first build put the online-disc entries first and SOUND fell out: LOW_MEM load failure, a crash).
             from mkdisc import records
             pvd = t.user(16)
             seen = [r[1] for r in records(t, struct.unpack("<I", pvd[158:162])[0],

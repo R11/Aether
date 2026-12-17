@@ -223,7 +223,7 @@ def main(argv=None):
                   "XBMAP.BIN"):
             blobs[f] = (lib / f).read_bytes()
             if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-                raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+                raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

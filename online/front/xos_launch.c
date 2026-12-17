@@ -124,6 +124,6 @@ void xos_launch(const xos_launch_t* p)
     memcpy((void*)FLD_ADDR, p->fld, p->fld_size);
     U32(IP_HOOK) = FLD_ADDR;
 
-    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held XBAND's own IP */
+    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held the front end's own IP */
     enter_ip();
 }

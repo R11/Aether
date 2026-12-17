@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build Death Tank Zwei (DUKE/BONUS.BIN on Duke Nukem 3D (USA)) as its own XBAND disc, with the lockstep hook.
+"""Build Death Tank Zwei (DUKE/BONUS.BIN on Duke Nukem 3D (USA)) as its own online disc, with the lockstep hook.
 
   mkdt.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTANK] [--lib DIR] [--plain] [--no-hook]
 
-A new, small Track 01 (ISO9660) holds only Death Tank: root `0` = XBAND LOADER.BIN (the IP's first read and its jsr
+A new, small Track 01 (ISO9660) holds only Death Tank: root `0` = LOADER.BIN (the IP's first read and its jsr
 literal 0xE28 now 0x00280000), FLD_KNL.BIN, TANKIP.BIN (Duke's IP, 0x2000 bytes, first read 0x06004000, the hook in
 its tail and its jsr through hook_boot), XBMAP.BIN, TANKINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, XBAND/{XBAND.BIN,
 DRAMDB.BIN, XBAND.DAT} and TANK/{BONUS.BIN, BONUS.DAT, BONUS2.DAT} (BONUS.BIN first: FLD_KNL loads the game
@@ -103,7 +103,7 @@ def main():
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBTANK")
     ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
-    ap.add_argument("--plain", action="store_true", help="the game boots from the system IP, no XBAND layout")
+    ap.add_argument("--plain", action="store_true", help="the game boots from the system IP, no online-disc layout")
     ap.add_argument("--no-hook", action="store_true", help="the IP enters the game directly (no hook)")
     a = ap.parse_args()
 
@@ -166,7 +166,7 @@ def main():
                   "XBMAP.BIN"):
             blobs[f] = (lib / f).read_bytes()
             if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-                raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+                raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
@@ -181,7 +181,7 @@ def main():
     img = Image()
     img.next = 18
     lpt, mpt = img.alloc(USER), img.alloc(USER)
-    root_lba = img.alloc(USER)                      # XBAND LOADER.BIN finds XBAND/ only in the root's first sector
+    root_lba = img.alloc(USER)                      # LOADER.BIN finds XBAND/ only in the root's first sector
     where = {}
 
     def place(name, data):

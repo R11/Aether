@@ -33,12 +33,10 @@ const om_pa_credit om_pa_credits[] = {
     C("Rudger", "Aether Online's switchboard, helper and game hooks (online/), and saturn-libs (NetLink I/O)",
       "saturn-libs: MIT; switchboard: BSD-3-Clause"),
     C("Bo Bayles", "Burning Rangers' co-op patch and smooth camera (https://bbayles.com)", "used with permission"),
-    C("eaudunord", "Discovering the XBAND patching method; the NetLink tunnel "
+    C("eaudunord", "Discovering the patching method; the NetLink tunnel "
       "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server", "none stated"),
-    C("LikeAGFeld", "XBAND ports of Three Dirty Dwarves, WarCraft II and Keriotosse, the base of their Aether "
+    C("LikeAGFeld", "Online ports of Three Dirty Dwarves, WarCraft II and Keriotosse, the base of their Aether "
       "Online discs", "BSD-3-Clause"),
-    C("Catapult Entertainment", "XBAND logo, from Sega's NetLink H2H library (1996), in the XBAND & NetLink folder art",
-      "none stated"),
     C("Felinni Marinas", "Saturn Rings cover project: cover art and title data", "none stated"),
     C("libretro-thumbnails contributors", "Sega Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
       "none stated"),

@@ -6,7 +6,7 @@
 // Apply) with progress and Cancel. Game and folder file management (adding, removing, moving, new folders) stays in
 // Explorer, same as Satiator Rings, but for one thing: the disc-set editor's "Organize on card" moves a set's own images
 // into one folder at Save changes (DiscSetOrganizer: renames on the card, never a copy or a delete, journaled and
-// undone on any failure); and the online buckets (MainWindow.Buckets.cs) move games into /XBAND & NetLink and
+// undone on any failure); and the online buckets (MainWindow.Buckets.cs) move games into /Classic Online and
 // /AetherOnlineGames and copy disc images in from the PC, the same staged, journaled way. Refresh (and every OpenCard)
 // rescans so anything added or removed there shows up here.
 using Avalonia;
@@ -245,7 +245,7 @@ public sealed partial class MainWindow : Window
     /// views, not a folder browser -- what you want to see, not where files live. All replaces the old folder-tree
     /// browsing (now the library list's own expand-in-place, still _collapsed-driven); the others are flat,
     /// cross-folder filters, same idea as the old "\0FAV"/"\0RECENT" sentinels but named instead of stringly typed.</summary>
-    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, XbandBucket, HomebrewBucket, OutsideBucket, OnlineSetup }
+    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, ClassicBucket, HomebrewBucket, OutsideBucket, OnlineSetup }
     LibraryView _activeView = LibraryView.All;
     List<object> _view = [];
     /// <summary>A game's indent level in the "All games" view's recursive folder tree (its real folder depth);

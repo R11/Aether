@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build Fire Pro Wrestling S (Aether) from the vanilla Fire Prowrestling S - 6Men Scramble (Japan) (2M), laid out as
-an XBAND disc, with kactusken's English translation built in.
+an online disc, with kactusken's English translation built in.
 
   mkfps.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFPS] [--lib DIR] [--plain]
 
@@ -8,7 +8,7 @@ SRC is the vanilla Redump image (Track 1 md5 737e83c0..., split tracks; mkonline
 nothing else. Track 1 becomes kactusken's v0.1 "(English) (Real Names) (Unlocked)" Track 1 through his xdelta
 (kactusken-v0.1-real-names-unlocked.xdelta, MIT, decoded by patches/common/vcdiff.py; the result must be his
 release's, CRC32 99059042), then the layout is the online-disc layout, as mkdh.py and mkgh.py lay out their
-retail discs: root `0` = XBAND LOADER.BIN (the IP's first read and its jmp literal 0xE28 now 0x00280000), FLD_KNL.BIN,
+retail discs: root `0` = LOADER.BIN (the IP's first read and its jmp literal 0xE28 now 0x00280000), FLD_KNL.BIN,
 FPSIP.BIN (the game's IP, its 0x1000 bytes of code and header in 0x2000, the hook in its tail from 0x06002E40 and its
 jmp literal on hook_boot), XBMAP.BIN, FPSINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}, and FPS/ with the game's files in stock order (1ST.BIN first:
 FLD_KNL loads the game directory's first file). The game opens its files by name (1ST.BIN holds "2ND.BIN",
@@ -194,7 +194,7 @@ def patch_game(t1, sym):
 
 
 def layout(t1, lib, sysip, fpsip):
-    """Lays the English Track 1 (a Track, changed in place) out as an XBAND disc; returns what the check needs."""
+    """Lays the English Track 1 (a Track, changed in place) out as an online disc; returns what the check needs."""
     pvd = bytearray(t1.user(16))
     root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
     recs = list(records(t1, root_lba, root_size))
@@ -220,10 +220,10 @@ def layout(t1, lib, sysip, fpsip):
     blobs = {}
     for f in LIB_FILES:
         if not (lib / f).is_file():
-            raise PatchError("missing %s: Sega's XBAND files go in %s (--lib DIR)" % (lib / f, lib))
+            raise PatchError("missing %s: Sega's H2H files go in %s (--lib DIR)" % (lib / f, lib))
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise PatchError("%s is not the XBAND %s this was tested with" % (lib / f, f))
+            raise PatchError("%s is not the H2H %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -252,7 +252,7 @@ def layout(t1, lib, sysip, fpsip):
         content[lba] = data
         return lba
 
-    root_bytes = USER                               # XBAND LOADER.BIN finds XBAND/ only in the root's first sector
+    root_bytes = USER                               # LOADER.BIN finds XBAND/ only in the root's first sector
     root_new = alloc(root_bytes)
     info_dir = alloc(USER)
     xb_dir = alloc(USER)

@@ -1,4 +1,4 @@
-/* Gungriffon II (Japan) 2P online, from eaudunord's XBAND build G5: its glue's three exchanges become lockstep runs
+/* Gungriffon II (Japan) 2P online, from eaudunord's classic build G5: its glue's three exchanges become lockstep runs
  * (NOTES.md). The lockstep transport is patches/common/lsnet.h; the hook lives in G5's own modem transport code. */
 #include "g5_logic.h"
 

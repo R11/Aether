@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a copy of an XBAND disc with the switchboard in place of XBAND/XBAND.BIN.
+"""Build a copy of an online disc with the switchboard in place of XBAND/XBAND.BIN.
 
   mkdisc.py SRC.cue OUTDIR [--dial '#123#' --wait '#023#'] [--direct '#127*0*0*1#' ...]
             [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin]
@@ -170,7 +170,7 @@ def cover_at(blob_len, extent):
 
 def cover_clashes(files, lba):
     """The files (iso_extents) other than XBAND.BIN with a sector in COVER.BIN's slot at lba; a .CDA record names an
-    audio track, not data here (Radiant Silvergun's overlap XBAND's files)."""
+    audio track, not data here (Radiant Silvergun's overlap the XBAND/ files)."""
     n = COVER_SIZE // USER
     return sorted(p for p, (fl, fs) in files.items() if p != "XBAND/XBAND.BIN" and not p.endswith(".CDA")
                   and fl < lba + n and fl + max(1, -(-fs // USER)) > lba)

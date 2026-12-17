@@ -607,13 +607,13 @@ class Feed(unittest.TestCase):
         self.assertEqual(sb.game_seats("WINTER HEAT", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))   # its fixed delay
         self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))
         self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), d)
-        self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the XBAND build relays
+        self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the classic build relays
         self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
         self.assertTrue(any(k in "WINTER HEAT" for k in sb.TITLE_START))
 
     def test_die_hard_lockstep_is_its_match_id(self):
         self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xFE60B651), (2, sb.K_LOCKSTEP, 2, 6))
-        self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xA007FED9), (2, sb.K_RELAY, 1, 0))   # the XBAND build
+        self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xA007FED9), (2, sb.K_RELAY, 1, 0))   # the classic build
 
     def test_aux_counters_unwrap_and_hashes_pass_on(self):
         f = sb.LsFeed(0, 1, 4)

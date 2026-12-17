@@ -17,7 +17,7 @@ RIG=<kit> python3 ../../rig/lsharness.py bc PLAIN.cue OUT --seats 4 --scripted -
 ```
 
 mkbc.py --plain boots the game from the system IP with the hook (no modem; offline it plays as the stock game): for
-single-console probes and the rig only. The release disc is the XBAND layout.
+single-console probes and the rig only. The release disc is the online-disc layout.
 
 ## The disc
 
@@ -29,9 +29,9 @@ system IP's first read and its own last jsr (IP+0xFE0) both go to LOADER.BIN (0x
 
 The root's order is the game's: its GFS keeps only the first 40 records of the root (the table 0x06058118 ->
 0x060649C0, '.' and '..' included). `0` comes first (the BIOS boots the root's first file), then the game's 35 records,
-then BC/, BCINFO/, BCIP.BIN, FLD_KNL.BIN, XBAND/, XBMAP.BIN (XBAND LOADER.BIN finds XBAND/ only in the root's first
+then BC/, BCINFO/, BCIP.BIN, FLD_KNL.BIN, XBAND/, XBMAP.BIN (LOADER.BIN finds XBAND/ only in the root's first
 sector: the whole root is one sector's worth, 1986 bytes), then the three ISO text files the game never opens. The
-first build put the XBAND entries first: SOUND fell out of GFS's table, `sound\cube_2nd` could not be sized, its LOW_MEM
+first build put the online-disc entries first: SOUND fell out of GFS's table, `sound\cube_2nd` could not be sized, its LOW_MEM
 load failed and the debug print overran its stack (found in the one-Beetle run, below).
 
 Released disc (feed v0.1): match id 3444CE4A (pinned, mkonline MATCH_IDS), source Track 01

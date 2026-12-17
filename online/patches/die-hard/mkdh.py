@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build a copy of Die Hard Arcade (USA) laid out as an XBAND disc, with the network pad hook.
+"""Build a copy of Die Hard Arcade (USA) laid out as an online disc, with the network pad hook.
 
   mkdh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBDHL] [--lib DIR] [--plain]
 
-The layout is mkfm.py's for Fighters Megamix (the online-disc layout) with a one-sector root: `0` = XBAND LOADER.BIN (the
+The layout is mkfm.py's for Fighters Megamix (the online-disc layout) with a one-sector root: `0` = LOADER.BIN (the
 IP's first read and its jmp literal 0xE2C now 0x00280000), XBMAP.BIN, FLD_KNL.BIN, DHIP.BIN (the game's IP, 0x2000
 bytes, with the hook in its tail and its jsr to 0.BIN through hook_boot), DHINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}, and DH/ with the game's files (0.BIN first: FLD_KNL loads the game
-directory's first file), as the XBAND build H7 lays them out. mkdisc.py --mailbox 06003FFC then puts the switchboard in
+directory's first file), as the classic build H7 lays them out. mkdisc.py --mailbox 06003FFC then puts the switchboard in
 XBAND.BIN. --plain keeps the stock boot with the hook in the system IP's tail: for single-console probes with no
 modem; the hook then plays as the stock game. Never writes to SRC.
 """
@@ -58,7 +58,7 @@ def main():
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBDHL")
     ap.add_argument("--lib", default=str(LIB), help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
-    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no XBAND layout")
+    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online-disc layout")
     a = ap.parse_args()
 
     src_cue = Path(a.cue).resolve()
@@ -126,7 +126,7 @@ def main():
               "XBMAP.BIN"):
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+            raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -155,7 +155,7 @@ def main():
         content[lba] = data
         return lba
 
-    root_secs = 1                                   # XBAND LOADER.BIN finds XBAND/ only in the root's first sector
+    root_secs = 1                                   # LOADER.BIN finds XBAND/ only in the root's first sector
     root_new = alloc(root_secs * USER)
     info_dir = alloc(USER)
     xb_dir = alloc(USER)
@@ -195,7 +195,7 @@ def main():
     raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, game_bytes, True, date)
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-    # The root holds `0` (the BIOS boots the root's first file) and the XBAND entries only, as H7's does: the game's
+    # The root holds `0` (the BIOS boots the root's first file) and the online-disc entries only, as H7's does: the game's
     # GFS reads the directory it was booted from, DH/.
     order = ["0"] + sorted([n for n in raw if n not in stock and n != "0"], key=iso_key)
     root_bytes = root_secs * USER

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build Winter Heat (USA) as an XBAND disc with the lockstep hook (2-4 players from the multitap mode).
+"""Build Winter Heat (USA) as an online disc with the lockstep hook (2-4 players from the multitap mode).
 
   mkwh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBWH4] [--lib DIR] [--plain]
 
 Track 01 keeps every stock sector in place; the stock root (1215 entries) becomes the game directory WH/, and after
-the last data sector come a one-sector root (`0` = XBAND LOADER.BIN, FLD_KNL.BIN, WHIP.BIN, XBMAP.BIN, WH/, WHINFO/,
+the last data sector come a one-sector root (`0` = LOADER.BIN, FLD_KNL.BIN, WHIP.BIN, XBMAP.BIN, WH/, WHINFO/,
 XBAND/), the path tables, WHINFO/{GAMEINFO.BIN, XBLIBNET.BIN} and XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}. The
 track grows, so the audio tracks and the WH/ records that point into them (BGM*, the event themes) move by as many
 sectors. WHIP.BIN is the game's IP at 0x2000 bytes with the hook in its tail and the AIP's jump through hook_boot;
@@ -166,7 +166,7 @@ def main():
                   "XBMAP.BIN"):
             blobs[f] = (lib / f).read_bytes()
             if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-                raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+                raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

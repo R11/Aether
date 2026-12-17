@@ -1,7 +1,7 @@
-# Gungriffon II (Japan): two players online from eaudunord's XBAND build G5
+# Gungriffon II (Japan): two players online from eaudunord's classic build G5
 
-Two consoles, one pilot each. Made from **eaudunord's Gungriffon II XBAND build G5** (Track 01 md5
-`3525980b0686cd79bc37107a49f887ed`; Gungriffon II (Japan) T-4511G V1.001 with his XBAND glue), converted to this
+Two consoles, one pilot each. Made from **eaudunord's Gungriffon II classic build G5** (Track 01 md5
+`3525980b0686cd79bc37107a49f887ed`; Gungriffon II (Japan) T-4511G V1.001 with his classic glue), converted to this
 repository's lockstep wire by Aether. The transport is `patches/common/lsnet.h`, built with `patches/common/hook.mk`.
 Max consoles: 2 (G5's protocol has two pilots; no watchers, no live swaps). Disc: SBGG2.
 
@@ -23,7 +23,7 @@ lsnet.h's `ls_dump` sends work RAM high over the line after about 2 s held in a 
 `mkonline.py`: `mkg5.py` refuses a DIAG hook (its `_g5_hold` symbol), and `test_g5.Shipped` fails on one. There is no
 rig mailbox build (`HARNESS=1` stops with an error).
 
-The input is G5 itself, not the retail disc: its XBAND files, layout and stub are already on it, so no `lib/` files.
+The input is G5 itself, not the retail disc: its H2H files, layout and stub are already on it, so no `lib/` files.
 `mkg5.py` refuses any Track 01 but G5's, checks every word it changes against G5's, and changes only `/GAME2/0` (12
 pool words, the IP's CD wait and the hook image), the game's own soft resets (4 stores in `ROBSYS.BIN`, one branch each
 in `/2` and `/1`) and the GAMEINFO title (`GUNGRIFFON II 2P`). The match id is mkdisc's CRC over GAMEINFO, the IP, the

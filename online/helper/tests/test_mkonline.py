@@ -37,8 +37,8 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def xband_track01():
-    """A stock XBAND disc's Track 01 as mkdisc.py reads it: XBMAP.BIN, XBINFO/GAMEINFO.BIN + XBLIB.BIN, XBIP.BIN,
+def classic_track01():
+    """A stock online disc's Track 01 as mkdisc.py reads it: XBMAP.BIN, XBINFO/GAMEINFO.BIN + XBLIB.BIN, XBIP.BIN,
     FLD_KNL.BIN, GAME/0.BIN and XBAND/XBAND.BIN, every sector MODE1 with EDC/ECC."""
     files = {}
     xbmap = bytearray(64)
@@ -84,7 +84,7 @@ def msf(n):
 def make_sets(root, stem="Test Game (USA)"):
     """The same disc twice: root/single (one .bin) and root/redump (one .bin per track, Redump's names and cue)."""
     rnd = random.Random(14)
-    t1 = xband_track01()
+    t1 = classic_track01()
     tracks = [t1] + [bytes(rnd.getrandbits(8) for _ in range(((pre or 0) + n) * SECTOR)) for pre, n in AUDIO]
     single, redump = Path(root, "single"), Path(root, "redump")
     single.mkdir(parents=True)

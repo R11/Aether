@@ -3,7 +3,7 @@
 
   mkvf2.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBVF2] [--lib DIR] [--plain]
 
-mkfv.py's layout: root `0` = XBAND LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, VF2IP.BIN (the game's IP, its first 0x2000 bytes,
+mkfv.py's layout: root `0` = LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, VF2IP.BIN (the game's IP, its first 0x2000 bytes,
 with the hook in its tail and its jmp to AAAVF2.BIN through hook_boot), VFINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}; the game's 188 files stay in the root and are listed again in VF/.
 mkdisc.py --mailbox 06003FFC --save VFIGHTER_ON:002FC000:2CA8 then puts the switchboard in XBAND.BIN.
@@ -149,7 +149,7 @@ def main():
               "XBMAP.BIN"):
         blobs[f] = (lib / f).read_bytes()
         if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the XBAND %s this was tested with" % (lib / f, f))
+            raise SystemExit("%s is not the H2H %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

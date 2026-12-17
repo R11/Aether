@@ -127,6 +127,6 @@ void xos_launch(const xos_launch_t* p)
     U32(IP_HOOK) = igr_read_vector(FLD_ADDR);
     if (p->local_game) igr_diag_launch();  /* the helper is in lockstep mode: a relayed call would pass it to the peer */
 
-    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held XBAND's own IP */
+    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held the front end's own IP */
     enter_ip();
 }
