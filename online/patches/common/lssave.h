@@ -2,7 +2,7 @@
  * LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call), as needed LS_SAVE_ATTR and LS_B_* (its op numbers, the
  * BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
 
-#define LS_SAVE_MAGIC 0x53415631    /* "SAV1", the switchboard's (xos_launch.c) */
+#define LS_SAVE_MAGIC 0x53415631    /* "SAV1", the switchboard's (launch.c) */
 struct ls_save {
     unsigned long magic;
     unsigned short len, own;        /* len 0: no file; own: this console is the host, whose save it is */

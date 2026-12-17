@@ -17,7 +17,7 @@
 #include "panel.h"
 #include "sbc.h"
 #include "smpcpad.h"
-#include "xos_launch.h"
+#include "launch.h"
 #include "bupraw.h"
 #include "satret.h"
 #include "igrkeep.h"
@@ -35,7 +35,7 @@
 typedef struct {
     char     magic[4];          /* "FDP2"; "FDP3": the mailbox address follows fld_size; "FDP4": then the save;
                                    "FDP5": then the save's default (bupraw_share) */
-    uint32_t game_id;           /* GAMEINFO's, for the record */
+    uint32_t game_id;           /* the disc description's, for the relay record */
     uint32_t match_id;          /* this disc's identity in SIOF and HELLO */
     uint16_t dir_fid;
     uint8_t  track;
@@ -48,10 +48,17 @@ typedef struct {
     uint32_t lib_size, ip_size, fld_size;
 } fd_payload_t;
 
+/* mkdisc.py --own-boot: the payload carries no copies (lib_size = ip_size = 0) and its last block, fld_size long, names
+ * the files on this disc instead; a size 0 is no file (no library; our launcher). */
+typedef struct {
+    char     magic[4];          /* "AOF1" */
+    uint32_t ip_lba, ip_size, lib_lba, lib_size, launcher_lba, launcher_size;
+} fd_files_t;
+
 extern const uint8_t __payload[];
 static const fd_payload_t* P;
-static const uint8_t *g_lib, *g_ip, *g_fld;
-static uint32_t g_mailbox = XOS_LOCAL_SEED;
+static launch_file_t g_lib, g_ip, g_launcher;
+static uint32_t g_mailbox = LOCAL_SEED;
 static uint32_t g_session_seed;
 /* FDP4: a lockstep session shares the host's save of this name (the hook reads it at g_save_addr) */
 static char     g_save_name[12];
@@ -105,10 +112,19 @@ static bool payload_ok(void)
     } else if (memcmp(P->magic, "FDP2", 4) != 0) {
         return false;
     }
-    g_lib = end;
-    g_ip  = g_lib + align4(P->lib_size);
-    g_fld = g_ip + align4(P->ip_size);
-    return P->lib_size >= XOS_RECORD_SIZE && P->ip_size >= 0x200 && P->fld_size > 0;
+    const uint8_t* ip = end + align4(P->lib_size);
+    const uint8_t* fld = ip + align4(P->ip_size);
+    const fd_files_t* f = (const fd_files_t*)fld;
+    if (!P->lib_size && !P->ip_size && P->fld_size == sizeof(fd_files_t) && memcmp(f->magic, "AOF1", 4) == 0) {
+        g_lib = (launch_file_t){ 0, f->lib_lba, f->lib_size };
+        g_ip = (launch_file_t){ 0, f->ip_lba, f->ip_size };
+        g_launcher = (launch_file_t){ 0, f->launcher_lba, f->launcher_size };
+        return g_ip.size >= 0x200 && (!g_lib.size || g_lib.size >= REC_SIZE);
+    }
+    g_lib = (launch_file_t){ end, 0, P->lib_size };
+    g_ip = (launch_file_t){ ip, 0, P->ip_size };
+    g_launcher = (launch_file_t){ fld, 0, P->fld_size };
+    return P->lib_size >= REC_SIZE && P->ip_size >= 0x200 && P->fld_size > 0;
 }
 
 /* ---- text ---- */
@@ -489,7 +505,7 @@ static void set_result(const char* a, const char* b)
 
 /* Returns only if the handover failed. */
 static void launch(bool master, const char* number, uint32_t seed, const char* peer_name, bool online,
-                   bool keep_call, bool local_game)
+                   bool keep_call, bool lockstep)
 {
     wait_frames(2);
     if (master) {
@@ -502,10 +518,8 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
     static char local_name[13], remote_name[13];
     memcpy(local_name, g_me, 12);
     memcpy(remote_name, peer_name, 12);
-    xos_launch_t lp = {
-        .lib = g_lib, .lib_size = P->lib_size,
-        .ip = g_ip, .ip_size = P->ip_size,
-        .fld = g_fld, .fld_size = P->fld_size,
+    launch_t lp = {
+        .lib = g_lib, .ip = g_ip, .launcher = g_launcher,
         .game_id = P->game_id, .seed = seed,
         .dir_fid = P->dir_fid, .track = P->track,
         .master = master,
@@ -513,7 +527,7 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .redial_cmd = master ? g_redial : 0,
         .init_cmd = g_init,
         .keep_call = keep_call,
-        .local_game = local_game,
+        .lockstep = lockstep,
         .mailbox = g_mailbox,
         .session_seed = g_session_seed,
         .save_addr = g_save_addr,
@@ -526,7 +540,7 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
     (void)smpc_idle();
     if (g_pad_busy) (void)pad_collect();     /* sends the INTBACK break if one is owed */
     if (online && lite()) (void)igr_lite_mark();
-    xos_launch(&lp);
+    launch_game(&lp);
 }
 
 /* ---- the disc's own calls, without a helper: dial or wait, agree, launch ---- */

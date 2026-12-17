@@ -933,7 +933,7 @@ def main():
 
 
 def sav1(save, own=False):
-    """The session's save as the switchboard leaves it (xos_launch.c): SAV1, data length, own, then the BupDir and data
+    """The session's save as the switchboard leaves it (launch.c): SAV1, data length, own, then the BupDir and data
     (save: b"" for a host with none)."""
     return b"SAV1" + struct.pack(">HH", max(len(save) - 36, 0), int(own)) + save
 

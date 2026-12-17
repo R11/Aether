@@ -10,7 +10,7 @@ typedef int (*getper_fn)(per_rec **recs, unsigned char **ports);
 #define SBL_GETPER ((getper_fn)0x06098EA4)
 #define GAME_STEP  ((void (*)(void))0x06029364)     /* input task: raw pad tables -> the logical set */
 
-#define SEED       (*(volatile unsigned long *)0x06005FFC)   /* START's seed, left by the switchboard (XOS_LOCAL_SEED) */
+#define SEED       (*(volatile unsigned long *)0x06005FFC)   /* START's seed, left by the switchboard (launch.h LOCAL_SEED) */
 #define LOGICAL    ((volatile unsigned short *)0x26006070)   /* 12 pads, active high */
 #define TICKS      (*(volatile unsigned long *)0x26006038)   /* the vblank pad read's count, the scheduler's clock */
 #define LAST_TICK  (*(volatile unsigned long *)0x260BD050)   /* TICKS when the scheduler last counted sleeps down */

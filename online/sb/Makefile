@@ -36,7 +36,7 @@ FRONT_PANEL = $(F)/panel.o
 FRONT_SCREEN = $(F)/screen.o $(F)/aether_mark.o $(F)/aether_icons.o $(F)/cover.o
 
 OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
-       $(BUILDDIR)/xos_launch.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
+       $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o $(BUILDDIR)/net.o \
        $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS)
 
@@ -59,7 +59,7 @@ $(BUILDDIR):
 
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c xos_launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, so no library memset for its loops.
 $(BUILDDIR)/satboot.o: satboot.c satlaunch.h | $(BUILDDIR)
@@ -68,7 +68,7 @@ $(BUILDDIR)/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
 AETHER_HDRS = aether/screen.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
-$(BUILDDIR)/aether/main.o: main.c xos_launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/aether/main.o: main.c launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/aether/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
@@ -136,13 +136,19 @@ $(BUILDDIR)/$(NAME).lst: $(BUILDDIR)/$(NAME).elf
 $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 	$(OBJCOPY) -O binary $< $@
 
-# Root file `0` (mkdisc.py --loader): no library, nothing but its own code.
-$(BUILDDIR)/loader.o: loader.c | $(BUILDDIR)
-	$(CC) -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra -c $< -o $@
-$(BUILDDIR)/loader.elf: $(BUILDDIR)/loader.o loader.ld
-	$(CC) -m2 -nostartfiles -nostdlib -T loader.ld -Wl,-Map,$(BUILDDIR)/loader.map $< -o $@
-$(BUILDDIR)/loader.bin: $(BUILDDIR)/loader.elf
+# Root file `0` (mkdisc.py --loader) and the launcher launch.c puts at 0x00200000: no library, only their own code.
+SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra
+$(BUILDDIR)/small/%.o: %.c cdread.h | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(SMALL_CFLAGS) -c $< -o $@
+$(BUILDDIR)/loader.elf: $(BUILDDIR)/small/loader.o $(BUILDDIR)/small/cdread.o loader.ld
+	$(CC) -m2 -nostartfiles -nostdlib -T loader.ld -Wl,-Map,$(BUILDDIR)/loader.map $(filter %.o,$^) -o $@
+$(BUILDDIR)/launcher.elf: $(BUILDDIR)/small/launcher.o $(BUILDDIR)/small/cdread.o launcher.ld
+	$(CC) -m2 -nostartfiles -nostdlib -T launcher.ld -Wl,-Map,$(BUILDDIR)/launcher.map $(filter %.o,$^) -o $@
+$(BUILDDIR)/%.bin: $(BUILDDIR)/%.elf
 	$(OBJCOPY) -O binary -j .text -j .rodata -j .data $< $@
+$(BUILDDIR)/launcher_blob.o: launcher_blob.S $(BUILDDIR)/launcher.bin
+	$(CC) -m2 -c $< -o $@
 
 clean:
 	rm -rf $(BUILDDIR)

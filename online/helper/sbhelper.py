@@ -598,7 +598,7 @@ def igr_diag_line(m):
             {0: "default", 1: "aether"}.get(front, "%X" % front), guard(v[0]), seal(v[1]), v[2], v[3],
             IGR_WHY.get(why, "why %X" % why))
     if kind == 2:
-        cell = "igr_restore_ptr" if v[0] == v[2] else "FLD_KNL" if v[0] == IGR_FLD else "OTHER"
+        cell = "igr_restore_ptr" if v[0] == v[2] else "launcher" if v[0] == IGR_FLD else "OTHER"
         return "IGR diag: launch cell=%08X (%s; igr_restore_ptr=%08X) execdmp=%s copy sum=%s" % (
             v[0], cell, v[2], guard(v[1]), seal(v[3]))
     return "IGR diag: leave execdmp=%s stub sum=%s first=%08X last=%08X" % (guard(v[0]), seal(v[1]), v[2], v[3])
