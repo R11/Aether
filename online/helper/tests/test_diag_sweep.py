@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_diag_app  # noqa: E402
+import test_web  # noqa: E402
 
 sb = test_diag_app.sb
 
@@ -106,6 +107,34 @@ class Units(unittest.TestCase):
         self.assertEqual([x["waited"] for x in sc["seats"]], [3, 7])
         self.assertEqual(len(sb.dg_compare_lines([sc])), 2)
 
+    def test_a_switch_while_playing_holds_fixed_n_and_is_logged(self):
+        import tempfile
+        out = tempfile.mkdtemp()
+        clk = Clock()
+        L = type("L", (), {"clock": clk, "diag": type("D", (), {"results_path": lambda self: out})()})()
+        ls = sb.Lockstep.__new__(sb.Lockstep)
+        ls._reset()
+        ls.L, ls.sid, ls.game, ls.host, ls.seats, ls.srcs = L, 0x1234, 0xAEE297A9, True, 2, ["A", "B"]
+        ls.relay = sb.LsRelay(2, 6, clk)
+        ls.relay.consoles, ls.relay.lined_up = {0, 1}, True
+        ls.t_first = ls.t0 = clk.t
+        self.assertIsNotNone(ls.method(sb.DM_EDGE))
+        self.assertIsNone(ls.method(sb.DM_FIXED, 11))
+        ls.links_of = {0: dict(queue=sb.LS_QUEUE2, need=20, waits=1, wait_run=0, held=None, held_from=0),
+                       1: dict(queue=sb.LS_QUEUE2, need=3, waits=1, wait_run=0, held=None, held_from=0)}
+        ls._adapt_delay()
+        self.assertEqual(ls.relay.delay_now(), 11)          # its ask of 20 moves nothing
+        clk.t += 10
+        ls._slog_snap(clk.t)
+        with open(ls.slog) as f:
+            lines = [json.loads(x) for x in f]
+        self.assertEqual([x["ev"] for x in lines], ["switch", "snap"])
+        self.assertEqual((lines[0]["mode"], lines[0]["n"]), ("fixed", 11))
+        self.assertEqual(lines[1]["mode"], "fixed")
+        os.remove(ls.slog)
+        os.rmdir(out)
+
+
 class Sweep(test_diag_app.AppBase):
     def setUp(self):
         super().setUp()
@@ -142,6 +171,85 @@ class Sweep(test_diag_app.AppBase):
         self.assertFalse(a.diag.saved("../" + rec["files"][0])[0])
         self.assertTrue(any(line.startswith("run ") for line in a.diag.plan_lines()))
         json.dumps(a.diag.remote("state", {})[1])
+
+
+
+    def test_the_method_changes_while_a_run_plays_and_the_picture_stays_the_same(self):
+        a, b = self.opened()
+        a.diag.remote("set", dict(runs=[dict(sync="adaptive", presses="mash", length=60)]))
+        self.assertTrue(a.diag.remote("run", {})[0])
+        self.until(lambda: a.ls is not None and a.ls.host and a.ls.relay is not None and a.ls.relay.next > 30, 600,
+                   "the run plays")
+        seen = []
+        for mode, n in (("fixed", 9), ("breaks", None), ("fixed", 5), ("adaptive", None)):
+            err, view = sb.method_set(a, mode, n)
+            self.assertIsNone(err)
+            self.assertEqual((view["mode"], view["n"]), (mode, n))
+            f = a.ls.relay.next
+            self.until(lambda: a.ls.relay.next > f + 40, 600, "frames after the switch")
+            seen.append(a.ls.relay.delay + a.ls.relay.shift)
+        self.assertEqual(seen[0], 9)
+        self.assertEqual(seen[2], 5)
+        self.assertEqual([x["mode"] for x in a.ls.switches], ["fixed", "breaks", "fixed", "adaptive"])
+        self.assertIsNotNone(sb.method_set(b, "fixed", 6)[0])                  # only the room's host
+        self.assertIsNotNone(sb.method_set(a, "fixed", 40)[0])
+        self.assertIsNotNone(sb.method_set(a, "adaptive", None, dict(margin=2))[0])     # not while playing
+        self.until(lambda: a.diag.stage == "over", 6000, "the run")
+        self.assertTrue(a.diag.runs[0]["v"]["identical"], a.diag.runs[0]["v"])
+        self.assertTrue({5, 9} <= set(a.diag.runs[0]["v"]["delays"]), a.diag.runs[0]["v"]["delays"])
+
+
+def render_health(health):
+    """The page's own renderHealth() run by node on the health the helper served."""
+    import shutil
+    import subprocess
+    import tempfile
+    page = sb.COMPANION_HTML
+    js = page[page.index("<script>") + 8:page.rindex("</script>")]
+    stub = ("const document = {getElementById: () => ({addEventListener() {}}), addEventListener() {}};\n"
+            "const window = {scrollTo() {}}; const fetch = () => new Promise(() => {});\n")
+    run = "\nprocess.stdout.write(renderHealth(%s, {age: 1}));\n" % json.dumps(health)
+    d = tempfile.mkdtemp()
+    try:
+        f = os.path.join(d, "page.js")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(stub + js + run)
+        return subprocess.check_output([test_web.NODE, f], timeout=30).decode("utf-8")
+    finally:
+        shutil.rmtree(d)
+
+
+class MethodPage(test_web.Page):
+    """The host flips the method from its page while a game plays: every console takes it at the same frame through
+    the bundles, the page shows it, a guest cannot, and edge waits for the next start."""
+
+    playing = test_web.LiveSwaps.playing
+    runs = test_web.LiveSwaps.runs
+    bundles = test_web.LiveSwaps.bundles
+
+    def test_flip_the_method_mid_game_from_the_page(self):
+        (a, b, c), (wa, wb, wc) = self.playing(("A", "B", "C"))
+        self.runs(40)
+        st, rep = self.do(wa, op="method", mode="fixed", n=12)
+        self.assertEqual(st, 200, rep)
+        self.runs(40)
+        self.assertEqual(a.ls.relay.delay + a.ls.relay.shift, 12)
+        self.assertEqual(self.do(wb, op="method", mode="adaptive")[0], 409)         # a guest cannot
+        self.assertEqual(self.do(wa, op="method", mode="fixed", n=99)[0], 409)
+        st, rep = self.do(wa, op="method", mode="breaks", params=dict(lower=False))
+        self.assertEqual(st, 200, rep)
+        self.runs(20)
+        h = self.get(wa)["health"]
+        self.assertEqual((h["method"]["mode"], h["method"]["params"]), ("breaks", dict(lower=False)))
+        self.assertEqual([x["mode"] for x in h["method"]["switches"]], ["fixed", "breaks"])
+        self.assertEqual(a.rooms.room().dmode, sb.DM_BREAKS)
+        rows = [self.bundles(l, 4) for l in (a, b, c)]
+        n = min(len(x) for x in rows)
+        self.assertTrue(n > 60 and rows[0][:n] == rows[1][:n] == rows[2][:n])     # the same bundles on every console
+        if test_web.NODE:
+            html = render_health(self.get(wa)["health"])
+            self.assertIn("Method: <b>breaks</b>", html)
+            self.assertIn("Fixed 12", html)
 
 
 if __name__ == "__main__":

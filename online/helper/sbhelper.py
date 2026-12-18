@@ -4833,6 +4833,7 @@ class Lockstep:
     probe = None                        # --lag-probe's LagProbe for the session
     ctl = None                          # --debug-remote's held pad (_reset sets it per session)
     tune = {}                           # a diagnostics run's DG_PARAMS (_reset sets it per session; never mutated)
+    live = None                         # the method set while playing (_reset clears it per session)
 
     def __init__(self, links, path=None):
         self.L = links
@@ -4909,6 +4910,9 @@ class Lockstep:
         self.ctl = None                 # --debug-remote: dict(bits, first, last, what, done) ORed into our pad's runs
         self.paint = None               # the paint test's PaintModel, from the bundles our Saturn gets
         self.tune = {}                  # a diagnostics run's mode parameters (DG_PARAMS) for this session
+        self.live = None                # host: the method set while playing, dict(mode, n, params) (method())
+        self.switches = []              # ... each one: dict(t, frame, mode, n, params)
+        self.slog = None                # ... this session's log file (session-*.jsonl), or None
 
     @property
     def save_wait(self):
@@ -5010,6 +5014,8 @@ class Lockstep:
     def delay_mode(self):
         """The input delay mode now: the room's (its host may change it while the game runs), else the start's or the
         session file's."""
+        if self.live:
+            return self.live["mode"]
         if self.rcfg:
             r = self.L.rooms.room()
             if r is not None and r.start and r.start["sid"] == self.rcfg["sid"]:
@@ -5939,7 +5945,9 @@ class Lockstep:
             self.dmode = mode
             if mode != DM_FIXED:
                 self.fixed = None
-        r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0
+        r.breaks = self.tune.get("break_runs", LS_BREAK_RUNS) if mode == DM_BREAKS else 0
+        if self.live and mode == DM_FIXED and self.live.get("n") is not None:
+            return self._hold_live(self.live["n"])
         if mode == DM_FIXED and self.fixed is None and self.t_first is not None and \
                 now - self.t_first >= LS_FIX_MAX_S:
             self._fix(now)
@@ -6066,6 +6074,80 @@ class Lockstep:
             r.add_delay(self.game_fixed - have)
             log.info("lockstep %08X: input delay %d -> %d frames at frame %d (the game's own)", self.sid, have,
                      self.game_fixed, r.next)
+
+    def _hold_live(self, n):
+        """Host: fixed N set while playing: the delay goes to it at the next frame bundled (within the hooks' queue)."""
+        r = self.relay
+        consoles, links = self._console_links()
+        if consoles is not None:
+            n = min(n, min(links[s]["queue"] for s in consoles) - 2)
+        have = r.delay_now()
+        if have != n:
+            r.add_delay(n - have)
+            log.info("lockstep %08X: input delay %d -> %d frames at frame %d (fixed %d, set while playing)", self.sid,
+                     have, n, r.next, n)
+
+    def method(self, mode, n=None, params=None):
+        """Host, while playing: the delay method from the next frame bundled (every console changes at the same
+        frame, through the bundles). None, or why not."""
+        if not self.host or self.sid is None or self.relay is None:
+            return "not the lockstep host of a game"
+        if self.edge is not None or mode == DM_EDGE:
+            return "edge decides on every helper from the session's start: pick it before the game starts"
+        if self.game_fixed is not None:
+            return "this game keeps its own delay (--game-delay)"
+        base = dict(self.rcfg.get("tune") or {}) if self.room and self.rcfg else {}
+        self.live = dict(mode=mode, n=n, params=dict(params or {}))
+        self.tune = dict(base, **self.live["params"])
+        self.fixed = None
+        r = self.relay
+        sw = dict(t=round(self.L.clock() - (self.t_first or self.t0), 2), frame=r.next, mode=DELAY_MODES[mode], n=n,
+                  params=self.live["params"], delay=r.delay_now(), when=time.strftime("%Y-%m-%d %H:%M:%S"))
+        self.switches.append(sw)
+        self._slog(dict(sw, ev="switch"))
+        log.info("lockstep %08X: method %s%s%s from frame %d", self.sid, DELAY_MODES[mode],
+                 "" if n is None else " %d" % n, "".join(" %s=%s" % kv for kv in sorted(sw["params"].items())), r.next)
+        return None
+
+    def method_view(self):
+        """Host: the method in play and each seat's delay, for the page."""
+        mode = self.delay_mode()
+        lv = self.live or {}
+        e = self.edge
+        seats = [e.delay_at(e.horizon, s) for s in range(e.seats)] if e is not None else \
+            [self.relay.delay + self.relay.shift] * self.seats if self.relay is not None else []
+        return dict(mode=DELAY_MODES[mode] if e is None else "edge", n=lv.get("n", self.fixed),
+                    params=dict(self.tune), game_fixed=self.game_fixed, switches=self.switches[-10:],
+                    log=self.slog, seat_delays=[None if d == EDGE_DROP else d for d in seats])
+
+    def _slog(self, rec):
+        """Host: one line in this session's log (its switches and 10 s snapshots), beside the diagnostics results."""
+        if self.slog is None:
+            diag = getattr(self.L, "diag", None)
+            d = diag.results_path() if diag is not None and self.game != PAINT_MATCH else None
+            if not d:
+                return
+            self.slog = os.path.join(d, "session-%s-%08x.jsonl" % (time.strftime("%Y%m%d-%H%M%S"), self.sid))
+        try:
+            os.makedirs(os.path.dirname(self.slog), exist_ok=True)
+            with open(self.slog, "a", encoding="utf-8") as f:
+                f.write(json.dumps(dict(rec, sid="%08x" % self.sid), default=str) + "\n")
+        except OSError as e:
+            log.warning("lockstep %08X: session log %s: %s", self.sid, self.slog, e)
+            self.slog = ""
+
+    def _slog_snap(self, now):
+        r = self.relay
+        if r is None or self.t_first is None or self.slog == "":
+            return
+        el = now - self.t_first
+        h = self.health or {}
+        self._slog(dict(ev="snap", t=round(el, 1), frame=r.next, lag=round(el - r.next * EDGE_FIELD_S, 2),
+                        delay=r.delay + r.shift, mode=DELAY_MODES[self.delay_mode()], moved=r.inserted + r.skipped,
+                        waited=list(r.last[:self.seats]), seats=[dict(name=self._src_name(r.ports[k]) if r.ports[k]
+                                                                      is not None else None, stalls=x.get("stalls"),
+                                                                      held=x.get("held"), late=x.get("late"))
+                                                                 for k, x in enumerate(h.get("rows") or [])]))
 
     def _fix(self, now):
         self.fixed = self.relay.delay_now()
@@ -6377,6 +6459,8 @@ class Lockstep:
             log.info("lockstep %08X: %.0f frames/s, Saturn link %.0f B/s up %.0f B/s down; %s", self.sid,
                      (frame - fr) / dt, (f.up_bytes - up) / dt, (f.down_bytes - down) / dt, self.summary())
             self.mark = (now, f.up_bytes, f.down_bytes, frame)
+            if self.host and self.edge is None and self.game != PAINT_MATCH:
+                self._slog_snap(now)
 
     def _host_quiet_end(self, now):
         f = self.feed
@@ -7733,6 +7817,9 @@ class Rooms:
             return err, 0
         if not 0 <= mode < len(DELAY_MODES):
             return E_BAD_BODY, 0
+        ls = self.L.ls
+        if ls is not None and ls.live:
+            ls.live = None              # the room's mode from now on (a method set while playing ends)
         if r.dmode != mode:
             if mode == DM_EDGE:
                 r.dmode_base = r.dmode
@@ -9370,6 +9457,7 @@ DG_SET_KEYS = ("preset", "presses", "length", "check", "runs", "what", "run", "d
                "speed", "repeat", "name", "go", "file")
 DG_RUN_KEYS = ("speed", "sync", "n", "presses", "length", "params", "impair", "label")
 DG_FIXED_MAX = 30           # fixed N: a v2 hook's queue (LS_QUEUE2) less 2
+DG_LIVE_PARAMS = ("lower", "break_runs")    # changed by the lockstep host while playing
 # a run's mode parameters: name -> (type, lowest, highest); each helper takes them for that run's session only
 DG_PARAMS = {"start": (int, 2, DG_FIXED_MAX), "margin": (int, 0, 10), "lower": (bool, 0, 1),
              "break_runs": (int, 1, 600), "carry": (bool, 0, 1)}
@@ -12781,7 +12869,7 @@ class Companion:
     """What the page shows and does: every action is this helper's player's, under the same rules as its Saturn."""
 
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
-           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "test", "diag")
+           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "test", "diag", "method")
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay", "test")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
@@ -12901,7 +12989,8 @@ class Companion:
                    "you": {"seat": None if ls.seat is None else ls.seat + 1, "stalls": f.aux["stalls"],
                            "drops": f.aux["drops"], "rx_bad": f.aux["rx_bad"], "runs": f.run + 1},
                    "report": None, "desyncs": ls.relay.desync if ls.relay else None, "sid": "%08x" % ls.sid,
-                   "first_differed": dict((p, f) for p, (f, _) in ls.relay.part_first.items()) if ls.relay else None}
+                   "first_differed": dict((p, f) for p, (f, _) in ls.relay.part_first.items()) if ls.relay else None,
+                   "method": ls.method_view() if ls.host else None}
             h = ls.health
             if h:
                 rows = [dict(x, seat=i + 1, name=names[i]) for i, x in enumerate(h["rows"][:len(names)])]
@@ -12986,6 +13075,10 @@ class Companion:
             return 400, {"ok": False, "error": "Unknown action."}
         if op == "lt_set":
             return self.H.lt.set_from_page(req)
+        if op == "method":
+            err, view = method_set(self.L, req.get("mode"), req.get("n"), req.get("params"))
+            log.info("companion: method %s -> %s", req.get("mode"), err or "OK")
+            return (409, {"ok": False, "error": err, "method": view}) if err else (200, {"ok": True, "method": view})
         if op == "diag":
             ok, st = self.L.diag.remote(req.get("do") or "state", {k: req.get(k) for k in DG_SET_KEYS})
             log.info("companion: diagnostics %s -> %s", req.get("do"), "OK" if ok else st.get("error"))
@@ -13565,14 +13658,20 @@ function renderHealth(x, live) {
     return h + `</section>`;
   }
   h += `<div class="sub">${esc(x.title)}: ${x.seats} seats, input delay ${x.delay} frames, host ${esc(x.host)}${x.you_host ? " (you)" : ""}. You: ${x.you.seat ? "P" + x.you.seat : "watching"}.</div>`;
+  const m = x.method;
+  if (m) {
+    const cur = (k, n) => m.mode === k && (n == null || m.n === n) ? "pri fit" : "fit";
+    h += `<div class="sub" style="margin:6px 0">Method: <b>${esc(m.mode)}${m.n != null ? " " + m.n : ""}</b>, delay per seat ${(m.seat_delays || []).map(d => d == null ? "-" : d).join(" / ")}${m.game_fixed != null ? " (this game keeps " + m.game_fixed + ")" : ""}${m.switches && m.switches.length ? ", last switch at " + m.switches[m.switches.length - 1].t + " s" : ""}.</div>`;
+    if (m.mode !== "edge" && m.game_fixed == null) h += `<div class="bar">` + btn("Adaptive", {op: "method", mode: "adaptive"}, cur("adaptive")) + btn("At breaks", {op: "method", mode: "breaks"}, cur("breaks")) + [6, 8, 10, 12, 14, 16].map(n => btn("Fixed " + n, {op: "method", mode: "fixed", n: n}, cur("fixed", n))).join("") + `</div>`;
+  }
   const rep = x.report;
   if (!rep) return h + `<div class="empty">No report from the host yet.</div></section>`;
   const tot = rep.rows.reduce((a, r) => a + (r.held || 0), 0) || 1;
   h += `<div class="sub" style="margin:6px 0">Frame ${rep.frame}, ${rep.fps == null ? "?" : rep.fps} frames/s. ${rep.waits_on ? "The host waits most on <b>" + esc(rep.waits_on) + "</b>." : ""} Report ${live.age == null ? "" : live.age + " s old"}.</div>`;
-  h += `<details><summary>Details</summary><table><tr><th>Seat</th><th>Player</th><th>Waited on</th><th>Late</th></tr>`;
+  h += `<details${m ? " open" : ""}><summary>Details</summary><table><tr><th>Seat</th><th>Player</th><th>Waited on</th><th>Late</th><th>Stalls</th></tr>`;
   for (const r of rep.rows) {
     const share = Math.round(100 * (r.held || 0) / tot);
-    h += `<tr class="${r.gone ? "off" : ""}"><td>P${r.seat}</td><td>${r.name ? esc(r.name) + (r.gone ? " (gone)" : "") : "empty"}</td><td><div class="meter"><i style="width:${share}%"></i></div>${share}%</td><td>${r.late == null ? "?" : r.late + " ms"}</td></tr>`;
+    h += `<tr class="${r.gone ? "off" : ""}"><td>P${r.seat}</td><td>${r.name ? esc(r.name) + (r.gone ? " (gone)" : "") : "empty"}</td><td><div class="meter"><i style="width:${share}%"></i></div>${share}%</td><td>${r.late == null ? "?" : r.late + " ms"}</td><td>${r.stalls == null ? "?" : r.stalls}</td></tr>`;
   }
   h += `</table><div class="sub" style="margin-top:6px">"Waited on": the share of frames the host held for that seat's pad last. "Late": how long after a frame's first pad that seat's pad came in, on the host's clock.</div></details>`;
   return h + `</section>`;
@@ -13823,6 +13922,38 @@ def pad_names(pad):
 
 def ctl_path(state_file):
     return os.path.join(os.path.dirname(os.path.abspath(state_file)), CTL_SOCK)
+
+
+def method_set(L, name, n=None, params=None):
+    """The page's method: the room's delay mode (the room's host), and while this helper hosts a game's lockstep its
+    fixed N and parameters too, from the next frame. (error or None, the method in play or None)."""
+    ls = L.ls if L.ls is not None and L.ls.host and L.ls.sid is not None else None
+    if name not in DELAY_MODES:
+        return "mode: %s" % ", ".join(DELAY_MODES), ls.method_view() if ls else None
+    mode = DELAY_MODES.index(name)
+    if n is not None:
+        try:
+            n = int(n)
+        except (TypeError, ValueError):
+            n = -1
+        if mode != DM_FIXED or not LS_DELAY_MIN <= n <= DG_FIXED_MAX:
+            return "n: fixed only, %d to %d" % (LS_DELAY_MIN, DG_FIXED_MAX), ls.method_view() if ls else None
+    tune, err = dg_params(params)
+    if not err and set(tune) - set(DG_LIVE_PARAMS):
+        err = "params while playing: %s" % ", ".join(DG_LIVE_PARAMS)
+    if err:
+        return err, ls.method_view() if ls else None
+    r = L.rooms.room()
+    if r is not None:
+        if r.host != L.hid:
+            return "only the room's host sets the method", ls.method_view() if ls else None
+        err, _ = L.rooms.set_delay_mode(mode)
+        if err:
+            return WEB_ERRORS.get(err, "Error %d." % err), ls.method_view() if ls else None
+    if ls is None or (ls.edge is None and mode == DM_EDGE):
+        return None, ls.method_view() if ls else dict(mode=name, n=n, note="from the next game's start")
+    err = ls.method(mode, n, tune)
+    return err, ls.method_view()
 
 
 def diag_ctl(diag, rooms, words):

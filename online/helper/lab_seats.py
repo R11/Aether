@@ -585,6 +585,7 @@ class HostModel:
     once it leads alone) runs it."""
     NAMES = ("own", "peer")
     tune = {}                           # Lockstep's per-session parameters: none here
+    live = None                         # ... and no method set while playing
 
     def __init__(self, runner, st, now):
         sb = runner.lab.sb
