@@ -269,8 +269,12 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
         LS_W16(0x25890008, (unsigned short)~0x0020);
         LS_JMP(g);
     }
-    if (LS_R32(g) == LS_LITE_MARK)         /* the mark's second word is not read: hooks with no room (Oasis) */
+    if (LS_R32(g) == LS_LITE_MARK) {       /* the mark's second word is not read: hooks with no room (Oasis) */
+#ifdef LS_LITE_PREP
+        LS_LITE_PREP();                     /* the hook's own before the disc's reboot (a 352 game: the 320 clock) */
+#endif
         LS_JSR(g + 8);
+    }
 #endif
     LS_W32(0x25F800AC, 0x0003FFFF);         /* back screen: one colour, the last word of VDP2 VRAM */
     LS_W16(0x25E7FFFE, LS_STOP_COLOUR);

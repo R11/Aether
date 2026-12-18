@@ -32,6 +32,7 @@ const om_pa_credit om_pa_credits[] = {
       "code's contributors kept in tools/data/cheats/cm_keymap.json", "none stated"),
     C("Rudger", "Aether Online's switchboard, helper and game hooks (online/), and saturn-libs (NetLink I/O)",
       "saturn-libs: MIT; switchboard: BSD-3-Clause"),
+    C("Bo Bayles", "Burning Rangers' co-op patch and smooth camera (https://bbayles.com)", "used with permission"),
     C("eaudunord", "Discovering the XBAND patching method; the NetLink tunnel "
       "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server", "none stated"),
     C("LikeAGFeld", "XBAND ports of Three Dirty Dwarves, WarCraft II and Keriotosse, the base of their Aether "

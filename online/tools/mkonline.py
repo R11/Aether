@@ -181,6 +181,11 @@ GAMES = {
     "SBBLAST": Game(DISPLAY_NAMES["SBBLAST"], "Blast Chamber (USA), Redump",
                     "7491d990e6160c58d076c9c248aa9214", ("blast-chamber/mkbc.py", "bc", ["--lib", "{lib}"]),
                     SB + ["--mailbox", "06003FFC", "--save", "BLASTCH_ON:060FE000:390"], None),
+    # two players, one per console: co-op on Bo Bayles' restored patch, and the game's own two-player Versus; the hook
+    # rides past 0.BIN in its file and in BRIP.BIN's tail
+    "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
+                 "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", ["--lib", "{lib}"]),
+                 SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
     # Aether's ports, made from an XBAND build (no lib/); no reference build yet
     "SBGG2": Game("Gungriffon II 2P (Japan)", "Gungriffon II (Japan), XBAND build G5 (eaudunord)",
                   "3525980b0686cd79bc37107a49f887ed", ("gungriffon-ii/mkg5.py", "gg2", []),
@@ -199,11 +204,11 @@ MATCH_IDS = {"SBBOMB": "20EB4DDD", "SBGH": "E7558C56", "SBMEGA": "99C1ECA1", "SB
              "SBDDP": "A278D664",
              "SBFV": "0C542E8C", "SBVF2": "6D6A0788", "SBRSG": "D9B290D9", "SBFPS": "427EBFAF",
              "SBTDD3": "9CC23CB8", "SBOASIS": "E4225CD8", "SBCHO": "11659EE9",
-             "SBCOTTON": "1CD04323", "SBSFA": "E074E35A", "SBBLAST": "3444CE4A"}
+             "SBCOTTON": "1CD04323", "SBSFA": "E074E35A", "SBBLAST": "3444CE4A", "SBBR": "F1B4D0BA"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
-TITLES = {"SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA USA CE", "SBPB3": "PUZZLE BOBBLE 3",
+TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA USA CE", "SBPB3": "PUZZLE BOBBLE 3",
           "SBWWS": "SEGA WORLDWIDE SOCCER 98", "SBTUSK": "SHADOWS OF THE TUSK", "SBRALJ": "SEGA RALLY CHAMP. PLUS",
           "SBVFR": "VIRTUA FIGHTER REMIX", "SBDEC": "DECATHLETE", "SBPUYO": "PUYO PUYO SUN",
           "SBBOMB": "SATURN BOMBERMAN", "SBGH": "GUARDIAN HEROES", "SBMEGA": "FIGHTERS MEGAMIX",

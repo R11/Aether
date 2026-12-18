@@ -183,10 +183,11 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | Death Tank Zwei | 2 to 7 (1 on each Saturn) |  | ✓ |
 | Fighters Megamix | 2 |  | ✓ |
 | Blast Chamber | 2 to 4 | ✓ |  |
+| Burning Rangers | 2 | ✓ |  |
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 
-Aether Online is by FARKUS & Rudger. Thanks to eaudunord for discovering the XBAND patching method, and for the NetLink tunnel and the matchmaking server; LikeAGFeld made the Three Dirty Dwarves, WarCraft II and Keriotosse ports. More in [CREDITS.md](CREDITS.md).
+Aether Online is by FARKUS & Rudger, on eaudunord's edge model, NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
 
 ### Playing without a Satiator (Aether Online Lite)
 

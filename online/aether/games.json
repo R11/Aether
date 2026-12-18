@@ -322,6 +322,43 @@
    "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
+   "disc": "SBBR",
+   "title": "BURNING RANGERS",
+   "display_name": "Burning Rangers (Aether)",
+   "match_id": "F1B4D0BA",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": true,
+   "aether_compat": 1,
+   "source": {
+    "release": "Burning Rangers (USA)",
+    "product": "MK-81803",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "5342ca09437538bcbabf224df5a856d4",
+      "size": 373121280
+     },
+     {
+      "track": 2,
+      "md5": "60f322c80faa1a2303a0e7e66fbf6119",
+      "size": 2267328
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "bf9e760bb065f2b9a93347ddecc2f520",
+    "bps": "patches/SBBR.bps",
+    "bps_sha256": "86d9000585f4898a0cae74126426712ff7d77b8fadb62f1865aa2baa08d8bfd2"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release"
+  },
+  {
    "disc": "SBCHO",
    "title": "CHO ANIKI",
    "display_name": "Cho Aniki (Aether)",
