@@ -10796,9 +10796,11 @@ class Diag:
         for the consoles that finished (at most PAINT_SEATS), with the room's auto-mash choice."""
         if self.host != self.L.hid or not self.go or not self.want_plan:
             return
-        if not self.measure_on:                 # no speed check: the consoles on the disc play
-            ready = [h for h in self.members if self.players.get(h, {}).get("state") in ("ready", "done")]
-            if ready:
+        if not self.measure_on:                 # no speed check: every console still loading is waited for, a while
+            states = [self.players.get(h, {}).get("state") for h in self.members]
+            ready = [h for h, st in zip(self.members, states) if st in ("ready", "done")]
+            loading = any(st in ("loading the disc", "") for st in states)
+            if ready and (not loading or now - (self.go_t or now) >= DG_READY_WAIT_S):
                 self._plan_begin(now, ready)
             return
         states = [self.players.get(h, {}).get("state") for h in self.members]

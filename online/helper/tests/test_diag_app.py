@@ -259,6 +259,26 @@ class App(AppBase):
         self.until(lambda: a.rooms.room().phase == sb.PH_IDLE, 20, "the room is back")
         self.assertEqual(a.rooms.room().game, self.BM)
 
+    def test_a_plan_run_before_a_console_is_up_waits_for_it(self):
+        """Hardware 12-18: the plan was run while the MiSTer's disc was still loading; its paint run seated only the
+        host, and the MiSTer showed the table without having played."""
+        a, b = self.two()
+        for h in self.h:
+            h.disc.cfg["exit_back_s"] = 1e9
+        a.diag.results_dir = self.out
+        self.assertEqual(a.rooms.run_test(open_app=True), (0, 2))
+        self.until(lambda: all(h.L.diag.active() for h in self.h), 20, "the start reaches every console's helper")
+        a.diag.remote("set", dict(runs=["Standard/adaptive"], length=30))
+        self.assertTrue(a.diag.remote("run", {})[0])
+        self.h[0].load()
+        self.until(lambda: a.diag.players[a.hid]["state"] == "ready", 60, "the host ready")
+        self.advance(8)
+        self.h[1].load()
+        self.until(lambda: a.diag.stage == "over", 3000, "the plan")
+        self.assertEqual(sorted(a.diag.plays), sorted([a.hid, b.hid]))
+        self.assertTrue(a.diag.runs[0]["v"]["identical"], a.diag.runs[0]["v"])
+        self.assertEqual(len(a.diag.runs[0]["v"]["rows"]), 2, a.diag.runs[0]["v"])
+
     def test_leaving_ends_it_even_when_a_console_never_comes_back(self):
         a, b = self.opened()
         a.diag.remote("leave", {})

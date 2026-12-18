@@ -40,6 +40,8 @@ MUTATIONS = [
     (PY, "app: Leave never ends the run", "        if self.leave_t is not None and self.host == L.hid and now - self.leave_t >= DG_LEAVE_S:",
      "        if False:"),
     (PY, "app: no results file", "            self._save_results()\n", "\n"),
+    (PY, "app: a plan run while a console loads leaves it out",
+     "            if ready and (not loading or now - (self.go_t or now) >= DG_READY_WAIT_S):", "            if ready:"),
     (PY, "app: the speed check always runs", "        need = self.plan.check == \"always\" or (self.plan.needs_speeds() and not self.measure_on)",
      "        need = True"),
     (PY, "app: the speed check is never reused", "        need = self.plan.check == \"always\" or (self.plan.needs_speeds() and not self.measure_on)",
