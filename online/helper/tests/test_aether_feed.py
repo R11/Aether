@@ -8,6 +8,7 @@ import json
 import os
 import random
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -45,6 +46,27 @@ class Committed(unittest.TestCase):
         self.assertEqual(mk.PLAYED, {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12",
                                      "SBGH": "2026-12-12", "SBTANK": "2026-12-12", "SBFPS": "2026-12-14",
                                      "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"})
+
+    def test_no_patch_carries_the_old_boot_files(self):
+        # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; the lockstep patches
+        # are reported only, until the remake replaces them
+        problems, rows = mk.scan(os.path.join(REPO, "aether", "games.json"), os.path.join(REPO, "aether", "patches"),
+                                 mk.sb_games(os.path.join(REPO, "games.json")))
+        self.assertEqual(problems, [])
+        self.assertEqual(len(rows), len(mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]))
+        fp = mk.load_fingerprints()
+        for disc, method, report_only, hits in rows:
+            if disc in mk.PENDING:                      # still to re-encode: take it off PENDING once it passes
+                self.assertTrue(mk.scan_problems(disc, hits, fp), disc)
+            elif method not in mk.REPORT_ONLY:
+                self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
+
+    def test_the_fingerprints_carry_no_file_content(self):
+        fp = mk.load_fingerprints()
+        self.assertEqual(set(fp["sets"]), {"library", "loader", "kernel"})
+        for label, hexes in fp["sets"].items():
+            self.assertEqual(len(hexes) % 16, 0)                        # 8-byte window hashes, nothing else
+            self.assertEqual(set(fp["files"][label]), {"size", "sha256"})
 
 
 IP = b"SEGA SEGASATURN ".ljust(0x20) + b"T-99999G  ".ljust(0x20) + b"JU".ljust(16)
@@ -458,6 +480,73 @@ class LibraryData(Discs):
             self.assertEqual(mk.apply(self.t1, f.read()), bytes(zeroed))
         self.assertEqual(e["target"]["track01_md5"], hashlib.md5(zeroed).hexdigest())
         self.assertEqual(self.check(), [])
+
+
+class OldFiles(Discs):
+    """The gate (mkaether.py scan): an old boot file's bytes in what a patch supplies itself fail, wherever they land."""
+
+    def setUp(self):
+        super().setUp()
+        rnd = random.Random(21)
+        self.old = bytes(rnd.getrandbits(8) for _ in range(3000))
+        self.fp = mk.fingerprint({"library": self.old})
+
+    def planted(self, at, data):
+        built = bytearray(self.t1)
+        built[at:at + len(data)] = data
+        return bytes(built)
+
+    def test_a_planted_copy_fails(self):
+        p = mk.encode(self.t1, self.planted(2352 * 30 + 16 + 100, self.old[:1500]))
+        hits = mk.old_file_hits(p, self.fp)
+        self.assertGreaterEqual(hits["library"]["longest"], 1400)
+        self.assertTrue(mk.scan_problems("SBGAME", hits, self.fp))
+
+    def test_a_copy_across_a_sector_boundary_is_one_run(self):
+        # read as user data, so the sector's header and error codes between the two halves do not split it
+        built = bytearray(self.t1)
+        built[2352 * 30 + 16 + 1848:2352 * 30 + 16 + 2048] = self.old[:200]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 200] = self.old[200:400]
+        p = mk.encode(self.t1, bytes(built))
+        self.assertGreaterEqual(mk.old_file_hits(p, self.fp)["library"]["longest"], 350)
+
+    def test_a_clean_patch_passes(self):
+        p = mk.encode(self.t1, self.built1)
+        hits = mk.old_file_hits(p, self.fp)
+        self.assertEqual(hits["library"]["covered"], 0)
+        self.assertEqual(mk.scan_problems("SBGAME", hits, self.fp), [])
+
+    def test_a_copy_made_by_target_copy_is_followed(self):
+        lit = self.old[:600]
+        tgt = lit + bytes(range(256)) * 2 + lit
+        patch = bytearray(b"BPS1") + mk._num(0) + mk._num(len(tgt)) + mk._num(0)
+        patch += mk._num(((len(lit) + 512 - 1) << 2) | 1) + lit + bytes(range(256)) * 2
+        patch += mk._num(((len(lit) - 1) << 2) | 3) + mk._num(0)                    # TargetCopy from offset 0
+        patch += struct.pack("<II", mk.crc32(b""), mk.crc32(tgt))
+        patch += struct.pack("<I", mk.crc32(bytes(patch)))
+        self.assertEqual(mk.apply(b"", bytes(patch)), tgt)
+        self.assertEqual(mk.patch_runs(bytes(patch)), [(0, tgt)])
+        hits = mk.old_file_hits(bytes(patch), self.fp)
+        self.assertGreaterEqual(hits["library"]["covered"], 2 * 600 - 64)
+
+    def test_the_old_file_s_bytes_from_the_source_are_not_counted(self):
+        src = self.planted(2352 * 5 + 16, self.old[:2048])
+        built = bytearray(src)
+        built[2352 * 30 + 16 + 1000:2352 * 30 + 16 + 2048] = self.old[:1048]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1000] = self.old[1048:2048]
+        p = mk.encode(src, bytes(built))
+        self.assertEqual(mk.old_file_hits(p, self.fp)["library"]["covered"], 0)
+
+    def test_windows_the_toolchain_also_holds_are_left_out(self):
+        fp = mk.fingerprint({"library": self.old}, allow=[b"xx" + self.old[100:900] + b"yy"])
+        p = mk.encode(self.t1, self.planted(2352 * 30 + 16 + 100, self.old[100:900]))
+        self.assertLess(mk.old_file_hits(p, fp)["library"]["longest"], fp["long"])
+        self.assertEqual(mk.scan_problems("SBGAME", mk.old_file_hits(p, fp), fp), [])
+
+    def test_report_only_entries_are_reported_not_failed(self):
+        p = mk.encode(self.t1, self.planted(2352 * 30 + 16 + 100, self.old[:1500]))
+        hits = mk.old_file_hits(p, self.fp)
+        self.assertEqual(mk.scan_problems("SBGAME", hits, self.fp, report_only=True), [])
 
 
 if __name__ == "__main__":
