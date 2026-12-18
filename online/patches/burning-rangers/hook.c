@@ -1382,8 +1382,8 @@ __attribute__((noinline)) static void vs_menu(void)
 
 /* The camera's mode 0 in a session (cam_box_a: the stock play camera 0x06024350, then this, before its dispatcher
    copies the position to the camera block and builds the view matrix): in the arena each camera copy stays inside the
-   map (br_vs.h), so Bo's look-up (Up: -45 degrees) never takes it under the floor, where the free-spot search has no
-   cells (NOTES.md, Versus: the play camera leaves the arena map). */
+   map (br_vs.h), so it never goes under the floor, where the free-spot search has no cells (NOTES.md, Versus: the
+   play camera leaves the arena map; Bo's Up look-up, the first cause, is gone: NO_TILT). */
 void vs_cam_box(unsigned long obj)
 {
     long p[3];

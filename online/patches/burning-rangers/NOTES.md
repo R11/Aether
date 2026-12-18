@@ -153,6 +153,8 @@ vanilla 0.BIN (counterpart = the same address).
 | 06024C84 | C804 | C810 | tst Left -> tst L |
 | 06024CB0 | 2000 | 4000 | rotation step data |
 | 06024C90 | E000 | C000 | rotation step data |
+| 06024C52 | 9001 | E000 | not Bo's (NO_TILT): Up's pitch target `mov.w 0xE000` -> `mov #0` |
+| 06024C60 | 9015 | E000 | not Bo's (NO_TILT): Down's pitch target `mov.w 0x2000` -> `mov #0` |
 
 Hacking-guide extras: 0x06028062 holds 0x7000 (the guide's Versus P1-position fix writes 0x6F to its first byte);
 0x0601E45D holds 0x00 (debug screen select).
@@ -442,8 +444,8 @@ every dump (`probe/homecheck.py`).
 `hook.c` (resident in the home) and `hook_boot` (BRIP.BIN's tail). Every patch is a table entry with its stock word,
 checked as a whole before any word is written (`apply16`, `apply32`: on a mismatch nothing is written, G.bad is set).
 
-- **Bo's words** (`bo[]`): his 27 co-op words and 7 smooth-camera words, the same as mkbr.py's (test_br checks that they
-  agree and match retail).
+- **Bo's words** (`bo[]`): his 27 co-op words and 7 smooth-camera words, then our 2 NO_TILT words, the same as
+  mkbr.py's (test_br checks that they agree and match retail).
 - **Boot**: BRIP.BIN = the retail IP at 0x2000 bytes, hook_boot in its tail and the IP's last jsr literal (IP+0xF78)
   through it. The online-disc layout (mkbc.py's): a new root with `0` = LOADER.BIN, BR/ (the old root, 0.BIN first),
   BRINFO/, BRIP.BIN, FLD_KNL.BIN, XBAND/, XBMAP.BIN; the IP's first read and jsr literal go to LOADER (0x00280000).
@@ -651,8 +653,26 @@ seat alike (watch log, scene changes at equal runs in A, B and C).
 **Digital pad up/down** (Bo's smooth camera's known side effect, `probe/updown.py`, offline, Bo's words with and
 without the smooth camera, from the clean source): holding Down on a digital pad raises the camera's pitch
 (GBR+0xC0 0x0ACA -> 0x1F54 over 90 fields) with the smooth camera and the pitch relaxes to 0 when released; without it
-the pitch holds 0x0A88. The players' positions are the same in both. Recorded, not fixed (it is the camera, not the
-simulation: the pitch is in hook_cam's per-seat copies).
+the pitch holds 0x0A88. The players' positions are the same in both.
+**Fixed (2026-12-18, the user's choice: keep Bo's smooth camera, no Up/Down tilt).** Cause (0.BIN disassembly at
+0x06024A40): Bo's 06024A4A/06024BC8/06024BD4 make the controller's look block (0x06024BC2-0x06024CAC; retail: only while
+Y is held) run every frame, and in it the held word's bit 0 (Up) loads the pitch target 0xE000 (0x06024C52 `mov.w`,
+9001) and bit 1 (Down) 0x2000 (0x06024C60, 9015), stored at 0x06024C7C (+0x16) and eased toward. Fix: both loads become
+`mov #0` (E000): hook.c bo[] after Bo's 7 (stock-checked at boot) and mkbr.py NO_TILT (--probe --smooth). L/R's smooth
+turn and the easing stay. Tests: test_br (the words in the table and in the built online disc's BRIP.BIN) 94 OK with
+test_br_logic/test_br_vs; prove_fail 171 (4 new), prove_fail_vs 14, 0 survived. Rig (Linux Beetle, brrig, HARNESS discs
+cam0 = a50f5cc, cam1 = the fix; pairw's Mission 1 route to 2295, dumps every 6 runs; br/campitch.py over dumps in play
+with camera mode 0 and GBR+0x2D 0, by the scripted pad): seat 0 Up held: GBR+0xC0 below -0x1000 in 28 of 30 dumps before
+(min -8588), 0 of 30 after (-487..577); Down held: above 0x1000 in 9 of 13 before (max 8168), 0 of 13 after. Seat 1: Up
+22 of 39 before, 0 of 39 after; Down 4 of 7, 0 of 7. Map cells drawn (acdump.cells) with Up held: seat 0 min 70 / median
+79 before, 161 / 183 after; seat 1 69 / 81 before, 172 / 179 after; 0-cell dumps 0 of 76 on each run. Seat pair (cam1 as
+seat 0 and seat 1): firstdiff 0 of 2,282 runs differ (cam0's pair also 0 of 2,282). Before vs after at one seat differ
+from run 1 by design (the two words are inside BR_LOGIC's code range) and from run 1270 in camera-fed state (the camera
+is part of the agreed simulation: each console runs both cameras in hook_cam), the rangers' positions from run 1666: a
+game change, the same on every console. Online disc (mkonline, the clean Redump source, the boot library): Track 01 md5
+bf9e760b... -> 13efaa23031e7bf455c3f24dc7d2013d (the before build reproduced games.json's bf9e760b exactly), match id
+F1B4D0BA unchanged. games.json not updated (release, mkaether). Emulator tier; the floor/wall flicker on hardware is not
+judged here.
 
 ## Gate 2, continued (this session)
 
@@ -1553,7 +1573,8 @@ match, round 04 only, test + mutation, a seat pair with both consoles' screensho
   map cells; outside the arena map it has none. Fix candidates (not built): in round 04 only, (a) keep each camera
   copy's position inside the map box before the handler runs, so the search has cells (players still leave the map:
   P2 reached x 0x15D5); (b) cap the play camera's pitch target at 0 in the arena (no looking up: the floor stays in
-  view); (c) both. Check whether (a) alone gives 0 empty frames; the gate is 0 of N dumps with 0 cells over a full
+  view); (c) both. (2026-12-18: the target is now 0 everywhere, NO_TILT; see Digital pad up/down.)
+  Check whether (a) alone gives 0 empty frames; the gate is 0 of N dumps with 0 cells over a full
   match on both seats.
 
 ### Versus: each camera kept inside the arena map (2026-12-17, later)
