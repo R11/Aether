@@ -16,6 +16,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_e2e  # noqa: E402
@@ -610,6 +611,15 @@ class Feed(unittest.TestCase):
         self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the XBAND build relays
         self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
         self.assertTrue(any(k in "WINTER HEAT" for k in sb.TITLE_START))
+
+    def test_no_game_delay_leaves_winter_heat_to_the_room(self):
+        self.assertFalse(sb.build_parser().parse_args([]).no_game_delay)
+        self.assertTrue(sb.build_parser().parse_args(["--no-game-delay"]).no_game_delay)
+        with mock.patch.dict(sb.ROOM_FIXED_DELAY):
+            sb.no_game_delay()
+            self.assertIsNone(sb.game_fixed_delay("", 0x5AD43FB7))
+            self.assertNotEqual(sb.game_seats("", 0x5AD43FB7)[3], 7)
+        self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), 7)
 
     def test_die_hard_lockstep_is_its_match_id(self):
         self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xFE60B651), (2, sb.K_LOCKSTEP, 2, 6))

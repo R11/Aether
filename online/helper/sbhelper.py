@@ -6285,6 +6285,12 @@ def game_seats(title, game=0):
     return seats, kind, pad, ROOM_FIXED_DELAY.get(key, delay)
 
 
+def no_game_delay():
+    """Test only (--no-game-delay): every game's delay is the room's delay mode's, Winter Heat's too."""
+    ROOM_FIXED_DELAY.clear()
+    log.warning("--no-game-delay: no game keeps a fixed input delay")
+
+
 def game_fixed_delay(title, game=0):
     """The input delay this game always plays at, or None: the room's delay mode decides."""
     g = _room_game(title, game)
@@ -13475,6 +13481,8 @@ def build_parser():
     ap.add_argument("--mister-cmd", default=MISTER_CMD, help="MiSTer command FIFO; picking a disc loads it if present")
     ap.add_argument("--mgl-dir", default=MGL_DIR, help="where the MGL for a picked disc is written (as %s)" % MGL_NAME)
     ap.add_argument("--rbf", default=MISTER_RBF, help="core the MGL names")
+    ap.add_argument("--no-game-delay", action="store_true", default=os.environ.get("SBHELPER_NO_GAME_DELAY") == "1",
+                    help="test only: no game keeps its own fixed input delay; the room's delay mode decides")
     ap.add_argument("--sync", choices=("host", "edge"), default=os.environ.get("SBHELPER_SYNC", "host"),
                     help="lockstep: host (the lockstep host bundles every frame) or edge (#20: each helper decides "
                          "its own seat's pads; only when every helper in the session takes it)")
@@ -13561,6 +13569,8 @@ def main(argv=None):
     if not re.fullmatch(r"-1|\d\d", a.room):
         log.error("--room must be -1 or two digits")
         return 2
+    if a.no_game_delay:
+        no_game_delay()
     sh, _, sp = a.stun.rpartition(":")
     nl_dir = os.environ.get("SBHELPER_NETLINK")
     mm = (lambda: HttpMatchmaker(a.matchmaker)) if a.matchmaker else (lambda: default_matchmaker(nl_dir))
