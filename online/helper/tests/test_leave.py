@@ -103,6 +103,28 @@ class Leave(test_rooms.Rooms):
         self.assertIn("B left", c.rooms.news_now()[1])
         self.assertNotIn(sb.ls_reset(), bytes(self.out["A"]) + bytes(self.out["C"]))
 
+    def test_a_console_silent_after_its_own_leave_is_taken_back_to_the_room(self):
+        """Its hook stops the console at once on a held leave (lsnet.h ls_leave_watch) and the helper hears silence, not a
+        release: a MiSTer seat or host still loads the lobby disc and is held as returning."""
+        for who in ("B", "A"):
+            a, b, c = ls = self.room3(launcher=(who,))
+            l = {"A": a, "B": b}[who]
+            self.play(ls, 40)
+            self.advance(0.5)
+            l.ls.feed.keepalive = True                         # its hook keeps the line alive (an old run)
+            self.send(l, 0x0F, LEAVE)
+            self.send(l, 0x0F, LEAVE)
+            for _ in range(int((sb.LS_QUIET_S + 1.0) * 20)):
+                for x in ls:
+                    if x is not l:
+                        self.send(x, 0, LEAD)
+                self.advance(0.05, dt=0.05)
+            self.assertIsNone(l.ls.sid, who)
+            self.assertEqual(self.lobby_loads, [who])
+            self.assertTrue(l.returning, who)
+            self.tearDown()
+            self.setUp()
+
     def test_a_held_leave_resets_the_console_only_once_released(self):
         a, b, c = ls = self.room3()
         self.play(ls, 40)

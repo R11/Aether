@@ -6197,6 +6197,7 @@ class Lockstep:
         self.stop = dict(frame=None, game=LOBBY_PICK, t=now, done=None, sent=0.0)
         self.end("our Saturn went quiet", over=False)
         self.L.set_local(where=W_AWAY, partner=NO_HID)
+        self._left_quiet(f)
         self.L.drop_line("our Saturn was reset: its line is free for its next call")
 
     def _seat_quiet_end(self, now):
@@ -6205,7 +6206,13 @@ class Lockstep:
                  now - f.last_rx, f.run)
         self.end("our Saturn went quiet", over=False)
         self.L.set_local(where=W_AWAY, partner=NO_HID)
+        self._left_quiet(f)
         self.L.drop_line("our Saturn was reset: its line is free for its next call")
+
+    def _left_quiet(self, f):
+        """Our player's held leave stopped our Saturn before its release came: back to the room, as after a release."""
+        if f.leaving and not self.L.returning and self.L.leave_to_room():
+            self.L.set_returning(True)
 
     def _saturn_quiet(self, now):
         """Our Saturn (its hook keeps alive) silent LS_QUIET_S, or LS_QUIET_WAIT_S while it waits for a bundle; what came
