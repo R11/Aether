@@ -14,7 +14,7 @@ The switchboard and hooks come from bin/ (the PATCH-YOUR-OWN kit) or build/ and 
 of the old root file 0 and our launcher, with no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch
 step lays it out with no lib/ files; a disc that ships its own library and launcher (Saturn Bomberman's retail disc,
 Gungriffon II's source build) keeps them. Relay discs keep their own boot. SBWC2 is made from the Redump image and
-LikeAGFeld's XBAND build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue).
+LikeAGFeld's classic build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue).
 """
 
 import argparse
@@ -35,9 +35,9 @@ from mkdesc import desc  # noqa: E402
 from mkdisc import cue_sheet, needs_split, split_cue, track01_md5  # noqa: E402
 from mkaether import DISPLAY_NAMES  # noqa: E402
 KIT = (HERE / "bin").is_dir()
-H2H_LIB = Path(os.environ.get("SB_XBAND_LIB", str(ONLINE / "lib")))
+BOOT_LIB = Path(os.environ.get("SB_XBAND_LIB", str(ONLINE / "lib")))
 WC2_RC2 = os.environ.get("SB_WC2_RC2")
-H2H_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
+BOOT_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
 IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 LOADER = str(IMAGE.parent / "loader.bin")
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
@@ -63,7 +63,7 @@ def patch_args(name):
     extra = GAMES[name].patch[2]
     if boot_args(name) and any("{lib}" in e for e in extra):
         return ["--own-boot", "--loader", LOADER]
-    return [e.format(lib=H2H_LIB, rc2=WC2_RC2) for e in extra]
+    return [e.format(lib=BOOT_LIB, rc2=WC2_RC2) for e in extra]
 
 
 def hook(patch, short):
@@ -73,16 +73,16 @@ def hook(patch, short):
 
 
 # name: what a player sees (DISPLAY_NAMES' for a release disc: folders, games.json), source image, its Track 01 md5, patch step or None, mkdisc args,
-# Track 01 md5 made with this kit's image, retail: False for a disc made from an XBAND build (not in a release)
+# Track 01 md5 made with this kit's image, retail: False for a disc made from a classic build (not in a release)
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
-    "SBLB": Game("Last Bronx (USA)", "Last Bronx (USA), XBAND build H9 IP1",
+    "SBLB": Game("Last Bronx (USA)", "Last Bronx (USA), classic build H9 IP1",
                  "9deca82a8b8fefdbeb17194be2aab93d", None, [], "fcd3d9eade5dec44359f36994829fa4e", False),
-    "SBTOUGE": Game("Touge King The Spirits (Japan)", "Touge King The Spirits (Japan), XBAND build H11",
+    "SBTOUGE": Game("Touge King The Spirits (Japan)", "Touge King The Spirits (Japan), classic build H11",
                     "b837cfc1e395c3e536f2bf5f8fed6e15", None, [], "274c3826fcea3e59608c07479ae7f60b", False),
-    "SBHERC": Game("Herc's Adventures (USA)", "Herc's Adventures (USA), XBAND build H6",
+    "SBHERC": Game("Herc's Adventures (USA)", "Herc's Adventures (USA), classic build H6",
                    "9b35764647e96c9978ccc3da715d112a", None, [], "9d6c17e1ca2d2cee0c45aa80fa92828a", False),
-    "SBKERIO": Game("Keriotosse! (Japan)", "Keriotosse! (Japan), XBAND build val6 rc r2",
+    "SBKERIO": Game("Keriotosse! (Japan)", "Keriotosse! (Japan), classic build val6 rc r2",
                     "b64aef883ceef277aa764575357b142b", None, [], "eb1be3ffebeeaa5af387bc698e344b0a", False),
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On for SegaNet (Japan)",
                   "9a7754533f9ff9fe8715b0e57655a04e", None, ["--dial", "#160#", "--wait", "#060#"],
@@ -186,11 +186,11 @@ GAMES = {
     "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
                  "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", ["--lib", "{lib}"]),
                  SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
-    # Aether's ports, made from an XBAND build (no lib/); no reference build yet
-    "SBGG2": Game("Gungriffon II 2P (Japan)", "Gungriffon II (Japan), XBAND build G5 (eaudunord)",
+    # Aether's ports, made from a classic build (no lib/); no reference build yet
+    "SBGG2": Game("Gungriffon II 2P (Japan)", "Gungriffon II (Japan), classic build G5 (eaudunord)",
                   "3525980b0686cd79bc37107a49f887ed", ("gungriffon-ii/mkg5.py", "gg2", []),
                   SB + ["--mailbox", "06005FFC"], None, False),
-    # from the Redump image, with LikeAGFeld's XBAND build RC2 of it as a build-side input (--rc2)
+    # from the Redump image, with LikeAGFeld's classic build RC2 of it as a build-side input (--rc2)
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
                   "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", ["--rc2", "{rc2}"]),
                   SB + ["--mailbox", "002E5DBC"], None),
@@ -331,10 +331,10 @@ def make(name, cue, out, force=False):
         h = hook(script.split("/")[0], short)
         ref &= need(h, "run %spatches/%s/build.sh" % ("PROBE=1 " if PROBE else "", script.split("/")[0])) == \
             REF_IMAGES.get(short)
-        for f in H2H_FILES if any("{lib}" in e for e in extra) and "--own-boot" not in patch_args(name) else ():
-            need(H2H_LIB / f, "Sega's XBAND files go in %s (or --lib DIR); see docs/patch-your-own.md" % H2H_LIB)
+        for f in BOOT_FILES if any("{lib}" in e for e in extra) and "--own-boot" not in patch_args(name) else ():
+            need(BOOT_LIB / f, "the boot files go in %s (or --lib DIR); see docs/patch-your-own.md" % BOOT_LIB)
         if any("{rc2}" in e for e in extra):
-            need(WC2_RC2 or "", "the WarCraft II XBAND build RC2's .cue: --rc2 or SB_WC2_RC2 (patches/warcraft-ii)")
+            need(WC2_RC2 or "", "the WarCraft II classic build RC2's .cue: --rc2 or SB_WC2_RC2 (patches/warcraft-ii)")
     got = track01_md5(cue)
     if got != want_in:
         msg = "%s: Track 01 md5 %s, not %s (%s)" % (cue, got, want_in, title)
@@ -379,15 +379,15 @@ def main():
     ap.add_argument("source", nargs="?", help="the game's .cue, or for 'all' a folder searched for .cue files")
     ap.add_argument("outdir", nargs="?")
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")
-    ap.add_argument("--lib", help="folder holding Sega's XBAND files (default: lib/ here, or $SB_XBAND_LIB)")
-    ap.add_argument("--rc2", help="WarCraft II: the XBAND build RC2's .cue (default: $SB_WC2_RC2)")
+    ap.add_argument("--lib", help="folder holding the boot files (default: lib/ here, or $SB_XBAND_LIB)")
+    ap.add_argument("--rc2", help="WarCraft II: the classic build RC2's .cue (default: $SB_WC2_RC2)")
     ap.add_argument("--probe", action="store_true", help="the lag probe hooks (PROBE=1 patches/*/build.sh): a bench "
                     "disc for sbhelper.py --lag-probe, not for games.json")
     a = ap.parse_args()
-    global H2H_LIB, PROBE, WC2_RC2
+    global BOOT_LIB, PROBE, WC2_RC2
     PROBE = a.probe
     if a.lib:
-        H2H_LIB = Path(a.lib)
+        BOOT_LIB = Path(a.lib)
     if a.rc2:
         WC2_RC2 = a.rc2
     g = a.game.upper()

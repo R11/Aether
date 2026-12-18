@@ -409,6 +409,7 @@ class Grace(Rooms):
         self.assertEqual(b.rooms.news_now()[1], "A is reconnecting...")
         self.assertEqual(b._row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
         self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)          # a Saturn shows "Reconnecting"
+        self.assertEqual(self.row(b, "A", ver=5)[0][0], sb.W_RETURNING)      # Beta 5/6 have no code for it
         self.advance(sb.GONE_LEAVE_S + 10)                                     # past the old two minutes
         self.assertTrue(a.in_lobby)
         self.assertEqual((a.rooms.mine, a.rooms.hosting()), (rid, True))
@@ -884,7 +885,7 @@ class Start(Rooms):
     def test_aethers_display_title_starts_the_lockstep_disc_by_its_match_id(self):
         self.assertEqual(self.started_kind(DHL, "DIE HARD ARCADE"), sb.K_LOCKSTEP)
 
-    def test_the_same_title_on_the_xband_disc_still_relays(self):
+    def test_the_same_title_on_the_classic_disc_still_relays(self):
         self.assertEqual(self.started_kind(DH, "DIE HARD ARCADE"), sb.K_RELAY)
 
 
@@ -1121,7 +1122,7 @@ class Saturn(Rooms):
         h = sb.Helper(pf, links=l, clock=self.clock)
         h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         call = h.new_call()
-        hello = bytes([5]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
+        hello = bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
         return h, call
 
@@ -1389,6 +1390,23 @@ class RoomsC(Rooms):
         self.assertEqual(c("do %d 0 0" % sb.RO_START), "-1")         # not the host
 
         self.assertIn((sb.T_ROOM_DO, bytes([sb.RO_START, 0, 0, 0, 0, 0])), c.sent)
+
+    def test_an_older_helpers_rows_carry_no_status_byte(self):
+        self.addCleanup(setattr, sb, "CAPS", sb.CAPS)
+        sb.CAPS &= ~sb.CAP_ROOM_STATUS                  # a helper before the status byte
+        a, b = self.group("A", "B")
+        hb, c = self.client(b)
+        b.status_client = False
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        self.assertEqual(c("poll")[0], "1")
+        self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
+        self.advance(1.0)
+        self.assertEqual(c("poll")[0], "1")
+        rows = c("room").split("|")
+        a_idx = b.peers[a.hid].idx
+        self.assertEqual(rows[1:], ["%d 0 %d 255 A" % (a_idx, sb.M_HOST), "0 1 0 255 B"])
 
     def test_the_saturn_reads_the_delay_mode_and_an_older_helpers_room_has_none(self):
         a, b = self.group("A", "B")
@@ -1955,7 +1973,7 @@ class E2E(test_e2e.LobbyE2E):
             h = test_e2e.HelperProc("r%d" % i, self.dir, self.mm, self.stun, nm, self.lan + ["--games", games],
                                     udp=self.ports[i])
             self.helpers.append(h)
-            s = test_e2e.LobbySaturn(h, 0, b"SATURN ONLINE", keep=True)
+            s = test_e2e.LobbySaturn(h, 0, b"SATURN ONLINE", keep=True, ver=sb.STATUS_SATURN_VERSION)
             self.saturns.append(s)
             hs.append(h)
             ss.append(s)

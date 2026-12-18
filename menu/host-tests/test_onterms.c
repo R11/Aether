@@ -28,7 +28,7 @@ int main(void)
     uint8_t i;
     int bad = 0;
     load_file();
-    CHECK_INT(s_size, 1200);                                /* the text that was in the code, and Per-player delay */
+    CHECK_INT(s_size, 1192);                                /* the text that was in the code, and Per-player delay */
     CHECK_INT(om_term_count(), 21);
     CHECK_STR(om_term_at(0)->term, "Lobby");
     CHECK_STR(om_term_at(20)->term, "Per-player delay");

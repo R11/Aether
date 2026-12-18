@@ -211,6 +211,28 @@ class Libraries(test_rooms.Rooms):
         self.assertFalse(b.rooms.has_game(b.hid, BM))
         self.assertTrue(a.rooms.has_game(a.hid, BM))
 
+    def test_a_disc_that_sends_no_list_owns_the_game_it_announced(self):
+        """Beta 6's Lite discs send no MY_GAMES: on a helper with no online folder the disc the Saturn announced at
+        HELLO is its one game, so a room can pick and start it."""
+        a, b = self.group("A", "B", games=GAMES)
+        plain(b)
+        h = self.helper(b)
+        self.assertEqual(self.hello_game(h, h.new_call(), BM, LITE), sb.T_WELCOME)
+        self.assertIsNone(h.client_games)
+        b._info_all()
+        self.refetch(a)
+        for l in (a, b):
+            self.assertTrue(l.rooms.has_game(b.hid, BM), l.name)
+            self.assertFalse(l.rooms.has_game(b.hid, GH), l.name)
+            self.assertFalse(l.rooms.has_game(b.hid, 0), l.name)
+        self.assertEqual(a.rooms.create()[0], 0)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
+        self.assertEqual(a.rooms.set_game(GH), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.assertEqual(a.rooms.start(), (0, 2))
+
     def room_of_three(self, c_games):
         a, b, c = self.group("A", "B", "C", games=GAMES)
         self.assertEqual(a.rooms.create()[0], 0)

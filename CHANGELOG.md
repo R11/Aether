@@ -3,13 +3,14 @@
 ## 0.3 (unreleased)
 
 ### Aether Online (experimental)
-- Lobby and rooms over a NetLink or XBAND modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
+- Lobby and rooms over a NetLink modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
 - Games: Saturn Bomberman, Winter Heat 4P, Die Hard Arcade 2P, Guardian Heroes (R11's switchboard discs).
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - No dialling at power-on unless **Go online at start** is on.
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
 - A room offers only the games everyone in it has (a Lite disc has just its own game), and a start that seats someone without the game is refused with their name.
 - Every player shows what they are doing: In the lobby, In someone's room, Loading or Playing a game, Returning..., Reconnecting... or Offline.
+- Cards and discs from Beta 5 and 6 still work in rooms beside this version (they show players as before), and a Lite disc counts as owning its own game even when it sends no game list.
 - In a room, **Z** (on a Lite disc, **C**) shows the room list without leaving your room; **B** goes back.
 - Online discs boot through Aether's own loader and launcher; a launch, from the disc or from the Satiator, waits for a CD drive that has spun down after minutes in a room.
 - **Run connection test** in the room (the host): every console in the room runs it from the disc it is on, Lite discs included, with no other disc to load. Each tests its link to its own modem at four serial speeds (Standard, Fast, Faster, Fastest) with checked data both ways, plus each helper to every other, then all play the **Paint test** together: 30 seconds of mashing buttons in lockstep, as in a game, where every press colours a block of the same picture. One table on every screen says what works per player, whether the picture came out identical on all consoles, the input delay the helper picked, and how long each console stalled. An auto-mash option presses for everyone, so runs can be compared. The room's game is back afterwards.
@@ -30,7 +31,7 @@
 ### Aether Card Manager
 - **Set up Aether Online** installs and updates the helper on a DreamPi or this computer.
 - **Make Aether Online discs...** makes a game's online disc from your own image, straight onto the SD card, and shows **Update available** when a patch changes.
-- XBAND & NetLink and Online Homebrew folders.
+- Classic Online and Online Homebrew folders.
 
 ## 0.2 (2026-11-30)
 

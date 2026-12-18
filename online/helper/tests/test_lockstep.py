@@ -627,7 +627,7 @@ class Feed(unittest.TestCase):
 
     def test_die_hard_lockstep_is_its_match_id(self):
         self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xFE60B651), (2, sb.K_LOCKSTEP, 2, 6))
-        self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xA007FED9), (2, sb.K_RELAY, 1, 0))   # the XBAND build
+        self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xA007FED9), (2, sb.K_RELAY, 1, 0))   # the classic build
 
     def test_aux_counters_unwrap_and_hashes_pass_on(self):
         f = sb.LsFeed(0, 1, 4)

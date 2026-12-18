@@ -321,7 +321,6 @@ public sealed class OnlineSetupWindow : Window
     /// <summary>What the helper's service does about updates (aether_service.py: CHECK_S 900, swaps only while idle).</summary>
     public static string UpdateText(string source) => source switch
     {
-        "r11" => "This helper follows Rudger's switchboard repository instead (an update_source file says \"r11\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
         "aether" => "This helper follows Aether's old pin instead (an update_source file says \"aether\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
         _ => "The helper follows Aether by itself (the branch online/channel.json names): it checks every 15 minutes and swaps in a new helper only between games, never during a call or a game.",
     };
@@ -329,7 +328,6 @@ public sealed class OnlineSetupWindow : Window
     /// <summary>Where the running service takes its updates from, as the Manage page says it.</summary>
     public static string SourceText(string source) => source switch
     {
-        "r11" => "Rudger's switchboard repository",
         "aether" => "Aether's old pin",
         _ => "Aether (Rudger's switchboard helper, through the channel)",
     };

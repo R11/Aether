@@ -7,7 +7,7 @@ Appends build/hook.bin to XBAND/H2HLIBUS.BIN (loaded at 0x06002F00; the hook lin
 file to the extent of XBAND/THEME00/XBANDSET.BMP (a screen the switchboard never shows: H2HLIBUS's own
 5 sectors end at 0x06005700), writes the hook's .text2 over 0KRNL.BIN's network-mode round sync (never run in a local game), and points two 0KRNL.BIN literals at it: SBL's per-get in the vblank pad
 read, and the input task's per-frame copy; H2HLIBUS's modem power cycle and UART init go through the hook too. The root's first file `0` (the US disc's NetLink launcher) becomes the
-XBAND LOADER.BIN of Sega's H2H library, and the IP's first-read address its 0x00280000, as on the other XBAND discs:
+LOADER.BIN of the boot files, and the IP's first-read address its 0x00280000, as on the other online discs:
 with a modem the LOADER boots XBAND/XBAND.BIN (the switchboard after mkdisc.py), without one the game runs locally.
 New Track 01 with fresh EDC/ECC, new cue beside the untouched tracks. Never writes to SRC.
 """
@@ -144,7 +144,7 @@ def main():
 
     loader = Path(a.loader).read_bytes()
     if not a.own_boot and hashlib.md5(loader).hexdigest() != LOADER_MD5:
-        raise SystemExit("%s is not the XBAND LOADER.BIN this was tested with" % a.loader)
+        raise SystemExit("%s is not the LOADER.BIN this was tested with" % a.loader)
     zrec = find(t1, *root, "0")
     rewrite_file(t1, zrec, loader)
     if a.own_boot:          # the retail launcher's tail and the moved library's first home: no file names them now
@@ -179,7 +179,7 @@ def main():
     print("0KRNL.BIN    literals %08X -> %08X, %08X -> %08X" % (GETPER_LIT, HOOK_BASE, STEP_LIT, sym["_hook_step"]))
     print("0KRNL.BIN    .text2 %d bytes at %08X" % (len(text2), TEXT2))
     print("0KRNL.BIN    save files %s01.. (retail: %s01..)" % (SAVE_NAMES[1].decode(), SAVE_NAMES[0].decode()))
-    print("0            %s (%d bytes), IP first read %08X" % ("our loader" if a.own_boot else "XBAND LOADER.BIN",
+    print("0            %s (%d bytes), IP first read %08X" % ("our loader" if a.own_boot else "LOADER.BIN",
                                                               len(loader), LOADER_ADDR))
     print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())

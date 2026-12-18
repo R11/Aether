@@ -23,7 +23,7 @@ import sbhelper as sb  # noqa: E402
 
 OLD = b"# old helper\n"
 NEW = b"# new helper\n"
-URL = "https://raw.githubusercontent.com/R11/switchboard/1297ae925d00811ddc2b997078d48fc6786fa6ab/helper/sbhelper.py"
+URL = "https://raw.githubusercontent.com/likeagfeld/Aether/1297ae925d00811ddc2b997078d48fc6786fa6ab/online/helper/sbhelper.py"
 
 
 def sha(b):
@@ -1116,15 +1116,17 @@ SILENT_HELPER = b"import time\ntime.sleep(60)\n"
 
 
 class Gh:
-    """GitHub as R11Updater reads it: the branch's commit, the file's blob SHA at it, the raw file."""
+    """GitHub as BranchUpdater reads it: the branch's commit, the file's blob SHA at it, the raw file."""
     COMMIT = "c0ffee" + "0" * 34
 
-    def __init__(self, data, path=svc.R11_HELPER_PATH, blob=None):
+    REPO, BRANCH, PATH = "someone/switchboard", "main", "helper/sbhelper.py"
+
+    def __init__(self, data, path=PATH, blob=None):
         self.web = {
-            svc.GITHUB_API + svc.R11_REPO + "/commits/" + svc.R11_BRANCH: json.dumps({"sha": self.COMMIT}).encode(),
-            "%s%s/contents/%s?ref=%s" % (svc.GITHUB_API, svc.R11_REPO, path, self.COMMIT):
+            svc.GITHUB_API + self.REPO + "/commits/" + self.BRANCH: json.dumps({"sha": self.COMMIT}).encode(),
+            "%s%s/contents/%s?ref=%s" % (svc.GITHUB_API, self.REPO, path, self.COMMIT):
                 json.dumps({"sha": blob or svc.git_blob_sha(data)}).encode(),
-            "%s%s/%s/%s" % (svc.GITHUB_RAW, svc.R11_REPO, self.COMMIT, path): data,
+            "%s%s/%s/%s" % (svc.GITHUB_RAW, self.REPO, self.COMMIT, path): data,
         }
         self.fetched = []
 
@@ -1138,8 +1140,8 @@ class Gh:
 HDR = b"VERSION = 7\nMIN_SATURN_VERSION = 1\nLOBBY_SATURN_VERSION = 5\n"   # what a real sbhelper.py says
 
 
-class R11Source(unittest.TestCase):
-    """The r11 update source, ready but off: verified (blob SHA, py_compile, self-test) before it is used."""
+class BranchSource(unittest.TestCase):
+    """A helper at a branch's head (the channel's way): verified (blob SHA, py_compile, self-test) before it is used."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -1153,7 +1155,7 @@ class R11Source(unittest.TestCase):
         def selftest(data):
             self.tests.append(data)
             return selftest_result
-        return svc.R11Updater(self.dir, fetch=gh, selftest=selftest)
+        return svc.BranchUpdater(self.dir, Gh.REPO, Gh.PATH, Gh.BRANCH, fetch=gh, selftest=selftest)
 
     def helper_bytes(self):
         with open(self.helper, "rb") as f:
@@ -1165,17 +1167,25 @@ class R11Source(unittest.TestCase):
 
     def test_the_channel_by_default(self):
         """2026-12-15 (the merge): the helper follows the channel (online/channel.json on Aether's main: its branch and
-        the helper's path there), as the Card Manager's feed does; r11 and aether stay as opt-ins."""
+        the helper's path there), as the Card Manager's feed does; aether stays as an opt-in."""
         self.assertEqual(svc.configured_source(self.dir), "channel")
         self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.ChannelUpdater)
-        self.assertNotIsInstance(svc.updater_for("aether", self.dir), svc.R11Updater)
+        self.assertNotIsInstance(svc.updater_for("aether", self.dir), svc.BranchUpdater)
         self.assertEqual(svc.CHECK_S, 900)          # 4 checks an hour: 12 of GitHub's 60 unauthenticated requests
-        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"channel", "channel"), (b"someone-else", "channel")):
+        for word, want in ((b"AETHER", "aether"), (b"channel", "channel"), (b"someone-else", "channel")):
             with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
                 f.write(word)
             self.assertEqual(svc.configured_source(self.dir), want)
-        self.assertEqual(svc.configured_source(self.dir, "r11"), "r11")
-        self.assertIsInstance(svc.updater_for("r11", self.dir), svc.R11Updater)
+
+    def test_an_install_saved_on_r11_follows_the_channel(self):
+        """The r11 source is gone: an update_source (or --source) still saying r11 is the channel, never an error."""
+        self.assertNotIn("r11", svc.SOURCES)
+        for word in (b"r11\n", b"R11", b" r11 \r\n"):
+            with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
+                f.write(word)
+            self.assertEqual(svc.configured_source(self.dir), "channel")
+            self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.ChannelUpdater)
+        self.assertEqual(svc.configured_source(self.dir, "r11"), "channel")
 
     def test_no_text_says_updates_follow_aethers_pin_by_default_or_hourly(self):
         """c79e58f8 made R11's main the default, checked every 15 minutes: what the service and its installers say."""
@@ -1236,10 +1246,15 @@ class R11Source(unittest.TestCase):
             self.assertEqual(self.tests, [])                 # never started
         self.assertEqual(self.up(Gh(HDR + b"AETHER_COMPAT = %d\n" % svc.AETHER_COMPAT)).check(lambda: False), "swapped")
 
-    def test_aethers_saturn_version_is_the_builds(self):
+    def test_aethers_saturn_version_is_the_oldest_menu_still_served(self):
+        """Beta 5/6's menus send 5: a helper that needs more must not replace the running one, even when this build's
+        online/sbc.h SB_VERSION is newer."""
         with open(os.path.join(ONLINE, "sbc.h"), "rb") as f:
             m = re.search(rb"#define SB_VERSION\s+(\d+)", f.read())
-        self.assertEqual(svc.AETHER_SATURN_VERSION, int(m.group(1)))
+        self.assertEqual(svc.AETHER_SATURN_VERSION, 5)
+        self.assertLessEqual(svc.AETHER_SATURN_VERSION, int(m.group(1)))
+        self.assertEqual(svc.incompatible(b"VERSION = 7\nMIN_SATURN_VERSION = 1\nLOBBY_SATURN_VERSION = 6\n"),
+                         "LOBBY_SATURN_VERSION 6 is above Aether's 5")
 
     def test_busy_waits(self):
         gh = Gh(b"x = 2\n")
@@ -1251,7 +1266,7 @@ class R11Source(unittest.TestCase):
         gh = Gh(b"x = 3\n", path="elsewhere/sbhelper.py")          # the file is not where we expect it
         self.assertEqual(self.up(gh).check(lambda: False), "no manifest")
         gh = Gh(b"x = 3\n")
-        gh.web[svc.GITHUB_API + svc.R11_REPO + "/commits/main"] = b"{}"
+        gh.web[svc.GITHUB_API + Gh.REPO + "/commits/" + Gh.BRANCH] = b"{}"
         self.assertEqual(self.up(gh).check(lambda: False), "no manifest")
         self.assertEqual(self.helper_bytes(), OLD)
 
@@ -1264,7 +1279,7 @@ class R11Source(unittest.TestCase):
             children.append(Child(cmd, cwd))
             return children[-1]
         r = svc.Runner(self.dir, ["--port", "20011", "--room", "-1"], up, popen=popen, clock=lambda: now[0],
-                       source="r11")
+                       source="channel")
         r.tick()
         with open(os.path.join(self.dir, svc.STATUS_FILE), "w") as f:
             json.dump({"state": "idle", "version": 7, "pid": 1, "t": now[0]}, f)
@@ -1279,7 +1294,7 @@ class R11Source(unittest.TestCase):
         self.assertTrue(any("rolled back" in m and "it stopped (exit 1)" in m for m in logs.output), logs.output)
         with open(os.path.join(self.dir, svc.SERVICE_STATUS)) as f:
             st = json.load(f)
-        self.assertEqual((st["source"], st["result"], st["room"]), ("r11", "swapped", "-1"))
+        self.assertEqual((st["source"], st["result"], st["room"]), ("channel", "swapped", "-1"))
         self.assertEqual(st["last_rollback"]["why"], "it stopped (exit 1)")
         self.assertEqual(self.up(Gh(good)).check(lambda: False), "refused before")
         self.assertEqual(self.helper_bytes(), OLD)
@@ -1288,7 +1303,7 @@ class R11Source(unittest.TestCase):
         up = self.up(Gh(HDR + b"x = 5\n"))
         children, now = [], [1000.0]
         r = svc.Runner(self.dir, [], up, popen=lambda c, cwd: children.append(Child(c, cwd)) or children[-1],
-                       clock=lambda: now[0], source="r11")
+                       clock=lambda: now[0], source="channel")
         r.tick()
         with open(os.path.join(self.dir, svc.STATUS_FILE), "w") as f:
             json.dump({"state": "idle", "t": now[0]}, f)
@@ -1303,7 +1318,7 @@ class R11Source(unittest.TestCase):
 
 class ChannelSource(unittest.TestCase):
     """The channel source: online/channel.json on Aether's main names the branch and the helper's path; the helper at
-    that branch's head is verified as R11Updater verifies (blob SHA, compat, compile, self-test) before it is used."""
+    that branch's head is verified as BranchUpdater verifies (blob SHA, compat, compile, self-test) before it is used."""
     BRANCH = "next-1"
 
     def setUp(self):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mkg5.py: the Gungriffon II 2P online disc (the lockstep wire) from eaudunord's Gungriffon II XBAND build G5 (Track 01
+"""mkg5.py: the Gungriffon II 2P online disc (the lockstep wire) from eaudunord's Gungriffon II classic build G5 (Track 01
 md5 3525980b0686cd79bc37107a49f887ed).
 
   mkg5.py G5.cue OUTDIR [--hook build/hook.bin] [--name SBGG2]     (mkonline.py SBGG2 runs it, then mkdisc.py)

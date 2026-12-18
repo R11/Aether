@@ -307,7 +307,7 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def iso_track(xband_dat, n=40):
+def iso_track(front_end_dat, n=40):
     """A Track 01 with ISO 9660: root (LBA 20) -> XBAND/ (21) -> XBAND.DAT (LBA 22, 2 sectors), GAME.BIN (24)."""
     user = [bytearray(2048) for _ in range(n)]
     user[0][:len(IP)] = IP
@@ -319,8 +319,8 @@ def iso_track(xband_dat, n=40):
                    _rec(b"GAME.BIN;1", 24, 2048, False)).ljust(2048, b"\x00")
     user[21][:] = (_rec(b"\x00", 21, 2048, True) + _rec(b"\x01", 20, 2048, True) +
                    _rec(b"XBAND.DAT;1", 22, 4096, False)).ljust(2048, b"\x00")
-    user[22][:] = xband_dat[:2048]
-    user[23][:] = xband_dat[2048:4096]
+    user[22][:] = front_end_dat[:2048]
+    user[23][:] = front_end_dat[2048:4096]
     user[24][:] = b"G" * 2048
     return b"".join(mode1_sector(i, bytes(u)) for i, u in enumerate(user))
 

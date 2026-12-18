@@ -179,7 +179,7 @@ public sealed class LocalSetupTests : IDisposable
         using var s = new LocalSetup(new FakeRunner((_, _, _) => new(0, "", "")), new LocalOptions(LocalOs.Windows, _root, "py", null));
         Assert.Equal("channel", (await s.StatusAsync()).Source);
         File.WriteAllText(Path.Combine(Home, "update_source"), "r11\n");
-        Assert.Equal("r11", (await s.StatusAsync()).Source);
+        Assert.Equal("channel", (await s.StatusAsync()).Source);         // the removed r11 source: the channel
         File.WriteAllText(Path.Combine(Home, "update_source"), "AETHER\n");             // chosen by hand on this PC
         Assert.Equal("aether", (await s.StatusAsync()).Source);
         File.WriteAllText(Path.Combine(Home, "update_source"), "someone-else\n");       // unknown: the service's default

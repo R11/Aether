@@ -277,14 +277,13 @@ public class OnlineSetupUiTests
     public void Where_updates_come_from_in_plain_words()
     {
         Assert.Contains("follows Aether by itself", OnlineSetupWindow.UpdateText("channel"));
-        Assert.Contains("Rudger's switchboard repository", OnlineSetupWindow.UpdateText("r11"));
         Assert.Contains("Aether's old pin", OnlineSetupWindow.UpdateText("aether"));
         foreach (var s in new[] { "channel", "r11", "aether" })
         {
             Assert.Contains("every 15 minutes", OnlineSetupWindow.UpdateText(s));
             Assert.DoesNotContain("R11", OnlineSetupWindow.UpdateText(s) + OnlineSetupWindow.SourceText(s));
         }
-        Assert.Equal("Rudger's switchboard repository", OnlineSetupWindow.SourceText("r11"));
+        Assert.Contains("follows Aether by itself", OnlineSetupWindow.UpdateText("r11"));    // the removed source reads as the channel
     }
 
     [Fact]
@@ -351,8 +350,9 @@ public class OnlineSetupUiTests
     {
         string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
         UiSettings.PathOverrideForTests = path;
+        VibeMenuCardManager.Core.Online.Setup.OwnTunnel.RootOverrideForTests = path + ".tunnel";     // nothing installed
         try { return f(path); }
-        finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
+        finally { UiSettings.PathOverrideForTests = null; VibeMenuCardManager.Core.Online.Setup.OwnTunnel.RootOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
     }
 
     [Fact]

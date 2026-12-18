@@ -201,7 +201,7 @@ class Lobby(unittest.TestCase):
         names = {l.name for l in group}
         return all(set(self.linked(l)) == names - {l.name} for l in group)
 
-    def row(self, l, name, ver=sb.LOBBY_SATURN_VERSION):
+    def row(self, l, name, ver=sb.STATUS_SATURN_VERSION):
         """(where, game, mine, theirs) from l's STATE pages for the named peer, and the trailer."""
         start, total = 0, 1
         while start < total:
@@ -1228,7 +1228,7 @@ class MenuClientC(Lobby):
     def test_a_menu_hello_loads_its_list_and_is_sent_the_partners_pick(self):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a)
-        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
+        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
         self.assertTrue(int(c("hello 15F 4 0 SATIATOR MENU").split()[2], 16) & 0x80)
         self.assertEqual(c("mygames 1 %X=DIE_HARD %X=LAST_BRONX 777=ONLY_THE_MENU" % (GAME_A, GAME_B)), "1")
         self.assertEqual(ha.client_games, {GAME_A: "DIE HARD", GAME_B: "LAST BRONX", 0x777: "ONLY THE MENU"})
@@ -1316,7 +1316,7 @@ class MenuClientC(Lobby):
     def test_the_switchboards_own_calls_are_unchanged(self):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a, hello="hello_sb %X DIE HARD" % GAME_A)
-        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
+        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
                                      b"\x08DIE HARD"))
         self.partners(a, b)
         b.pick_want(GAME_B)
