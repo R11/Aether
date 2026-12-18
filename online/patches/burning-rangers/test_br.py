@@ -363,15 +363,16 @@ class Source(unittest.TestCase):
         self.assertIn("AX_X[i] = G.ax[i];", ft)
         self.assertIn("AX_Y[i] = G.ay[i];", ft)
         self.assertIn("AX_R[i] = AX_L[i] = 0;", ft)
-        rec = re.search(r"static void record\(unsigned long r, int s\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("p[0] = G.ana[s] ? 7 : 3;", rec)
-        self.assertIn("p[10] = G.ana[s] ? G.ax[s] : 0x80;", rec)
-        self.assertIn("p[11] = G.ana[s] ? G.ay[s] : 0x80;", rec)
-        self.assertIn("p[12] = p[13] = 0;", rec)
+        # at the step, the pad step's own map (0x06006C2E, after its parse call) puts the tables into P1 and P2's
+        # words and records: a 7's type and stick, a 3's type; then each record's stick, centred for a 3
         fd = re.search(r"static void feed\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("record(REC_P1, 0);", fd)
-        self.assertIn("record(REC_P2, 1);", fd)
-        self.assertLess(fd.index("feed_tables();"), fd.index("record(REC_P1, 0);"))
+        self.assertLess(fd.index("feed_tables();"), fd.index("pad_map();"))
+        self.assertLess(fd.index("pad_map();"), fd.index("W16(REC_P1 + 10) = (unsigned short)(G.ax[0] << 8 | G.ay[0]);"))
+        self.assertIn("W16(REC_P2 + 10) = (unsigned short)(G.ax[1] << 8 | G.ay[1]);", fd)
+        pm = re.search(r'__asm__\(".text\\n.global _pad_map\\n_pad_map:\\n(.*?)"\);', s, re.S).group(1)
+        self.assertIn("sts.l pr,@-r15", pm)        # the map's epilogue pops the PR its pad step pushed
+        self.assertIn("jmp @r0", pm)
+        self.assertIn(".long 0x06006C2E", pm)
 
     def test_the_smooth_camera_stays_digital_for_an_analog_pad(self):
         self.assertIn((0x06024BD4, 0x6030, "0xE003"), table("bo"))  # Bo's: P1's record type read as 3 by the camera

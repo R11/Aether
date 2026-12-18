@@ -813,28 +813,20 @@ static void feed_tables(void)
     PAD_EDGE[1] = G.edge[1];
 }
 
-static void record(unsigned long r, int s)
-{
-    volatile unsigned char *p = (volatile unsigned char *)r;
+/* The pad step's map after its parse call (0x06006C2E: P1 and P2's words GBR+0x64-0x6B and records from the
+   tables), entered with the PR its pad step pushes (its epilogue pops it). */
+extern void pad_map(void);
+__asm__(".text\n.global _pad_map\n_pad_map:\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  jmp @r0\n  nop\n"
+        "  .align 2\n1: .long 0x06006C2E\n");
 
-    p[0] = G.ana[s] ? 7 : 3;
-    p[1] = 0;
-    W16(r + 2) = 0;
-    W16(r + 4) = 0;
-    p[10] = G.ana[s] ? G.ax[s] : 0x80;
-    p[11] = G.ana[s] ? G.ay[s] : 0x80;
-    p[12] = p[13] = 0;
-}
-
+/* At the step: the run's pads into the game's words and records, each record's stick too (a 3's centred: the map
+   copies a 7's only). */
 static void feed(void)
 {
     feed_tables();
-    G16(0x64) = G.held[0];
-    G16(0x66) = G.edge[0];
-    G16(0x68) = G.held[1];
-    G16(0x6A) = G.edge[1];
-    record(REC_P1, 0);
-    record(REC_P2, 1);
+    pad_map();
+    W16(REC_P1 + 10) = (unsigned short)(G.ax[0] << 8 | G.ay[0]);
+    W16(REC_P2 + 10) = (unsigned short)(G.ax[1] << 8 | G.ay[1]);
 }
 
 /* The clock the game reads, the same on every console in a session (it seeds the second and third generators at each
