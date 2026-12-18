@@ -160,8 +160,13 @@ class Pad(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_hook_carries_bos_words_as_mkbr_does(self):
-        got = [(a, s, int(w, 16)) for a, s, w in table("bo")][:len(mkbr.COOP) + len(mkbr.SMOOTH)]
-        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH))
+        n = len(mkbr.COOP) + len(mkbr.SMOOTH) + len(mkbr.NO_TILT)
+        got = [(a, s, int(w, 16)) for a, s, w in table("bo")][:n]
+        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT))
+
+    def test_up_and_down_never_tilt_the_smooth_camera(self):
+        # the controller's pitch target (0x06024C4C): Up loads 0xE000, Down 0x2000, else 0; both loads become mov #0
+        self.assertEqual(mkbr.NO_TILT, ((0x06024C52, 0x9001, 0xE000), (0x06024C60, 0x9015, 0xE000)))
 
     def test_entries_unique_aligned_and_changing(self):
         for name in ("bo", "lits", "sess16", "sess32"):
@@ -783,6 +788,10 @@ class Retail(unittest.TestCase):
             self.assertEqual(t1.extent(*find(t1, gd[2], gd[3], mkbr.GAME_FILE)[2:4])[:len(self.blob)], self.blob)
             cdda = find(t1, *root, mkbr.CDDA_NAME)
             self.assertEqual(cdda[2], len(t1.data) // 2352 + 150)  # still the CD-DA track's start
+            brip = find(t1, *root, mkbr.IP_NAME)
+            brip = t1.extent(*brip[2:4])
+        for a, stock, word in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT:      # hook_boot's table, in BRIP.BIN's tail
+            self.assertTrue(struct.pack(">IHH", a, stock, word) in brip, hex(a))
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_FIRST_READ:mkbr.IP_FIRST_READ + 4])[0], mkbr.LOADER_ADDR)
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_JSR_LIT:mkbr.IP_JSR_LIT + 4])[0], mkbr.LOADER_ADDR)
 
@@ -792,7 +801,7 @@ class Retail(unittest.TestCase):
                            stdout=subprocess.DEVNULL)
             got = game_file(Path(d) / "BRPROBE.cue")
         diff = {i & ~1 for i in range(len(self.blob)) if self.blob[i] != got[i]}
-        self.assertEqual(diff, {a - mkbr.GAME_BASE for a, _, _ in mkbr.COOP + mkbr.SMOOTH})
+        self.assertEqual(diff, {a - mkbr.GAME_BASE for a, _, _ in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT})
 
 
 if __name__ == "__main__":

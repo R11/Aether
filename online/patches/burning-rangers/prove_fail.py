@@ -226,6 +226,13 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_every_game_exit_is_a_leave_in_a_session", "{\n    ls_sysres();\n}", "{\n    LS_JSR(0x0600026C);\n}"),
     ("test_the_lite_path_sets_the_320_clock_first", "0x06000320))(0)", "0x06000320))(1)"),
     ("test_the_attract_is_held_in_a_session", "        if (S.armed)\n            hold_attract();\n", ""),
+    ("Table.test_hook_carries_bos_words_as_mkbr_does", "    {0x06024C52, 0x9001, 0xE000},",
+     "    {0x06024C52, 0x9001, 0x9001},"),
+    ("Table.test_hook_carries_bos_words_as_mkbr_does", "    {0x06024C60, 0x9015, 0xE000},\n", ""),
+]
+NO_TILT_MUTATIONS = [   # (test_br.Table case, the index of mkbr.NO_TILT's word put back to retail)
+    ("test_up_and_down_never_tilt_the_smooth_camera", 0),
+    ("test_up_and_down_never_tilt_the_smooth_camera", 1),
 ]
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; _keep = .; *(.rodata.sess16)",
@@ -269,10 +276,18 @@ def main():
     for name, old, new in SOURCE_MUTATIONS:
         assert base.count(old) == 1, (name, old)
         t.HOOK_SRC = base.replace(old, new)
-        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Source." + name))
+        case = "test_br." + (name if "." in name else "Source." + name)
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName(case))
         if r.wasSuccessful():
             survived.append((name, old, new))
     t.HOOK_SRC = None
+    no_tilt = t.mkbr.NO_TILT
+    for name, i in NO_TILT_MUTATIONS:
+        t.mkbr.NO_TILT = tuple((a, s, s if k == i else w) for k, (a, s, w) in enumerate(no_tilt))
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Table." + name))
+        if r.wasSuccessful():
+            survived.append((name, "NO_TILT", i))
+    t.mkbr.NO_TILT = no_tilt
     ld = (HERE / "hook.ld").read_text().replace("\r\n", "\n")
     for name, old, new in LD_MUTATIONS:
         assert ld.count(old) == 1, (name, old)
@@ -282,7 +297,7 @@ def main():
             survived.append((name, old, new))
     t.LD_SRC = None
     survived += logic_survivors()
-    n = len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS)
+    n = len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS)
     print("%d mutations, %d survived" % (n, len(survived)))
     for s in survived:
         print("  survived:", s)

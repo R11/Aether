@@ -127,6 +127,8 @@ static const patch16 bo[] = {
     {0x06024C84, 0xC804, 0xC810},
     {0x06024CB0, 0x2000, 0x4000},
     {0x06024C90, 0xE000, 0xC000},
+    {0x06024C52, 0x9001, 0xE000},   /* not Bo's: Up/Down never set the smooth camera's pitch target (mkbr NO_TILT) */
+    {0x06024C60, 0x9015, 0xE000},
     {0x06028062, 0x7000, 0x6F00},   /* Versus: P1's arena spawn y above the floor (Bo's hacking guide) */
     /* "has the voice line ended?" 0x0604BDE2: jump to hook_voice through the literal below */
     {0x0604BDE2, 0x4F22, 0xD001},
