@@ -171,7 +171,7 @@ MATCH_IDS = {"SBBOMB": "20EB4DDD", "SBGH": "E7558C56", "SBMEGA": "99C1ECA1", "SB
              "SBDDP": "A278D664",
              "SBFV": "0C542E8C", "SBVF2": "6D6A0788", "SBRSG": "D9B290D9", "SBFPS": "427EBFAF",
              "SBTDD3": "9CC23CB8", "SBOASIS": "E4225CD8", "SBCHO": "11659EE9",
-             "SBCOTTON": "1CD04323", "SBSFA": "E074E35A", "SBBLAST": "3444CE4A", "SBBR": "F1B4D0BA"}
+             "SBCOTTON": "1CD04323", "SBSFA": "E074E35A", "SBBLAST": "3444CE4A", "SBBR": "9CD26307"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -230,12 +230,12 @@ def rename_disc(cue, stem):
 UNBUILT = {}
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
-RETIRED_IDS = {"SBBATS": "402C9A54"}
+RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. Burning Rangers' analog disc (4-byte pads: helper ROOM_ID_PAD).
-NEXT_IDS = {"SBBR": "9CD26307"}
+NEXT_IDS = {}
 
 
 def pinned_id(name):

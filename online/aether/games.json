@@ -325,7 +325,7 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "F1B4D0BA",
+   "match_id": "9CD26307",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -350,13 +350,13 @@
     ]
    },
    "target": {
-    "track01_md5": "bf9e760bb065f2b9a93347ddecc2f520",
+    "track01_md5": "0ca4e576cddc454cab4f17414fb33735",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "86d9000585f4898a0cae74126426712ff7d77b8fadb62f1865aa2baa08d8bfd2"
+    "bps_sha256": "2e4faafd84cce6bced5ee3c4b5f1ac25a907bd2ff741586f0e5b8b1d1a6d98fe"
    },
    "hardware": "untested",
-   "version": "v0.1",
-   "changes": "Initial Release"
+   "version": "v0.2",
+   "changes": "Analog control with the 3D Control Pad. The camera no longer tilts with Up or Down. Fixes: black flashes of floor and walls, leaving a game keeps the call, MODE SELECT moves one row per press, a Versus match ends on MODE SELECT."
   },
   {
    "disc": "SBCHO",
