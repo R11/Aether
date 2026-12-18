@@ -813,9 +813,11 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
 FINGERPRINTS = os.path.join(HERE, "fingerprints.json")
 FP_WINDOW, FP_STRIDE, FP_DISTINCT, FP_LONG = 32, 16, 6, 64
 REPORT_ONLY = frozenset({"lockstep"})       # games.json methods whose discs the remake rebuilds: reported, not failed
-# relay patches not yet re-encoded because their source image is not at hand (verified against the feed's md5): reported,
-# not failed, until `make` re-encodes them; a test fails once one of them passes, so the list cannot go stale
-PENDING = frozenset({"SBDAY", "SBDEC", "SBRALJ", "SBVFR"})
+# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one
+KEPT = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
+        "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
+        "SBRALJ": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b",
+        "SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
 
 
 def _fpkey(w) -> bytes:
@@ -984,7 +986,7 @@ def scan(feed=None, patches=None, games=None, fp=None):
     for e in doc["games"]:
         d = e["disc"]
         hits = old_file_hits(read(os.path.join(pdir, os.path.basename(e["target"]["bps"]))), fp, sets)
-        ro = methods.get(d) in REPORT_ONLY or d in PENDING
+        ro = methods.get(d) in REPORT_ONLY or KEPT.get(d) == e["target"].get("bps_sha256")
         problems += scan_problems(d, hits, fp, ro)
         rows.append((d, methods.get(d), ro, hits))
     return problems, rows

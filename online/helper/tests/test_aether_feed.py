@@ -56,10 +56,21 @@ class Committed(unittest.TestCase):
         self.assertEqual(len(rows), len(mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]))
         fp = mk.load_fingerprints()
         for disc, method, report_only, hits in rows:
-            if disc in mk.PENDING:                      # still to re-encode: take it off PENDING once it passes
-                self.assertTrue(mk.scan_problems(disc, hits, fp), disc)
-            elif method not in mk.REPORT_ONLY:
+            if method not in mk.REPORT_ONLY and disc not in mk.KEPT:
                 self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
+
+    def test_a_kept_patch_is_spared_only_as_published(self):
+        with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+        e = next(g for g in doc["games"] if g["disc"] == "SBDAY")
+        self.assertEqual(e["target"]["bps_sha256"], mk.KEPT["SBDAY"])
+        e["target"]["bps_sha256"] = "0" * 64                    # a remade patch is no longer the one kept
+        with tempfile.TemporaryDirectory() as d:
+            feed = os.path.join(d, "games.json")
+            with open(feed, "w", encoding="utf-8") as f:
+                json.dump(doc, f)
+            problems, _ = mk.scan(feed, os.path.join(REPO, "aether", "patches"), mk.sb_games(os.path.join(REPO, "games.json")))
+        self.assertTrue(any("SBDAY" in p for p in problems), problems)
 
     def test_the_fingerprints_carry_no_file_content(self):
         fp = mk.load_fingerprints()
