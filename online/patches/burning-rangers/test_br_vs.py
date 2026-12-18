@@ -1,6 +1,7 @@
 """Burning Rangers' online Versus (br_vs.h) through host_vs.c (the user, 2026-12-16): hits are counted; the first player
-to land 3 hits wins; the winner is declared on screen for 3 s on both consoles, then both return to the room. Both
-reaching 3 on the same step goes on to the next hit, so there is always one winner."""
+to land 3 hits wins; the winner is declared on screen for 3 s on both consoles, then both go to the game's MODE SELECT
+(once, at the same step), staying in the session. Both reaching 3 on the same step goes on to the next hit, so there is
+always one winner. MODE SELECT's VS MODE row: in MAIL's place when MAIL is closed, else after the last open row."""
 import os
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CC = shutil.which(os.environ.get("CC", "cc"))
-PLAYING, SHOWING, ROOM = "-2", "-1", "2"
+PLAYING, SHOWING, MENU, LEFT = "-2", "-1", "2", "3"
 
 
 def build(rate=20):
@@ -41,12 +42,31 @@ class Versus(unittest.TestCase):
         out = run(build(), ["new", "step 1 1", "step 1 1", "state"])
         self.assertEqual(out[-1], "2 2 -1")
 
-    def test_the_winner_is_shown_for_three_seconds_then_both_go_back_to_the_room(self):
+    def test_the_winner_is_shown_for_three_seconds_then_both_go_to_mode_select(self):
         for rate in (20, 30):
             out = run(build(rate), ["new"] + ["step 0 1"] * 3 + ["step 0 0"] * (3 * rate))
             self.assertEqual(out[3], SHOWING, rate)
             self.assertEqual(set(out[4:3 + 3 * rate]), {SHOWING}, rate)   # 3 s of the winner on screen
-            self.assertEqual(out[3 + 3 * rate], ROOM, rate)
+            self.assertEqual(out[3 + 3 * rate], MENU, rate)
+
+    def test_mode_select_is_asked_for_once(self):
+        # the scene change is the game's (a fade, then the load): every later step of the match asks nothing more
+        out = run(build(), ["new"] + ["step 0 1"] * 3 + ["step 0 0"] * 60 + ["step 1 0"] * 5 + ["step 0 0"] * 40)
+        self.assertEqual(out[63], MENU)
+        self.assertEqual(set(out[64:]), {LEFT})
+        self.assertEqual(out.count(MENU), 1)
+
+    def test_a_new_match_after_mode_select_plays_again(self):
+        out = run(build(), ["new"] + ["step 0 1"] * 3 + ["step 0 0"] * 61 + ["new", "step 1 0", "state"])
+        self.assertEqual(out[-2:], [PLAYING, "0 1 -1"])
+
+    def test_vs_mode_takes_mails_row_when_mail_is_closed(self):
+        # MODE SELECT's init caps the cursor at 1 (MAIL closed), 2 (MAIL open) or 3 (SUB-GAME open); VS MODE is the
+        # row after the last open one, so a closed MAIL is never a row the cursor stops on
+        self.assertEqual(run(build(), ["row 1", "row 2", "row 3"]), ["2", "3", "4"])
+
+    def test_no_vs_mode_row_on_a_menu_the_hook_does_not_know(self):
+        self.assertEqual(run(build(), ["row 0", "row 4", "row 255"]), ["-1", "-1", "-1"])
 
     def test_hits_after_the_match_is_won_change_nothing(self):
         out = run(build(), ["new"] + ["step 0 1"] * 3 + ["step 1 0"] * 5 + ["state"])

@@ -1,5 +1,6 @@
 /* Burning Rangers' online Versus, shared by hook.c and host_vs.c (the user's, 2026-12-16): every hit counts for the
-   other seat; the first to land 3 wins; the winner is declared for 3 s on both consoles, then both return to the room.
+   other seat; the first to land 3 wins; the winner is declared for 3 s on both consoles, then both go to the game's MODE
+   SELECT (the user's, 2026-12-18: the session goes on; A+B+C+Start is the only leave).
    Both reaching 3 on one step goes on to the next hit, so there is always one winner. Simulation state: both consoles
    step it from the same hits. */
 
@@ -11,7 +12,8 @@
 #define BR_VS_SHOW_STEPS (3 * BR_STEPS_PER_S)
 #define BR_VS_PLAYING    (-2)
 #define BR_VS_SHOWING    (-1)
-#define BR_VS_ROOM       2
+#define BR_VS_MENU       2      /* the step both consoles go to MODE SELECT: once a match */
+#define BR_VS_LEFT       3      /* after it, until the arena is gone */
 
 typedef struct {
     unsigned short hits[2];             /* hits each seat landed */
@@ -31,11 +33,15 @@ static int br_vs_winner(const br_vs *m)
     return m->winner;
 }
 
-/* One step: hit0/hit1 say seat 0/1 was hit. BR_VS_PLAYING, BR_VS_SHOWING (the winner on screen) or BR_VS_ROOM. */
+/* One step: hit0/hit1 say seat 0/1 was hit. BR_VS_PLAYING, BR_VS_SHOWING (the winner on screen), BR_VS_MENU (once)
+   or BR_VS_LEFT. */
 static int br_vs_step(br_vs *m, int hit0, int hit1)
 {
-    if (m->winner >= 0)
-        return ++m->shown >= BR_VS_SHOW_STEPS ? BR_VS_ROOM : BR_VS_SHOWING;
+    if (m->winner >= 0) {
+        if (m->shown >= BR_VS_SHOW_STEPS)
+            return BR_VS_LEFT;
+        return ++m->shown >= BR_VS_SHOW_STEPS ? BR_VS_MENU : BR_VS_SHOWING;
+    }
     if (hit1 && m->hits[0] < 0xFFFF)
         m->hits[0]++;
     if (hit0 && m->hits[1] < 0xFFFF)
@@ -45,6 +51,14 @@ static int br_vs_step(br_vs *m, int hit0, int hit1)
     else if (m->hits[1] >= BR_VS_TO_WIN && m->hits[1] > m->hits[0])
         m->winner = 1;
     return m->winner >= 0 ? BR_VS_SHOWING : BR_VS_PLAYING;
+}
+
+/* MODE SELECT's VS MODE row (PRGTTL's task 0x06079F80) for the cursor cap its init sets: 1 with MAIL closed, 2 with
+   MAIL open, 3 with SUB-GAME open. VS MODE is the row after the last open one, so with MAIL closed it takes MAIL's
+   row (its scene and art) and no closed row is shown; -1 for a menu the hook does not know. */
+static int br_vs_row(int cap)
+{
+    return cap >= 1 && cap <= 3 ? cap + 1 : -1;
 }
 
 /* The arena's play camera (each console's own, Bo's smooth camera: Up looks up 45 degrees) kept inside the map, one

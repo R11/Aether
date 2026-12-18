@@ -481,7 +481,7 @@ class Source(unittest.TestCase):
         self.assertIn("W32(p1 + 0x30 + 4 * i) = W32(p2 + 0x30 + 4 * i);", lb)
         self.assertIn("warp_before();", lb)
 
-    def test_versus_counts_each_hit_and_sends_both_back_after_the_winner(self):
+    def test_versus_counts_each_hit_and_sends_both_to_mode_select_after_the_winner(self):
         s = self.src()
         self.assertIn("{0x0602FD94, 0xD407, 0xD007},", s)
         self.assertIn("{0x0602FD96, 0x6442, 0x402B},", s)
@@ -499,7 +499,14 @@ class Source(unittest.TestCase):
         self.assertIn("if (G8(0) != SCENE_PLAY || G8(0x1F) != 2 || G8(0x15) != 4) {", v)
         self.assertIn("r = br_vs_step(&G.vs, G.vs_hit[0], G.vs_hit[1]);", v)
         self.assertIn("print_call(VS_COL, VS_ROW, vs_text[br_vs_winner(&G.vs)]);", v)
-        self.assertIn("else if (r == BR_VS_ROOM)\n        ls_sysres();", v)
+        # the match's end: both consoles to the game's own MODE SELECT at the step br_vs_step says so (once), in the
+        # session: scene 0x12, the return scene of MAIL's EXIT (0x0607927E) and of every MODE SELECT row (0x0604896B),
+        # PRGTTL's entry 5 0x06079CD0 (FFC1F = 0, scene 1, the menu's task); A+B+C+Start stays the only leave
+        self.assertIn("else if (r == BR_VS_MENU)\n        scene_call(SCENE_MENU);", v)
+        self.assertIn("#define SCENE_MENU 0x12", s)
+        self.assertNotIn("ls_sysres", v)
+        # the cursor the game stored at VS MODE's select (0x0607A14C) stays: a rematch starts on VS MODE
+        self.assertNotIn("VS_MENU_CUR", s)
         t = re.search(r"static void take\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertLess(t.index("versus();"), t.index("team();"))
         self.assertIn('HURT_THUNK("hurt_hook", "0x0602FD9A");', s)
@@ -512,16 +519,26 @@ class Source(unittest.TestCase):
         self.assertIn("W32(VS_ART_N)", m)
         self.assertIn("W32(VS_ART_H)", m)
         self.assertIn("*(volatile unsigned char *)(VS_SCENES + idx) = 0x18;", m)
-        self.assertIn("row_draw(VS_ROWS_N + 16 * idx);", m)
+        # VS MODE's row from the init's cap (br_vs_row): MAIL's row when MAIL is closed, so the cursor never meets a
+        # closed row (one Down is one row); no stepping over a row
+        self.assertIn("idx = br_vs_row(*(volatile unsigned char *)d);", m)
+        self.assertIn("if (idx < 0 || W32(VS_ART_N)", m)
+        self.assertNotIn("vs_skip", s)
+        self.assertNotIn("vs_prev", s)
+        # the replaced row's cells cleared on both planes (the closed MAIL the title drew), then VS MODE drawn as the
+        # task draws a row: the cursor's art on the cursor's row, else the other
+        self.assertIn("row_clear(VS_ROWS_N + 16 * idx);", m)
+        self.assertLess(m.index("row_clear("), m.index("row_draw("))
+        self.assertIn("row_draw((*(volatile unsigned char *)(d + 1) == idx ? VS_ROWS_N : VS_ROWS_H) + 16 * idx);", m)
+        rc = re.search(r"static void row_clear\(unsigned long e\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("dst[x] = dst[x + 0x200] = 0;", rc)
         self.assertIn("*(volatile unsigned char *)(d) = (unsigned char)idx;", m)
-        self.assertIn("G.vs_skip = idx == 2;", m)
-        self.assertIn("(unsigned char)(G.vs_prev < 2 ? 3 : 1);", m)
+        self.assertIn("if (*(volatile unsigned char *)(d + 1) > idx)\n        *(volatile unsigned char *)(d + 1) = "
+                      "(unsigned char)idx;", m)
         self.assertIn("{0x0607A96A, 0xA001, 0xA00D},", s)        # the arena, not a fresh save's training
         self.assertLess(m.index("row_draw("), m.index("*(volatile unsigned char *)(d) = (unsigned char)idx;"))
         t = re.search(r"static void take\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("vs_menu();", t)
-        v = re.search(r"static void versus\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("*(volatile unsigned char *)VS_MENU_CUR = 0;", v)
 
     def test_each_console_follows_its_own_player_in_the_arena(self):
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
