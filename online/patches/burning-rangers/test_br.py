@@ -877,16 +877,18 @@ class Retail(unittest.TestCase):
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         self.assertEqual(sym["_text2"], mkbr.HOME)
         self.assertGreaterEqual(mkbr.HOME, POOL_END)                # the capped pool never reaches it
-        self.assertIn("2: .long 0x060CFFE8", hook_src())
+        self.assertIn('#else' + chr(10) + '#define POOL_CAP "0x060CFFE8"', hook_src())   # release; HARNESS 0x060CFDE8
+        self.assertIn('2: .long " POOL_CAP "', hook_src())
         self.assertLessEqual(sym["_bss_end"], sym["_bss_max"])
         self.assertLessEqual(sym["_bss_max"] + 0x200, CLEAN[1])          # 512 B of margin to the object pool
         hs = HERE / "build-harness" / "hook.sym"
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
-            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3480)
+            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)       # its mailbox at 0x060CFE00
         # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
         # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
         # (its bss assert above)
-        self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 768)
+        # 400 B for this release (the user, 2026-12-18: the analog pads; the pool cap and lsnet's queue unchanged)
+        self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 400)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
         # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
         self.assertEqual(sym["_keep"], sym["_slow"])
