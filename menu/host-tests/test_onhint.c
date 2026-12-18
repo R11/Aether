@@ -62,6 +62,8 @@ int main(void)
         om_room_join(&u.room, "ORIN", 0);
         u.sel = 1;
         bar(&u, "+ST Start|A Move\xE2\x80\xA6|Y Change game|X Invite|B Leave");   /* the host on another player */
+        u.sel = 0;
+        bar(&u, "+ST Start|A Choose|Y Change game|X Invite|B Leave");   /* the host's own seat: Watch, the connection test */
         u.sel = 3;
         bar(&u, "+ST Start|A Take seat P4|Y Change game|X Invite|B Leave");   /* an open seat */
         u.nogame = 1;                                        /* a new room: Start waits, Y picks the game */

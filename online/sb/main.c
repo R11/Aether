@@ -615,7 +615,7 @@ static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; r
 
 static uint32_t hello_caps(void)
 {
-    return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0);
+    return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0) | SB_CAP_CONNTEST;
 }
 
 static bool hello_here(char name[13])
@@ -864,6 +864,34 @@ static void pn_load(const sb_load_t* l)
     panel_message(&PN, "Online", msg);
 }
 
+/* ---- the room's connection test: the link test program (ltovl.S) as an overlay, on this call ---- */
+
+#define LT_OVL_ADDR 0x060A0000u     /* linktest/ovl.ld: above this image's .bss, below its stack */
+#define LT_GAME     0x4C4E4B54u     /* helper LT_MATCH: its LOAD runs the test here */
+extern const uint8_t ltovl_start[], ltovl_end[];
+
+/* Returns when the test's program does (A+B+C+Start, or its call ended); the panel calls the helper again. */
+static void pn_conntest(void)
+{
+    say(words("Starting the connection test...", "Starting the connection test" ELL));
+    g_helper = false;
+    link_close();                           /* no BYE: the test's program re-attaches on this call */
+    (void)smpc_idle();
+    if (g_pad_busy) (void)pad_collect();
+    screen_off();
+    memcpy((void*)LT_OVL_ADDR, ltovl_start, (size_t)(ltovl_end - ltovl_start));
+    ((int (*)(void))LT_OVL_ADDR)();
+    screen_init();
+    g_pad_prev = 0xFFFF;
+    g_pad_edges = 0;
+    g_pad_combo = false;
+    say(words("Rejoining the helper...", "Joining the lobby" ELL));
+    g_why = "The call to the helper ended";
+    (void)helper_call();
+    panel_busy(&PN, 0);
+    pn_online();
+}
+
 /* Returns only if the Satiator menu did not load; the panel says why and calls the helper again. */
 static void pn_to_satiator(void)
 {
@@ -1000,7 +1028,12 @@ static void __attribute__((noreturn)) panel_ui(void)
             if (r == 2 && PN.start.game == P->match_id) { pending_until = 0; pn_start(&PN.start); }
             else if (r == 2) (void)sbc_unready();
             /* we left a game, or the start this disc was booted for did not happen: back to the Satiator menu */
-            if ((r == 3 && PN.load.game == SB_PICK_LOBBY) || (PN.start_only && (r == 2 || !g_helper))) {
+            if (r == 3 && PN.load.game == LT_GAME) {
+                pn_conntest();
+                backoff = 0;
+                retry_at = g_helper ? 0 : g_frames;
+                next_poll = g_frames;
+            } else if ((r == 3 && PN.load.game == SB_PICK_LOBBY) || (PN.start_only && (r == 2 || !g_helper))) {
                 pn_back_to_menu();
                 backoff = 0;
                 retry_at = g_frames;

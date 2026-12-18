@@ -659,6 +659,21 @@ static void host_room(void)
     fake_member(0, 0, SB_M_HOST, "R11");
 }
 
+/* The host's Run connection test (alone too: the test runs on one console) asks the helper for it; auto-mash is a=1. */
+static void test_rooms_connection_test(void)
+{
+    start("rooms: the host's Run connection test, and with auto-mash");
+    host_room();
+    CHECK(panel_poll(&P) == 1, "poll");
+    in_room_at_boot();
+    fake.log[0] = '\0';
+    choose("Run connection test");
+    CHECK(strstr(fake.log, "do 21 0 0;") != 0, "RO_DIAG: %s", fake.log);
+    fake.log[0] = '\0';
+    choose("Run connection test, auto-mash");
+    CHECK(strstr(fake.log, "do 21 1 0;") != 0, "RO_DIAG auto: %s", fake.log);
+}
+
 static void test_rooms_host(void)
 {
     start("rooms: the host picks a game everyone has, privacy, start, invites, moves and requests");
@@ -668,9 +683,10 @@ static void test_rooms_host(void)
     CHECK(P.screen == PANEL_S_ROOM, "our room");
     static const char* const r[] = {
         "Waiting for players", "Game: none yet", "Public room", "  Anyone in the lobby can join", "Seats 1/8",
-        " P1 R11                    HOST", " + 7 open seats", "Start the game", "Invite a player", "Leave the room", "Back",
+        " P1 R11                    HOST", " + 7 open seats", "Start the game", "Run connection test",
+        "Run connection test, auto-mash", "Invite a player", "Leave the room", "Back",
     };
-    expect_rows(r, 11);
+    expect_rows(r, 13);
     CHECK(shot.rows[7].grey, "alone: Start is greyed");
     choose("Game: none yet");
     static const char* const g[] = { "The room's game", "  DIE HARD ARCADE", "Back" };
@@ -692,7 +708,7 @@ static void test_rooms_host(void)
     choose("Public room");
     CHECK(strstr(fake.log, "do 7 1 0;") != 0, "make it private: %s", fake.log);
     fake.log[0] = '\0';
-    cursor_to("Invite a player");
+    cursor_to("Run connection test");
     press(PANEL_UP);
     draw();
     CHECK(!strcmp(shot.rows[shot.cursor].text, " + 7 open seats"), "alone: the cursor skips Start, on '%s'",
@@ -2382,6 +2398,7 @@ int main(void)
     test_game_disc_host();
     test_rooms_lobby_and_join();
     test_rooms_host();
+    test_rooms_connection_test();
     test_room_invite_prompt();
     test_room_start_feedback();
     test_room_start_countdown();

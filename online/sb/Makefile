@@ -38,7 +38,7 @@ FRONT_SCREEN = $(F)/screen.o $(F)/aether_mark.o $(F)/aether_icons.o $(F)/cover.o
 OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
        $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o $(BUILDDIR)/net.o \
-       $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS)
+       $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS) $(BUILDDIR)/ltovl.o
 
 # The lobby disc's program (lobby/): the helper call and the shared panel, drawn with saturn-vdp1 text.
 LOBBY_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/lobby/,main.o screen.o) $(BUILDDIR)/panel.o $(BUILDDIR)/satret.o \
@@ -46,10 +46,15 @@ LOBBY_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/lobby/,main.o screen.o) 
        $(VDP1_OBJS)
 
 # The link test disc's program (linktest/): the helper call as a measured link, on VDP2 text.
-LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o screen.o lab.o labclk.o labwire.o \
-       labsd.o labprobe.o labseat.o) $(BUILDDIR)/satret.o \
+LT_COMMON_OBJS = $(BUILDDIR)/satret.o \
        $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
        $(BUILDDIR)/font_8x8.o
+LT_PARTS = main.o lt.o screen.o lab.o labclk.o labwire.o labsd.o labprobe.o labseat.o paint.o
+LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,$(LT_PARTS)) $(LT_COMMON_OBJS)
+
+# The same program as the switchboard's overlay (ltovl.S carries it): run in place for a room's connection test.
+LTOVL_OBJS = $(BUILDDIR)/ltovl/ovl.o $(addprefix $(BUILDDIR)/ltovl/,$(LT_PARTS)) $(LT_COMMON_OBJS)
+LTOVL_CFLAGS = -DLT_OVERLAY -DREC_MAX=16384u
 
 .PHONY: all clean
 all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin
@@ -85,11 +90,28 @@ $(BUILDDIR)/lobby/%.o: lobby/%.c lobby/screen.h panel/panel.h sbc.h nlc.h smpcpa
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 LT_HDRS = $(wildcard linktest/*.h) sbc.h sbframe.h nlc.h smpcpad.h satret.h satcmd.h ../patches/common/lsnet.h
-# Lab mode at the hooks' own flags (patches/common/hook.mk): labseat.c times lsnet.h as they build it.
+# Lab mode at the hooks' own flags (patches/common/hook.mk): labseat.c and paint.c run lsnet.h as they build it.
 $(BUILDDIR)/linktest/lab%.o: linktest/lab%.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LT_CFLAGS) -Os -fno-tree-loop-distribute-patterns -DLOBBY_VERSION='"$(LOBBY_VERSION)"' \
 	    -DLT_COMMIT='"$(LT_COMMIT)"' -c $< -o $@
+$(BUILDDIR)/linktest/paint.o: linktest/paint.c $(LT_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LT_CFLAGS) -Os -fno-tree-loop-distribute-patterns -c $< -o $@
+$(BUILDDIR)/ltovl/ovl.o: linktest/ovl.S | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) -m2 -c $< -o $@
+$(BUILDDIR)/ltovl/lab%.o: linktest/lab%.c $(LT_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LT_CFLAGS) $(LTOVL_CFLAGS) -Os -fno-tree-loop-distribute-patterns \
+	    -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -DLT_COMMIT='"$(LT_COMMIT)"' -c $< -o $@
+$(BUILDDIR)/ltovl/paint.o: linktest/paint.c $(LT_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LT_CFLAGS) $(LTOVL_CFLAGS) -Os -fno-tree-loop-distribute-patterns -c $< -o $@
+$(BUILDDIR)/ltovl/%.o: linktest/%.c $(LT_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LT_CFLAGS) $(LTOVL_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -DLT_COMMIT='"$(LT_COMMIT)"' \
+	    -c $< -o $@
 $(BUILDDIR)/linktest/%.o: linktest/%.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -DLT_COMMIT='"$(LT_COMMIT)"' -c $< -o $@
@@ -109,6 +131,19 @@ $(BUILDDIR)/net.o: $(LIB_ROOT)/src/net.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) -I$(LIB_ROOT)/src -c $< -o $@
 $(BUILDDIR)/font_8x8.o: $(BASE_ROOT)/font_8x8.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILDDIR)/ltovl.elf: $(LTOVL_OBJS) linktest/ovl.ld
+	$(CC) -m2 -nostartfiles -T linktest/ovl.ld -Wl,--gc-sections -Wl,-Map,$(BUILDDIR)/ltovl.map $(LTOVL_OBJS) -lc -lgcc -o $@
+
+# The overlay runs above the switchboard's .bss (0x06080000-) on its stack (0x06100000 down): it ends by 0x060E0000.
+$(BUILDDIR)/ltovl.bin: $(BUILDDIR)/ltovl.elf
+	$(OBJCOPY) -O binary -R .bss $< $@
+	$(NM) -n $< | grep -E ' (_ovl_start|__bss_start|__bss_end)$$'
+	@end=$$($(NM) $< | awk '$$3 == "__bss_end" { print $$1 }'); \
+	  if [ $$((0x$$end)) -gt $$((0x060E0000)) ]; then echo "ltovl: RAM ends at 0x$$end, past 0x060E0000" >&2; exit 1; fi
+
+$(BUILDDIR)/ltovl.o: ltovl.S $(BUILDDIR)/ltovl.bin
+	$(CC) -m2 -Wa,-I$(BUILDDIR) -c $< -o $@
 
 $(BUILDDIR)/$(NAME).elf: $(OBJS) switchboard.ld
 	$(CC) $(LDFLAGS) $(OBJS) -lc -lgcc -o $@
@@ -130,9 +165,12 @@ $(BUILDDIR)/lobby.bin: $(BUILDDIR)/lobby.elf
 	$(OBJCOPY) -O binary $< $@
 	$(NM) -n $< | grep -E ' (start|__bss_start|__bss_end)$$'
 
+# The image and its payload (21.7 KB the largest made; 64 KB allowed) end below .bss at 0x06080000.
 $(BUILDDIR)/$(NAME).lst: $(BUILDDIR)/$(NAME).elf
 	$(OBJDUMP) -d $< > $@
 	$(NM) -n $< | grep -E ' (start|___payload|__bss_start|__bss_end)$$'
+	@p=$$($(NM) $< | awk '$$3 == "___payload" { print $$1 }'); \
+	  if [ $$((0x$$p)) -gt $$((0x06070000)) ]; then echo "switchboard: payload at 0x$$p, past 0x06070000" >&2; exit 1; fi
 
 $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 	$(OBJCOPY) -O binary $< $@

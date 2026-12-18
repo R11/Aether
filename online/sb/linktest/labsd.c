@@ -9,7 +9,9 @@
 #include "nlc.h"
 #include "satcmd.h"
 
-#define REC_MAX      (247u * 1024u)    /* RAM must end under 0x06070000 (Makefile) */
+#ifndef REC_MAX
+#define REC_MAX      (236u * 1024u)    /* RAM must end under 0x06070000 (Makefile) */
+#endif
 #define FILE_MAX     (4u * 1024u * 1024u)
 #define WRITES       8               /* 2 KB writes in one window */
 #define CHUNK        2048u

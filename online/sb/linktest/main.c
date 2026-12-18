@@ -16,6 +16,7 @@
 #include "lt.h"
 #include "ltio.h"
 #include "nlc.h"
+#include "paint.h"
 #include "satret.h"
 #include "sbc.h"
 #include "sbframe.h"
@@ -177,6 +178,8 @@ static const char* const k_dte[] = { "14400 (div 8)", "28800 (div 4)", "38400 (d
 static const uint16_t k_dte_div[] = { SB_UART_DIVISOR, 4, 3, 2 };
 static uint8_t s_dte, s_dte_dialled;
 #endif
+static uint8_t s_div = SB_UART_DIVISOR;        /* the UART divisor of the next dial (lab DIAL may set it) */
+static uint8_t s_div_answer;                   /* at a divisor not SB_UART_DIVISOR: 1 the modem answered AT, 2 silent */
 
 typedef struct {
     uint8_t run, size, rate, dir, mode;         /* size: index into k_sizes; mode 0 free, k: k_windows[k - 1] */
@@ -255,11 +258,7 @@ static bool link_init(saturn_io_mode_t mode, const char* number, const char* ini
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
     cfg.advanced.init_string = init;
-#ifdef LT_FAST_DTE
-    cfg.advanced.fixed_baud_divisor = k_dte_div[s_dte];
-#else
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
-#endif
+    cfg.advanced.fixed_baud_divisor = s_div;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     s_open = true;
     return true;
@@ -309,9 +308,12 @@ static bool dial(void)
     if (K.ec) fmt(init, sizeof(init), "AT &D0&Q6&S1E0V1&C1W2s7=30%sX1", k_ec_cmd[K.ec]);
     if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, K.ec ? init : 0)) return false;
     o = fmt(s_dial, sizeof(s_dial), "%s", k_ec_cmd[K.ec]);
+    bool fast = s_div != SB_UART_DIVISOR;
+    if (fast) s_div_answer = 2;
     if (saturn_io_open() != SATURN_IO_OK) { say(C_RED, "The modem did not answer"); return false; }
     bool at_ok;
     nlc_result_t z = nlc_modem_reset(&at_ok);
+    if (fast && at_ok) s_div_answer = 1;
     if (!at_ok) o += fmt(s_dial + o, (int)sizeof(s_dial) - o, " AT?");
     o += fmt(s_dial + o, (int)sizeof(s_dial) - o, " Z %s", res_word(z));
     if (K.comp) probe("AT%C0", 0, &o);
@@ -364,7 +366,8 @@ static bool lt_go(void)
     int n = 0, c = (int)strnlen(s_connect, 40), d = (int)strnlen(s_dial, 60), t = lab_go_tail(tail, sizeof(tail));
     char name[13];
     if (d > SB_MAX_BODY - 3 - c - t) d = SB_MAX_BODY - 3 - c - t;
-    if (!sbc_hello_as(SB_CAPS | CAP_LT | LAB_CAP_HELLO, 4, LT_MATCH, "AETHER DIAGNOSTICS", name)) return false;
+    if (!sbc_hello_as(SB_CAPS | CAP_LT | LAB_CAP_HELLO | SB_CAP_CONNTEST, 4, LT_MATCH, "AETHER DIAGNOSTICS", name))
+        return false;
     memcpy(s_name, name, sizeof(s_name));
     if (!(sbc_helper_caps & CAP_LT)) {
         say(C_RED, "This helper has no link test: update it");
@@ -1097,7 +1100,7 @@ static bool start_test(void)
 
 #define CALL_AGAINS 4
 
-static bool modem_default(void) { return !K.ec && !K.comp && !K.mod && !K.rep; }
+static bool modem_default(void) { return !K.ec && !K.comp && !K.mod && !K.rep && s_div == SB_UART_DIVISOR; }
 
 /* Dial and start the test, calling again when nothing answered; a dial with modem settings the far modem refused
  * falls back to the default dial. False: offline. */
@@ -1120,6 +1123,10 @@ static bool call_helper(void)
         s_state = ST_OFF;
         if (!modem_default()) {
             K.ec = K.comp = K.mod = K.rep = 0;
+            s_div = SB_UART_DIVISOR;
+#ifdef LT_FAST_DTE
+            s_dte = 0;
+#endif
             fell_back = s_fell_back = true;
             say(C_YELLOW, "Redial failed: the default dial in 10 s");
             draw();
@@ -1193,8 +1200,18 @@ static void redial(void)
         say(C_RED, "No helper answered on " SB_HELPER_CODE);
 }
 
+#ifdef LT_OVERLAY
+static bool s_ovl_done;                        /* back to the switchboard that called us, the call kept */
+#endif
+
 static void exit_to_menu(void)
 {
+#ifdef LT_OVERLAY
+    say(C_YELLOW, "Back to the room...");
+    draw();
+    s_ovl_done = true;
+    return;
+#endif
     say(C_YELLOW, "Back to the Satiator menu...");
     draw();
     if (!leave(true) && s_modem_dirty && s_open) (void)nlc_cmd("ATZ", 0, 0);
@@ -1230,7 +1247,7 @@ static void change(int dir)
     case I_COMP: K.comp = (uint8_t)((K.comp + 2 + dir) % 2); return;
     case I_MOD: K.mod = (uint8_t)((K.mod + 5 + dir) % 5); return;
 #ifdef LT_FAST_DTE
-    case I_REP: s_dte = (uint8_t)((s_dte + 4 + dir) % 4); return;
+    case I_REP: s_dte = (uint8_t)((s_dte + 4 + dir) % 4); s_div = (uint8_t)k_dte_div[s_dte]; return;
 #else
     case I_REP: K.rep = (uint8_t)((K.rep + 2 + dir) % 2); return;
 #endif
@@ -1293,9 +1310,27 @@ static void roll_second(void)
     s_dirty = true;
 }
 
+static bool s_want_paint;
+
+/* LAB_PAINT: out of the stream to the paint test's lockstep session on this call, then back into the stream. */
+static void paint_from_lab(void)
+{
+    if (s_state != ST_TEST) return;
+    s_state = ST_CONTROL;
+    U = 0;
+    sbc_reattach_marker();
+    int r = paint_run(lw_crc32(0, (const uint8_t*)s_name, (int)strnlen(s_name, 12)));
+    scr_clear();
+    if (r == PAINT_NO_CALL || saturn_io_modem_dcd() != 1) { call_lost(); return; }
+    sbc_reattach_marker();
+    if (!start_test()) { call_lost(); return; }
+    if (r == PAINT_NO_START) say(C_RED, "The paint test did not start");
+}
+
 static void field(void)
 {
     static uint32_t cfg_at, drawn;
+    if (s_want_paint) { s_want_paint = false; paint_from_lab(); s_dirty = true; return; }
     uint16_t in = presses();
     if (g_combo) { g_combo = false; s_want_exit = true; in = 0; }
     if (in) input(in);
@@ -1330,7 +1365,11 @@ static void field(void)
     if (s_dirty && (in || g_frames - drawn >= 10u)) { drawn = g_frames; draw(); }
 }
 
+#ifdef LT_OVERLAY
+int ovl_main(void)
+#else
 int main(void)
+#endif
 {
     uint32_t last = 0;
     g_fps = (TVSTAT & 0x0001) ? 50 : 60;
@@ -1340,12 +1379,23 @@ int main(void)
     draw();
     connect();
     s_dirty = true;
+#ifdef LT_OVERLAY
+    while (!s_ovl_done) {
+#else
     for (;;) {
+#endif
         tick_quiet();
         svc_if();
         if (lab_on) lab_poll();
         if (g_frames != last) { last = g_frames; field(); }
     }
+#ifdef LT_OVERLAY
+    labclk_off();
+    U = 0;
+    link_close();                       /* the call stays up for the switchboard's re-attach */
+    for (uint32_t end = g_frames + 8u * g_fps; before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) tick_quiet();
+    return 0;
+#endif
 }
 
 /* ---- lab mode's view of the link test (ltio.h) ---- */
@@ -1444,9 +1494,11 @@ void lt_hang_up(void) { (void)leave(false); }
 int lt_modem_open(void) { return s_open; }
 const char* lt_connect_line(void) { return s_connect; }
 
-int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd, uint8_t* fell_back)
+int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint8_t div, uint32_t* atd, uint8_t* fell_back)
 {
     link_close();
+    s_div = div ? div : SB_UART_DIVISOR;
+    s_div_answer = 0;
     wait_fields(2u * g_fps);
     K.ec = ec < 3 ? ec : 0; K.comp = comp < 2 ? comp : 0; K.mod = mod < 5 ? mod : 0; K.rep = rep < 2 ? rep : 0;
     s_atd_fields = 0xFFFFFFFFu;         /* not measured: no dial reached ATD */
@@ -1458,3 +1510,9 @@ int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd,
 }
 
 void lt_exit(void) { exit_to_menu(); s_dirty = true; }
+uint8_t lt_divisor(void) { return s_div; }
+uint8_t lt_div_answer(void) { return s_div_answer; }
+void lt_redraw(void) { s_dirty = true; }
+void lt_paint(void) { s_want_paint = true; }
+uint16_t lt_held(void) { return g_held; }
+int lt_combo(void) { bool c = g_combo; g_combo = false; return c; }

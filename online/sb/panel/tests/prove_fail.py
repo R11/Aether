@@ -8,6 +8,11 @@ HERE = Path(__file__).resolve().parent
 SRC = (HERE.parent / "panel.c").read_text()
 
 MUTANTS = [
+    ("rooms: the test row asks for nothing", "        (void)room_do(p, SB_RO_DIAG, (uint8_t)r->arg, 0);", "        (void)r;"),
+    ("rooms: no test rows", '            line(p, R_RTEST, 0, "Run connection test");\n', ""),
+    ("card: the Lite host has no test", "        if (ltest_on(p)) { p->lact[n++] = LA_TEST; p->lact[n++] = LA_TEST_AUTO; }", ""),
+    ("card: auto-mash is not asked", "    case LA_TEST_AUTO: (void)room_do(p, SB_RO_DIAG, a == LA_TEST_AUTO, 0); break;",
+     "    case LA_TEST_AUTO: (void)room_do(p, SB_RO_DIAG, 0, 0); break;"),
     ("lite: every game's rooms listed", 'return !lite(p) || e->game == p->host->only_game', 'return 1 || e->game == p->host->only_game'),
     ('lite: the Games row stays', "    if (lite(p)) return;                        /* the game is this disc's */", '    if (0) return;'),
     ('lite: Create sets no game', ' && (!lite(p) || room_do(p, SB_RO_GAME, 0, p->host->only_game) >= 0)', ''),

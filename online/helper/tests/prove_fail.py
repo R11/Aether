@@ -23,8 +23,26 @@ IGRKEEP = os.path.join(SB, "igrkeep.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
+PAINT_H = os.path.join(SB, "linktest", "paintlogic.h")
 
 MUTATIONS = [
+    (LAB["lab"], "lab: LAB_PAINT ignored", "    case LAB_T_PAINT:\n        lt_paint();\n", "    case LAB_T_PAINT:\n"),
+    (PY, "paint: presses commute", "self.pic[i] = (self.pic[i] * 3 + c) % PT_NCOL", "self.pic[i] = (self.pic[i] + c) % PT_NCOL"),
+    (PY, "paint: the seat is not in the press", "                            self.press(run, s, b)",
+     "                            self.press(run, 0, b)"),
+    (PY, "paint: the verdict ignores the helper's picture", "        same = same and crc == model.crc", "        same = same"),
+    (PAINT_H, "paint disc: presses commute", "(st->pic[j][i] * 3u + c) % PT_NCOL", "(st->pic[j][i] + c) % PT_NCOL"),
+    (PAINT_H, "paint disc: the report's bytes out of place", "(PT_MARK | (k % PT_REP) << 8 | st->mine[k % PT_REP])",
+     "(PT_MARK | (k % PT_REP) << 8 | st->mine[0])"),
+    (PY, "diag: the test is not run in place", "        if game == LT_MATCH and self.saturn_caps & CAP_CONNTEST and L is not None and "
+     "L.diag.wants_console():", "        if False:"),
+    (PY, "diag: a Lite console cannot run it", "        if p is not None and p.xflags & X_CONNTEST:\n            return True\n", ""),
+    (PY, "diag: back into the test after it", "PAINT_MATCH) and L.diag.con is not None and L.diag.con.joined:",
+     "PAINT_MATCH) and L.diag.con is not None and L.diag.con.idented:"),
+    (PY, "diag: no paint test", "        for h in set(plays) | {self.L.hid}:\n            self._post(h, m)", "        pass"),
+    (PY, "diag: the room's game is not put back", "        if over:\n            self._back_from_test(r)", "        pass"),
+    (PY, "diag: auto-mash not in the seed", "            self.game_seed = (self.game_seed & ~1) | int(bool(pc.get(\"auto\")))",
+     "            pass"),
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
@@ -986,6 +1004,28 @@ MUTATIONS = [
      "    if (R.grant || T.phase == PH_RESULT) grant();"),
     (LAB["lab"], "lab: the manifest off by one", "memmove(lab_body + o, lab_man(), lab_card.man_len);",
      "memmove(lab_body + o, lab_man() + 1, lab_card.man_len);"),
+    (PY, "diag: the picker takes the first answer", "        if verdicts.get(name) == DG_OK:\n            return name",
+     "        if verdicts.get(name):\n            return name"),
+    (PY, "diag: a bad check up is fine", "elif out[\"up_bad\"] or out[\"up_junk\"] > DG_JUNK_OK", "elif out[\"up_junk\"] > DG_JUNK_OK"),
+    (PY, "diag: a refused speed failed", "        return dict(verdict=DG_NO, why=\"the modem did not answer at this speed\")",
+     "        return dict(verdict=DG_FAIL, why=\"the modem did not answer at this speed\")"),
+    (PY, "diag: any echo is good", "        if bytes(body) == dg_payload(self.run, self.me, seq):", "        if True:"),
+    (PY, "diag: a resend taken twice", "            if (hid, m.get(\"run\"), n) in self.seen:\n                return None",
+     "            pass"),
+    (PY, "diag: a redial loses the lobby", "not self._playing() and not self.diag.holds_seat() and",
+     "not self._playing() and"),
+    (PY, "diag: an unknown list loads it", "        if game == LT_MATCH:\n            return self.can_diag(hid)\n", ""),
+    (PY, "diag: a member starts it", "        if self.host != self.L.hid or self.go:\n            return\n        hids",
+     "        if self.go:\n            return\n        hids"),
+    (PY, "diag: a console on the disc waits for a call", "            if self.lt.active:                  # our Saturn",
+     "            if False:                  # our Saturn"),
+    (PY, "diag: the disc's bad count ignored", "down_bad=c.get(\"bad\", 0)", "down_bad=0"),
+    (LAB["lab"], "lab: DIAL ignores its divisor", "int up = lt_redial(p[1], p[2], p[3], p[4], D.div,",
+     "int up = lt_redial(p[1], p[2], p[3], p[4], 0,"),
+    (LAB["lab"], "lab: DIAL hides a silent modem", "    lab_body[o++] = lt_div_answer();", "    lab_body[o++] = 0;"),
+    (LAB["lab"], "lab: SHOW is not the screen", "int lab_final(void) { return s_show_n || ",
+     "int lab_final(void) { return "),
+    (LAB["lab"], "lab: START tells nobody", "    if (s_show_n && (in & PAD_START)) {", "    if (0) {"),
     (LAB["lab"], "lab: DIAL skips its 00 commands", "        if (D.flags[i] != 2) dial_cmd(i);",
      "        if (D.flags[i] == 1) dial_cmd(i);"),
     (LAB["labsd"], "lab: the window's note asks for a window", "    if (type != LAB_R_SDW) s_due = 1;", "    s_due = 1;"),
@@ -1101,6 +1141,7 @@ LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
 LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
+LAB_ENV[PAINT_H] = "PAINT_UNDER_TEST"
 
 
 def main():
@@ -1164,6 +1205,10 @@ def main():
                 mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
+            elif what.startswith("diag:"):
+                mods = ["test_diag"]
+            elif what.startswith("paint"):
+                mods = ["test_paint", "test_diag"]
             elif what.startswith("leave:"):
                 mods = ["test_leave"]
             elif what.startswith("notes:"):

@@ -89,6 +89,9 @@ class FakeDisc:
         sd_window_bytes=None,       # a window writes at most this many bytes of whole records (labsd.c: 8 x 2 KB)
         backlog=0,                  # bytes of BULK records waiting from the start of the session (earlier steps' logs)
         sdreq_after_window_s=0.2,   # after a window, the next SDREQ (records still waiting) comes this much later
+        fast_ok=True,               # a DIAL at a divisor not 8: the modem answers AT there (else the dial falls back to 8)
+        garble=(),                  # divisors whose calls garble the data both ways (error correction off, 12-09)
+        connects={},                # divisor -> the CONNECT line a call at it gets (else cfg connect)
         fps=60.0,                   # the console's fields a second (an emulator under load runs slower): its field
                                     # count, a LINE's length and a step's budget (budget x 60 fields) go by it
     )
@@ -108,6 +111,7 @@ class FakeDisc:
         self.parser = lw.parser()
         self.connected = False
         self.want_close = False
+        self.div, self.div_dial = 8, None   # the call's UART divisor; the last DIAL's (asked, used, answer)
         self.connect_at = clock()
         self.steps = {}
         self.cur = None
@@ -379,6 +383,10 @@ class FakeDisc:
                              size=p["size"], next=now)
         elif probe == lw.P_DIAL:
             st["redial"] = True
+            asked = p.get("div") or 8
+            ans = 0 if asked == 8 else 1 if self.cfg["fast_ok"] else 2
+            self.div = asked if ans != 2 else 8
+            self.div_dial = (p.get("div") or 0, self.div, ans)
             self.hang_up("dial", self.cfg["redial_s"])
         elif probe in (lw.P_FIFO, lw.P_SEAT):
             total = p["fields"] if probe == lw.P_SEAT else p["steps"] * p["fields_per_step"]
@@ -413,8 +421,9 @@ class FakeDisc:
         if probe == lw.P_IDENT and status == 0:
             status = st.get("ident_status", 0)
         irq_off = (st.get("params") or {}).get("irq", 1) == 0
+        bad = (st.get("line") or {}).get("bad", 0)
         com = lw.common_block(st.get("start", self.stamp()), self.stamp(), self.cfg["missed"].get(lw.PROBES[probe], 0),
-                              self.cfg["tpf16"].get(lw.PROBES[probe], 0 if irq_off else TPF * 16), 40, 1200)
+                              self.cfg["tpf16"].get(lw.PROBES[probe], 0 if irq_off else TPF * 16), 40, 1200, bad=bad)
         pkts = lw.result_packets(self.session, seq, st["sstep"], probe, st["attempt"], status, com, body)
         for pk in pkts:
             self.records.append(lw.record(lw.R_RESULT, self.sb.LtParser(lw.LAB_MIN).feed(pk)[0][1]))
@@ -448,9 +457,11 @@ class FakeDisc:
                                   0, 0, len(ln["rtts"]), lw.stats(ln["rtts"]))
         if probe == lw.P_DIAL:
             ans = cfg["dial_answer"] or ["OK"] * len(p["cmds"])
+            connect = cfg["connects"].get(self.div, cfg["connect"])
             return lw.dial_result(p["setup"], [(fl, ans[i] if i < len(ans) else "OK", "%s\n" % (
                 ans[i] if i < len(ans) else "OK")) for i, (fl, _) in enumerate(p["cmds"])],
-                cfg["connect"].decode(), cfg["dial_atd"], 1 if cfg["dial_fallback"] else 0, cfg["dial_missed"])
+                connect.decode(), cfg["dial_atd"], 1 if cfg["dial_fallback"] or (self.div_dial or (0, 0, 0))[2] == 2
+                else 0, cfg["dial_missed"], div=self.div_dial if p.get("div") else None)
         if probe == lw.P_FIFO:
             per = st.get("per_step") or [0] * p["steps"]
             holds = st.get("holds") or [None] * p["steps"]
@@ -569,6 +580,9 @@ class FakeDisc:
                                       max(6, ln["size"]))
             ln["up"] += 1
             ln["upb"] += len(pkt)
+            if self.div in self.cfg["garble"] and ln["seq"] % 10 == 0:
+                pkt = pkt[:3] + bytes(b ^ 0x5A for b in pkt[3:])     # garbled up: its check fails at the helper
+                ln["bad"] = ln.get("bad", 0) + 1                    # ... and down, as the disc counts its own
             self._send(pkt)
 
     def _line_rx(self, sync, head):

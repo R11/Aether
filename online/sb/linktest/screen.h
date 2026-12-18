@@ -11,5 +11,9 @@ enum { C_WHITE = 0, C_YELLOW = 1, C_DIM = 2, C_CYAN = 3, C_GREEN = 4, C_RED = 5 
 void scr_init(void);
 /* The row from col on, padded with spaces to the end of the row; only changed cells reach VRAM. */
 void scr_row(int row, int col, int colour, const char* s);
+/* Every cell blank. */
+void scr_clear(void);
+/* The paint test's cell: colour 0 (the background) to 60, a solid block. */
+void scr_paint(int row, int col, int colour);
 
 #endif
