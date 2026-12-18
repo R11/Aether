@@ -1136,7 +1136,7 @@ def main():
     ap.add_argument("--plant", choices=("lite", "guard", "stub"), help="0x060003C0 before the hook boots: the Lite mark and "
                     "stub (booted without Aether) or an Aether guard stand-in (SYS_EXECDMP's cell at it)")
     ap.add_argument("--br-zone", action="store_true", help="Burning Rangers: each run's scene, both players' y, the map "
-                    "draw's zone GBR+0x26 and its table 0x06034C8E, to OUT/zone.json")
+                    "draw's zone GBR+0x26 and its table 0x06034C8E, MODE SELECT's cap/cursor/row, to OUT/zone.json")
     ap.add_argument("--stub-image", help="with --plant stub: Aether's stub image (launcher.elf's .igrstub, 1,352 B), "
                     "sealed as arming seals it, in place of the pattern")
     ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
@@ -1292,8 +1292,16 @@ def main():
         if a.br_zone:                   # the map draw's zone (GBR+0x26) and each player's height, once a run
             o1, o2 = h.u32(0x060FB064), h.u32(0x060FB068)
             y = [h.u32(o + 0x34) if 0x06000000 <= o < 0x06100000 else None for o in (o1, o2)]
+            menu, n = None, h.u32(0x060FFFA8)      # MODE SELECT's task (PRGTTL 0x06079F80): its cap, cursor, row drawn
+            for _ in range(64 if h.s.peek(0x060FFC00, 1)[0] == 1 else 0):
+                if not 0x06000000 <= n < 0x06100000:
+                    break
+                if h.u32(n + 12) == 0x06079F80:
+                    menu = h.s.peek(n + 16, 3).hex()
+                    break
+                n = h.u32(n)
             zlog.append((st["run"], h.s.peek(0x060FFC00, 1)[0], y[0], y[1], o1 == o2, h.s.peek(0x060FFC26, 1)[0],
-                         h.s.peek(0x06034C8E, 10).hex()))
+                         h.s.peek(0x06034C8E, 10).hex(), menu))
         if a.watch_write:
             n = h.s.core.watch_count()
             if n:

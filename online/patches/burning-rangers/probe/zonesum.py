@@ -19,7 +19,7 @@ def zone(y, tab):
 
 z = json.load(open(sys.argv[1]))
 byrun = {}
-for run, scene, y1, y2, same, gz, tab in z:
+for run, scene, y1, y2, same, gz, tab, *_ in z:
     byrun[run] = (scene, y1, y2, same, gz, tab)           # the run's last field
 play = [(r, v) for r, v in sorted(byrun.items()) if v[0] == 7 and v[1] is not None and v[2] is not None and not v[3]]
 diff = [(r, v) for r, v in play if zone(v[1], v[5]) != zone(v[2], v[5])]
