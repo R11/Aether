@@ -56,6 +56,19 @@ def table(name, src=None):
     return out
 
 
+# The touch test's hurt sites (Retail.test_every_touch_hurt_site_is_patched finds them in 0.BIN): the gate's
+# `mov.l lit,r4` (address, word), its literal 0x060FB064 (sole user) and the hurt's `jsr @r0`.
+TOUCH_SITES = (
+    (0x0603EAEE, 0xD407, 0x0603EB0C, 0x0603EAFC), (0x0603FF5C, 0xD41E, 0x0603FFD8, 0x0603FF6A),
+    (0x06040536, 0xD413, 0x06040584, 0x06040544), (0x060405C4, 0xD41C, 0x06040638, 0x060405D2),
+    (0x06040ABA, 0xD409, 0x06040AE0, 0x06040AC8), (0x060414B4, 0xD40C, 0x060414E8, 0x060414C2),
+    (0x060423DA, 0xD408, 0x060423FC, 0x060423EC), (0x06042D6E, 0xD42A, 0x06042E18, 0x06042D7C),
+    (0x060436AA, 0xD408, 0x060436CC, 0x060436BC), (0x06043898, 0xD40A, 0x060438C4, 0x060438A6),
+    (0x06043B5A, 0xD40A, 0x06043B84, 0x06043B68), (0x06043CBC, 0xD417, 0x06043D1C, 0x06043CCA),
+    (0x060441CE, 0xD41A, 0x06044238, 0x060441DC), (0x06046DC8, 0xD416, 0x06046E24, 0x06046DD6),
+)
+
+
 def game_file(cue):
     cue = Path(cue)
     t1 = Track(cue.parent / parse_cue(cue)[0])
@@ -187,7 +200,7 @@ class Table(unittest.TestCase):
         self.assertEqual(mkbr.NO_TILT, ((0x06024C52, 0x9001, 0xE000), (0x06024C60, 0x9015, 0xE000)))
 
     def test_entries_unique_aligned_and_changing(self):
-        for name in ("bo", "lits", "sess16", "sess32"):
+        for name in ("bo", "lits", "sess16", "sess32", "touch16"):
             t = table(name)
             addrs = [a for a, _, _ in t]
             self.assertEqual(len(addrs), len(set(addrs)), name)
@@ -406,7 +419,7 @@ class Source(unittest.TestCase):
         d = re.search(r"void hook_death\(long scene\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("int seat = P1_OBJ == P2_OBJ;", d)
         self.assertIn("G.over = S.armed && scene == SCENE_OVER;" + chr(10) + "        scene_call(scene);", d)
-        self.assertIn("scene != SCENE_OVER || G.down[!seat]) {", d)
+        self.assertIn("scene != SCENE_OVER || br_down_ends(&G.team, G.down[!seat])) {", d)   # pool 0: game over
         self.assertIn("G.down[seat] = 1;", d)
 
     def test_a_pit_downs_either_seat(self):
@@ -701,7 +714,7 @@ class Source(unittest.TestCase):
         # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the home's bss
         ld = ld_src()
         self.assertIn("_slow = .; _keep = .; *(.rodata.sess16)", ld)
-        self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }", ld)
+        self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) *(.rodata.touch16) }", ld)
         self.assertIn("_stash = .; . += _cold_end - _keep; _bss_end = .;", ld)
 
     def test_p2_has_its_own_area_window(self):
@@ -732,6 +745,29 @@ class Source(unittest.TestCase):
         self.assertIn("if (G.vs_on)", t)
         d = re.search(r"void hook_death\(long scene\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("if (G.vs_on && scene == SCENE_OVER)", d)
+
+    def test_fire_explosions_and_enemies_hurt_the_player_they_touch(self):
+        # 14 handlers hurt *0x060FB064 after the touch test 0x060199E8 found either player (GBR+0x18 in a session):
+        # P2's touch hurt P1, and P2 took no fire, explosion or enemy hit (rig on6/on7: P1 down 8 times at LIMIT 100 %,
+        # P2 never, side by side). Each site's gate reads the toucher (r9) and its hurt runs through hurt_touch.
+        s = self.src()
+        lits = {a: (st, w) for a, st, w in table("lits")}
+        t16 = {a: (st, w) for a, st, w in table("touch16")}
+        self.assertEqual(len(t16), 3 * len(TOUCH_SITES))
+        for r4, mov, lit, jsr in TOUCH_SITES:
+            self.assertEqual(lits.get(lit), (0x060FB064, "(unsigned long)hurt_touch"), hex(lit))
+            self.assertEqual(t16.get(r4), (mov, "0x%04X" % (mov & 0xF0FF | 0x0E00)), hex(r4))    # mov.l ...,r14
+            self.assertEqual(t16.get(r4 + 2), (0x6442, "0x6493"), hex(r4))                       # mov r9,r4
+            self.assertEqual(t16.get(jsr), (0x400B, "0x4E0B"), hex(jsr))                          # jsr @r14
+        th = re.search(r'__asm__\("\.section \.text\.hurt_touch,\\"ax\\"\\n\.global _hurt_touch\\n_hurt_touch:\\n"(.*?)\);',
+                       s, re.S).group(1)
+        self.assertIn(r'"  jsr @r0\n  mov.l r4,@r14\n', th)       # P1's word on the toucher for the stock hurt
+        self.assertIn(r'"  rts\n  mov.l r2,@r14\n', th)           # ... and back after it
+        self.assertIn(r'.long 0x060FB064', th)
+        self.assertIn("apply16(touch16, NTOUCH, 1)", s)
+        ld = ld_src()
+        self.assertIn("*(.text.team) *(.text.hurt_touch)", ld)
+        self.assertIn("*(.rodata.bo) *(.rodata.lits) *(.rodata.touch16) }", ld)
 
     def test_the_hosts_save_starts_both_consoles(self):
         s = self.src()
@@ -816,7 +852,7 @@ class Retail(unittest.TestCase):
 
     def test_every_stock_word_matches_retail(self):
         bo_new = {a: int(w, 16) for a, _, w in table("bo")}
-        for name, n in (("bo", 2), ("sess16", 2), ("lits", 4), ("sess32", 4)):
+        for name, n in (("bo", 2), ("sess16", 2), ("lits", 4), ("sess32", 4), ("touch16", 2)):
             for a, stock, _ in table(name):
                 want = self.word(a, n) if a not in bo_new or name == "bo" else bo_new[a]   # on top of Bo's word
                 self.assertEqual(want, stock, "%s %08X" % (name, a))
@@ -864,6 +900,35 @@ class Retail(unittest.TestCase):
         self.assertEqual(len(lits), 7)
         self.assertEqual(len(calls), 9)
         self.assertEqual(calls - named, set())
+
+    def test_every_touch_hurt_site_is_patched(self):
+        """Every hurt (0x0602FD94, 0x0602FFFC) of *0x060FB064 within 48 bytes after a touch test (0x060199E8) call:
+        the 14 of TOUCH_SITES, each literal 0x060FB064 its gate's alone; hurt_touch in the tail (the game's own load)."""
+        lit = lambda a: self.word((a & ~3) + 4 + (self.word(a) & 0xFF) * 4, 4)
+        found = set()
+        for i in range(0, len(self.blob) - 3, 2):
+            a = mkbr.GAME_BASE + i
+            if self.word(a) != 0x400B or self.word(a - 2) & 0xFF00 != 0xD000 or lit(a - 2) != 0x060199E8:
+                continue
+            for k in range(a + 4, a + 52, 2):
+                if self.word(k) & 0xFF00 == 0xD400 and lit(k) == 0x060FB064 and self.word(k + 2) == 0x6442:
+                    for j in range(k + 4, k + 20, 2):
+                        if self.word(j) & 0xFF00 == 0xD000 and lit(j) in (0x0602FD94, 0x0602FFFC) and                                 self.word(j + 2) == 0x400B:
+                            found.add((k, self.word(k), (k & ~3) + 4 + (self.word(k) & 0xFF) * 4, j + 2))
+                            break
+                    break
+        self.assertEqual(sorted(found), sorted(TOUCH_SITES))
+        loads = {}
+        for i in range(0, len(self.blob) - 1, 2):
+            w = self.word(mkbr.GAME_BASE + i)
+            if w & 0xF000 == 0xD000:
+                t = ((mkbr.GAME_BASE + i) & ~3) + 4 + (w & 0xFF) * 4
+                loads[t] = loads.get(t, 0) + 1
+        for _, _, l, _ in TOUCH_SITES:
+            self.assertEqual(loads[l], 1, hex(l))
+        sym = mkbr.symbols(HERE / "build" / "hook.sym")
+        self.assertTrue(sym["_tail"] <= sym["_hurt_touch"] < sym["_tail_end"])
+        self.assertTrue(sym["_hook_start"] <= sym["_touch16"] < sym["_hook_end"])
 
     def test_no_pc_relative_load_in_a_delay_slot(self):
         """A PC-relative load in a branch's delay slot read the wrong word on Beetle (the line-of-sight thunk's

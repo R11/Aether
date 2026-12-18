@@ -1,5 +1,6 @@
 """Burning Rangers' team rules (br_logic.h) through host_test.c, built at two game rates: a seat that goes down comes
-back at its partner after 3 s for 10 crystals, never below 0; both down at once is game over; one team pool and rescue
+back at its partner after 3 s for 10 crystals, never below 0; a down the pool cannot pay (0 crystals) and both down
+at once are game over; one team pool and rescue
 count, with each seat's part kept for the results (the user, 2026-12-16)."""
 import os
 import shutil
@@ -56,6 +57,13 @@ class Team(unittest.TestCase):
     def test_both_down_on_the_first_step_is_game_over(self):
         exe = build(30)
         self.assertEqual(run(exe, ["new 50", "step 1 1"])[1], "-1")
+
+    def test_a_seat_down_with_no_crystals_to_pay_ends_the_run(self):
+        # the user, 2026-12-18: a down the pool cannot pay (0 crystals) is the game's own game over, as a hit with no
+        # crystals is offline; with crystals it waits for the respawn; a partner already down ends it whatever the pool
+        exe = build(30)
+        out = run(exe, ["new 0", "down 0", "new 1", "down 0", "new 50", "down 0", "down 1", "new 0", "down 1"])
+        self.assertEqual(out, ["ok", "1", "ok", "0", "ok", "0", "1", "ok", "1"])
 
     def test_one_pool_and_rescue_count_with_each_seats_part(self):
         exe = build(30)
