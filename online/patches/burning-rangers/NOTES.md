@@ -2085,3 +2085,36 @@ match, round 04 only, test + mutation, a seat pair with both consoles' screensho
 - **The mail leave stands as proven from MODE SELECT's MAIL (Lmail3, GUAR).** The Mission 4 flight (BSHIP.BIN, scene
   0x16/0x17) has no mail scene: it is a playable ship flight, and its A+B+C+Start leave is proven separately (Lb3, GUAR).
   No other mail scene was found on any path run (Missions 1-4 chain, MODE SELECT).
+
+## MODE SELECT's rows and the Versus end (2026-12-18; the user's decisions)
+
+- **The bug (seen by the user on hardware):** with MAIL closed (no mail on the save) MODE SELECT showed STORY MODE /
+  OPTIONS / MAIL / VS MODE and vs_menu stepped the cursor over the closed MAIL, so one Down from OPTIONS landed on VS
+  MODE (it looked like a double press). The init (PRGTTL 0x06079E7C) caps the cursor at 1 (MAIL closed), 2 (MAIL open,
+  0x060EE202 != 0) or 3 (SUB-GAME open, 0x060EE1F6 == 1) and clears only rows 3 and 4 (0x25E5A4C0/0x25E5A5C0 and the
+  second plane 0x800 on); the closed MAIL row stays as the title drew it.
+- **Fix:** VS MODE is the row after the last open one (br_vs.h br_vs_row: cap 1 -> 2, 2 -> 3, 3 -> 4, else none). With
+  MAIL closed VS MODE takes MAIL's row (its scene byte 0x0607A28A = 0x18, its art and attribute in both row tables),
+  MAIL's w x h cells are cleared on both planes (row_clear), and no closed row is drawn; with MAIL open all four rows
+  show and the cursor stops on each. The row is drawn with the art the task (0x06079F80) gives its cursor row
+  (0x0607A1C8) or the others (0x0607A218); a stored cursor past the row is brought back to it. The cursor stepping
+  (vs_skip/vs_prev) is gone.
+- **The Versus end:** the match no longer leaves to the room. br_vs_step answers BR_VS_MENU once, 3 s after the
+  winner, then BR_VS_LEFT; at that step every console calls the game's scene change with scene 0x12 (SCENE_MENU),
+  the game's own way back to MODE SELECT: MAIL's EXIT (0x0607927E) and every MODE SELECT row (0x0607A15E stores 0x12 at
+  0x0604896B and GBR+1) return there. Scene 0x12's stub (0x06049094, scene table 0x06004208) loads PRGTTL and runs its
+  entry 5 (0x06079CD0): FFC1F = 0, the menu task, scene 1. The session goes on; A+B+C+Start is the only leave.
+- **Rematch cursor:** the game stores the selected row at 0x06048968 (0x0607A14C) and the next MODE SELECT's init
+  starts there; the hook no longer resets it, so after a match the cursor is on VS MODE.
+- Tests: test_br_vs 14 (5 new: MODE SELECT once, a new match after it, the VS row by cap, no row on an unknown menu,
+  the 3 s show then MODE SELECT); test_br's two Versus/menu source tests rewritten; 98 OK in all. prove_fail 180,
+  prove_fail_vs 21 (7 new), prove_fail_logic 9: 0 survived. Release home free 1,288 B (bss end 0x060D30F8).
+- **Rig (HARNESS disc br/hmenu1 from commit 517ea5f, Linux Beetle in brrig, br/menu1.sh, the host's save = MAIL
+  closed, --scripted):** seat 0 Down at 600 and 640, Start at 700 (shots br/run/mn1_m.png): STORY MODE -> OPTIONS
+  (600) -> VS MODE (640), VS MODE drawn in MAIL's row, no MAIL row; CHOOSE YOUR PLAYER (scene 05 at 755). **Seat pair
+  mnA (seat 0) / mnB (seat 1)**, Starts 800/840 on both seats, the arena in play from run 1084, the rig's test hits on
+  seat 1 at 1150/1190/1230: "PLAYER 1 WINS!" on both, **scene 0x12 at run 1341 and MODE SELECT (scene 01) at 1342 on
+  both**, still armed with 2 seats at run 1600 (no leave); MODE SELECT shows STORY MODE / OPTIONS / VS MODE with the
+  cursor on VS MODE (br/run/mnB/run001590.png). **firstdiff 0 of 1,599 runs differ (1-1599).**
+- Not run here (the coordinator's plan: once, on the merged build): the rematch (VS MODE picked again, a second
+  match), and MODE SELECT with MAIL open (br/save_mail_host.bin).
