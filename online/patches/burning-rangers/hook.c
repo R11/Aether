@@ -35,6 +35,11 @@
 #define PAD_TYPE   ((volatile unsigned char *)0x060FF090)   /* the parser's 12 connectors: 3 digital, 7 analog */
 #define PAD_HELD   ((volatile unsigned short *)0x060FEF92)
 #define PAD_EDGE   ((volatile unsigned short *)0x060FEFAA)
+#define AX_X       ((volatile unsigned char *)0x060FF052)   /* the parser's analog tables by connector (a 7's id 0x16: */
+#define AX_Y       ((volatile unsigned char *)0x060FF05E)   /* 0x060074F0); the pad step copies a 7's into its record's */
+#define AX_R       ((volatile unsigned char *)0x060FF076)   /* +10 to +13 (0x06006CF8) */
+#define AX_L       ((volatile unsigned char *)0x060FF082)
+#define BR_NO_PARSE 0xFF                            /* PAD_TYPE[0] before the parser: left there, it parsed no pads */
 #define REC_P1     0x060F8442                       /* each player's pad record (type, analog) */
 #define REC_P2     0x060F8422
 #define OVL        ((volatile unsigned long *)0x06078000)   /* the loaded overlay's entry table */
@@ -67,7 +72,7 @@
 #define MOV_FC_ADD 0x0607812A                       /* ... its add #1 to the frame count GBR+0x0C, once per call */
 
 #define LS_SEATS 2
-#define LS_PADW  2
+#define LS_PADW  4
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's
    launcher does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320, relaunch.h). */
@@ -395,6 +400,8 @@ static struct {
     unsigned char vpos[2];          /* ... and its position bits */
     unsigned char passed;           /* this console's line passed the navigator's point at the last step */
     br_pads pads;
+    unsigned short stick;           /* this console's stick at the last parse (br_stick: 0 for none) */
+    unsigned char ana[2], ax[2], ay[2];     /* each seat's stick in the run (br_axes): the game's type 7, X, Y */
     br_team team;
     unsigned char down[2];          /* a seat downed by a hit with no crystals, until it respawns at its partner */
     unsigned char over;             /* both were down: the game's own game over is under way */
@@ -786,40 +793,40 @@ __asm__(".text\n.global _cell_q\n_cell_q:\n"
 
 /* ---- the pads ---- */
 
-/* The run's words into the game: P1 and P2's held and edge words and their records (a digital pad each). */
+/* The run's words into the game: P1 and P2's held and edge words, types and sticks (the stock pad step after the
+   parse copies a connector's type into its seat's record, and a 7's stick from the analog tables; the player's
+   input fetch 0x0602AE00 reads them, its move 0x0602C07E takes the stick for a 7). */
 static void feed_tables(void)
 {
     int i;
 
     for (i = 0; i < 12; i++)
-        PAD_TYPE[i] = i < 2 ? 3 : 0;
+        PAD_TYPE[i] = i < 2 ? (G.ana[i] ? 7 : 3) : 0;
+    for (i = 0; i < 2; i++) {
+        AX_X[i] = G.ax[i];
+        AX_Y[i] = G.ay[i];
+        AX_R[i] = AX_L[i] = 0;
+    }
     PAD_HELD[0] = G.held[0];
     PAD_HELD[1] = G.held[1];
     PAD_EDGE[0] = G.edge[0];
     PAD_EDGE[1] = G.edge[1];
 }
 
-static void record(unsigned long r)
-{
-    volatile unsigned char *p = (volatile unsigned char *)r;
+/* The pad step's map after its parse call (0x06006C2E: P1 and P2's words GBR+0x64-0x6B and records from the
+   tables), entered with the PR its pad step pushes (its epilogue pops it). */
+extern void pad_map(void);
+__asm__(".text\n.global _pad_map\n_pad_map:\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  jmp @r0\n  nop\n"
+        "  .align 2\n1: .long 0x06006C2E\n");
 
-    p[0] = 3;
-    p[1] = 0;
-    W16(r + 2) = 0;
-    W16(r + 4) = 0;
-    p[10] = p[11] = 0x80;
-    p[12] = p[13] = 0;
-}
-
+/* At the step: the run's pads into the game's words and records, each record's stick too (a 3's centred: the map
+   copies a 7's only). */
 static void feed(void)
 {
     feed_tables();
-    G16(0x64) = G.held[0];
-    G16(0x66) = G.edge[0];
-    G16(0x68) = G.held[1];
-    G16(0x6A) = G.edge[1];
-    record(REC_P1);
-    record(REC_P2);
+    pad_map();
+    W16(REC_P1 + 10) = (unsigned short)(G.ax[0] << 8 | G.ay[0]);
+    W16(REC_P2 + 10) = (unsigned short)(G.ax[1] << 8 | G.ay[1]);
 }
 
 /* The clock the game reads, the same on every console in a session (it seeds the second and third generators at each
@@ -842,20 +849,27 @@ static void rtc(void)
 }
 
 /* In place of the pad step's parser call (VBlank-In once a frame; MOV.BIN's own polls): the stock parser, then this
-   console's word (the first pad on port 1, as the game takes P1), A+B+C+Start's leave, and in a session the run's
+   console's word and stick (the first pad on port 1, as the game takes P1; kept when the call parses no pads: the
+   clock, a part, none ready, and the tables hold the run's pads), A+B+C+Start's leave, and in a session the run's
    words in place of the pads (in a movie, the run's skip for one call: hook_movie). Counts the fields. */
 long hook_parse(void)
 {
     int i;
 
+    if (S.armed)
+        PAD_TYPE[0] = BR_NO_PARSE;
     CALL(PARSE)();
     G.mfield++;
-    G.local = 0;
-    for (i = 0; i < 6; i++)
-        if (PAD_TYPE[i]) {
-            G.local = PAD_HELD[i];
-            break;
-        }
+    if (PAD_TYPE[0] != BR_NO_PARSE) {
+        G.local = 0;
+        G.stick = 0;
+        for (i = 0; i < 6; i++)
+            if (PAD_TYPE[i]) {
+                G.local = PAD_HELD[i];
+                G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;
+                break;
+            }
+    }
     ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));
     if (S.armed)
         feed_tables();
@@ -1497,7 +1511,7 @@ static void arm(void)
     G.seat = -1;
     G.probe = BR_PROBE_RUNS;
     for (i = 0; i < 2; i++)
-        G.pads.held[i] = G.pads.lr[i] = G.down[i] = 0;
+        G.pads.held[i] = G.pads.lr[i] = G.down[i] = G.ana[i] = 0;
     RNG_STATE = G.seed;
     W32(RNG2) = W32(RNG2 + 4) = 0;              /* the second generator starts over (0x06008A96 seeds itself) */
     RNG3 = G.seed ^ 0x075BCD15;
@@ -1517,9 +1531,9 @@ static void take(void)
     w[0] = ls_pad_of(0);
     w[1] = ls_pad_of(1);
     for (s = 0; s < 2; s++)
-        G.vflag[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] & BR_VOICE_BITS);
+        G.vflag[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] >> 16 & BR_VOICE_BITS);
     for (s = 0; s < 2; s++)
-        G.vpos[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] & 6);
+        G.vpos[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] >> 16 & 6);
     /* The probe: each console's nonce goes up until it finds its seat in a bundle (every console in the same bundle:
        the nonces went up from the same run); the nonces already on their way arrive for the helper's delay after it,
        so the game sees 0 until this console's own seat carries no nonce (the same run on every console). */
@@ -1533,7 +1547,7 @@ static void take(void)
             G.drain = BR_DRAIN_RUNS;
         }
         w[0] = w[1] = 0;
-    } else if (G.drain && w[G.seat] == G.nonce) {
+    } else if (G.drain && w[G.seat] == br_up(G.nonce, 0)) {
         G.drain--;
         w[0] = w[1] = 0;
     } else {
@@ -1541,7 +1555,8 @@ static void take(void)
     }
     for (s = 0; s < 2; s++) {
         fire[s] = br_pad_step(&G.pads, s, br_game(w[s]), &G.held[s], &G.edge[s]);
-        if (G.down[s])                      /* a downed ranger does nothing until it respawns */
+        G.ana[s] = (unsigned char)br_axes(G.down[s] ? 0 : w[s], &G.ax[s], &G.ay[s]);
+        if (G.down[s])                      /* a downed ranger does nothing until it respawns (its stick centred) */
             G.held[s] = G.edge[s] = 0;
     }
     feed();
@@ -1570,8 +1585,8 @@ static void step(void)
         G.voice++;
     G.playing = (unsigned char)playing;
     G.passed = (unsigned char)(voice_pos(0x4000) != 0);
-    S.local = G.probe ? G.nonce : (unsigned short)(br_wire(G.local) | br_voice_bits(G.voice, !playing) |
-                                                   (G.passed ? BR_VOICE_POS : 0));
+    S.local = G.probe ? br_up(G.nonce, 0) : br_up((unsigned short)(br_wire(G.local) | br_voice_bits(G.voice, !playing) |
+                                                                   (G.passed ? BR_VOICE_POS : 0)), G.stick);
     ls_next();
     if (!S.seats) {
         disarm();
@@ -1614,7 +1629,7 @@ void hook_movie(void)
         G.mrun = G.mfield;
         ls_poll();
         if (G.offered != S.run + 1) {
-            S.local = G.probe ? G.nonce : br_wire(G.local);
+            S.local = G.probe ? br_up(G.nonce, 0) : br_up(br_wire(G.local), G.stick);
             ls_offer();
             G.offered = S.run + 1;
         }

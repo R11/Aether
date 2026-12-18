@@ -49,8 +49,29 @@ PAD_MUTATIONS = [   # (test_br.Pad case, old, new)
     ("test_each_seat_has_its_own_edge_and_count", "    p->held[seat] = (unsigned short)g;\n", ""),
     ("test_a_nonce_is_never_idle_sync_absent_or_a_leave", "n &= (unsigned short)~0x0100;", ";"),
     ("test_a_nonce_is_never_idle_sync_absent_or_a_leave", "return n ? n : 0x0001;", "return n;"),
-    ("test_the_probe_finds_the_seat_holding_the_nonce_alone", "if (s0 == nonce && s1 != nonce)", "if (s0 == nonce)"),
-    ("test_the_probe_finds_the_seat_holding_the_nonce_alone", "if (s1 == nonce && s0 != nonce)", "if (s1 == nonce)"),
+    ("test_the_probe_finds_the_seat_holding_the_nonce_alone", "if (s0 == n && s1 != n)", "if (s0 == n)"),
+    ("test_the_probe_finds_the_seat_holding_the_nonce_alone", "if (s1 == n && s0 != n)", "if (s1 == n)"),
+    ("test_the_probe_finds_the_seat_holding_the_nonce_alone", "unsigned int n = br_up(nonce, 0);",
+     "unsigned int n = nonce;"),
+    ("test_a_nonce_goes_up_in_the_button_word_with_no_stick", "(wire & 0xFFFF) << 16 | (stick & 0xFFFF)",
+     "(wire & 0xFFFF) | (stick & 0xFFFF) << 16"),
+    ("test_a_nonce_goes_up_in_the_button_word_with_no_stick", "(wire & 0xFFFF) << 16 | (stick & 0xFFFF)",
+     "(wire & 0xFFFF) << 16 | (stick & 0xFF00)"),
+    ("test_every_button_maps_both_ways", "    w >>= 16;\n", ""),
+    ("test_a_3d_pad_in_analog_mode_sends_its_stick_without_the_low_2_bits", "(x & 0xFC) << 8", "(x & 0xFF) << 8"),
+    ("test_a_3d_pad_in_analog_mode_sends_its_stick_without_the_low_2_bits", "| (y & 0xFC) | 1 : 0", "| (y & 0xFC) : 0"),
+    ("test_a_3d_pad_in_analog_mode_sends_its_stick_without_the_low_2_bits", "return t == 7 ?", "return t ?"),
+    ("test_each_seat_reads_analog_only_from_a_pad_with_a_stick", "if (w >= BR_WIRE_ABSENT || !(w & 1)) {",
+     "if (!(w & 1)) {"),
+    ("test_each_seat_reads_analog_only_from_a_pad_with_a_stick", "if (w >= BR_WIRE_ABSENT || !(w & 1)) {",
+     "if (w >= BR_WIRE_ABSENT || !(w & 0xFFFF)) {"),
+    ("test_each_seat_reads_analog_only_from_a_pad_with_a_stick", "*x = (unsigned char)(w >> 8 & 0xFC);",
+     "*x = (unsigned char)(w >> 16 & 0xFC);"),
+    ("test_each_seat_reads_analog_only_from_a_pad_with_a_stick", "*y = (unsigned char)(w & 0xFC);",
+     "*y = (unsigned char)w;"),
+    ("test_each_seat_reads_analog_only_from_a_pad_with_a_stick", "        *x = *y = 0x80;\n", "        *x = *y = 0;\n"),
+    ("test_each_seat_reads_analog_only_from_a_pad_with_a_stick", "        return 0;\n    }\n    *x =",
+     "        return 1;\n    }\n    *x ="),
     ("test_one_pool_from_the_games_two_counts", "if (c0 < pool || c1 < pool)", "if (c0 < pool)"),
     ("test_one_pool_from_the_games_two_counts", "*g1 = c1 > pool && c1 != c0 ? c1 - pool : 0;", "*g1 = 0;"),
     ("test_one_pool_from_the_games_two_counts", " && c1 != c0 ? c1", " ? c1"),
@@ -130,6 +151,47 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_the_game_knows_two_players_in_play", "CRYSTALS(STATS_P2) = CRYSTALS(STATS_P2V) = G.team.pool;", "CRYSTALS(STATS_P2) = G.team.pool;"),
     ("test_no_nonce_reaches_the_game_after_the_probe", "        G.drain--;\n        w[0] = w[1] = 0;", "        G.drain--;"),
     ("test_no_nonce_reaches_the_game_after_the_probe", "            G.drain = BR_DRAIN_RUNS;", "            G.drain = 0;"),
+    ("test_no_nonce_reaches_the_game_after_the_probe", "w[G.seat] == br_up(G.nonce, 0)", "w[G.seat] == G.nonce"),
+    # analog: the 4-byte pad, this console's stick up, each seat's from the run into the game
+    ("test_the_pads_are_four_bytes", "#define LS_PADW  4\n", "#define LS_PADW  2\n"),
+    ("test_this_consoles_stick_is_read_from_its_own_pad_before_the_sessions_go_in",
+     "G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;", "G.stick = br_stick(7, AX_X[i], AX_Y[i]);"),
+    ("test_this_consoles_stick_is_read_from_its_own_pad_before_the_sessions_go_in",
+     "G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;",
+     "G.stick = PAD_TYPE[0] == 7 ? br_stick(7, AX_X[0], AX_Y[0]) : 0;"),
+    ("test_this_consoles_stick_is_read_from_its_own_pad_before_the_sessions_go_in", "    G.stick = 0;\n", ""),
+    ("test_this_consoles_stick_is_read_from_its_own_pad_before_the_sessions_go_in",
+     "#define AX_Y       ((volatile unsigned char *)0x060FF05E)", "#define AX_Y       ((volatile unsigned char *)0x060FF06A)"),
+    ("test_a_call_that_parses_no_pads_keeps_this_consoles_pad", "    if (S.armed)\n        PAD_TYPE[0] = BR_NO_PARSE;\n",
+     ""),
+    ("test_a_call_that_parses_no_pads_keeps_this_consoles_pad", "    if (PAD_TYPE[0] != BR_NO_PARSE) {",
+     "    if (1) {"),
+    ("test_a_call_that_parses_no_pads_keeps_this_consoles_pad", "#define BR_NO_PARSE 0xFF", "#define BR_NO_PARSE 0x03"),
+    ("test_the_stick_goes_up_with_the_button_word", "(G.passed ? BR_VOICE_POS : 0)), G.stick);",
+     "(G.passed ? BR_VOICE_POS : 0)), 0);"),
+    ("test_the_stick_goes_up_with_the_button_word", "br_up(br_wire(G.local), G.stick);", "br_up(br_wire(G.local), 0);"),
+    ("test_the_stick_goes_up_with_the_button_word", "S.local = G.probe ? br_up(G.nonce, 0) : br_up((unsigned short)",
+     "S.local = G.probe ? G.nonce : br_up((unsigned short)"),
+    ("test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still", "br_axes(G.down[s] ? 0 : w[s],",
+     "br_axes(w[s],"),
+    ("test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still",
+     "        G.ana[s] = (unsigned char)br_axes(G.down[s] ? 0 : w[s], &G.ax[s], &G.ay[s]);\n", ""),
+    ("test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still", "(w[s] >> 16 & BR_VOICE_BITS)",
+     "(w[s] & BR_VOICE_BITS)"),
+    ("test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still", "(w[s] >> 16 & 6)", "(w[s] & 6)"),
+    ("test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still", "G.down[i] = G.ana[i] = 0;",
+     "G.down[i] = 0;"),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "PAD_TYPE[i] = i < 2 ? (G.ana[i] ? 7 : 3) : 0;",
+     "PAD_TYPE[i] = i < 2 ? 3 : 0;"),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "        AX_X[i] = G.ax[i];\n", ""),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "        AX_Y[i] = G.ay[i];\n", ""),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "        AX_R[i] = AX_L[i] = 0;\n", ""),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "    pad_map();\n", ""),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "(G.ax[0] << 8 | G.ay[0])", "(G.ax[0] << 8 | G.ax[0])"),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "(G.ax[1] << 8 | G.ay[1])", "(G.ax[0] << 8 | G.ay[0])"),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", "_pad_map:\\n  sts.l pr,@-r15\\n", "_pad_map:\\n"),
+    ("test_the_game_reads_each_seats_type_and_stick_from_the_run", ".long 0x06006C2E", ".long 0x06006C26"),
+    ("test_the_smooth_camera_stays_digital_for_an_analog_pad", "    {0x06024BD4, 0x6030, 0xE003},\n", ""),
     ("test_a_warp_takes_p2_along_and_moves_both_cameras", "            W32(p2 + 0x30 + 4 * i) = W32(p1 + 0x30 + 4 * i);", "            ;"),
     ("test_a_warp_takes_p2_along_and_moves_both_cameras", "        cam_shift(G.cam[1], d2);", "        ;"),
     ("test_a_warp_takes_p2_along_and_moves_both_cameras", "    {0x06016940, 0x060FB064, (unsigned long)warp_b},", ""),
@@ -304,7 +366,17 @@ def logic_survivors():
     return out
 
 
+def only(muts):
+    """PROVE_ONLY=a,b: only the mutations whose test name holds one of these."""
+    keys = [k for k in os.environ.get("PROVE_ONLY", "").split(",") if k]
+    return [m for m in muts if not keys or any(k in m[0] for k in keys)]
+
+
 def main():
+    global PAD_MUTATIONS, SOURCE_MUTATIONS, NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS
+    if os.environ.get("PROVE_ONLY"):
+        PAD_MUTATIONS, SOURCE_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS)
+        NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS = only(NO_TILT_MUTATIONS), only(LD_MUTATIONS), []
     survived = []
     loader = unittest.TestLoader()
     null = open(os.devnull, "w")

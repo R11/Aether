@@ -1,5 +1,5 @@
-/* Burning Rangers' pads in a session, shared by hook.c and host_pad.c: the wire's pad (lsnet, active high: R L D U
-   St A C B | R X Y Z L 0 0 0) and the game's word (the parser 0x060071CC: bit 0 Up, 1 Down, 2 Left, 3 Right, 4 B, 5 C,
+/* Burning Rangers' pads in a session, shared by hook.c and host_pad.c: the wire's pad (lsnet LS_PADW 4, active high:
+   R L D U St A C B | R X Y Z L 0 0 0 | X | Y, the stick a 3D pad's in analog mode, else 0) and the game's word (the parser 0x060071CC: bit 0 Up, 1 Down, 2 Left, 3 Right, 4 B, 5 C,
    6 A, 7 Start, 8 Z, 9 Y, 10 X, 11 R, 12 L), the teleport combo (L+R held BR_TELEPORT_STEPS steps; the game never
    sees L or R while both are down) and the seat probe (each console finds its own seat from the first bundles). */
 
@@ -11,9 +11,9 @@
 #define BR_ABC    0x0070
 #define BR_LR     0x1800
 #define BR_TELEPORT_STEPS (3 * BR_STEPS_PER_S / 2)
-#define BR_WIRE_SYNC   0xFFFF       /* lsnet LS_PAD_SYNC, LS_PAD_ABSENT */
-#define BR_WIRE_ABSENT 0xFFFE
-#define BR_WIRE_LEAVE  0x0F00       /* Start A C B on the wire: the player leaves (the helper idles the seat) */
+#define BR_WIRE_SYNC   0xFFFFFFFFu  /* lsnet LS_PAD_SYNC, LS_PAD_ABSENT */
+#define BR_WIRE_ABSENT 0xFFFFFFFEu
+#define BR_WIRE_LEAVE  0x0F000000u  /* Start A C B on the wire: the player leaves (the helper idles the seat) */
 #define BR_PROBE_RUNS  32           /* the first runs of a session (past any helper delay): each console's probe goes up, the game sees 0 */
 #define BR_VOICE_BITS  0x0003       /* the wire's spare bits (no button): this console's voice line ended, and which line */
 #define BR_VOICE_ANY   0xFF         /* a seat with no pad (left): never holds a voice wait */
@@ -24,14 +24,42 @@ static unsigned short br_wire(unsigned int g)
     return (unsigned short)((g & 0x000F) << 12 | (g & 0x00F0) << 4 | (g & 0x0F00) >> 4 | (g & 0x1000) >> 9);
 }
 
-/* A seat's pad as the game reads it: none for SYNC or ABSENT; A+B+C+Start (a leaving player) without Start, so the
-   game's own reset (A+B+C+Start) never fires from a bundle and nobody is paused. */
+/* The 4-byte pad that goes up: the button word, then the stick. */
+static unsigned int br_up(unsigned int wire, unsigned int stick)
+{
+    return (wire & 0xFFFF) << 16 | (stick & 0xFFFF);
+}
+
+/* The stick that goes up for this console's pad of type t (the parser's 7: a 3D pad in analog mode, its stick at x,
+   y; 0x80 centred): each axis without its low 2 bits (a stick at rest would change the pad every frame otherwise), Y
+   bit 0 set for a stick; 0 for a pad with none. */
+static unsigned int br_stick(unsigned int t, unsigned int x, unsigned int y)
+{
+    return t == 7 ? (x & 0xFC) << 8 | (y & 0xFC) | 1 : 0;
+}
+
+/* A seat's stick from the run's pad w: 1 and its X, Y for a pad with a stick (the game's type 7), else 0 and the
+   centre (type 3; SYNC, ABSENT and the helper's idle pad 0 have none). */
+static int br_axes(unsigned int w, unsigned char *x, unsigned char *y)
+{
+    if (w >= BR_WIRE_ABSENT || !(w & 1)) {
+        *x = *y = 0x80;
+        return 0;
+    }
+    *x = (unsigned char)(w >> 8 & 0xFC);
+    *y = (unsigned char)(w & 0xFC);
+    return 1;
+}
+
+/* A seat's pad as the game reads it (its button word): none for SYNC or ABSENT; A+B+C+Start (a leaving player)
+   without Start, so the game's own reset (A+B+C+Start) never fires from a bundle and nobody is paused. */
 static unsigned short br_game(unsigned int w)
 {
     unsigned short g;
 
     if (w == BR_WIRE_SYNC || w == BR_WIRE_ABSENT)
         return 0;
+    w >>= 16;
     g = (unsigned short)((w & 0xF000) >> 12 | (w & 0x0F00) >> 4 | (w & 0x00F0) << 4 | (w & 0x0008) << 9);
     if ((g & (BR_ABC | BR_START)) == (BR_ABC | BR_START))
         g &= (unsigned short)~BR_START;
@@ -71,12 +99,15 @@ static unsigned short br_nonce(unsigned long r)
     return n ? n : 0x0001;
 }
 
-/* A probe run's bundle: this console's seat, or -1 if its nonce is in no seat or in both (try the next run). */
+/* A probe run's bundle: this console's seat, or -1 if its nonce (in the button word, no stick) is in no seat or in
+   both (try the next run). */
 static int br_probe_seat(unsigned short nonce, unsigned int s0, unsigned int s1)
 {
-    if (s0 == nonce && s1 != nonce)
+    unsigned int n = br_up(nonce, 0);
+
+    if (s0 == n && s1 != n)
         return 0;
-    if (s1 == nonce && s0 != nonce)
+    if (s1 == n && s0 != n)
         return 1;
     return -1;
 }
