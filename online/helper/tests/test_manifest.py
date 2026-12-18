@@ -90,7 +90,8 @@ class Schema(unittest.TestCase):
 
     def test_the_helpers_lockstep_ids_are_the_manifests(self):
         ids = {int(d["match_id"], 16): d["disc_title"] for d in committed()["discs"] if d["method"] == "lockstep"}
-        self.assertEqual(sorted(sb.ROOM_GAME_IDS), sorted(set(ids) | {int(MATCH_IDS[d], 16) for d in mkonline.UNBUILT}))
+        pinned = {int(MATCH_IDS[d], 16) for d in mkonline.UNBUILT} | {int(i, 16) for i in mkonline.RETIRED_IDS.values()}
+        self.assertEqual(sorted(sb.ROOM_GAME_IDS), sorted(set(ids) | pinned))
         for game, title in ids.items():
             self.assertEqual(sb.ROOM_GAME_IDS[game], title)     # the helper keys the game by the disc's own title
 
@@ -158,7 +159,7 @@ class Generator(unittest.TestCase):
         self.disc(wh, name="SBWH4")
         self.assertEqual(mkmanifest.manifest(self.dir, "abc1234"), want)
 
-    def test_disc_from_a_classic_build_refused(self):
+    def test_a_disc_mkonline_does_not_make_refused(self):     # the retired classic builds among them
         for disc, gid, title in (("SBLB", 0x299ABC16, "LAST BRONX"), ("SBGG2", 0xEA46156B, "GUNGRIFFON II 2P")):
             self.disc({"disc": disc, "match_id": "%08X" % gid, "disc_title": title})
             with self.assertRaises(SystemExit):

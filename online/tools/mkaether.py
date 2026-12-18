@@ -86,7 +86,6 @@ DISPLAY_NAMES = {
     "SBLOBBY": "Switchboard Lobby (Aether)",
     "SBLINK": "Aether Online Diagnostics Tool",
     "SBRSG": "Radiant Silvergun (Aether)",
-    "SBBATS": "Batsugun (Aether)",
     "SBGAREG": "Battle Garegga (Aether)",
     "SBDDP": "DoDonPachi (Aether)",
     "SBFV": "Fighting Vipers (Aether)",

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """One console's lockstep session in Beetle, in process, for the 2-byte-pad hooks (Guardian Heroes, Fighters Megamix,
-Die Hard Arcade, Death Tank Zwei, Winter Heat, Batsugun, Battle Garegga, Guardian Force, DoDonPachi,
+Die Hard Arcade, Death Tank Zwei, Winter Heat, Battle Garegga, Guardian Force, DoDonPachi,
 Fighting Vipers, Virtua Fighter 2, Cotton Boomerang, Street Fighter Alpha, Cho Aniki: rig/chobench.py drives it):
 a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in place of the UART), the helper's own host
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
 
-  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bats|bgg|gf|ddp|fv|vf2|cb|sfa PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|gf|ddp|fv|vf2|cb|sfa PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
                                                                   [--window 2] [--rare] [--save FILE]
 
 --jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
@@ -43,8 +43,6 @@ GAMES = {
                 save=0x002FC000),
     "wh": dict(dir="winter-heat", hook_base=0x06003640, mailbox=0x06003FF8, boot=(), mk="mkwh.py", mb=0x06003E00,
                save=0x002FC000),
-    "bats": dict(dir="batsugun", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbats.py",
-                 save=0x002FC000),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -269,31 +267,6 @@ def rsg_lives(h):
     for a in (0x06076AB6, 0x06076AB7):
         if h.s.peek(a, 1)[0] == 1:
             h.s.poke(a, b"\x02")
-
-
-BATS_PERIOD = 1500
-
-
-def bats_bits(run, seat):
-    """Batsugun, both seats by run (2-byte pad): seat 1 presses Start at the title twice, seat 2 joins with Start, and
-    both again every period (a continue or a new game); between, each ship moves its own way, fires (A, every other
-    run) and bombs (B) now and then."""
-    k = run % BATS_PERIOD
-    if (not seat and k in range(200, 204) or k in range(400, 404)) or (seat and k in range(450, 454)):
-        return 0x0800
-    if k < 500:
-        return 0
-    d = (0x1000, 0x8000, 0, 0x2000, 0x4000, 0)[((run + 97 * seat) // (20 + 7 * seat)) % 6]
-    return d | (0x0400 if (run + seat) & 1 else 0) | (0x0100 if (k + 50 * seat) % 400 < 2 else 0)
-
-
-def bats_local(run):
-    v = bats_bits(run, 0)
-    return [n for n, b in PAD_BITS.items() if v & b]
-
-
-def bats_bot(frame, seat=1):
-    return bats_bits(frame, seat)
 
 
 BGG_PERIOD = 1800
@@ -533,7 +506,7 @@ PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 be
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
 SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "rsg": (rsg_local, rsg_bot),
-           "bats": (bats_local, bats_bot), "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
+           "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot)}
 SCRIPTED_ONLY = {"gh": (gh_local, gh_bot)}     # only with --scripted: the game's other runs keep the default walk
 # Die Hard's game state for an A/B: its data and objects, and the malloc heap. DH_NOISE is each console's own timing,
@@ -563,11 +536,6 @@ RSG_LOGIC = ((0x06003000, 0x06100000), (0x00200000, 0x00300000))
 RSG_NOISE = ((0x06003C40, 0x06004000), (0x0601AE18, 0x0601AE1C), (0x0601AE40, 0x0601AE58), (0x0601D560, 0x0601D564), (0x0601D920, 0x0601D9A0), (0x060162F4, 0x06016300), (0x06018410, 0x06018414), (0x06076714, 0x0607693C), (0x0601CDD0, 0x0601CDD4), (0x0601D54C, 0x0601D550), (0x06041988, 0x0604198C),
              (0x06041994, 0x06041998), (0x060FE000, 0x060FFC00), (0x060FFC20, 0x060FFC24), (0x060FFC34, 0x060FFC38), (0x060FFCB0, 0x060FFCD0), (0x060C0000, 0x060FE000),
              (0x002FC000, 0x002FC778), (0x060B9000, 0x060C0000), (0x06042264, 0x0604226C), (0x060FFF90, 0x060FFFA0))
-# Batsugun: the emulated arcade work RAM (below the GFS directory table at 0x060B7000) and the shell's variables.
-# BATS_NOISE is each console's own timing: the SCU mask copy and DMA-end flags, the vblank wait's armed flag, CD-DA
-# and sound state, the VDP1 mode copies.
-BATS_LOGIC = ((0x060B0000, 0x060B7000), (0x06020B90, 0x06020E00))
-BATS_NOISE = ((0x06020B9C, 0x06020BA8), (0x06020BC8, 0x06020BCC), (0x06020C68, 0x06020C84))
 # Battle Garegga: the 68000 register file and arcade work RAM, the shell's variables (the random pool among them) and
 # the save image. BGG_NOISE is each console's own timing: the SCU mask copy and DMA-end flags, the vblank wait's armed
 # flag and spin count, GFS's work area, the CD-DA step's countdowns and the VDP1 mode copies.
@@ -742,7 +710,7 @@ def br_dyn_noise(rd):
 
 
 LOGIC = {"br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
-         "rsg": (RSG_LOGIC, RSG_NOISE), "bats": (BATS_LOGIC, BATS_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
+         "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE)}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)

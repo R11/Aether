@@ -58,14 +58,6 @@ def hook(patch, short):
 # Track 01 md5 made with this kit's image, retail: False for a disc made from a classic build (not in a release)
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
-    "SBLB": Game("Last Bronx (USA)", "Last Bronx (USA), classic build H9 IP1",
-                 "9deca82a8b8fefdbeb17194be2aab93d", None, [], "fcd3d9eade5dec44359f36994829fa4e", False),
-    "SBTOUGE": Game("Touge King The Spirits (Japan)", "Touge King The Spirits (Japan), classic build H11",
-                    "b837cfc1e395c3e536f2bf5f8fed6e15", None, [], "274c3826fcea3e59608c07479ae7f60b", False),
-    "SBHERC": Game("Herc's Adventures (USA)", "Herc's Adventures (USA), classic build H6",
-                   "9b35764647e96c9978ccc3da715d112a", None, [], "9d6c17e1ca2d2cee0c45aa80fa92828a", False),
-    "SBKERIO": Game("Keriotosse! (Japan)", "Keriotosse! (Japan), classic build val6 rc r2",
-                    "b64aef883ceef277aa764575357b142b", None, [], "eb1be3ffebeeaa5af387bc698e344b0a", False),
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On for SegaNet (Japan)",
                   "9a7754533f9ff9fe8715b0e57655a04e", None, ["--dial", "#160#", "--wait", "#060#"],
                   "565b7d20a7cffb67c047264ece702071"),
@@ -120,9 +112,6 @@ GAMES = {
     "SBKER4": Game(DISPLAY_NAMES["SBKER4"], "Keriotosse! (Japan), Redump",
                    "dbad4a2f0025e096b9b1033c0fe44d8e", ("keriotosse/mkker4.py", "ker4", ["--lib", "{lib}"]),
                    SB + ["--mailbox", "060F3BFC", "--save", "KERIOTOSSO0:06003300:5C"], None),
-    "SBBATS": Game(DISPLAY_NAMES["SBBATS"], "Batsugun (Japan), Redump",
-                   "f926cebcc89bc05f85133987c2dde2da", ("batsugun/mkbats.py", "bats", ["--lib", "{lib}"]),
-                   SB + ["--mailbox", "06003FFC", "--save", "BATSUGUN_ON:002FC000:2D0"], None),
     "SBGAREG": Game(DISPLAY_NAMES["SBGAREG"], "Battle Garegga (Japan), Redump",
                     "b0c6d96fe425ac8468f9ea0eff44143d", ("battle-garegga/mkbgg.py", "bgg", ["--lib", "{lib}"]),
                     SB + ["--mailbox", "06003FFC", "--save", "GAREGGA_ON:002FC000:14D0"], None),
@@ -168,10 +157,6 @@ GAMES = {
     "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
                  "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", ["--lib", "{lib}"]),
                  SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
-    # Aether's ports, made from a classic build (no lib/); no reference build yet
-    "SBGG2": Game("Gungriffon II 2P (Japan)", "Gungriffon II (Japan), classic build G5 (eaudunord)",
-                  "3525980b0686cd79bc37107a49f887ed", ("gungriffon-ii/mkg5.py", "gg2", []),
-                  SB + ["--mailbox", "06005FFC"], None, False),
     # from the Redump image, with LikeAGFeld's classic build RC2 of it as a build-side input (--rc2)
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
                   "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", ["--rc2", "{rc2}"]),
@@ -182,7 +167,7 @@ GAMES = {
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
 MATCH_IDS = {"SBBOMB": "20EB4DDD", "SBGH": "E7558C56", "SBMEGA": "99C1ECA1", "SBDHL": "FE60B651", "SBTANK": "F3088D4F",
              "SBWH4": "5AD43FB7", "SBKER4": "C1D6678E", "SBWC2": "0B92CDD7",
-             "SBBATS": "402C9A54", "SBGAREG": "3E7A892F", "SBGFORCE": "0630E1E1",
+             "SBGAREG": "3E7A892F", "SBGFORCE": "0630E1E1",
              "SBDDP": "A278D664",
              "SBFV": "0C542E8C", "SBVF2": "6D6A0788", "SBRSG": "D9B290D9", "SBFPS": "427EBFAF",
              "SBTDD3": "9CC23CB8", "SBOASIS": "E4225CD8", "SBCHO": "11659EE9",
@@ -195,7 +180,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBVFR": "VIRTUA FIGHTER REMIX", "SBDEC": "DECATHLETE", "SBPUYO": "PUYO PUYO SUN",
           "SBBOMB": "SATURN BOMBERMAN", "SBGH": "GUARDIAN HEROES", "SBMEGA": "FIGHTERS MEGAMIX",
           "SBDHL": "DIE HARD ARCADE", "SBTANK": "DEATH TANK ZWEI", "SBWH4": "WINTER HEAT", "SBKER4": "KERIOTOSSE",
-          "SBWC2": "WARCRAFT II", "SBRSG": "RADIANT SILVERGUN", "SBBATS": "BATSUGUN", "SBGAREG": "BATTLE GAREGGA",
+          "SBWC2": "WARCRAFT II", "SBRSG": "RADIANT SILVERGUN", "SBGAREG": "BATTLE GAREGGA",
           "SBGFORCE": "GUARDIAN FORCE", "SBDDP": "DODONPACHI", "SBFV": "FIGHTING VIPERS", "SBVF2": "VIRTUA FIGHTER 2",
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
@@ -242,7 +227,10 @@ def rename_disc(cue, stem):
 
 
 # Release discs left out of `all`, games.json and the feed until the reason is gone.
-UNBUILT = {"SBBATS": "the room hangs at its first lockstep frame in the VDP1 end-of-draw wait (rig, 2026-12-13)"}
+UNBUILT = {}
+
+# Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
+RETIRED_IDS = {"SBBATS": "402C9A54"}
 
 
 def utility_discs(out):
@@ -354,7 +342,7 @@ def make(name, cue, out, force=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("game", help="SBLB, SBBOMB, ..., 'all' or 'list'")
+    ap.add_argument("game", help="SBBOMB, SBGH, ..., 'all' or 'list'")
     ap.add_argument("source", nargs="?", help="the game's .cue, or for 'all' a folder searched for .cue files")
     ap.add_argument("outdir", nargs="?")
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")

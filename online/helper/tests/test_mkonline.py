@@ -254,6 +254,31 @@ class DiagnosticsTool(unittest.TestCase):
         self.assertEqual((d["name"], d["disc_title"]), ("Aether Online Diagnostics Tool", "AETHER ONLINE DIAGNOSTICS TOOL"))
 
 
+class Retired(unittest.TestCase):
+    RETIRED = ("SBLB", "SBTOUGE", "SBHERC", "SBKERIO", "SBGG2", "SBBATS")
+
+    def test_the_retired_discs_are_not_offered(self):
+        out = io.StringIO()
+        argv, sys.argv = sys.argv, ["mkonline.py", "list"]
+        try:
+            with contextlib.redirect_stdout(out):
+                mkonline.main()
+        finally:
+            sys.argv = argv
+        for disc in self.RETIRED:
+            self.assertNotIn(disc, mkonline.GAMES)
+            self.assertNotIn(disc, mkonline.TITLES)
+            self.assertNotRegex(out.getvalue(), r"\b%s\b" % disc)
+
+    def test_every_disc_is_made_from_a_retail_image(self):
+        for disc, g in mkonline.GAMES.items():
+            self.assertNotIn("classic build", g.source, disc)
+
+    def test_the_retired_ports_build_folders_are_gone(self):
+        for d in ("batsugun", "gungriffon-ii"):
+            self.assertFalse(Path(REPO, "patches", d).exists(), d)
+
+
 class ReleaseNames(unittest.TestCase):
     def test_every_release_disc_has_a_plain_title_that_fits(self):
         import re
