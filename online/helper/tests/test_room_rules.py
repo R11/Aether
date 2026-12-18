@@ -1137,6 +1137,44 @@ class TwoBurningRangers(test_rooms.Rooms):
     def test_todays_disc_starts_with_2_byte_pads_as_before_and_never_seats_the_analog_one(self):
         self.check(BR2, 2)
 
+    def older(self, game):
+        """A, B and C all have the disc; C's helper predates 4-byte pads (its INFO says no X_PADW4)."""
+        a, b, c = self.group("A", "B", "C")
+        c.xcaps = 0
+        for l in (a, b, c):
+            test_rooms.lists(l, {game: "BURNING RANGERS"})
+            l._info_all()
+            for p in l.peers.values():
+                p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+        a.rooms.create()
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+        self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
+        self.assertEqual(a.rooms.set_game(game)[0], 0)
+        self.advance(1.0)
+        return a, b, c
+
+    def test_an_older_helper_is_never_seated_in_a_4_byte_room_and_is_told_it_lacks_the_game(self):
+        a, b, c = self.older(BR4)
+        self.assertTrue(a.peers[b.hid].xflags & sb.X_PADW4)
+        self.assertFalse(a.peers[c.hid].xflags & sb.X_PADW4)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual(([h for h in st["plays"] if h], st["pad"]), ([a.hid, b.hid], 4))
+        self.assertNotIn(c.hid, st["watchers"])
+        self.advance(1.0)
+        for l in (a, b, c):                 # the missing-game line, as for a member without the disc (C's own
+            self.assertEqual(l.rooms.news_now()[1], "C doesn't have BURNING RANGERS", l.name)  # list has it)
+
+    def test_an_older_helper_still_plays_todays_disc(self):
+        a, b, c = self.older(BR2)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual(([h for h in st["plays"] if h], st["pad"]), ([a.hid, b.hid], 2))
+        self.assertIn(c.hid, st["watchers"])                    # two seats: the third with the game watches
+
 
 if __name__ == "__main__":
     unittest.main()
