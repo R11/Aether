@@ -2282,20 +2282,32 @@ per-console camera adds nothing (seat 0's view is the stock camera logic). The m
 centre depth 50-1070, 0x06037924/0x06037A90) also drops cells beside the camera; relaxing it restored at most 1.8% of
 the screen in 10 of 66 sampled frames: not done.
 
-**Fix (mkbr NEAR, 28 words in bo[], applied at boot, BRIP.BIN's tail: 0 resident bytes):** in each transform the
-y-test becomes `cmp/ge r5,r6; bt +0; mov r5,r6` (a vertex under the clamp depth takes that depth) with r5 a clamp
-depth read by `mov.w` from a constant halfword of 0.BIN (0x2100, 0x3D60, 0x1800, 0x1D00 raw: 0.13-0.24 units; the
-divider's quotient 256 << 32 / z stays under 2**31); the projection's x/y clamps (+-250/+-200) then put the vertex at
-the screen's border on its side. Each model draw's fog test (`mov.l @(772,gbr),r0; cmp/ge r0,r1`: GBR+0x304, always
-written equal to GBR+0x308, so dead for a valid vertex) becomes `mov.w` of a depth at least the clamp depth and
-`cmp/ge r1,r0`: a clamped vertex gets every clip bit (15), so a face of clamped vertices only is still rejected by the
-clip-code AND. Tests test_a_vertex_near_the_camera_is_clamped_not_dropped, test_the_near_clamp_depths (+36 mutations,
-0 survived). Home unchanged (bss end 0x060D3448, 440 B free); BRIP.BIN's tail 0x06003E74 of 0x06003FF0.
+**Fix (mkbr NEAR, 14 words in bo[], applied at boot, BRIP.BIN's tail: 0 resident bytes):** in the two transforms with
+the 32-bit matrix, which the map's cells use (master 0x06013C78 via the model draw 0x06013EC0, the slave's draw job
+0x06014750 via 0x0601480A), the y-test becomes `cmp/ge r5,r6; bt +0; mov r5,r6` (a vertex under the clamp depth takes
+that depth) with r5 a clamp depth read by `mov.w` from a constant halfword of 0.BIN (0x06013EBC = 0x2100, 0x06014932 =
+0x1800 raw: 0.13 and 0.09 units); the projection's x/y clamps (+-250/+-200) put the vertex at the screen's border on
+its side. Each of the two model draws' fog test (`mov.l @(772,gbr),r0; cmp/ge r0,r1`: GBR+0x304, written equal to
+GBR+0x308 in 0.BIN and every overlay, so dead for a valid vertex) becomes `mov.w` of a depth at least the clamp depth
+(0x0601403C = 0x2100, 0x06014932) and `cmp/ge r1,r0`: a clamped vertex gets every clip bit (15), so a face of clamped
+vertices only is still rejected by the clip-code AND. The divider's quotient GBR+0xBE << 32 / z stays under 2**31
+while GBR+0xBE < 3,072 (0x1800 / 2): its largest value over 7,851 rig dumps (Missions 1-4, the arena, cutscenes) is
+512 (most often 256). **Not the 16-bit-matrix pair** (0x06013C0C, 0x060146E4: models): clamped there too (the first
+build, 28 words), a model face near the camera covered the whole screen for runs 1364-1371 on seat 0 and 1363 on
+seat 1 of the round-00 route (no --logic); with the map pair only, those runs equal stock. Tests
+test_a_vertex_near_the_camera_is_clamped_not_dropped, test_the_near_clamp_depths (+18 mutations, 0 survived). Home
+unchanged (bss end 0x060D3448, 440 B free); BRIP.BIN's tail 0x06003E04 of 0x06003FF0.
 
-**Rig (HARNESS disc br/hnear1 vs br/fm1, the m1pair Mission 1 route with --logic, both seats, shots every run
-1360-1560):** seat pair n0f/n1f 0 of 2,279 runs differ (stock s0L/s1L also 0; fixed vs stock per seat: 0 of 2,279,
-the fix is view only). Faces dropped for an invalid vertex in camera-mode-0 frames: seat 0 1,121 of 138,975 tested
-(177 of 495 frames) -> 34 (3 frames); seat 1 3,922 -> 2,477 (the rest are far-plane drops). Screen restored by the
-fix (pixels that differ from stock at the same run, the game state equal): seat 0 125 of 201 frames > 0.5% of the
-screen (104 > 5%, max 46%), seat 1 119 (111 > 5%, max 55%): near walls, railings, ceilings and the water shield's
-bubble around the camera. Emulator tier; on hardware: the checklist's black-flash item.
+**Rig (HARNESS disc br/hnear2 vs br/fm1, Linux Beetle, shots every run 1360-1560):**
+- the m1pair route with --logic (round 01 from run 1200): seat pair n0f2/n1f2 0 of 2,279 runs differ (stock
+  s0L/s1L 0); fixed vs stock 0 of 2,279 on each seat (view only). Faces dropped for an invalid vertex in
+  camera-mode-0 frames: seat 0 1,121 of 138,975 tested (177 of 495 frames) -> 88 (4 frames); seat 1 3,922 of 148,292
+  (307 frames) -> 2,569 (75 frames; the rest far-plane). Screen restored (pixels that differ from stock at the same
+  run): seat 0 125 of 201 frames > 0.5% (104 > 5%, max 46%), seat 1 119 (111 > 5%, max 55%): mostly the backdrop
+  (the window scenery) that showed through near walls, railings and ceilings, and the water shield's bubble;
+- the same route without --logic (round 00, black where faces went): seat 0 39 of 201 frames restored > 0.5% (14 >
+  5%, max 32%; black filled in 26 frames, up to 24% of the screen), seat 1 5 (max 1.3%); 10 frames on seat 0 with
+  new dark area > 0.5% (a dark near wall now drawn over what lay behind it).
+- The one-run black count (black in a run but not in its neighbours) is the same with and without the fix on both
+  routes (effects and fades dominate it): not a measure of this fix.
+Emulator tier; on hardware: the checklist's black-flash item.

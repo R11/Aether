@@ -183,15 +183,15 @@ class Table(unittest.TestCase):
         self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT + mkbr.NEAR))
 
     def test_a_vertex_near_the_camera_is_clamped_not_dropped(self):
-        # the four vertex transforms (master 0x06013C78/0x06013C0C, the slave's draw jobs 0x06014750/0x060146E4): a
-        # vertex nearer than the clamp depth takes that depth (stock: invalid, and every face holding it is dropped:
-        # the black floor and wall flashes); each model draw gives such a vertex every clip bit (15), so a face of
-        # such vertices only is still rejected
+        # the two vertex transforms with the 32-bit matrix (the map's cells: master 0x06013C78, the slave's draw jobs
+        # 0x06014750): a vertex nearer than the clamp depth takes that depth (stock: invalid, and every face holding it
+        # is dropped: the black floor and wall flashes); each model draw gives such a vertex every clip bit (15), so a
+        # face of such vertices only is still rejected. The 16-bit-matrix pair (models) stays stock
         w = dict((a, (s, n)) for a, s, n in mkbr.NEAR)
         self.assertEqual(len(w), len(mkbr.NEAR))
-        self.assertEqual(len(w), 28)
-        for m32, clr, mac, fog in ((0x06013CBA, 0x06013CE4, 0x0E8F, 0x06013F34), (0x06013C16, 0x06013C4A, 0x438F, 0x06014092),
-                                   (0x06014790, 0x060147BA, 0x0E8F, 0x0601489C), (0x060146EE, 0x06014722, 0x438F, 0x060149AE)):
+        self.assertEqual(len(w), 14)
+        self.assertFalse({0x06013C16, 0x060146EE, 0x06014092, 0x060149AE} & set(w))     # the models' pair: stock
+        for m32, clr, mac, fog in ((0x06013CBA, 0x06013CE4, 0x0E8F, 0x06013F34), (0x06014790, 0x060147BA, 0x0E8F, 0x0601489C)):
             self.assertEqual(w[m32][0], 0xE520)                          # mov #32,r5 (shll16 below: 32 units) ...
             self.assertEqual(w[m32][1] & 0xFF00, 0x9500)                 # ... -> mov.w @(disp,pc),r5: the clamp depth
             self.assertEqual([w[clr + k][0] for k in (4, 6, 8)], [0x4528, 0x3653, mac])     # shll16, cmp/ge, mac
@@ -858,8 +858,7 @@ class Retail(unittest.TestCase):
             ea = site + 4 + (new[site] & 0xFF) * 2
             self.assertNotIn(ea, patched, hex(site))
             return self.word(ea)
-        for m32, fog in ((0x06013CBA, 0x06013F34), (0x06013C16, 0x06014092), (0x06014790, 0x0601489C),
-                         (0x060146EE, 0x060149AE)):
+        for m32, fog in ((0x06013CBA, 0x06013F34), (0x06014790, 0x0601489C)):
             c, f = lit(m32), lit(fog)
             self.assertTrue(0x0400 <= c <= 0x7FF0 and c & 0xF == 0, hex(c))
             self.assertTrue(c <= f <= 0x7FF0, (hex(c), hex(f)))

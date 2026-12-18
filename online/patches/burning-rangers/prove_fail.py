@@ -329,8 +329,8 @@ NO_TILT_MUTATIONS = [   # (test_br.Table case, the index of mkbr.NO_TILT's word 
     ("test_up_and_down_never_tilt_the_smooth_camera", 1),
 ]
 NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back to retail; 0: its mov.w reads the next word)
-    [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(28)] +
-    [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12, 14, 19, 21, 26)])
+    [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(14)] +
+    [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; _keep = .; *(.rodata.sess16)",
      "_slow = .; *(.rodata.sess16) _keep = .;"),
