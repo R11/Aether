@@ -174,6 +174,13 @@ class Sweep(test_diag_app.AppBase):
 
     def test_the_new_options_play_identical_pictures_on_an_impaired_link(self):
         a, b = self.opened()
+        tunes, begin = [], sb.Lockstep._begin
+
+        def seen(ls, *args, **kw):
+            begin(ls, *args, **kw)
+            tunes.append((ls.L.name, dict(ls.tune)))
+        sb.Lockstep._begin = seen
+        self.addCleanup(setattr, sb.Lockstep, "_begin", begin)
         ok, st = a.diag.remote("sweep", dict(
             modes=[dict(sync="breaks"), dict(sync="breaks", params=dict(raise_now=True)),
                    dict(sync="edge", params=dict(edge_v2=True, edge_stall=2))],
@@ -184,6 +191,9 @@ class Sweep(test_diag_app.AppBase):
         runs = a.diag.runs
         self.assertTrue(all(r["v"]["identical"] for r in runs), [r["v"] for r in runs])
         self.assertTrue(all(r["impaired"]["B"]["lost"] > 0 for r in runs))
+        got = sorted((n, sorted(t.items())) for n, t in tunes if t)
+        self.assertEqual(got, [(n, sorted(t.items())) for n in "AB" for t in (dict(edge_stall=2, edge_v2=True),
+                                                                              dict(raise_now=True))])
 
     def test_a_console_that_comes_in_late_plays_from_the_next_run(self):
         """Hardware 12-18: a console in its menu at the plan's start was left out of the whole plan."""
