@@ -185,6 +185,23 @@ class Sweep(test_diag_app.AppBase):
         self.assertTrue(all(r["v"]["identical"] for r in runs), [r["v"] for r in runs])
         self.assertTrue(all(r["impaired"]["B"]["lost"] > 0 for r in runs))
 
+    def test_a_console_that_comes_in_late_plays_from_the_next_run(self):
+        """Hardware 12-18: a console in its menu at the plan's start was left out of the whole plan."""
+        a, b = self.two()
+        for h in self.h:
+            h.disc.cfg["exit_back_s"] = 1e9
+        a.diag.results_dir = self.out
+        self.assertEqual(a.rooms.run_test(open_app=True), (0, 2))
+        self.until(lambda: all(h.L.diag.active() for h in self.h), 20, "the start reaches every console's helper")
+        a.diag.remote("set", dict(runs=["Standard/adaptive", "Standard/adaptive"], length=30))
+        self.assertTrue(a.diag.remote("run", {})[0])
+        self.h[0].load()
+        self.until(lambda: a.diag.stage == "paint", sb.DG_READY_WAIT_S + 120, "run 1 without B")
+        self.h[1].load()
+        self.until(lambda: a.diag.stage == "over", 6000, "the plan")
+        self.assertEqual(len(a.diag.runs[0]["v"]["rows"]), 1, a.diag.runs[0]["v"])
+        self.assertEqual(len(a.diag.runs[1]["v"]["rows"]), 2, a.diag.runs[1]["v"])
+        self.assertTrue(a.diag.runs[1]["v"]["identical"])
 
     def test_the_method_changes_while_a_run_plays_and_the_picture_stays_the_same(self):
         a, b = self.opened()

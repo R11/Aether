@@ -11444,6 +11444,7 @@ class Diag:
             return
         run = self.runs[self.run_i]
         self.stage, self.stage_t, self.dialed = "dial", now, {}
+        self._rejoin()
         for h in self.plays:
             run["speeds"][h.hex()] = dg_run_speed(run["speed"], self.players.get(h, {}).get("speeds") or {})
         log.info("diagnostics %08X run %d of %d: %s, %s: %s", self.run, self.run_i + 1, len(self.runs),
@@ -11451,6 +11452,16 @@ class Diag:
                      "%s %s" % (self._name(h), run["speeds"][h.hex()]) for h in self.plays))
         for h in self.plays:
             self._post(h, dict(op="dial", i=self.run_i, speed=run["speeds"][h.hex()]))
+
+    def _rejoin(self):
+        """Host, before each run: a console that came in late (its disc was still loading, or it sat in its menu) and
+        is now ready (measured, when this plan measures) plays from this run on."""
+        want = ("done",) if self.measure_on else ("ready", "done")
+        late = [h for h in self.members if h not in self.plays and self.players.get(h, {}).get("state") in want]
+        if late and len(self.plays) < PAINT_SEATS:
+            self.plays = [h for h in self.members if h in self.plays or h in late][:PAINT_SEATS]
+            log.info("diagnostics %08X run %d: %s in from this run", self.run, self.run_i + 1,
+                     ", ".join(self._name(h) for h in late))
 
     def _run_paint(self, now):
         """Host: the run's paint test, for the consoles whose call came back."""
@@ -12067,7 +12078,9 @@ class Helper:
             log.info("%s %08X: our Saturn's switchboard runs the connection test in place (LOAD)", what, game)
             return
         if self.saturn_caps & CAP_LOADS_DISCS:
-            if self.client_games is not None and game not in self.client_games:
+            # the diagnostics disc goes as HELLO's load sends it: its menu's list need not name it
+            diag = game == LT_MATCH and L is not None and L.diag.wants_console()
+            if self.client_games is not None and game not in self.client_games and not diag:
                 log.info("%s %08X: not in the list our Saturn sent", what, game)
                 return
             self.load = (game, LOAD_PARTNER)

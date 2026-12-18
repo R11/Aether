@@ -678,6 +678,22 @@ class InPlace(test_rooms.Rooms):
         self.assertIsNone(b.diag.con)
         self.assertNotEqual(self.poll(hb, cb)[0], sb.T_LOAD)                 # and is not sent into it again
 
+    def test_a_menu_whose_list_lacks_the_test_is_still_sent_load(self):
+        """Hardware 12-18: a console sitting in its Aether menu was left out of every other plan; the room's start
+        refused the test disc because the menu's game list does not name it, while a HELLO would have loaded it."""
+        a, b = self.group("A", "B", games={self.BM: "SATURN BOMBERMAN"})
+        hb = self.helper(b)
+        cb = hb.new_call()
+        self.hello(hb, cb, 0, 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS)
+        hb.client_games = {self.BM: "SATURN BOMBERMAN"}
+        b.diag.begin(9, a.hid, [a.hid, b.hid])
+        b.want = LT
+        hb._partner_pick(LT, "the room's start")
+        self.assertEqual(hb.load, (LT, sb.LOAD_PARTNER))
+        hb.load = None
+        hb._partner_pick(0x12345678, "the room's start")                     # any other disc still needs the list
+        self.assertIsNone(hb.load)
+
     def test_a_switchboard_without_it_is_not_sent_load(self):
         a, b = self.group("A", "B", games={self.BM: "SATURN BOMBERMAN"})
         hb = self.helper(b)
