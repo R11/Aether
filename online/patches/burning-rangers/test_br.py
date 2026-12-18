@@ -731,8 +731,8 @@ class Source(unittest.TestCase):
         self.assertIn(r"mov.l @r2,r0\n  mov.l @r3,r1\n  mov.l r1,@r2\n  mov.l r0,@r3", helpers)
         # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the home's bss
         ld = ld_src()
-        self.assertIn("_slow = .; _keep = .; *(.rodata.sess16)", ld)
-        self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) *(.rodata.touch16) }", ld)
+        self.assertIn("_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .; *(.rodata.sess16)", ld)
+        self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }", ld)
         self.assertIn("_stash = .; . += _cold_end - _keep; _bss_end = .;", ld)
 
     def test_p2_has_its_own_area_window(self):
@@ -785,7 +785,7 @@ class Source(unittest.TestCase):
         self.assertIn("apply16(touch16, NTOUCH, 1)", s)
         ld = ld_src()
         self.assertIn("*(.text.team) *(.text.hurt_touch)", ld)
-        self.assertIn("*(.rodata.bo) *(.rodata.lits) *(.rodata.touch16) }", ld)
+        self.assertIn("_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .;", ld)    # read at boot, before _keep
 
     def test_the_hosts_save_starts_both_consoles(self):
         s = self.src()
@@ -961,7 +961,7 @@ class Retail(unittest.TestCase):
             self.assertEqual(loads[l], 1, hex(l))
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         self.assertTrue(sym["_tail"] <= sym["_hurt_touch"] < sym["_tail_end"])
-        self.assertTrue(sym["_hook_start"] <= sym["_touch16"] < sym["_hook_end"])
+        self.assertTrue(sym["_slow"] <= sym["_touch16"] < sym["_keep"])    # copied at boot, never stashed
 
     def test_no_pc_relative_load_in_a_delay_slot(self):
         """A PC-relative load in a branch's delay slot read the wrong word on Beetle (the line-of-sight thunk's
@@ -989,7 +989,7 @@ class Retail(unittest.TestCase):
         self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 400)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
         # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
-        self.assertEqual(sym["_keep"], sym["_slow"])
+        self.assertEqual(sym["_keep"] - sym["_slow"], 8 * len(TOUCH_SITES) * 3)    # only touch16 ahead of _keep
         self.assertLessEqual(sym["_bss_start"], sym["_stash"])
         self.assertEqual(sym["_bss_end"] - sym["_stash"], sym["_cold_end"] - sym["_keep"])
         for s in ("_stash_out_a", "_stash_back_a"):

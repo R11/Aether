@@ -343,14 +343,16 @@ NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back t
     [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(14)] +
     [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
-    ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; _keep = .; *(.rodata.sess16)",
-     "_slow = .; *(.rodata.sess16) _keep = .;"),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", "_keep = .; *(.rodata.sess16)",
+     "*(.rodata.sess16) _keep = .;"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_stash = .; . += _cold_end - _keep;",
      "_stash = .; . += _cold_end - _keep - 64;"),
-    ("test_a_mission_end_keeps_the_hooks_low_ram", "*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) *(.rodata.touch16) }",
-     "*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.touch16) }"),
-    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "*(.rodata.lits) *(.rodata.touch16) }",
-     "*(.rodata.lits) }"),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", "*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }",
+     "*(.boot) . = ALIGN(4); *(.rodata.bo) }"),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .;",
+     "_slow = .; _keep = .; *(.rodata.touch16) . = ALIGN(4);"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "_slow = .; *(.rodata.touch16) . = ALIGN(4);",
+     "_slow = .;"),
     ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "*(.text.team) *(.text.hurt_touch)", "*(.text.team)"),
     ("test_a_leave_puts_aethers_stub_back_for_the_guard", ".igrm 0x060D3600 (NOLOAD)", ".igrm 0x060D3400 (NOLOAD)"),
 ]

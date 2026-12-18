@@ -290,7 +290,8 @@ static const patch32 lits[] = {
 /* The touch test 0x060199E8 finds either player in a session (GBR+0x18), and 14 handlers (fire, the LIMIT explosions
    0x06046D20, enemies; test_br TOUCH_SITES) then hurt *0x060FB064: P2's touch hurt P1, and P2 took no fire,
    explosion or enemy hit. Each gate reads the toucher the test left in r9, and its hurt runs through hurt_touch
-   (`mov.l lit,r14` gives it the literal, now hurt_touch). Read at boot only, as Bo's words; offline r9 is P1. */
+   (`mov.l lit,r14` gives it the literal, now hurt_touch). Read at boot only, as Bo's words (in .slow ahead of
+   _keep: BRIP.BIN's tail is full); offline r9 is P1. */
 static const patch16 touch16[] = {
     {0x0603EAEE, 0xD407, 0xDE07}, {0x0603EAF0, 0x6442, 0x6493}, {0x0603EAFC, 0x400B, 0x4E0B},
     {0x0603FF5C, 0xD41E, 0xDE1E}, {0x0603FF5E, 0x6442, 0x6493}, {0x0603FF6A, 0x400B, 0x4E0B},
