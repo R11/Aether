@@ -232,6 +232,16 @@ UNBUILT = {}
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
 RETIRED_IDS = {"SBBATS": "402C9A54"}
 
+# A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
+# release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
+# so copies made before keep playing each other. Burning Rangers' analog disc (4-byte pads: helper ROOM_ID_PAD).
+NEXT_IDS = {"SBBR": "9CD26307"}
+
+
+def pinned_id(name):
+    """The match id mkonline builds a lockstep disc with: its next wire's, else its published one."""
+    return NEXT_IDS.get(name, MATCH_IDS[name])
+
 
 def utility_discs(out):
     """The lobby and link test discs (build.sh's build/SBLOBBY and build/SBLINK, or the kit's bin/) copied into
@@ -320,7 +330,7 @@ def make(name, cue, out, force=False):
             run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name,
                 *[e.format(lib=BOOT_LIB, rc2=WC2_RC2) for e in extra])
             src = Path(tmp) / "p" / (name + ".cue")
-        pin = ["--game-id", MATCH_IDS[name]] if name in MATCH_IDS and not PROBE else []
+        pin = ["--game-id", pinned_id(name)] if name in MATCH_IDS and not PROBE else []
         zero = ["--zero-unread"] if zero_unread(patch) else []     # laid out with library files the retail disc lacks
         title = ["--title", TITLES[name]] if name in TITLES else []
         run("mkdisc.py", src, Path(tmp) / "d", "--image", IMAGE, *args, *pin, *zero, *title)

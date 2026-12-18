@@ -153,6 +153,8 @@ vanilla 0.BIN (counterpart = the same address).
 | 06024C84 | C804 | C810 | tst Left -> tst L |
 | 06024CB0 | 2000 | 4000 | rotation step data |
 | 06024C90 | E000 | C000 | rotation step data |
+| 06024C52 | 9001 | E000 | not Bo's (NO_TILT): Up's pitch target `mov.w 0xE000` -> `mov #0` |
+| 06024C60 | 9015 | E000 | not Bo's (NO_TILT): Down's pitch target `mov.w 0x2000` -> `mov #0` |
 
 Hacking-guide extras: 0x06028062 holds 0x7000 (the guide's Versus P1-position fix writes 0x6F to its first byte);
 0x0601E45D holds 0x00 (debug screen select).
@@ -430,8 +432,8 @@ instead have written past its pool). The hook moved to 0x060D0000, above the cap
 | 0x06003FF8-0x06003FFF | START's mailbox (session seed, START seed), consumed by hook_boot before any load |
 | 0x060CB700-0x060CFFFF | the map's polygon pool (buckets + entries), capped by the hook at 0x060CFFFF |
 | 0x060D0000-0x060D33FF | the resident hook: code, data, bss (13,312 B) |
-| 0x060D3400-0x060D35FF | the rig's mailbox (HARNESS builds only) |
-| 0x060D3600-0x060D37FF | margin (512 B, canary-clean) |
+| 0x060D3400-0x060D35FF | the rig's mailbox (HARNESS builds only; 0x060D3480-0x060D35FF since 2026-12-18) |
+| 0x060D3600-0x060D37FF | margin (512 B, canary-clean); since 2026-12-18 part of Aether's stub copy (In-game reset, below) |
 
 Size now (`build.sh`): code+data 5,768 B and bss 1,068 B in the 13,312 B home: **6,476 B free** (4 KB headroom kept).
 M9 (the patched game over the same coverage): the A/B below checks the home's bytes against build-harness/text2.bin at
@@ -442,8 +444,8 @@ every dump (`probe/homecheck.py`).
 `hook.c` (resident in the home) and `hook_boot` (BRIP.BIN's tail). Every patch is a table entry with its stock word,
 checked as a whole before any word is written (`apply16`, `apply32`: on a mismatch nothing is written, G.bad is set).
 
-- **Bo's words** (`bo[]`): his 27 co-op words and 7 smooth-camera words, the same as mkbr.py's (test_br checks that they
-  agree and match retail).
+- **Bo's words** (`bo[]`): his 27 co-op words and 7 smooth-camera words, then our 2 NO_TILT words, the same as
+  mkbr.py's (test_br checks that they agree and match retail).
 - **Boot**: BRIP.BIN = the retail IP at 0x2000 bytes, hook_boot in its tail and the IP's last jsr literal (IP+0xF78)
   through it. The online-disc layout (mkbc.py's): a new root with `0` = LOADER.BIN, BR/ (the old root, 0.BIN first),
   BRINFO/, BRIP.BIN, FLD_KNL.BIN, XBAND/, XBMAP.BIN; the IP's first read and jsr literal go to LOADER (0x00280000).
@@ -651,8 +653,26 @@ seat alike (watch log, scene changes at equal runs in A, B and C).
 **Digital pad up/down** (Bo's smooth camera's known side effect, `probe/updown.py`, offline, Bo's words with and
 without the smooth camera, from the clean source): holding Down on a digital pad raises the camera's pitch
 (GBR+0xC0 0x0ACA -> 0x1F54 over 90 fields) with the smooth camera and the pitch relaxes to 0 when released; without it
-the pitch holds 0x0A88. The players' positions are the same in both. Recorded, not fixed (it is the camera, not the
-simulation: the pitch is in hook_cam's per-seat copies).
+the pitch holds 0x0A88. The players' positions are the same in both.
+**Fixed (2026-12-18, the user's choice: keep Bo's smooth camera, no Up/Down tilt).** Cause (0.BIN disassembly at
+0x06024A40): Bo's 06024A4A/06024BC8/06024BD4 make the controller's look block (0x06024BC2-0x06024CAC; retail: only while
+Y is held) run every frame, and in it the held word's bit 0 (Up) loads the pitch target 0xE000 (0x06024C52 `mov.w`,
+9001) and bit 1 (Down) 0x2000 (0x06024C60, 9015), stored at 0x06024C7C (+0x16) and eased toward. Fix: both loads become
+`mov #0` (E000): hook.c bo[] after Bo's 7 (stock-checked at boot) and mkbr.py NO_TILT (--probe --smooth). L/R's smooth
+turn and the easing stay. Tests: test_br (the words in the table and in the built online disc's BRIP.BIN) 94 OK with
+test_br_logic/test_br_vs; prove_fail 171 (4 new), prove_fail_vs 14, 0 survived. Rig (Linux Beetle, brrig, HARNESS discs
+cam0 = a50f5cc, cam1 = the fix; pairw's Mission 1 route to 2295, dumps every 6 runs; br/campitch.py over dumps in play
+with camera mode 0 and GBR+0x2D 0, by the scripted pad): seat 0 Up held: GBR+0xC0 below -0x1000 in 28 of 30 dumps before
+(min -8588), 0 of 30 after (-487..577); Down held: above 0x1000 in 9 of 13 before (max 8168), 0 of 13 after. Seat 1: Up
+22 of 39 before, 0 of 39 after; Down 4 of 7, 0 of 7. Map cells drawn (acdump.cells) with Up held: seat 0 min 70 / median
+79 before, 161 / 183 after; seat 1 69 / 81 before, 172 / 179 after; 0-cell dumps 0 of 76 on each run. Seat pair (cam1 as
+seat 0 and seat 1): firstdiff 0 of 2,282 runs differ (cam0's pair also 0 of 2,282). Before vs after at one seat differ
+from run 1 by design (the two words are inside BR_LOGIC's code range) and from run 1270 in camera-fed state (the camera
+is part of the agreed simulation: each console runs both cameras in hook_cam), the rangers' positions from run 1666: a
+game change, the same on every console. Online disc (mkonline, the clean Redump source, the boot library): Track 01 md5
+bf9e760b... -> 13efaa23031e7bf455c3f24dc7d2013d (the before build reproduced games.json's bf9e760b exactly), match id
+F1B4D0BA unchanged. games.json not updated (release, mkaether). Emulator tier; the floor/wall flicker on hardware is not
+judged here.
 
 ## Gate 2, continued (this session)
 
@@ -1553,7 +1573,8 @@ match, round 04 only, test + mutation, a seat pair with both consoles' screensho
   map cells; outside the arena map it has none. Fix candidates (not built): in round 04 only, (a) keep each camera
   copy's position inside the map box before the handler runs, so the search has cells (players still leave the map:
   P2 reached x 0x15D5); (b) cap the play camera's pitch target at 0 in the arena (no looking up: the floor stays in
-  view); (c) both. Check whether (a) alone gives 0 empty frames; the gate is 0 of N dumps with 0 cells over a full
+  view); (c) both. (2026-12-18: the target is now 0 everywhere, NO_TILT; see Digital pad up/down.)
+  Check whether (a) alone gives 0 empty frames; the gate is 0 of N dumps with 0 cells over a full
   match on both seats.
 
 ### Versus: each camera kept inside the arena map (2026-12-17, later)
@@ -2064,3 +2085,153 @@ match, round 04 only, test + mutation, a seat pair with both consoles' screensho
 - **The mail leave stands as proven from MODE SELECT's MAIL (Lmail3, GUAR).** The Mission 4 flight (BSHIP.BIN, scene
   0x16/0x17) has no mail scene: it is a playable ship flight, and its A+B+C+Start leave is proven separately (Lb3, GUAR).
   No other mail scene was found on any path run (Missions 1-4 chain, MODE SELECT).
+
+## In-game reset: the game's loads overwrote Aether's stub (found on hardware 2026-12-18; fixed)
+
+**Hardware:** A+B+C+Start in a session went straight to the Saturn logo (no "IN GAME RESET: RETURNING"), the call was
+lost (the helper saw no byte after the reset, NO CARRIER 20 s later, then a redial) and the other console went to the
+BIOS CD player.
+
+**Root cause (rig, Linux Beetle write-watch core, disc br/cam1 = c444519 HARNESS, seat 0, the three-console A/B route):**
+SYS_EXECDMP's guard (menu/launcher/igrguard.c:30-40) sums the stub home 0x06002800-0x06002D47 (0x152 longs) and enters
+the stub only if the sum is the seal 0xFFFFFFA5; else (:41-55) it masks interrupts and loops SMPC SYSRES: the Saturn
+logo, the modem hung up. The stub home is inside this game's CD read buffer 0x06002000-0x06003FFF. New rig option
+`--plant stub` (with `--stub-image`: launcher.elf's .igrstub, sealed as arming seals it) puts a sealed home and a guard
+that sums it exactly as igrguard.c does at 0x060003C0 (it marks "STUB" or "SRES" at 0x060003F8), SYS_EXECDMP's cell at
+it, when the IP with the hook is in RAM (boot field 355). Run igrA (write watch 0x06002800-0x06002D4B from power on,
+boot fields 355-1860 and runs 1-3801): the first store after the plant is at **boot field 842, PC 0x06065E4C, PR
+0x06065F84** (0.BIN's strided long copy from the CD data register, called through the transfer dispatcher 0x06065F7E:
+the file loader), the whole home each time, then runs 1, 106, 433, 506, 781, 833 and 854 (108,930 stores, all the
+master's). The leave at 3801: **"SRES", sum 0xFD1A6BFB**. Run igrB (watch 0x0600026C-0x060003FF): the cell and the
+guard are written by the BIOS before the plant and by nothing after it (0 game or hook stores). `--plant guard`'s
+stand-in never summed the home, so every "GUAR" leave above proved ls_sysres reached the guard, not that the guard would
+enter the stub. Full report: scratchpad br-igr-confirm.md.
+
+**Fix (br_igr.h, hook.c, hook.ld, common/lsnet.h):** hook_boot keeps the home (after the bss is zeroed, before the
+game's first load: the first overwrite is at field 842, before the title arms the session at 1861) in three parts:
+108 longs at the free end of the tail (0.BIN's load puts zeros there), 128 longs in the 512-B margin under the object
+pool (hook.ld .igrm 0x060D3600-0x060D37FF) and 102 longs in the home's bss. lsnet.h's ls_sysres calls a new opt-in
+LS_GUARD_PREP() right before its jump to the guard (no other game defines it: their builds are unchanged); this hook's
+igr_put puts the copy back only if it still sums to the seal (a damaged copy changes nothing: the guard resets, as
+before). Every leave goes through ls_sysres (A+B+C+Start, the host's RESET, a lost call, the game's SYS_EXECDMP exits
+via exit_vec, the Versus end). Nothing else the stub needs is in the game's way: its context 0x06001000 and stack are
+its own, it writes 0x0027F000 and 0x00200000 (not reads), its path and return longs are in the image, the guard and the
+cell are untouched (igrB).
+
+**Memory (release / HARNESS):** home headroom 1,340 -> 920 B with the copy's bss part (408 B), 820 B with the zone fix
+below; the test floor is now 768 B (was 1 KB). The rig mailbox (HARNESS only) shrinks from 0x200 to 0x180 B (its last
+byte used is 0x173) and moves to 0x060D3480, so the HARNESS build fits (76 B left). The margin: written by the BIOS at
+boot fields 10 and 462, by hook_boot's keep at field 595 (PC 0x06003888), then 0 SH-2 stores through the leave (runs z0
+and z1 below, margc before the fix); low RAM 0x002A6600-0x002CFFFF was tried
+first and is the game's (the decompressor 0x060062B0 writes it at the boot and runs 1, 506, 854: run lowc).
+
+Tests: test_br_igr (4, host: a kept stub is put back byte for byte with the seal's sum, the parts in order whatever
+their sizes, a damaged copy is never put back, no copy puts nothing back) and
+test_br.Source.test_a_leave_puts_aethers_stub_back_for_the_guard; prove_fail 4 br_igr.h + 3 hook.c + 1 hook.ld +
+1 lsnet.h mutations, 0 survived.
+
+**Rig proof (the combined route, Linux Beetle write-watch core, HARNESS disc br/zi1 = this fix and the zone fix below,
+--plant stub with the real stub image, both seats):** route ab3d's (Mission 1 to its end, MISSION RESULT, GAME END,
+MODE SELECT, VS MODE, the arena from 3466, three test hits, the match's own end): both seats left at run 3662 (the
+Versus end's ls_sysres); at the guard the home summed **0xFFFFFFA5** on both and 0x06002800 held the stub's first longs
+again (d00b2008 8906d109). Before (br/cam1 = c444519, the same route, b0/b1): 0xAB903CF3, game data at 0x06002800.
+(The stand-in's marker read "SRES" in z0/z1 though the sum was the seal: its "STUB" literal was loaded in a branch's
+delay slot, which Beetle reads wrong; rewritten without one, run zq: a leave at run 150 marked "STUB", sum 0xFFFFFFA5.)
+Seat pair z0/z1: 0 of 3,545 runs differ. Hardware: not yet run (emulator tier).
+
+## The map's zone: black floor and walls (2026-12-18; fixed)
+
+**Cause:** the slave's zone lookup 0x060349F0 (called by the map renderer 0x06037690 at 0x060376CE) reads its player
+through its sole literal 0x06034A44 (= 0x060FB064, P1's object; one loader, 0x060349F2, one caller), takes that
+object's height layer ((0x70000000 - y) >> 22) and the first pair of the round's table 0x06034C8E holding it, stores
+the zone pair 0x06034C93-94 and GBR+0x26, and the renderer draws only that zone's cells. hook.c redirected the map
+draw's camera reader (0x06034AAC) but not this one: on seat 1's console the map was drawn for P1's zone, and on either
+console for P2's whenever the lookup ran inside P2's camera pass (cam_swap swaps 0x060FB064).
+
+**Fix:** sess32 points the literal at zone_obj, written outside the swaps: cam_leave sets this console's player
+(seat 1: P2's object when it is a distinct one in work RAM), view_live P1's (the stock). GBR+0x26 and 0x06034C93-94
+are read only by the map draw (class (b) above: 0 other loads): view-only.
+
+**Rig (the same z0/z1 runs; before = b0/b1 on br/cam1; probe/zonesum.py on --br-zone's per-run log):** play runs with
+both rangers in RAM 1,750, the two in different zones 91 (runs 1021-1022, 1128, 1503-1570 in Mission 1, 3466-3468 and
+3566-3583 in the arena). Before: seat 0 and seat 1 both drew P1's zone in 89 of 91. After: seat 0 drew P1's zone in 89
+of 91, **seat 1 drew P2's in 89 of 91**. The other two runs are one-run zone changes (the sample after the field lags
+the slave's lookup), the same before and after; P2's zone on seat 0 (the swap race) was not seen in Beetle in either
+build (its timing is exact; on hardware the race is intermittent) and cannot happen after the fix (the literal no
+longer reads the swapped cell). Seat pair 0 of 3,545. The arena floor's open item above is a different cause (P1 under
+the floor, fixed 2026-12-17). Tests: test_the_map_is_drawn_for_this_consoles_players_zone + 3 mutations.
+
+## MODE SELECT's rows and the Versus end (2026-12-18; the user's decisions)
+
+- **The bug (seen by the user on hardware):** with MAIL closed (no mail on the save) MODE SELECT showed STORY MODE /
+  OPTIONS / MAIL / VS MODE and vs_menu stepped the cursor over the closed MAIL, so one Down from OPTIONS landed on VS
+  MODE (it looked like a double press). The init (PRGTTL 0x06079E7C) caps the cursor at 1 (MAIL closed), 2 (MAIL open,
+  0x060EE202 != 0) or 3 (SUB-GAME open, 0x060EE1F6 == 1) and clears only rows 3 and 4 (0x25E5A4C0/0x25E5A5C0 and the
+  second plane 0x800 on); the closed MAIL row stays as the title drew it.
+- **Fix:** VS MODE is the row after the last open one (br_vs.h br_vs_row: cap 1 -> 2, 2 -> 3, 3 -> 4, else none). With
+  MAIL closed VS MODE takes MAIL's row (its scene byte 0x0607A28A = 0x18, its art and attribute in both row tables),
+  MAIL's w x h cells are cleared on both planes (row_clear), and no closed row is drawn; with MAIL open all four rows
+  show and the cursor stops on each. The row is drawn with the art the task (0x06079F80) gives its cursor row
+  (0x0607A1C8) or the others (0x0607A218); a stored cursor past the row is brought back to it. The cursor stepping
+  (vs_skip/vs_prev) is gone.
+- **The Versus end:** the match no longer leaves to the room. br_vs_step answers BR_VS_MENU once, 3 s after the
+  winner, then BR_VS_LEFT; at that step every console calls the game's scene change with scene 0x12 (SCENE_MENU),
+  the game's own way back to MODE SELECT: MAIL's EXIT (0x0607927E) and every MODE SELECT row (0x0607A15E stores 0x12 at
+  0x0604896B and GBR+1) return there. Scene 0x12's stub (0x06049094, scene table 0x06004208) loads PRGTTL and runs its
+  entry 5 (0x06079CD0): FFC1F = 0, the menu task, scene 1. The session goes on; A+B+C+Start is the only leave.
+- **Rematch cursor:** the game stores the selected row at 0x06048968 (0x0607A14C) and the next MODE SELECT's init
+  starts there; the hook no longer resets it, so after a match the cursor is on VS MODE.
+- Tests: test_br_vs 14 (5 new: MODE SELECT once, a new match after it, the VS row by cap, no row on an unknown menu,
+  the 3 s show then MODE SELECT); test_br's two Versus/menu source tests rewritten; 98 OK in all. prove_fail 180,
+  prove_fail_vs 21 (7 new), prove_fail_logic 9: 0 survived. Release home free 1,288 B (bss end 0x060D30F8).
+- **Rig (HARNESS disc br/hmenu1 from commit 517ea5f, Linux Beetle in brrig, br/menu1.sh, the host's save = MAIL
+  closed, --scripted):** seat 0 Down at 600 and 640, Start at 700 (shots br/run/mn1_m.png): STORY MODE -> OPTIONS
+  (600) -> VS MODE (640), VS MODE drawn in MAIL's row, no MAIL row; CHOOSE YOUR PLAYER (scene 05 at 755). **Seat pair
+  mnA (seat 0) / mnB (seat 1)**, Starts 800/840 on both seats, the arena in play from run 1084, the rig's test hits on
+  seat 1 at 1150/1190/1230: "PLAYER 1 WINS!" on both, **scene 0x12 at run 1341 and MODE SELECT (scene 01) at 1342 on
+  both**, still armed with 2 seats at run 1600 (no leave); MODE SELECT shows STORY MODE / OPTIONS / VS MODE with the
+  cursor on VS MODE (br/run/mnB/run001590.png). **firstdiff 0 of 1,599 runs differ (1-1599).**
+- **The merged route's A/B byte GBR+0x6D (runs 3683, 4794 of 4,785; the coordinator's follow-up):** a slave draw job's
+  flag, drawing only: masked in BR_NOISE (0x060FFC6C-0x060FFC6F, all four job flags). GBR+0x6C-0x6F are the four
+  slots of the slave's draw jobs. A model draw (0x0601241A, 0x06013E66; r1/r2 the model, GBR+0x94's matrix) calls
+  0x06006F30: a free slot gets the job (its buffer 0x060FE8F8 + N x 0x70: the job's routine 0x06012E96/0x06012D80/
+  0x0601480A and the draw's arguments; flag 0xFF) and the slave's loop (0x06006DC8, cpu 1) copies it to 0x060FEE58,
+  clears the flag (0x06006E38) and runs it: the same draw code the master runs itself (0x06012468) when all four are
+  busy. Read watch (core with the read watch, kitlxr; merged disc br/mt1, br/igrmk.sh, seat pair pr0/pr1, runs
+  3600-4799, 1,128/1,129 runs logged, at most 111 loads a run): the flags are loaded only by the requester (cpu 0, PC
+  0x06006F36, from 0x06012424 26,071 times on each seat, and from 0x06013E70 11,173 times on seat 1 only: seat 1's
+  camera draws more models, ~108 a run) and the slave's loop (cpu 1, 0x06006E3C, 18,375 / 23,185 loads); no other load.
+  So each console posts a different number of jobs every run (its own view), and whether a job is still pending when
+  the rig hashes a held run is timing; the job buffers (0x060FE900-0x060FEF00) were already named noise. pr0/pr1
+  reproduced it: firstdiff 1 of 4,683 runs differ (3683; seat 0 0xFF, seat 1 0; logicdiff 3682 and 3684 0 bytes);
+  run 3683 is during the winner's 3 s, before the switch to MODE SELECT (3711). With the mask: logicdiff 0 of 129 dump
+  pairs of pr0/pr1 (3683 included); seat pair pc0/pc1 (kitlx, the merged disc, the mask in the rig, runs to 4799):
+  **0 of 4,683 runs differ**; seat pair pd0/pd1 with the rematch (A on both seats at 4300/4340, the rematch's arena in
+  play from 4584): **0 of 4,773 runs differ (1-4889)**, scene timelines equal. Verdict: noise (drawing), no hook change.
+- Not run here (the coordinator's plan: once, on the merged build): the rematch (VS MODE picked again, a second
+  match), and MODE SELECT with MAIL open (br/save_mail_host.bin).
+
+## The merged build (br-camera + the in-game reset + the map's zone + br-menu; 2026-12-18): one route, both seats
+
+HARNESS disc br/mt1 (merge 5e0f365; its hook.bin is byte-identical to brcam's build-harness), Linux Beetle, emulator
+tier, runs m6 (seat 0) and m7 (seat 1), Aether's real stub image planted and sealed (--plant stub --stub-image), the
+seal-checking guard stand-in, --br-zone, --logic, dumps through Mission 1 and around the two seat-pair runs below:
+- **MODE SELECT, MAIL closed** (the host's save, the first MODE SELECT, run 433): the cap goes 1 -> 2 (VS MODE in MAIL's
+  row); Down at 436 -> cursor 1, Down at 440 -> 2 (VS MODE, the last row), Up at 444 -> 1, Up at 448 -> 0; Start
+  picks STORY MODE (456). One press, one row (zone.json's per-run cap/cursor/row).
+- **Mission 1** to its end, the two rangers in different zones in 91 of 1,798 play runs: seat 0 drew P1's zone in 89,
+  seat 1 P2's in 89 (the other two: one-run zone changes). **Up held** by the walk: GBR+0xC0 (pitch) below -0x1000 in 0
+  of 14 (seat 0) and 0 of 21 (seat 1) Up dumps; one 0-cell dump on each seat, run 1572, the round load's first run.
+- **MODE SELECT, MAIL open** (after GAME END, 2906): cap 3; Down, Down, Down -> cursor 1, 2, 3 (2966/2986/3006).
+- **Versus** from 3466, three test hits on seat 1 -> "PLAYER 1 WINS!" -> scene 0x12 at 3711, MODE SELECT at 3712 with
+  the cursor on VS MODE (3) -> Start -> CHOOSE YOUR PLAYER (4005-4006) -> A on both seats -> **the rematch's arena at
+  4384** -> A+B+C+Start held by this console from 4900: both seats stopped at 4902 with the guard's sum **0xFFFFFFA5**
+  and "STUB" (the stub's path), 0x06002800 the stub's own first longs.
+- **Seat pair: 2 of 4,785 held runs differ (3683, 4794), the same byte both times:** GBR+0x6D (0xFF on one console, 0
+  on the other), equal again the next run (logicdiff 0 at 3682, 3684, 4793, 4795). GBR+0x6C-0x6F are four "copy
+  buffer N" requests: 0x06006F30 takes a free one (flag >= 0), fills its 27-long buffer (0x060FE8F8 + N x 0x70) and sets
+  it to 0xFF; 0x06006E38 (the field routine 0x06006DC8) copies that buffer to 0x060FEE58 and clears the flag; the only
+  stores of GBR+0x6D are those two sites, no byte load of it in 0.BIN or the overlays. So a request made at a step is
+  consumed one field later on one console than on the other at the dump's moment. Run 3683 is in the fade from the
+  arena to MODE SELECT (br-menu's scene 0x12 at the match's end), 4794 in the rematch's play. Not masked (the requester
+  reads the flags to pick a slot); open for the coordinator.

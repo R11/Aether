@@ -37,6 +37,7 @@ def hook_src():
 
 
 LD_SRC = None                       # prove_fail.py: a mutated hook.ld
+LSNET_SRC = None                    # prove_fail.py: a mutated common/lsnet.h
 
 
 def ld_src():
@@ -85,13 +86,13 @@ BITS = [  # game word bit, wire bit (lsharness PAD_BITS: the Saturn pad, active 
 @unittest.skipUnless(CC, "no host cc")
 class Pad(unittest.TestCase):
     def test_every_button_maps_both_ways(self):
-        out = host_pad(["wire %x" % g for g, _ in BITS] + ["game %x" % w for _, w in BITS])
+        out = host_pad(["wire %x" % g for g, _ in BITS] + ["game %x" % (w << 16) for _, w in BITS])
         self.assertEqual(out[:13], ["%04x" % w for _, w in BITS])
         self.assertEqual(out[13:], ["%04x" % g for g, _ in BITS])
 
     def test_sync_absent_and_a_leave_never_reach_the_game_as_buttons(self):
-        out = host_pad(["game ffff", "game fffe", "game 0f00", "game 0b00"])
-        self.assertEqual(out, ["0000", "0000", "0070", "00b0"])    # A+B+C+Start: no Start (no reset, no pause)
+        out = host_pad(["game ffffffff", "game fffffffe", "game 0f000000", "game 0b000000", "game 0f00fcfd"])
+        self.assertEqual(out, ["0000", "0000", "0070", "00b0", "0070"])    # A+B+C+Start: no Start (no reset, no pause)
 
     def test_lr_held_is_hidden_and_teleports_once_on_the_thirtieth_step(self):
         out = host_pad(["step 1 1840"] * 35 + ["step 1 0040", "step 1 1800"])
@@ -120,12 +121,28 @@ class Pad(unittest.TestCase):
             self.assertNotEqual(n & 0x0F00, 0x0F00, o)
 
     def test_the_probe_finds_the_seat_holding_the_nonce_alone(self):
-        out = host_pad(["probe 1234 1234 0", "probe 1234 0 1234", "probe 1234 1234 1234", "probe 1234 0 0"])
-        self.assertEqual(out, ["0", "1", "-1", "-1"])
+        out = host_pad(["probe 1234 12340000 0", "probe 1234 0 12340000", "probe 1234 12340000 12340000",
+                        "probe 1234 0 0", "probe 1234 1234 0", "probe 1234 12348081 0"])
+        self.assertEqual(out, ["0", "1", "-1", "-1", "-1", "-1"])
+
+    def test_a_nonce_goes_up_in_the_button_word_with_no_stick(self):
+        out = host_pad(["up 1234 0", "up 0f00 0", "up 0001 fcfd"])
+        self.assertEqual(out, ["12340000", "0f000000", "0001fcfd"])
+
+    def test_a_3d_pad_in_analog_mode_sends_its_stick_without_the_low_2_bits(self):
+        out = host_pad(["stick 7 80 80", "stick 7 ff 00", "stick 7 03 fe", "stick 7 7f 81", "stick 3 10 f0",
+                        "stick 0 80 80", "stick 2 ff ff"])
+        self.assertEqual(out, ["8081", "fc01", "00fd", "7c81", "0000", "0000", "0000"])  # Y bit 0: a stick
+
+    def test_each_seat_reads_analog_only_from_a_pad_with_a_stick(self):
+        out = host_pad(["axes 00008081", "axes 0040fc01", "axes 008000fd", "axes 00400000", "axes 0f000000",
+                        "axes ffffffff", "axes fffffffe", "axes 0000fcfc", "axes 00000001"])
+        self.assertEqual(out, ["7 80 80", "7 fc 00", "7 00 fc", "3 80 80", "3 80 80", "3 80 80", "3 80 80",
+                               "3 80 80", "7 00 00"])
 
 
     def test_the_voice_bits_are_no_button(self):
-        out = host_pad(["vbits 0 0", "vbits 0 1", "vbits 1 0", "vbits 3 1", "game 0003"])
+        out = host_pad(["vbits 0 0", "vbits 0 1", "vbits 1 0", "vbits 3 1", "game 00030000"])
         self.assertEqual(out, ["0000", "0001", "0002", "0003", "0000"])
 
     def test_the_voice_wait_ends_when_every_seat_ended_this_line(self):
@@ -145,9 +162,10 @@ class Pad(unittest.TestCase):
         self.assertEqual(out, ["0080", "0080", "0000", "0000", "0080", "0000"])
 
     def test_a_movie_is_over_when_every_seat_is_over(self):
-        out = host_pad(["mover ffff ffff", "mover ffff fffe", "mover ffff 0", "mover 0 ffff", "mover 0800 ffff",
-                        "mover fffe fffe"])
-        self.assertEqual(out, ["1", "1", "0", "0", "0", "1"])
+        out = host_pad(["mover ffffffff ffffffff", "mover ffffffff fffffffe", "mover ffffffff 0", "mover 0 ffffffff",
+                        "mover 08000000 ffffffff", "mover fffffffe fffffffe", "mover ffff0000 ffffffff",
+                        "mover fffffffd ffffffff"])
+        self.assertEqual(out, ["1", "1", "0", "0", "0", "1", "0", "0"])
 
     def test_one_pool_from_the_games_two_counts(self):
         out = host_pad(["pool 5 7 5", "pool 5 5 9", "pool 5 0 5", "pool 5 0 8", "pool 5 5 5", "pool 0 3 0", "pool 5 9 0", "pool 3 6 6"])
@@ -160,8 +178,13 @@ class Pad(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_hook_carries_bos_words_as_mkbr_does(self):
-        got = [(a, s, int(w, 16)) for a, s, w in table("bo")][:len(mkbr.COOP) + len(mkbr.SMOOTH)]
-        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH))
+        n = len(mkbr.COOP) + len(mkbr.SMOOTH) + len(mkbr.NO_TILT)
+        got = [(a, s, int(w, 16)) for a, s, w in table("bo")][:n]
+        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT))
+
+    def test_up_and_down_never_tilt_the_smooth_camera(self):
+        # the controller's pitch target (0x06024C4C): Up loads 0xE000, Down 0x2000, else 0; both loads become mov #0
+        self.assertEqual(mkbr.NO_TILT, ((0x06024C52, 0x9001, 0xE000), (0x06024C60, 0x9015, 0xE000)))
 
     def test_entries_unique_aligned_and_changing(self):
         for name in ("bo", "lits", "sess16", "sess32"):
@@ -280,9 +303,79 @@ class Source(unittest.TestCase):
     def test_no_nonce_reaches_the_game_after_the_probe(self):
         s = self.src()
         self.assertIn("G.probe = 0;                        /* found: the nonce stops going up */", s)
-        self.assertIn("} else if (G.drain && w[G.seat] == G.nonce) {\n        G.drain--;\n        w[0] = w[1] = 0;", s)
+        self.assertIn("} else if (G.drain && w[G.seat] == br_up(G.nonce, 0)) {\n        G.drain--;\n        w[0] = w[1] = 0;", s)
         self.assertIn("G.drain = BR_DRAIN_RUNS;", s)
         self.assertIn("|| G.probe || G.drain ? BR_VOICE_ANY", s)
+
+    # ---- analog: a 3D pad's stick (the move 0x0602C07E takes it for a type 7, the D-pad for a 3) ----
+
+    def parse(self):
+        return re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
+
+    def test_the_pads_are_four_bytes(self):
+        self.assertIn("#define LS_PADW  4\n", self.src())
+
+    def test_this_consoles_stick_is_read_from_its_own_pad_before_the_sessions_go_in(self):
+        p = self.parse()
+        self.assertIn("    G.stick = 0;\n", p)
+        loop = p[p.index("for (i = 0; i < 6; i++)"):p.index("break;")]
+        self.assertIn("G.local = PAD_HELD[i];", loop)
+        self.assertIn("G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;", loop)  # the same connector
+        self.assertLess(p.index("CALL(PARSE)();"), p.index("G.stick = PAD_TYPE[i]"))
+        self.assertLess(p.index("G.stick = PAD_TYPE[i]"), p.index("feed_tables();"))   # before the run's go in
+        s = self.src()
+        self.assertIn("#define AX_X       ((volatile unsigned char *)0x060FF052)", s)   # the parser's analog tables
+        self.assertIn("#define AX_Y       ((volatile unsigned char *)0x060FF05E)", s)
+        self.assertIn("#define AX_R       ((volatile unsigned char *)0x060FF076)", s)
+        self.assertIn("#define AX_L       ((volatile unsigned char *)0x060FF082)", s)
+
+    def test_a_call_that_parses_no_pads_keeps_this_consoles_pad(self):
+        # the parser returns without parsing pads when SMPC has none (0x060071EA), reads the clock (0x060071FC) or
+        # gets part of the data (0x060072AE): the tables then hold the run's pads the hook put there, not this
+        # console's (rig anB2: seat 1's Control Pad sent seat 0's stick at 2 of 1,498 runs)
+        p = self.parse()
+        self.assertIn("    if (S.armed)\n        PAD_TYPE[0] = BR_NO_PARSE;\n    CALL(PARSE)();", p)
+        guard = p[p.index("    if (PAD_TYPE[0] != BR_NO_PARSE) {"):]
+        self.assertLess(guard.index("G.local = 0;"), guard.index("    }\n    ls_leave_watch"))
+        self.assertIn("G.stick = PAD_TYPE[i] == 7", guard[:guard.index("    }\n    ls_leave_watch")])
+        self.assertIn("#define BR_NO_PARSE 0xFF", self.src())     # no connector type the parser writes
+
+    def test_the_stick_goes_up_with_the_button_word(self):
+        s = self.src()
+        self.assertIn("S.local = G.probe ? br_up(G.nonce, 0) : br_up((unsigned short)(br_wire(G.local) | "
+                      "br_voice_bits(G.voice, !playing) |", s)
+        self.assertIn("(G.passed ? BR_VOICE_POS : 0)), G.stick);", s)
+        self.assertIn("S.local = G.probe ? br_up(G.nonce, 0) : br_up(br_wire(G.local), G.stick);", self.movie())
+
+    def test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still(self):
+        take = re.search(r"static void take\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
+        self.assertIn("G.ana[s] = (unsigned char)br_axes(G.down[s] ? 0 : w[s], &G.ax[s], &G.ay[s]);", take)
+        self.assertLess(take.index("w[0] = w[1] = 0;"), take.index("G.ana[s] ="))    # the probe's runs: digital
+        self.assertIn("(unsigned char)(w[s] >> 16 & BR_VOICE_BITS)", take)
+        self.assertIn("(unsigned char)(w[s] >> 16 & 6)", take)
+        self.assertIn("G.pads.held[i] = G.pads.lr[i] = G.down[i] = G.ana[i] = 0;", self.src())
+
+    def test_the_game_reads_each_seats_type_and_stick_from_the_run(self):
+        s = self.src()
+        ft = re.search(r"static void feed_tables\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        # the stock pad step after the parse copies PAD_TYPE into each record and, for a 7, the tables' stick
+        self.assertIn("PAD_TYPE[i] = i < 2 ? (G.ana[i] ? 7 : 3) : 0;", ft)
+        self.assertIn("AX_X[i] = G.ax[i];", ft)
+        self.assertIn("AX_Y[i] = G.ay[i];", ft)
+        self.assertIn("AX_R[i] = AX_L[i] = 0;", ft)
+        # at the step, the pad step's own map (0x06006C2E, after its parse call) puts the tables into P1 and P2's
+        # words and records: a 7's type and stick, a 3's type; then each record's stick, centred for a 3
+        fd = re.search(r"static void feed\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertLess(fd.index("feed_tables();"), fd.index("pad_map();"))
+        self.assertLess(fd.index("pad_map();"), fd.index("W16(REC_P1 + 10) = (unsigned short)(G.ax[0] << 8 | G.ay[0]);"))
+        self.assertIn("W16(REC_P2 + 10) = (unsigned short)(G.ax[1] << 8 | G.ay[1]);", fd)
+        pm = re.search(r'__asm__\(".text\\n.global _pad_map\\n_pad_map:\\n(.*?)"\);', s, re.S).group(1)
+        self.assertIn("sts.l pr,@-r15", pm)        # the map's epilogue pops the PR its pad step pushed
+        self.assertIn("jmp @r0", pm)
+        self.assertIn(".long 0x06006C2E", pm)
+
+    def test_the_smooth_camera_stays_digital_for_an_analog_pad(self):
+        self.assertIn((0x06024BD4, 0x6030, "0xE003"), table("bo"))  # Bo's: P1's record type read as 3 by the camera
 
     def test_the_game_knows_two_players_in_play(self):
         t = re.search(r"static void team\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -396,6 +489,22 @@ class Source(unittest.TestCase):
                           if lit == "0x0600F7E8" else "{%s, 0x060FB0A0, (unsigned long)&view_ptr}" % lit, s)
         self.assertIn("view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];", s)
 
+    def test_the_map_is_drawn_for_this_consoles_players_zone(self):
+        # the slave's zone lookup 0x060349F0 (the map renderer's, 0x060376CE) reads its player through its sole
+        # literal 0x06034A44 (= 0x060FB064, P1's object, also swapped to P2's during P2's camera pass) and draws only
+        # that height zone's cells: on seat 1's console P1's zone, on either console P2's when the lookup fell in the
+        # swap (black floor and walls). In a session it reads this console's player, set outside the swap.
+        s = self.src()
+        self.assertIn((0x06034A44, 0x060FB064, "(unsigned long)&zone_obj"), table("sess32"))
+        leave = re.search(r"static void cam_leave\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("unsigned long p2 = P2_OBJ;", leave)
+        self.assertIn("zone_obj = br_view_seat(G.seat) && p2 >= 0x06000000 && p2 < 0x06100000 && p2 != P1_OBJ ? "
+                      "p2 : P1_OBJ;", leave)
+        live = re.search(r"static void view_live\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("zone_obj = P1_OBJ;", live)
+        cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertLess(cam.rindex("cam_swap();"), cam.index("cam_leave();"))      # set after the swaps are undone
+
     def test_the_simulation_keeps_the_agreed_camera(self):
         s = self.src()
         self.assertIn("    cam_load(G.cam[0]);                     /* the agreed camera for the simulation */", s)
@@ -476,7 +585,7 @@ class Source(unittest.TestCase):
         self.assertIn("W32(p1 + 0x30 + 4 * i) = W32(p2 + 0x30 + 4 * i);", lb)
         self.assertIn("warp_before();", lb)
 
-    def test_versus_counts_each_hit_and_sends_both_back_after_the_winner(self):
+    def test_versus_counts_each_hit_and_sends_both_to_mode_select_after_the_winner(self):
         s = self.src()
         self.assertIn("{0x0602FD94, 0xD407, 0xD007},", s)
         self.assertIn("{0x0602FD96, 0x6442, 0x402B},", s)
@@ -494,7 +603,14 @@ class Source(unittest.TestCase):
         self.assertIn("if (G8(0) != SCENE_PLAY || G8(0x1F) != 2 || G8(0x15) != 4) {", v)
         self.assertIn("r = br_vs_step(&G.vs, G.vs_hit[0], G.vs_hit[1]);", v)
         self.assertIn("print_call(VS_COL, VS_ROW, vs_text[br_vs_winner(&G.vs)]);", v)
-        self.assertIn("else if (r == BR_VS_ROOM)\n        ls_sysres();", v)
+        # the match's end: both consoles to the game's own MODE SELECT at the step br_vs_step says so (once), in the
+        # session: scene 0x12, the return scene of MAIL's EXIT (0x0607927E) and of every MODE SELECT row (0x0604896B),
+        # PRGTTL's entry 5 0x06079CD0 (FFC1F = 0, scene 1, the menu's task); A+B+C+Start stays the only leave
+        self.assertIn("else if (r == BR_VS_MENU)\n        scene_call(SCENE_MENU);", v)
+        self.assertIn("#define SCENE_MENU 0x12", s)
+        self.assertNotIn("ls_sysres", v)
+        # the cursor the game stored at VS MODE's select (0x0607A14C) stays: a rematch starts on VS MODE
+        self.assertNotIn("VS_MENU_CUR", s)
         t = re.search(r"static void take\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertLess(t.index("versus();"), t.index("team();"))
         self.assertIn('HURT_THUNK("hurt_hook", "0x0602FD9A");', s)
@@ -507,16 +623,26 @@ class Source(unittest.TestCase):
         self.assertIn("W32(VS_ART_N)", m)
         self.assertIn("W32(VS_ART_H)", m)
         self.assertIn("*(volatile unsigned char *)(VS_SCENES + idx) = 0x18;", m)
-        self.assertIn("row_draw(VS_ROWS_N + 16 * idx);", m)
+        # VS MODE's row from the init's cap (br_vs_row): MAIL's row when MAIL is closed, so the cursor never meets a
+        # closed row (one Down is one row); no stepping over a row
+        self.assertIn("idx = br_vs_row(*(volatile unsigned char *)d);", m)
+        self.assertIn("if (idx < 0 || W32(VS_ART_N)", m)
+        self.assertNotIn("vs_skip", s)
+        self.assertNotIn("vs_prev", s)
+        # the replaced row's cells cleared on both planes (the closed MAIL the title drew), then VS MODE drawn as the
+        # task draws a row: the cursor's art on the cursor's row, else the other
+        self.assertIn("row_clear(VS_ROWS_N + 16 * idx);", m)
+        self.assertLess(m.index("row_clear("), m.index("row_draw("))
+        self.assertIn("row_draw((*(volatile unsigned char *)(d + 1) == idx ? VS_ROWS_N : VS_ROWS_H) + 16 * idx);", m)
+        rc = re.search(r"static void row_clear\(unsigned long e\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("dst[x] = dst[x + 0x200] = 0;", rc)
         self.assertIn("*(volatile unsigned char *)(d) = (unsigned char)idx;", m)
-        self.assertIn("G.vs_skip = idx == 2;", m)
-        self.assertIn("(unsigned char)(G.vs_prev < 2 ? 3 : 1);", m)
+        self.assertIn("if (*(volatile unsigned char *)(d + 1) > idx)\n        *(volatile unsigned char *)(d + 1) = "
+                      "(unsigned char)idx;", m)
         self.assertIn("{0x0607A96A, 0xA001, 0xA00D},", s)        # the arena, not a fresh save's training
         self.assertLess(m.index("row_draw("), m.index("*(volatile unsigned char *)(d) = (unsigned char)idx;"))
         t = re.search(r"static void take\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("vs_menu();", t)
-        v = re.search(r"static void versus\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("*(volatile unsigned char *)VS_MENU_CUR = 0;", v)
 
     def test_each_console_follows_its_own_player_in_the_arena(self):
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -625,7 +751,8 @@ class Source(unittest.TestCase):
         s = self.src()
         p = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
-        self.assertLess(p.index("ls_leave_watch("), p.index("if (S.armed)"))   # in every scene, armed or not
+        self.assertLess(p.index("ls_leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
+        self.assertNotIn("if (S.armed)" + chr(10) + "        ls_leave_watch", p)
         self.assertIn("{0x06006C5C, PARSE, (unsigned long)hook_parse},", s)       # the pad step's (and the movie's)
 
     def test_every_game_exit_is_a_leave_in_a_session(self):
@@ -635,6 +762,31 @@ class Source(unittest.TestCase):
         ex = re.search(r"static void hook_exit\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertEqual(ex.strip(), "ls_sysres();")
         self.assertIn("unsigned long exit_vec = (unsigned long)hook_exit;", s)
+
+    def test_a_leave_puts_aethers_stub_back_for_the_guard(self):
+        # the game's loader reads through 0x06002000-0x06003FFF from the boot's first load on and overwrote Aether's
+        # stub home 0x06002800-0x06002D47 (rig igrA: 0x06065E4C, boot field 842, runs 1-854), so the guard's seal
+        # check failed and every leave reset the console (NOTES.md, In-game reset): hook_boot keeps a copy (after
+        # the bss is zeroed, before the game), ls_sysres puts it back right before its jump to the guard
+        s = self.src()
+        self.assertIn("#define LS_GUARD_PREP() igr_put()", s)
+        self.assertLess(s.index("#define LS_GUARD_PREP()"), s.index('#include "lsnet.h"'))
+        b = re.search(r"void hook_boot\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);", b)
+        self.assertLess(b.index("*to++ = 0;"), b.index("br_igr_keep("))
+        self.assertLess(b.index("br_igr_keep("), b.index("CALL(GAME_ENTRY)();"))
+        p = re.search(r"void igr_put\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("br_igr_put((volatile unsigned int *)BR_IGR_STUB, igr_parts);", p)
+        parts = re.search(r"igr_parts\[BR_IGR_PARTS\][^=]*= \{(.*?)\};", s, re.S).group(1)
+        self.assertEqual(re.findall(r"\{(igr_\w)\, ", parts), ["igr_t", "igr_m", "igr_h"])
+        ls = LSNET_SRC or (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
+        g = ls[ls.index("if (LS_R32(g - (LS_IGR_GUARD - LS_IGR_EXECDMP)) == g) {"):]
+        g = g[:g.index("LS_JMP(g);")]
+        self.assertIn("#ifdef LS_GUARD_PREP\n        LS_GUARD_PREP();", g)
+        ld = ld_src()
+        self.assertIn(".igrm 0x060D3600 (NOLOAD) : { *(.igrm) _igrm_end = .; }", ld)
+        self.assertIn('ASSERT(_igrm_end <= 0x060D3800, ', ld)
+        self.assertIn("*(.text.igr_put) *(.igrp) . = ALIGN(4); *(.igrt)", ld)
 
     def test_the_lite_path_sets_the_320_clock_first(self):
         s = self.src()
@@ -730,10 +882,11 @@ class Retail(unittest.TestCase):
         self.assertLessEqual(sym["_bss_max"] + 0x200, CLEAN[1])          # 512 B of margin to the object pool
         hs = HERE / "build-harness" / "hook.sym"
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
-            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3400)
-        # the headroom floor: 1 KB in the release build (was 4 KB; the user accepted less for the mission end's
-        # _stash, 2,604 B, 2026-12-17: NOTES.md, Mission 1's end); the HARNESS build fits (its bss assert above)
-        self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 1024)
+            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3480)
+        # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
+        # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
+        # (its bss assert above)
+        self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 768)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
         # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
         self.assertEqual(sym["_keep"], sym["_slow"])
@@ -783,6 +936,10 @@ class Retail(unittest.TestCase):
             self.assertEqual(t1.extent(*find(t1, gd[2], gd[3], mkbr.GAME_FILE)[2:4])[:len(self.blob)], self.blob)
             cdda = find(t1, *root, mkbr.CDDA_NAME)
             self.assertEqual(cdda[2], len(t1.data) // 2352 + 150)  # still the CD-DA track's start
+            brip = find(t1, *root, mkbr.IP_NAME)
+            brip = t1.extent(*brip[2:4])
+        for a, stock, word in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT:      # hook_boot's table, in BRIP.BIN's tail
+            self.assertTrue(struct.pack(">IHH", a, stock, word) in brip, hex(a))
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_FIRST_READ:mkbr.IP_FIRST_READ + 4])[0], mkbr.LOADER_ADDR)
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_JSR_LIT:mkbr.IP_JSR_LIT + 4])[0], mkbr.LOADER_ADDR)
 
@@ -792,7 +949,7 @@ class Retail(unittest.TestCase):
                            stdout=subprocess.DEVNULL)
             got = game_file(Path(d) / "BRPROBE.cue")
         diff = {i & ~1 for i in range(len(self.blob)) if self.blob[i] != got[i]}
-        self.assertEqual(diff, {a - mkbr.GAME_BASE for a, _, _ in mkbr.COOP + mkbr.SMOOTH})
+        self.assertEqual(diff, {a - mkbr.GAME_BASE for a, _, _ in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT})
 
 
 if __name__ == "__main__":

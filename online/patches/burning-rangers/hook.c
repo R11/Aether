@@ -35,6 +35,11 @@
 #define PAD_TYPE   ((volatile unsigned char *)0x060FF090)   /* the parser's 12 connectors: 3 digital, 7 analog */
 #define PAD_HELD   ((volatile unsigned short *)0x060FEF92)
 #define PAD_EDGE   ((volatile unsigned short *)0x060FEFAA)
+#define AX_X       ((volatile unsigned char *)0x060FF052)   /* the parser's analog tables by connector (a 7's id 0x16: */
+#define AX_Y       ((volatile unsigned char *)0x060FF05E)   /* 0x060074F0); the pad step copies a 7's into its record's */
+#define AX_R       ((volatile unsigned char *)0x060FF076)   /* +10 to +13 (0x06006CF8) */
+#define AX_L       ((volatile unsigned char *)0x060FF082)
+#define BR_NO_PARSE 0xFF                            /* PAD_TYPE[0] before the parser: left there, it parsed no pads */
 #define REC_P1     0x060F8442                       /* each player's pad record (type, analog) */
 #define REC_P2     0x060F8422
 #define OVL        ((volatile unsigned long *)0x06078000)   /* the loaded overlay's entry table */
@@ -50,6 +55,8 @@
 #define PIT_BOX    0x0603D1D4                       /* a pit object's handler: P1 in its box, game over (0x060196DC) */
 #define SCENE_SET  0x0601E246                       /* the scene change (r7 = the scene; 15 callers) */
 #define SCENE_OVER 0x0B                             /* game over: a hit with no crystals (0x0602FF2C) */
+#define SCENE_MENU 0x12                             /* back to MODE SELECT: PRGTTL's entry 5 (0x06079CD0: FFC1F = 0, scene
+                                                       1, the menu's task), MAIL's EXIT's and every row's return scene */
 #define CRYSTALS(p) W16((p) + 0x18)                 /* a player's stats block: crystals */
 #define STATS_P1   0x060FFE50
 #define STATS_P2   0x060FFE80                       /* P2's for a hit (0x0602FF48) */
@@ -65,22 +72,43 @@
 #define MOV_FC_ADD 0x0607812A                       /* ... its add #1 to the frame count GBR+0x0C, once per call */
 
 #define LS_SEATS 2
-#define LS_PADW  2
+#define LS_PADW  4
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's
    launcher does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320, relaunch.h). */
 #define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
+/* Aether's path: its stub home put back for the guard (br_igr.h; the game's loads overwrite it) */
+void igr_put(void);
+#define LS_GUARD_PREP() igr_put()
 #ifdef HARNESS
-#define LS_MB     0x260D3400        /* rig/lsharness.py's mailbox: the top of the hook's home (NOTES.md, Code space) */
-unsigned char ls_rig_mb[0x200] __attribute__((section(".mbox"), used));     /* hook.ld: keeps the bss below it */
+#define LS_MB     0x260D3480        /* rig/lsharness.py's mailbox: the top of the hook's home (NOTES.md, Code space) */
+unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld: keeps the bss below it (its last
+                                                                                   byte used: 0x173) */
 #define LS_PADLOG
 #endif
 #include "lsnet.h"
 #include "br_logic.h"
 #include "br_pad.h"
 #include "br_vs.h"
+#include "br_igr.h"
 
-#define CALL(a) (*(void (*volatile)(void))(a))     /* D24: never a constant function pointer */
+/* The stub home's copy (br_igr.h), 0x152 longs in three parts: the free end of the tail (0.BIN's load puts zeros
+   there), the 512 B margin under the object pool (hook.ld .igrm) and the rest in the home's bss. */
+#define IGR_T 108
+#define IGR_M 128
+unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
+unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
+unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];
+static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
+    {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
+
+/* ls_sysres's LS_GUARD_PREP: right before its jump to Aether's guard */
+__attribute__((noinline)) void igr_put(void)
+{
+    (void)br_igr_put((volatile unsigned int *)BR_IGR_STUB, igr_parts);
+}
+
+#define CALL(a)(*(void (*volatile)(void))(a))     /* D24: never a constant function pointer */
 static long (*volatile voice_stat)(long) = (long (*)(long))VOICE_STAT;
 static long (*volatile voice_pos)(long) = (long (*)(long))VOICE_POS;
 static long (*volatile voice_now)(void) = (long (*)(void))VOICE_NOW;
@@ -127,6 +155,8 @@ static const patch16 bo[] = {
     {0x06024C84, 0xC804, 0xC810},
     {0x06024CB0, 0x2000, 0x4000},
     {0x06024C90, 0xE000, 0xC000},
+    {0x06024C52, 0x9001, 0xE000},   /* not Bo's: Up/Down never set the smooth camera's pitch target (mkbr NO_TILT) */
+    {0x06024C60, 0x9015, 0xE000},
     {0x06028062, 0x7000, 0x6F00},   /* Versus: P1's arena spawn y above the floor (Bo's hacking guide) */
     /* "has the voice line ended?" 0x0604BDE2: jump to hook_voice through the literal below */
     {0x0604BDE2, 0x4F22, 0xD001},
@@ -228,6 +258,7 @@ static const patch32 lits[] = {
 /* In a session only (arm, disarm): VBlank-In's per-field RNG step and field counts (both move per step instead), and
    the debug teleport on P2's A (the session's is L+R). */
 unsigned long view_ptr;               /* the camera object the view readers see: this console's camera's image */
+unsigned long zone_obj;               /* the player whose zone the map is drawn for: this console's, never swapped */
 void hook_movie(void);
 unsigned long movie_vec = (unsigned long)hook_movie;           /* scene 0x10's stub jumps through this word */
 /* The game's exits through SYS_EXECDMP (its cell 0x0600026C, lsnet LS_IGR_EXECDMP: 5 literals in 0.BIN, 0 in the 15
@@ -255,6 +286,8 @@ static const patch32 sess32[] = {
     {0x0600F7E8, 0x060FB09C, (unsigned long)&view_ptr},         /* a 3D sound's volume (0x0600F782) */
     {0x0601039C, 0x060FB0A0, (unsigned long)&view_ptr},         /* the sky (0x060102F0) */
     {0x06034AAC, 0x060FB0A0, (unsigned long)&view_ptr},         /* the map draw (0x06034A64) */
+    {0x06034A44, 0x060FB064, (unsigned long)&zone_obj},         /* the map draw's zone (0x060349F0, the slave's): its
+                                                                   player's height zone picks the cells drawn */
 };
 static const patch16 sess16[] = {
     {0x06006558, 0x7001, 0x7000},                               /* VBlank-In: GBR+0x228 += 1 */
@@ -367,13 +400,14 @@ static struct {
     unsigned char vpos[2];          /* ... and its position bits */
     unsigned char passed;           /* this console's line passed the navigator's point at the last step */
     br_pads pads;
+    unsigned short stick;           /* this console's stick at the last parse (br_stick: 0 for none) */
+    unsigned char ana[2], ax[2], ay[2];     /* each seat's stick in the run (br_axes): the game's type 7, X, Y */
     br_team team;
     unsigned char down[2];          /* a seat downed by a hit with no crystals, until it respawns at its partner */
     unsigned char over;             /* both were down: the game's own game over is under way */
     unsigned char cam_ran;          /* the camera object ran since the last step (else the view is the game's own) */
     unsigned char mfield, mrun;     /* fields counted by the pad step; the field of the movie's last run */
     unsigned long vs_menu_task;     /* the MODE SELECT task whose VS MODE row is in */
-    unsigned char vs_skip, vs_prev; /* MAIL closed (the cursor passes over it); the cursor at the last step */
     unsigned char save_in;          /* the session's save moved from its staging to its home (first BUP init) */
     br_vs vs;                       /* the Versus match (br_vs.h), in the arena only */
     unsigned char vs_on;            /* the step is in the Versus arena (two-player mode, round 04, in play) */
@@ -498,6 +532,7 @@ static void view_live(void)
 {
     view_set((const volatile unsigned char *)(GBR + 0xB0), (const volatile unsigned char *)(GBR + 0xC0),
              W32(0x060FB09C));
+    zone_obj = P1_OBJ;
 }
 
 /* The view matrix (the matrix stack's top) from a camera's copy: the frame's drawing is this console's. */
@@ -521,11 +556,13 @@ static void view_matrix(const unsigned char *from)
 static void cam_leave(void)
 {
     const unsigned char *mine = G.cam[br_view_seat(G.seat)];
+    unsigned long p2 = P2_OBJ;
 
     cam_load(G.cam[0]);                     /* the agreed camera for the simulation */
     view_matrix(G.cam[br_view_seat(G.seat)]);
     view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];
     view_set(mine + CAM_GBR, mine + CAM_GBR + 0x0E, view_ptr);
+    zone_obj = br_view_seat(G.seat) && p2 >= 0x06000000 && p2 < 0x06100000 && p2 != P1_OBJ ? p2 : P1_OBJ;
 }
 
 extern void cam_call(unsigned long fn, unsigned long obj);
@@ -756,40 +793,40 @@ __asm__(".text\n.global _cell_q\n_cell_q:\n"
 
 /* ---- the pads ---- */
 
-/* The run's words into the game: P1 and P2's held and edge words and their records (a digital pad each). */
+/* The run's words into the game: P1 and P2's held and edge words, types and sticks (the stock pad step after the
+   parse copies a connector's type into its seat's record, and a 7's stick from the analog tables; the player's
+   input fetch 0x0602AE00 reads them, its move 0x0602C07E takes the stick for a 7). */
 static void feed_tables(void)
 {
     int i;
 
     for (i = 0; i < 12; i++)
-        PAD_TYPE[i] = i < 2 ? 3 : 0;
+        PAD_TYPE[i] = i < 2 ? (G.ana[i] ? 7 : 3) : 0;
+    for (i = 0; i < 2; i++) {
+        AX_X[i] = G.ax[i];
+        AX_Y[i] = G.ay[i];
+        AX_R[i] = AX_L[i] = 0;
+    }
     PAD_HELD[0] = G.held[0];
     PAD_HELD[1] = G.held[1];
     PAD_EDGE[0] = G.edge[0];
     PAD_EDGE[1] = G.edge[1];
 }
 
-static void record(unsigned long r)
-{
-    volatile unsigned char *p = (volatile unsigned char *)r;
+/* The pad step's map after its parse call (0x06006C2E: P1 and P2's words GBR+0x64-0x6B and records from the
+   tables), entered with the PR its pad step pushes (its epilogue pops it). */
+extern void pad_map(void);
+__asm__(".text\n.global _pad_map\n_pad_map:\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  jmp @r0\n  nop\n"
+        "  .align 2\n1: .long 0x06006C2E\n");
 
-    p[0] = 3;
-    p[1] = 0;
-    W16(r + 2) = 0;
-    W16(r + 4) = 0;
-    p[10] = p[11] = 0x80;
-    p[12] = p[13] = 0;
-}
-
+/* At the step: the run's pads into the game's words and records, each record's stick too (a 3's centred: the map
+   copies a 7's only). */
 static void feed(void)
 {
     feed_tables();
-    G16(0x64) = G.held[0];
-    G16(0x66) = G.edge[0];
-    G16(0x68) = G.held[1];
-    G16(0x6A) = G.edge[1];
-    record(REC_P1);
-    record(REC_P2);
+    pad_map();
+    W16(REC_P1 + 10) = (unsigned short)(G.ax[0] << 8 | G.ay[0]);
+    W16(REC_P2 + 10) = (unsigned short)(G.ax[1] << 8 | G.ay[1]);
 }
 
 /* The clock the game reads, the same on every console in a session (it seeds the second and third generators at each
@@ -812,20 +849,27 @@ static void rtc(void)
 }
 
 /* In place of the pad step's parser call (VBlank-In once a frame; MOV.BIN's own polls): the stock parser, then this
-   console's word (the first pad on port 1, as the game takes P1), A+B+C+Start's leave, and in a session the run's
+   console's word and stick (the first pad on port 1, as the game takes P1; kept when the call parses no pads: the
+   clock, a part, none ready, and the tables hold the run's pads), A+B+C+Start's leave, and in a session the run's
    words in place of the pads (in a movie, the run's skip for one call: hook_movie). Counts the fields. */
 long hook_parse(void)
 {
     int i;
 
+    if (S.armed)
+        PAD_TYPE[0] = BR_NO_PARSE;
     CALL(PARSE)();
     G.mfield++;
-    G.local = 0;
-    for (i = 0; i < 6; i++)
-        if (PAD_TYPE[i]) {
-            G.local = PAD_HELD[i];
-            break;
-        }
+    if (PAD_TYPE[0] != BR_NO_PARSE) {
+        G.local = 0;
+        G.stick = 0;
+        for (i = 0; i < 6; i++)
+            if (PAD_TYPE[i]) {
+                G.local = PAD_HELD[i];
+                G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;
+                break;
+            }
+    }
     ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));
     if (S.armed)
         feed_tables();
@@ -1257,7 +1301,7 @@ static void hook_bup_init(long lib, long work, long cfg)
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
 
 /* ---- Versus (the user's rule, br_vs.h: count hits, the first to 3 wins, the winner shown on both consoles, then
-   both back to the room; the game's own timer does nothing, as in the game) ---- */
+   both to MODE SELECT, still in the session; the game's own timer does nothing, as in the game) ---- */
 
 /* In place of the hurt's first words (0x0602FD94, entered with *0x060FB064 the player being hurt, as the game's
    two-player update points it): a Versus hit on that seat, unless the stock returns at once (the player already
@@ -1306,16 +1350,16 @@ static const char vs_text[2][20] = {"PLAYER 1 WINS!\xFE", "PLAYER 2 WINS!\xFE"};
 /* VS MODE on MODE SELECT (PRGTTL's task 0x06079F80): the game keeps two rows hidden, index 3 SUB-GAME (scene 0x16)
    and index 4 VS MODE (scene 0x18, the game's own two-player path), with their art; its init caps the cursor at 1-3
    (by MAIL and SUB-GAME being open) and clears both rows. In a session VS MODE is the next row after the last open
-   one: index 4 as the game has it, else that row's scene and art made VS MODE's; it is drawn as the game draws a row
-   (0x0607AF48: a map of w x h cells from the title's image, 64 bytes a line, plus the row's attribute), then the cap
-   moves to it. The menu reads seat 0's (P1's) words, as every title screen does. */
+   one (br_vs_row): index 4 as the game has it, else that row's scene and art made VS MODE's (with MAIL closed, MAIL's
+   row: no closed row is shown, one Down is one row); it is drawn as the game draws a row (0x0607AF48: a map of w x h
+   cells from the title's image, 64 bytes a line, plus the row's attribute), then the cap moves to it. The menu reads
+   seat 0's (P1's) words, as every title screen does. */
 #define VS_TASK     0x06079F80
 #define VS_SCENES   0x0607A288      /* index -> scene: 05 13 14 16 18 */
 #define VS_ROWS_N   0x0607A1C8      /* index -> {VDP2 map, title image map, w, h, attribute}, 16 bytes: plain */
 #define VS_ROWS_H   0x0607A218      /* ... highlighted */
 #define VS_ART_N    (VS_ROWS_N + 16 * 4 + 4)   /* VS MODE's art: 0x002005D8 */
 #define VS_ART_H    (VS_ROWS_H + 16 * 4 + 4)   /* ... 0x0021D3F0 */
-#define VS_MENU_CUR 0x06048968      /* the cursor MODE SELECT starts at next time */
 
 __attribute__((noinline)) static unsigned long ttl_task(unsigned long handler)
 {
@@ -1341,6 +1385,18 @@ __attribute__((noinline)) static void row_draw(unsigned long e)
                 dst[x] = v + a;
 }
 
+/* A row's w x h cells cleared on both planes (the task draws row 0 on the second too, 0x800 on), as the init clears
+   rows 3 and 4: the closed MAIL the title drew goes before VS MODE takes its row. */
+__attribute__((noinline)) static void row_clear(unsigned long e)
+{
+    volatile unsigned long *dst = (volatile unsigned long *)W32(e);
+    int w = W16(e + 8), h = W16(e + 10), x;
+
+    for (; h > 0; h--, dst += 16)
+        for (x = 0; x < w; x++)
+            dst[x] = dst[x + 0x200] = 0;
+}
+
 __attribute__((noinline)) static void vs_menu(void)
 {
     unsigned long t, d;
@@ -1351,20 +1407,11 @@ __attribute__((noinline)) static void vs_menu(void)
         return;
     }
     d = t + 16;                                     /* the task's data: the cap, the cursor, the last row drawn */
-    if (t == G.vs_menu_task) {
-        /* MAIL shown but closed (the cap was 1): the cursor passes over it, as the game's cap kept it off */
-        if (G.vs_skip && *(volatile unsigned char *)(d + 1) == 2)
-            *(volatile unsigned char *)(d + 1) = (unsigned char)(G.vs_prev < 2 ? 3 : 1);
-        G.vs_prev = *(volatile unsigned char *)(d + 1);
+    if (t == G.vs_menu_task)
         return;
-    }
     G.vs_menu_task = t;
-    G.vs_prev = *(volatile unsigned char *)(d + 1);
-    idx = *(volatile unsigned char *)d + 1;
-    G.vs_skip = idx == 2;                           /* MAIL closed: VS MODE is still the fourth row */
-    if (idx == 2)
-        idx = 3;
-    if (idx < 2 || idx > 4 || W32(VS_ART_N) != 0x002005D8 || W32(VS_ART_H) != 0x0021D3F0 ||
+    idx = br_vs_row(*(volatile unsigned char *)d);
+    if (idx < 0 || W32(VS_ART_N) != 0x002005D8 || W32(VS_ART_H) != 0x0021D3F0 ||
         *(volatile unsigned char *)(VS_SCENES + 4) != 0x18)
         return;                                     /* not the retail title as checked: left as it is */
     if (idx < 4) {
@@ -1373,15 +1420,18 @@ __attribute__((noinline)) static void vs_menu(void)
         W32(VS_ROWS_H + 16 * idx + 4) = W32(VS_ART_H);
         W32(VS_ROWS_N + 16 * idx + 12) = W32(VS_ROWS_N + 16 * 4 + 12);
         W32(VS_ROWS_H + 16 * idx + 12) = W32(VS_ROWS_H + 16 * 4 + 12);
+        row_clear(VS_ROWS_N + 16 * idx);
     }
-    row_draw(VS_ROWS_N + 16 * idx);
+    row_draw((*(volatile unsigned char *)(d + 1) == idx ? VS_ROWS_N : VS_ROWS_H) + 16 * idx);
+    if (*(volatile unsigned char *)(d + 1) > idx)
+        *(volatile unsigned char *)(d + 1) = (unsigned char)idx;
     *(volatile unsigned char *)(d) = (unsigned char)idx;
 }
 
 /* The camera's mode 0 in a session (cam_box_a: the stock play camera 0x06024350, then this, before its dispatcher
    copies the position to the camera block and builds the view matrix): in the arena each camera copy stays inside the
-   map (br_vs.h), so Bo's look-up (Up: -45 degrees) never takes it under the floor, where the free-spot search has no
-   cells (NOTES.md, Versus: the play camera leaves the arena map). */
+   map (br_vs.h), so it never goes under the floor, where the free-spot search has no cells (NOTES.md, Versus: the
+   play camera leaves the arena map; Bo's Up look-up, the first cause, is gone: NO_TILT). */
 void vs_cam_box(unsigned long obj)
 {
     long p[3];
@@ -1407,7 +1457,9 @@ __asm__(".text\n.global _cam_box_a\n_cam_box_a:\n"
         "  .align 2\n1: .long 0x06024350\n2: .long _vs_cam_box\n");
 
 /* Each step in play: the arena's match. Its first step starts it; each later one counts the step's hits; the winner
-   is printed on every console while it is shown; then every console leaves at the same run (back to the room). */
+   is printed on every console while it is shown; then every console goes to MODE SELECT at the same run, in the
+   session (the game's own return scene; the cursor the game stored at VS MODE's select, 0x0607A14C, stays: a rematch
+   starts on VS MODE). */
 __attribute__((noinline)) static void versus(void)
 {
     int r;
@@ -1417,8 +1469,6 @@ __attribute__((noinline)) static void versus(void)
         return;
     }
     if (!G.vs_on) {
-        *(volatile unsigned char *)VS_MENU_CUR = 0;     /* MODE SELECT starts at STORY MODE next time (offline its
-                                                           row 3 is SUB-GAME's again) */
         br_vs_new(&G.vs);
         G.vs_on = 1;
         G.vs_hit[0] = G.vs_hit[1] = 0;
@@ -1428,8 +1478,8 @@ __attribute__((noinline)) static void versus(void)
     G.vs_hit[0] = G.vs_hit[1] = 0;
     if (r == BR_VS_SHOWING)
         print_call(VS_COL, VS_ROW, vs_text[br_vs_winner(&G.vs)]);
-    else if (r == BR_VS_ROOM)
-        ls_sysres();
+    else if (r == BR_VS_MENU)
+        scene_call(SCENE_MENU);
 }
 
 /* ---- the session ---- */
@@ -1461,7 +1511,7 @@ static void arm(void)
     G.seat = -1;
     G.probe = BR_PROBE_RUNS;
     for (i = 0; i < 2; i++)
-        G.pads.held[i] = G.pads.lr[i] = G.down[i] = 0;
+        G.pads.held[i] = G.pads.lr[i] = G.down[i] = G.ana[i] = 0;
     RNG_STATE = G.seed;
     W32(RNG2) = W32(RNG2 + 4) = 0;              /* the second generator starts over (0x06008A96 seeds itself) */
     RNG3 = G.seed ^ 0x075BCD15;
@@ -1481,9 +1531,9 @@ static void take(void)
     w[0] = ls_pad_of(0);
     w[1] = ls_pad_of(1);
     for (s = 0; s < 2; s++)
-        G.vflag[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] & BR_VOICE_BITS);
+        G.vflag[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] >> 16 & BR_VOICE_BITS);
     for (s = 0; s < 2; s++)
-        G.vpos[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] & 6);
+        G.vpos[s] = w[s] >= BR_WIRE_ABSENT || G.probe || G.drain ? BR_VOICE_ANY : (unsigned char)(w[s] >> 16 & 6);
     /* The probe: each console's nonce goes up until it finds its seat in a bundle (every console in the same bundle:
        the nonces went up from the same run); the nonces already on their way arrive for the helper's delay after it,
        so the game sees 0 until this console's own seat carries no nonce (the same run on every console). */
@@ -1497,7 +1547,7 @@ static void take(void)
             G.drain = BR_DRAIN_RUNS;
         }
         w[0] = w[1] = 0;
-    } else if (G.drain && w[G.seat] == G.nonce) {
+    } else if (G.drain && w[G.seat] == br_up(G.nonce, 0)) {
         G.drain--;
         w[0] = w[1] = 0;
     } else {
@@ -1505,7 +1555,8 @@ static void take(void)
     }
     for (s = 0; s < 2; s++) {
         fire[s] = br_pad_step(&G.pads, s, br_game(w[s]), &G.held[s], &G.edge[s]);
-        if (G.down[s])                      /* a downed ranger does nothing until it respawns */
+        G.ana[s] = (unsigned char)br_axes(G.down[s] ? 0 : w[s], &G.ax[s], &G.ay[s]);
+        if (G.down[s])                      /* a downed ranger does nothing until it respawns (its stick centred) */
             G.held[s] = G.edge[s] = 0;
     }
     feed();
@@ -1534,8 +1585,8 @@ static void step(void)
         G.voice++;
     G.playing = (unsigned char)playing;
     G.passed = (unsigned char)(voice_pos(0x4000) != 0);
-    S.local = G.probe ? G.nonce : (unsigned short)(br_wire(G.local) | br_voice_bits(G.voice, !playing) |
-                                                   (G.passed ? BR_VOICE_POS : 0));
+    S.local = G.probe ? br_up(G.nonce, 0) : br_up((unsigned short)(br_wire(G.local) | br_voice_bits(G.voice, !playing) |
+                                                                   (G.passed ? BR_VOICE_POS : 0)), G.stick);
     ls_next();
     if (!S.seats) {
         disarm();
@@ -1578,7 +1629,7 @@ void hook_movie(void)
         G.mrun = G.mfield;
         ls_poll();
         if (G.offered != S.run + 1) {
-            S.local = G.probe ? G.nonce : br_wire(G.local);
+            S.local = G.probe ? br_up(G.nonce, 0) : br_up(br_wire(G.local), G.stick);
             ls_offer();
             G.offered = S.run + 1;
         }
@@ -1687,6 +1738,7 @@ __attribute__((section(".boot"))) void hook_boot(void)
     BOOT_COPY(text2);
     for (to = bss_start; to < bss_end; )
         *to++ = 0;
+    br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);    /* before the game's first load */
 #ifdef CANARY
     {                               /* candidate home ranges, an address pattern from before the game's first load
                                        (probe/canarycheck.py reads it back from rig dumps) */

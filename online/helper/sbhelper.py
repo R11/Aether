@@ -138,6 +138,7 @@ L_LEFT = 0x80               # it left the lobby (offline, idle, Saturn off) but 
 ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on the helper call since it started
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
+X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -281,7 +282,8 @@ GAMES_ROWS = 40             # entries per D_GAMES datagram
 LS_MAGIC = 0x4C53           # START's seed is LS_MAGIC << 16 | seats << 8 | wire when master is LS_MASTER
 LS_MASTER = 2
 LS_TRANSPORT = 12           # a transport game's slot (Aether's WarCraft II port): its own protocol bytes, never a pad
-LS_WIDTHS = (1, 2, LS_TRANSPORT)   # bytes per pad, which is also the wire version in START's seed
+LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)    # bytes per pad, which is also the wire version in START's seed; 4: a 3D pad's
+                                       # button word, then the stick's X and Y (00 00: no stick, a digital pad)
 LS_SEATS_MAX = 12           # two six-player multitaps
 LS_DELAY = 4                # input delay in frames (a pad sampled at run n is played at run n + delay)
 LS_QUEUE = 8                # bundles the Saturn can hold: never more than LS_QUEUE - 1 sent ahead of its run
@@ -376,10 +378,11 @@ LS_CAP_READ2 = 0x02         # ... the hook reads its FIFO twice a field (lsnet L
 LS_PARTS = ("state", "fpf", "fields", "cd")     # ... the check at run r is part (r >> 2) & 3
 LS_CAP_PROBE = 0x04         # ... and run % 8 == 6 carries its lag probe's age, not drops (lsnet LS_LAG_PROBE builds)
 LS_HINTS = ("cd",)          # parts that may differ in a game that has not split: counted apart, never a desync
-LS_SYNC = {1: 0xFF, 2: 0xFFFF, LS_TRANSPORT: (1 << 96) - 1}  # a pad no D-pad can press: the console waits at one of
-                                                             # its game's sync points (a transport hook sends none)
-LS_LEAVE_PAD = {1: 0x0F, 2: 0x0F00}  # Start A C B: our player's leave (lsnet LS_LEAVE)
-LS_ABSENT = {1: 0xFE, 2: 0xFFFE, LS_TRANSPORT: (1 << 96) - 2}    # no console in this seat at the start: no pad
+# a pad no D-pad can press: the console waits at one of its game's sync points (a transport hook sends none)
+LS_SYNC = {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF, LS_TRANSPORT: (1 << 96) - 1}
+LS_LEAVE_PAD = {1: 0x0F, 2: 0x0F00, 4: 0x0F000000}  # Start A C B: our player's leave (lsnet LS_LEAVE)
+# no console in this seat at the start: no pad
+LS_ABSENT = {1: 0xFE, 2: 0xFFFE, 4: 0xFFFFFFFE, LS_TRANSPORT: (1 << 96) - 2}
 LS_SESSION_FILE = "sbhelper_session.json"
 STATUS_FILE = "sbhelper_status.json"   # idle / in call / in game, for the service's updater
 START_LOAD_S = 60.0         # a room's host is asked what to do about the consoles not loaded by then
@@ -445,7 +448,10 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x427EBFAF: "FIRE PRO WRESTLING S", 0x9CC23CB8: "THREE DIRTY DWARVES",
                  0xE4225CD8: "THE LEGEND OF OASIS",
                  0x11659EE9: "CHO ANIKI", 0x1CD04323: "COTTON BOOMERANG", 0xE074E35A: "STREET FIGHTER ALPHA", 0x3444CE4A: "BLAST CHAMBER",
-                 0xF1B4D0BA: "BURNING RANGERS"}
+                 0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS"}
+# a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
+# disc (the button word, then the 3D pad's stick); F1B4D0BA, the disc before it, keeps its row's 2 bytes
+ROOM_ID_PAD = {0x9CD26307: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
@@ -932,6 +938,7 @@ class Links:
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
         self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
+        self.xcaps = X_PADW4            # INFO's capability bits we always announce
         self.sync = "host"              # --sync: "edge" starts a lockstep session edge-decided when every helper can
         self.returning_until = None
         self.reconnecting = False       # our Saturn went away unexpectedly while in a room (no BYE, LOADING or leave)
@@ -1153,7 +1160,7 @@ class Links:
         # older helper stops reading at the members.
         hold = min(0xFFFF, int((now - p.echo_at) * 1000)) if p.echo else 0
         xf = (X_RETURNING if self.returning else 0) | (X_RECONNECTING if self.away_said() else 0) | \
-            (X_EDGE if self.sync == "edge" else 0)
+            (X_EDGE if self.sync == "edge" else 0) | self.xcaps
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
         self._send(D_INFO, body, p)
@@ -4113,7 +4120,7 @@ class EdgeDelay:
 
     def __init__(self, reads=1, width=1, q=EDGE_Q, field_s=EDGE_FIELD_S):
         self.reads, self.q, self.field_s = reads, q, field_s
-        self.up_s = (6 if width == 1 else 7) / 1440.0       # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
+        self.up_s = {1: 6, 4: 9}.get(width, 7) / 1440.0      # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
         self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
 
@@ -4551,7 +4558,7 @@ class LagProbe:
                 raise ValueError("--lag-probe: no setting %s (%s)" % (k, ", ".join(sorted(o))))
             o[k] = v if isinstance(o[k], str) else int(v)
         self.game, self.o, self.width = game, o, width
-        shift = 8 if width == 2 else 0
+        shift = {2: 8, 4: 24}.get(width, 0)     # the keys are the pad's first byte
         keys = [LP_KEYS[k] << shift for k in o["keys"].split("/")]
         seats = [int(c) - 1 for c in o["seats"]]
         self.starts = [(int(r), LP_KEYS[k or "start"] << shift)
@@ -5258,6 +5265,8 @@ class Lockstep:
         if self.seat is None:
             return "error: our Saturn plays no seat (a watcher)"
         bits = pad & 0xFF if self.width == 1 else (pad & 0xFF) << 8 | pad >> 8 & 0xFF     # R L D U St A C B first
+        if self.width == 4:
+            bits <<= 16                 # the button word, then the stick (none)
         first = f.run + 1
         if fields <= 0:
             self.ctl = None
@@ -6209,7 +6218,7 @@ def game_seats(title, game=0):
     if g is None:
         return 2, K_RELAY, 1, 0
     key, seats, kind, pad, delay = g
-    return seats, kind, pad, ROOM_FIXED_DELAY.get(key, delay)
+    return seats, kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
 def game_fixed_delay(title, game=0):
@@ -6518,6 +6527,8 @@ class Rooms:
         p = self.L.peers.get(hid)
         if p is None:
             return False
+        if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:
+            return False                # an older helper cannot play its pads: as if it had not the disc
         if p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
             return True
         return game in p.games

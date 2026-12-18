@@ -61,8 +61,9 @@ GAMES = {
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),
     "br": dict(dir="burning-rangers", hook_base=0x06003800, mailbox=0x06003FF8, boot=("start",), mk="mkbr.py",
-               mb=0x060D3400, late_arm=True, save=0x060FE000, late_save=True),   # mb: the top of the hook's home (its NOTES.md, Code space);
-               # late_arm: the game's CD buffer (0x06002000-0x06003FFF) takes the START mailbox before it arms
+               mb=0x060D3480, late_arm=True, save=0x060FE000, late_save=True, width=4),   # mb: the top of the hook's home (its NOTES.md, Code space);
+               # late_arm: the game's CD buffer (0x06002000-0x06003FFF) takes the START mailbox before it arms;
+               # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
 }
@@ -466,29 +467,58 @@ BR_VOICE_Q = 64                 # ... or, when the console's own line ends (or p
 BR_TELEPORT = ()                # --br-teleport SEAT,RUN[;SEAT,RUN...]: that seat holds L+R for 40 runs from RUN
 BR_START = ()                   # --br-start SEAT,RUN[;SEAT,RUN...]: that seat presses Start (2 runs) at RUN (a movie skip)
 BR_PRESS = ()                   # --br-press SEAT,RUN,HEX[;...]: that seat's wire pad HEX for 2 runs at RUN
+BR_ANALOG = ()                  # --br-analog SEAT[,SEAT]: that seat plays a 3D pad in analog mode (this console's: Beetle's)
+BR_STICK = 16384                # the stick's push for a D-pad step (libretro)
+BR_STICK_BYTE = {0: 0x80, BR_STICK: 0xBF, -BR_STICK: 0x40}     # ... as Beetle's 3D pad gives it to the parser (measured)
 BR_QUIET = ()                   # --br-quiet LO:HI[,...]: both seats press nothing in those runs (but --br-press/-start)
 BR_MOVIE_END = ()               # --br-movie-end RUN[,RUN...]: the bot's movie (each in turn) is over from RUN (it sends SYNC from there until this
                                 # console has left its movie): the same partner in the A and C runs of an A/B
 
 
-def br_bits(run, seat):
-    """Burning Rangers, both seats by run (2-byte pad) from the title (lockstep starts there): seat 1 presses Start every
-    50 runs until BR_MENU (the title, the menus, NEW GAME, the mission's start; no Start after it: a pause); then each
-    ranger walks its own way, jumps (A) and fires (B) now and then. Never L or R (the camera turns, the teleport)
-    except --br-teleport's hold."""
+def br_script(run, seat):
+    """Burning Rangers, both seats by run from the title (lockstep starts there), as (buttons, D-pad) in the wire's
+    button word: seat 1 presses Start every 50 runs until BR_MENU (the title, the menus, NEW GAME, the mission's start;
+    no Start after it: a pause); then each ranger walks its own way, jumps (A) and fires (B) now and then. Never L or R
+    (the camera turns, the teleport) except --br-teleport's hold."""
     if any(seat == ts and tr <= run < tr + 40 for ts, tr in BR_TELEPORT):
-        return 0x0088
+        return 0x0088, 0
     if any(seat == ts and tr <= run < tr + 2 for ts, tr in BR_START):
-        return 0x0800
+        return 0x0800, 0
     for ps, pr, pv in BR_PRESS:
         if seat == ps and pr <= run < pr + 2:
-            return pv
+            return pv & 0x0FFF, pv & 0xF000
     if any(lo <= run < hi for lo, hi in BR_QUIET):
-        return 0
+        return 0, 0
     if run < BR_MENU:
-        return 0x0800 if not seat and run % 50 < 2 and run >= 20 else 0
+        return (0x0800 if not seat and run % 50 < 2 and run >= 20 else 0), 0
     d = (0x1000, 0x9000, 0x8000, 0, 0x2000, 0x4000, 0x5000, 0x1000)[((run + 37 * seat) // (45 + 14 * seat)) % 8]
-    return d | (0x0400 if (run + 11 * seat) % 37 < 3 else 0) | (0x0100 if ((run + 5 * seat) // 11) % 5 == 0 else 0)
+    return (0x0400 if (run + 11 * seat) % 37 < 3 else 0) | (0x0100 if ((run + 5 * seat) // 11) % 5 == 0 else 0), d
+
+
+def br_bits(run, seat):
+    """A seat's button word by run (br_script): an --br-analog seat walks with its stick (br_dir_stick), not its D-pad."""
+    b, d = br_script(run, seat)
+    return b if seat in BR_ANALOG else b | d
+
+
+def br_dir_stick(d):
+    """The 3D pad's stick (libretro x, y) for the D-pad bits d: right/down +BR_STICK, left/up -BR_STICK."""
+    return ((BR_STICK if d & 0x8000 else -BR_STICK if d & 0x4000 else 0),
+            (BR_STICK if d & 0x2000 else -BR_STICK if d & 0x1000 else 0))
+
+
+def br_stick(run, seat):
+    """A seat's stick on the wire by run (hook.c br_stick of the parser's bytes): an --br-analog seat's from its
+    script's D-pad (centred when it walks nowhere), 0 for a digital seat."""
+    if seat not in BR_ANALOG:
+        return 0
+    x, y = (BR_STICK_BYTE[v] for v in br_dir_stick(br_script(run, seat)[1]))
+    return (x & 0xFC) << 8 | (y & 0xFC) | 1
+
+
+def br_wide(run, seat):
+    """A seat's 4-byte pad by run: the button word, then the stick."""
+    return br_bits(run, seat) << 16 | br_stick(run, seat)
 
 
 def br_local(run):
@@ -497,11 +527,34 @@ def br_local(run):
 
 
 def br_bot(frame, seat=1):
-    return br_bits(frame, seat)
+    return br_wide(frame, seat)
 
 
 BR_SEAT = 0                     # --as-seat: the seat this console plays (the bot takes the other)
 BR_TRACE = None                 # --br-trace LO:HI: print the bundles of those frames
+# --plant stub: 0x152 longs at 0x06002800 summing to OM_IGR_SEAL 0xFFFFFFA5, and at 0x060003C0 a guard that sums them as
+# menu/launcher/igrguard.c does, stores the sum at 0x060003FC and "STUB" (sealed: the stub's path) or "SRES" (its SYSRES
+# fallback) at 0x060003F8, then spins
+IGR_HOME = b"".join(struct.pack(">I", (0x49470000 + i * 0x01010101) & 0xFFFFFFFF) for i in range(0x151))
+IGR_HOME += struct.pack(">I", (0xFFFFFFA5 - sum(struct.unpack(">337I", IGR_HOME))) & 0xFFFFFFFF)
+
+
+def igr_seal(img):
+    """menu/launcher/igrcheck.c om_igr_seal: the image's last long makes its 0x152 longs sum to 0xFFFFFFA5."""
+    w = list(struct.unpack(">338I", img[:0x548]))
+    w[-1] = (0xFFFFFFA5 - sum(w[:-1])) & 0xFFFFFFFF
+    return struct.pack(">338I", *w)
+
+
+IGR_CHECK = bytes.fromhex("d108930de000621643108ffc302cd1061101d20688a58900d2052122affe000901520009"
+                          "06002800060003f85354554253524553")   # no PC-relative load in a delay slot (Beetle reads the wrong word)
+CANARY = None                   # --canary LO:HI: laid at seed() (the IP with the hook in RAM), read back at the end
+
+
+def canary_pattern(lo, hi):
+    return b"".join(struct.pack(">I", ((a * 0x9E3779B1) ^ 0x5AC3) & 0xFFFFFFFF) for a in range(lo, hi, 4))
+
+
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
@@ -608,6 +661,9 @@ BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step
                                 # lowest byte used 0x060FE8F8 over 75 dumps; no literal into 0x060FE000-0x060FE8FF)
     (0x060FE900, 0x060FEF00),   # the sound commands (positions from the local camera) and their queue
     (0x060FEFC2, 0x060FEFE6),   # the parser's raw pad words (this console's pads; the session's go to 0x060FEF92)
+    (0x060FEF62, 0x060FEF7A),   # ... and its other tables of this console's pads (a 3D pad's: the inverted word, the
+    (0x060FF06A, 0x060FF076),   # stick's third byte, each port's type): written by the parser 0x060071CC and the pad
+    (0x060FF08E, 0x060FF090),   # init 0x06006F94 only, read by the parser only (0 literals in the 15 overlays)
     (0x060FFC03, 0x060FFC04),   # the frame countdown (each console's pacing)
     (0x060FFC22, 0x060FFC24),   # VBlank-Out's field byte
     (0x060FFC26, 0x060FFC27),   # the map draw's zone index (the slave's 0x060349F0 from P1's position, PC 0x06034A60):
@@ -621,6 +677,10 @@ BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step
     (0x060FFC41, 0x060FFC42),   # VBlank's "drawing handed to VDP1" flag (set 0x0600667C, cleared 0x06006BBE; read only
                                 # in the interrupt handlers, 0x06006638 and 0x06006AD0)
     (0x060FFC44, 0x060FFC47),   # the sound queue's indices
+    (0x060FFC6C, 0x060FFC70),   # the slave's four draw-job flags (GBR+0x6C-0x6F): a model draw (0x0601241A, 0x06013E66)
+                                # posts a job (0x06006F30: 0xFF) or draws itself when all four are busy; the slave's loop
+                                # (0x06006E38) draws it and clears the flag when it gets to it. Read watch pr0/pr1 (runs
+                                # 3600-4799): loaded only there; A/B run 3683 one flag 0xFF vs 0, equal the next run
     (0x060FFD74, 0x060FFD78),   # the hook's view copies of this console's camera (VIEW_C0, VIEW_C4, VIEW_B0: read
     (0x060FFDC4, 0x060FFDC8),   # only by the view readers patched to them, hook.c sess16)
     (0x060FFF64, 0x060FFF70),
@@ -779,9 +839,10 @@ class Harness:
         self.fields = 0
         self.sub = 0.0                  # seconds into the field: the helper's pump wakes within it (pump)
         self.ring_max = 0               # the most bytes the rx ring held for the hook
-        self.relay = sb.LsRelay(seats, delay, clock=lambda: 0.0, width=2)
+        self.width = self.g.get("width", 2)        # bytes per pad (lsnet LS_PADW)
+        self.relay = sb.LsRelay(seats, delay, clock=lambda: 0.0, width=self.width)
         self.relay.consoles = {0}
-        self.feed = sb.LsFeed(0, seats, delay, clock=lambda: self.fields * sb.LS_FIELD_S + self.sub, width=2)
+        self.feed = sb.LsFeed(0, seats, delay, clock=lambda: self.fields * sb.LS_FIELD_S + self.sub, width=self.width)
         if window:
             self.feed.queue = self.feed.queue_v2 = window
         if rare:
@@ -798,7 +859,10 @@ class Harness:
         self.taken = {}             # run -> the pad the hook took (its log)
         self.rebuilt = {}           # run -> the pad the helper rebuilt from the packets
         self.last_run = 0
-        self.up = sb.LsUpParser(2)
+        self.up = sb.LsUpParser(self.width)
+        self.up_bytes = self.down_bytes = 0     # the line's bytes each way (up: the hook's, down: the helper's)
+        self.stick_up = self.stick_match = 0    # runs whose up pad had a stick; ... equal to the script's (by run)
+        self.stick_runs = []
         self.stall_run, self.wait_ends = None, 0     # wait_ends: a packet for the run just waited on, without STALL
         self.snap = None                # every run's work RAM hashed while the hook holds
         self.dump_at = set()            # runs whose whole work RAM is written beside the screenshots
@@ -823,7 +887,7 @@ class Harness:
         if self.seeded or self.s.peek(self.g["hook_base"], 16) != self.hook[:16]:
             return
         mb = self.g["mailbox"]
-        self.s.poke(mb, (0x1234567).to_bytes(4, "big") + sb.ls_start_seed(self.seats, 2).to_bytes(4, "big"))
+        self.s.poke(mb, (0x1234567).to_bytes(4, "big") + sb.ls_start_seed(self.seats, self.width).to_bytes(4, "big"))
         if save:
             self.s.poke(SAVE_ADDR, save)
             self.late_save = save if self.g.get("late_save") else None
@@ -833,6 +897,14 @@ class Harness:
             self.s.poke(0x060003C0, bytes.fromhex("d103d0042102affe0009000900000000") +
                         struct.pack(">II", 0x060003F8, 0x47554152))
             self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+        elif PLANT == "stub":           # Aether's sealed stub home (menu/launcher/igr.h) and a guard that checks the seal as
+            self.s.poke(0x06002800, IGR_HOME)   # igrguard.c does; it marks STUB (sealed) or SRES (its SYSRES fallback)
+            self.s.poke(0x060003C0, IGR_CHECK)
+            self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+            print("stub planted at field %d" % self.fields, flush=True)
+        if CANARY:                      # --canary: an address pattern from here to the end (canary_pattern)
+            self.s.poke(CANARY[0], canary_pattern(*CANARY))
+            print("canary laid at field %d" % self.fields, flush=True)
         self.s.poke(MB, bytes(0x152))
         if self.game == "wh":
             self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
@@ -855,19 +927,28 @@ class Harness:
         while self.tx != head:
             data += self.s.peek(MB + 0x90 + self.tx, 1)
             self.tx = (self.tx + 1) & 0x3F
+        self.up_bytes += len(data)
         for fr8, _, info, _ in self.up.feed(data):
             if info & sb.LS_STALL:
                 self.stall_run = fr8
             elif fr8 == self.stall_run:
                 self.wait_ends += 1
                 self.stall_run = None
+        sync, absent = sb.LS_SYNC[self.width], sb.LS_ABSENT[self.width]
+        sh = 16 if self.width == 4 else 0           # the button word's place in a pad
         for frame, pad in self.feed.feed(data):
             self.rebuilt[frame - self.feed.delay] = pad
             me = self.as_seat
             probe = self.game == "br" and frame - self.feed.delay < BR_PROBE     # the console's own probe goes up
             voice = 0
-            if self.game == "br" and pad < 0xFFFE and not probe:
-                voice = pad & 7                     # the hook's voice bits ride the spare bits: kept under a script
+            if self.game == "br" and pad < absent and not probe:
+                voice = pad >> sh & 7               # the hook's voice bits ride the spare bits: kept under a script
+                if sh and pad & 0xFFFF:             # the console's own stick went up (its 3D pad, analog)
+                    self.stick_up += 1
+                    if len(self.stick_runs) < 12:   # which runs, and the pads the script gives both seats there
+                        r = frame - self.feed.delay
+                        self.stick_runs.append(["%d" % r, "%08x" % pad] + ["%08x" % br_wide(r, k) for k in (0, 1)])
+                    self.stick_match += (pad & 0xFFFF) == br_stick(frame - self.feed.delay, me)
                 if (voice ^ self.br_voice) & 2:
                     self.br_voice_at = frame        # a new line: the bot (a slower partner) ends it BR_VOICE_RUNS on
                     self.br_own_end = self.br_own_pos = None
@@ -876,31 +957,31 @@ class Harness:
                 if voice & 4 and self.br_own_pos is None:
                     self.br_own_pos = frame
                 self.br_voice = voice
-            self.relay.put(me, frame, self.local(frame - self.feed.delay) | voice if self.local and pad != 0xFFFF
+            self.relay.put(me, frame, self.local(frame - self.feed.delay) | voice << sh if self.local and pad != sync
                            and not probe else pad)
             while self.bot_next <= frame:
                 for seat in (s for s in range(self.seats) if s != me):
                     if self.game == "br" and BR_MOVIE_END:
                         k = getattr(self, "br_movie_k", 0)
-                        if pad == 0xFFFF:
+                        if pad == sync:
                             self.br_synced = True
                         elif getattr(self, "br_synced", False):
                             self.br_synced = False          # this console has left its movie: the next one's end
                             self.br_movie_k = k = k + 1
                         if k < len(BR_MOVIE_END) and self.bot_next >= BR_MOVIE_END[k]:
-                            self.relay.put(seat, self.bot_next, 0xFFFF)     # the partner's movie is over
+                            self.relay.put(seat, self.bot_next, sync)       # the partner's movie is over
                             continue
-                        if k >= len(BR_MOVIE_END) and pad == 0xFFFF and self.bot_next == frame:
-                            self.relay.put(seat, frame, 0xFFFF)     # past the listed ends: it ends with this one's
+                        if k >= len(BR_MOVIE_END) and pad == sync and self.bot_next == frame:
+                            self.relay.put(seat, frame, sync)       # past the listed ends: it ends with this one's
                             continue
-                    elif self.game in ("bc", "br") and pad == 0xFFFF and self.bot_next == frame:
-                        self.relay.put(seat, frame, 0xFFFF)     # Blast Chamber, Burning Rangers: their movies end
+                    elif self.game in ("bc", "br") and pad == sync and self.bot_next == frame:
+                        self.relay.put(seat, frame, sync)       # Blast Chamber, Burning Rangers: their movies end
                         continue                                # with this one's
                     at = self.bot_next - (self.feed.delay if self.game == "br" else 0)   # br: by run, as the local
                     v = self.bot(at) if seat == 1 and self.seats == 2 else self.bot(at, seat)
                     if self.game == "br" and at >= BR_PROBE:
-                        v |= self.br_voice & 2 | (1 if br_bot_past(self.bot_next, self.br_voice_at + BR_VOICE_RUNS,
-                                                                    self.br_own_end) else 0) |                             (4 if br_bot_past(self.bot_next, self.br_voice_at + BR_VOICE_RUNS // 2, self.br_own_pos) else 0)
+                        v |= (self.br_voice & 2 | (1 if br_bot_past(self.bot_next, self.br_voice_at + BR_VOICE_RUNS,
+                                                                    self.br_own_end) else 0) |                             (4 if br_bot_past(self.bot_next, self.br_voice_at + BR_VOICE_RUNS // 2, self.br_own_pos) else 0)) << sh
                     self.relay.put(seat, self.bot_next, v)
                 self.bot_next += 1
         for f in self.relay.emit():
@@ -923,6 +1004,7 @@ class Harness:
         return st
 
     def send(self, out):
+        self.down_bytes += len(out)
         rh, rt = self.s.peek(MB, 2)
         room = (rt - rh - 1) & 0x7F
         assert len(out) <= room, "rx ring full"
@@ -1070,9 +1152,19 @@ def main():
     ap.add_argument("--watch-from", type=int, default=0, help="the first run the write watch logs (-1: from power on, the boot's stores as run -1)")
     ap.add_argument("--bdir", help="the HARNESS build the disc's hook came from (default: the game's build-harness)")
     ap.add_argument("--br-teleport", help="SEAT,RUN: Burning Rangers' script holds L+R for that seat from RUN")
-    ap.add_argument("--plant", choices=("lite", "guard"), help="0x060003C0 before the hook boots: the Lite mark and "
+    ap.add_argument("--plant", choices=("lite", "guard", "stub"), help="0x060003C0 before the hook boots: the Lite mark and "
                     "stub (booted without Aether) or an Aether guard stand-in (SYS_EXECDMP's cell at it)")
+    ap.add_argument("--br-zone", action="store_true", help="Burning Rangers: each run's scene, both players' y, the map "
+                    "draw's zone GBR+0x26 and its table 0x06034C8E, MODE SELECT's cap/cursor/row, to OUT/zone.json")
+    ap.add_argument("--stub-image", help="with --plant stub: Aether's stub image (launcher.elf's .igrstub, 1,352 B), "
+                    "sealed as arming seals it, in place of the pattern")
+    ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
+                    "blocks in the summary")
     ap.add_argument("--br-press", help="SEAT,RUN,HEX[;...]: Burning Rangers' script: that wire pad for 2 runs at RUN")
+    ap.add_argument("--br-analog", help="SEAT[,SEAT]: Burning Rangers: that seat plays a 3D pad in analog mode, its "
+                    "script's D-pad steps on the stick (this console's seat: Beetle's 3D pad)")
+    ap.add_argument("--br-pos", type=int, help="N: every N runs print the line's bytes each way, the bundles ahead and "
+                    "both rangers' positions")
     ap.add_argument("--br-quiet", help="LO:HI[,...]: Burning Rangers' script presses nothing for both seats in those runs")
     ap.add_argument("--br-menu", type=int, help="Burning Rangers' script: the run its title Starts stop (default 510)")
     ap.add_argument("--br-trace", help="LO:HI: print each bundle of frames LO-HI (Burning Rangers' A/B debugging)")
@@ -1089,7 +1181,7 @@ def main():
         h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
     if a.scripted:
         local, bot = {**SCRIPTS, **SCRIPTED_ONLY}[a.game]
-        h.local = lambda r: dh_pad(local(r))
+        h.local = (lambda r: br_wide(r, BR_SEAT)) if a.game == "br" else lambda r: dh_pad(local(r))
         if a.game in SCRIPTED_ONLY:
             h.bot = bot
     if a.idle:
@@ -1099,15 +1191,25 @@ def main():
         h.snap = open(a.snap, "wb")
     h.hold_at = set(a.hold_at)
     h.mortal = a.mortal
-    global BR_SEAT, BR_TELEPORT, BR_START, BR_MOVIE_END, PLANT, BR_TRACE, BR_PRESS, BR_MENU, BR_QUIET
+    global BR_SEAT, BR_TELEPORT, BR_START, BR_MOVIE_END, PLANT, BR_TRACE, BR_PRESS, BR_MENU, BR_QUIET, BR_ANALOG
+    BR_ANALOG = tuple(int(x) for x in a.br_analog.split(",")) if a.br_analog else ()
     BR_QUIET = tuple(tuple(int(v) for v in x.split(":")) for x in a.br_quiet.split(",")) if a.br_quiet else ()
     BR_PRESS = tuple((int(x.split(",")[0]), int(x.split(",")[1]), int(x.split(",")[2], 16))
                      for x in a.br_press.split(";")) if a.br_press else ()
     BR_MENU = a.br_menu if a.br_menu is not None else BR_MENU
     BR_TRACE = tuple(int(x) for x in a.br_trace.split(":")) if a.br_trace else None
     PLANT = a.plant
+    if a.stub_image:
+        global IGR_HOME
+        IGR_HOME = igr_seal(Path(a.stub_image).read_bytes())
+    if a.canary:
+        global CANARY
+        CANARY = tuple(int(x, 16) for x in a.canary.split(":"))
     BR_MOVIE_END = tuple(int(x) for x in a.br_movie_end.split(",")) if a.br_movie_end else ()
     h.as_seat = BR_SEAT = a.as_seat
+    if a.game == "br" and BR_SEAT in BR_ANALOG:
+        from beetle import PAD_3D
+        h.s.set_device(0, PAD_3D)       # this console's seat plays a 3D pad (analog at power on)
     h.relay.consoles = {a.as_seat}
     if BR_MOVIE_END:                    # the partner is a console (not a bench seat the helper syncs with this one)
         h.relay.consoles = {0, 1}
@@ -1184,6 +1286,7 @@ def main():
     shot_at = None
     wlog = bootlog
     rlog = {}
+    zlog = []
     if a.watch_write:
         wlo, whi = (int(x, 16) for x in a.watch_write.split(":"))
         h.s.core.watch_log.restype = ctypes.c_void_p
@@ -1207,12 +1310,38 @@ def main():
             h.field({0: ["start", "a", "b", "c"]})      # this console's player leaves (A+B+C+Start), any scene
         elif a.game in SCRIPTS:
             btn = SCRIPTS[a.game][0](st["run"])
+            if a.game == "br" and BR_SEAT in BR_ANALOG:
+                h.s.sticks[0] = br_dir_stick(br_script(st["run"], BR_SEAT)[1])
             h.field({0: btn} if btn else None)
         elif a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
             h.field({0: ["start", "a", "b", "c"]})
         else:
             d = DIRS[(st["run"] // 16) % len(DIRS)] if st["run"] % 400 < 300 else None     # then 100 runs idle
             h.field({0: [d]} if d else None)
+        if a.br_zone:                   # the map draw's zone (GBR+0x26) and each player's height, once a run
+            o1, o2 = h.u32(0x060FB064), h.u32(0x060FB068)
+            y = [h.u32(o + 0x34) if 0x06000000 <= o < 0x06100000 else None for o in (o1, o2)]
+            menu, n = None, h.u32(0x060FFFA8)      # MODE SELECT's task (PRGTTL 0x06079F80): its cap, cursor, row drawn
+            for _ in range(64 if h.s.peek(0x060FFC00, 1)[0] == 1 else 0):
+                if not 0x06000000 <= n < 0x06100000:
+                    break
+                if h.u32(n + 12) == 0x06079F80:
+                    menu = h.s.peek(n + 16, 3).hex()
+                    break
+                n = h.u32(n)
+            zlog.append((st["run"], h.s.peek(0x060FFC00, 1)[0], y[0], y[1], o1 == o2, h.s.peek(0x060FFC26, 1)[0],
+                         h.s.peek(0x06034C8E, 10).hex(), menu))
+        if a.br_pos and st["run"] % a.br_pos == 0 and st["run"] != getattr(h, "pos_run", None):
+            h.pos_run = st["run"]
+            pos = []
+            for o in (0x060FB064, 0x060FB068):
+                ob = h.u32(o)
+                pos.append([int.from_bytes(h.s.peek(ob + k, 4), "big", signed=True) >> 16 for k in (0x30, 0x34, 0x38)]
+                           if 0x06000000 <= ob < 0x06100000 else None)
+            print(json.dumps(dict(pos=st["run"], field=h.fields, scene=h.s.peek(0x060FFC00, 1)[0], up=h.up_bytes,
+                                  down=h.down_bytes, ahead=h.feed.have - st["run"], waits=h.feed.waits,
+                                  wait_ends=h.wait_ends, p1=pos[0], p2=pos[1],
+                                  pads=["%08x" % br_wide(st["run"], k) for k in (0, 1)])), flush=True)
         if a.watch_write:
             n = h.s.core.watch_count()
             if n:
@@ -1286,13 +1415,14 @@ def main():
     h.s.shot("end.png")
     (Path(a.out) / "bup-after.bin").write_bytes(h.s.bup())
     runs = [r for r in sorted(h.rebuilt) if r in h.taken and r < st["run"] - 2]
-    bad = [r for r in runs if h.rebuilt[r] != h.taken[r]]
+    bad = [r for r in runs if h.rebuilt[r] >> (16 if h.width == 4 else 0) != h.taken[r]]    # the log: the button word
     f = h.feed
     out = dict(st, fields=h.fields - armed_at, packets=f.packets, up_bad=f.parser.bad, v2=f.v2, v3=f.v3,
                every=f.every, spare=f.spare(), rtt=f.rtt, waits=f.waits, queue=f.queue, aux=f.aux, naks=f.naks,
                bundles=f.have, wait_ends=h.wait_ends, pads_checked=len(runs), pad_bad=len(bad), first_bad=bad[:3],
                changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
-               leaving=getattr(f, "leaving", None), ring_max=h.ring_max)
+               leaving=getattr(f, "leaving", None), ring_max=h.ring_max, up_bytes=h.up_bytes,
+               down_bytes=h.down_bytes, stick_up=h.stick_up, stick_match=h.stick_match, stick_runs=h.stick_runs)
     if h.logic is not None:
         out.update(logic=h.logic, logic_at=h.logic_at, logic_runs=len(h.logic))
     if h.held:
@@ -1300,6 +1430,20 @@ def main():
     for p in a.peek:
         ad, n = p.split(":")
         out["peek_" + ad.lower()] = h.s.peek(int(ad, 16), int(n)).hex()
+    if CANARY:                          # 256-byte blocks whose canary changed, as spans
+        lo, hi = CANARY
+        got, want = h.s.peek(lo, hi - lo), canary_pattern(lo, hi)
+        bad = [lo + k for k in range(0, hi - lo, 256) if got[k:k + 256] != want[k:k + 256]]
+        spans = []
+        for b in bad:
+            if spans and spans[-1][1] == b:
+                spans[-1][1] = b + 256
+            else:
+                spans.append([b, b + 256])
+        out["canary_changed"] = ["%08X-%08X" % (x, y - 1) for x, y in spans]
+        out["canary_blocks"] = "%d of %d" % (len(bad), (hi - lo) // 256)
+    if a.br_zone:
+        (h.s.out / "zone.json").write_text(json.dumps(zlog))
     if a.watch_write:
         (h.s.out / "watch.json").write_text(json.dumps(wlog))
     if a.watch_read:

@@ -90,6 +90,11 @@ SMOOTH = (
     (0x06024CB0, 0x2000, 0x4000),
     (0x06024C90, 0xE000, 0xC000),
 )
+# Not Bo's: with the smooth camera on, Up/Down set the controller's pitch target (0xE000/0x2000); always 0
+NO_TILT = (
+    (0x06024C52, 0x9001, 0xE000),   # Up: mov.w 0xE000 -> mov #0
+    (0x06024C60, 0x9015, 0xE000),   # Down: mov.w 0x2000 -> mov #0
+)
 
 
 def apply(blob, table):
@@ -144,7 +149,7 @@ def write_out(t1, src_cue, files, out, t1_name, name):
 
 def probe(a, src_cue, files, t1, root):
     rec = find(t1, *root, GAME_FILE)
-    blob = apply(t1.extent(*rec[2:4]), COOP + (SMOOTH if a.smooth else ()))
+    blob = apply(t1.extent(*rec[2:4]), COOP + (SMOOTH + NO_TILT if a.smooth else ()))
     padded = blob + bytes(-len(blob) % USER)
     for k in range(len(padded) // USER):
         user = bytearray(t1.user(rec[2] + k))
@@ -154,7 +159,7 @@ def probe(a, src_cue, files, t1, root):
     out = Path(a.outdir)
     out.mkdir(parents=True, exist_ok=True)
     write_out(t1, src_cue, files, out, "%s (Track 1).bin" % a.name, a.name)
-    print("patched %d words; track 1 md5 %s" % (len(COOP) + (len(SMOOTH) if a.smooth else 0),
+    print("patched %d words; track 1 md5 %s" % (len(COOP) + (len(SMOOTH + NO_TILT) if a.smooth else 0),
                                                   hashlib.md5(t1.data).hexdigest()))
 
 
@@ -167,7 +172,7 @@ def main():
     ap.add_argument("--lib", help="the boot library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online-disc layout")
     ap.add_argument("--probe", action="store_true", help="Bo's words in 0.BIN, no hook")
-    ap.add_argument("--smooth", action="store_true", help="--probe: also Bo's smooth camera")
+    ap.add_argument("--smooth", action="store_true", help="--probe: also Bo's smooth camera, no Up/Down tilt")
     a = ap.parse_args()
     a.name = a.name or ("BRPROBE" if a.probe else "SBBR")
 
