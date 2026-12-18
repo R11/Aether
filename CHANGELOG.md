@@ -8,10 +8,10 @@
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - No dialling at power-on unless **Go online at start** is on.
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
-||||||| parent of 0b0140d2c (Rooms: a game needs everyone to have it; a Lite disc's library is its one game)
 - A room offers only the games everyone in it has (a Lite disc has just its own game), and a start that seats someone without the game is refused with their name.
 - Every player shows what they are doing: In the lobby, In someone's room, Loading or Playing a game, Returning..., Reconnecting... or Offline.
 - In a room, **Z** (on a Lite disc, **C**) shows the room list without leaving your room; **B** goes back.
+- Online discs boot through Aether's own loader and launcher; a launch waits for a CD drive that has spun down after minutes in a room.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.
