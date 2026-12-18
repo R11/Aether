@@ -190,9 +190,11 @@ class Disc(unittest.TestCase):
 
     def test_every_press_pattern_and_five_minutes_are_the_same_on_both(self):
         seeds = [sb.pt_seed(0xC0FFEE, True, 10, sb.dg_press_profile(n)) for n, _ in sb.DG_PRESSES]
-        out = self.run_disc(2, seeds[0], [], ["auto %x 77 %x" % (sd, r) for sd in seeds for r in range(0, 700, 7)])
+        seeds.append(sb.pt_seed(0xC0FFEE, True, 1, sb.PT_SCRIPT,
+                                [sb.PT_HEAVY, sb.PT_IDLE, sb.PT_BURSTY, sb.PT_FIGHTER]))
+        out = self.run_disc(2, seeds[0], [], ["auto %x 77 %x" % (sd, r) for sd in seeds for r in range(0, 2100, 7)])
         self.assertEqual([x for x in out if x.startswith("auto")], ["auto %x" % sb.pt_auto(sd, 0x77, r)
-                                                                    for sd in seeds for r in range(0, 700, 7)])
+                                                                    for sd in seeds for r in range(0, 2100, 7)])
         seed = sb.pt_seed(0xC0FFEE, 0, 10)
         out = self.run_disc(2, seed, [], ["local %x 1" % (sb.PT_RUNS * 10 - 1), "local %x 1" % (sb.PT_RUNS * 10)])
         self.assertEqual([x for x in out if x.startswith("local")], ["local %x 1" % (sb.PT_RUNS * 10 - 1),

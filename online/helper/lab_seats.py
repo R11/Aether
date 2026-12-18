@@ -584,6 +584,7 @@ class HostModel:
     and every call sees what _feed gives it as the consoles' links and counters. Only the decider (lab host A, or B
     once it leads alone) runs it."""
     NAMES = ("own", "peer")
+    tune = {}                           # Lockstep's per-session parameters: none here
 
     def __init__(self, runner, st, now):
         sb = runner.lab.sb

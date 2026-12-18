@@ -20,6 +20,7 @@ import argparse
 import collections
 import errno
 import hashlib
+import heapq
 import hmac
 import ipaddress
 import itertools
@@ -40,6 +41,7 @@ import threading
 import time
 import types
 import unicodedata
+import urllib.parse
 import zlib
 
 VERSION = 7
@@ -134,6 +136,8 @@ D_LS_STOP = 23              # the lockstep host: every console leaves the game a
 D_LS_EDGE = 25              # --sync edge: a seat's decided pads to every other helper (EdgeSession, #20)
 D_NOTE = 24                 # a short text from a player's page to its room or the lobby (older helpers ignore it)
 D_DISC = 26                 # the disc ids of the game our Saturn is on (DiscCheck; older helpers ignore it)
+IMPAIRED = frozenset((D_INFO, D_LS_START, D_LS_IN, D_LS_BUNDLE, D_LS_END, D_LS_HEALTH, D_LS_MAP, D_LS_SEAT, D_LS_SAVE,
+                      D_LS_STOP, D_LS_EDGE))   # a diagnostics run's NetImpair: the session's datagrams and INFO's pings
 # INFO lobby flags
 L_LOBBY, L_PRESENT, L_IDLE, L_LOADING, L_PLAIN, L_FULL = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 L_ROOMS = 0x40              # its Saturn's program shows rooms (an invite reaches it; else an invite is an ask)
@@ -869,6 +873,66 @@ class Vouch:
         self.lan_next, self.lan_rounds = now, 0
 
 
+class NetImpair:
+    """A diagnostics run's impairment of this helper's datagrams to and from its peers (IMPAIR_KEYS): each one held
+    ms + up to jitter ms (more in a spike), or lost. Pure: the caller sends or takes what due() gives back."""
+
+    def __init__(self, spec, clock, seed=0, until=None):
+        self.spec, self.clock, self.until = dict(spec), clock, until
+        self.rng = random.Random(seed)
+        self.q = []
+        self.n = 0
+        self.t0 = clock()
+        self.losing = False
+        self.counts = dict(held=0, lost=0, spiked=0, held_ms=0.0)
+
+    def _hold(self, now):
+        """Seconds to hold a datagram, or None: lost."""
+        sp = self.spec
+        loss, burst = sp.get("loss", 0.0), max(1.0, sp.get("burst", 1.0))
+        if self.losing:
+            self.losing = self.rng.random() >= 1.0 / burst
+        elif loss and self.rng.random() < loss / (burst * (1.0 - loss)):     # Gilbert: loss is the long-run share
+            self.losing = True
+        if self.losing:
+            self.counts["lost"] += 1
+            return None
+        ms = sp.get("ms", 0.0) + self.rng.random() * sp.get("jitter", 0.0)
+        every = sp.get("spike_every")
+        if every and sp.get("spike_ms") and (now - self.t0) % every < sp.get("spike_len", 0.5):
+            ms += sp["spike_ms"]
+            self.counts["spiked"] += 1
+        self.counts["held"] += 1
+        self.counts["held_ms"] += ms
+        return ms / 1000.0
+
+    def take(self, kind, data, addr):
+        """True: the datagram is held (due() gives it back) or lost."""
+        now = self.clock()
+        h = self._hold(now)
+        if h is not None:
+            self.n += 1
+            heapq.heappush(self.q, (now + h, self.n, kind, data, addr))
+        return True
+
+    def due(self, now):
+        out = []
+        while self.q and self.q[0][0] <= now:
+            _, _, kind, data, addr = heapq.heappop(self.q)
+            out.append((kind, data, addr))
+        return out
+
+    def next_due(self, now):
+        return max(0.0, self.q[0][0] - now) if self.q else None
+
+    def stats(self):
+        c = self.counts
+        n = c["held"] + c["lost"]
+        return dict(spec=self.spec, datagrams=n, lost=c["lost"], spiked=c["spiked"],
+                    loss=round(c["lost"] / float(n), 4) if n else None,
+                    mean_ms=round(c["held_ms"] / c["held"], 1) if c["held"] else None)
+
+
 class Links:
     """Peer links on one UDP socket; driven by the Server's loop (tick + on_readable)."""
 
@@ -994,6 +1058,7 @@ class Links:
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.conntest = False           # our Saturn's switchboard runs the connection test in place (CAP_CONNTEST)
+        self.impair = None              # a diagnostics run's NetImpair of our peers' datagrams
         self.edge_paths = {}            # --sync edge, as lockstep host: a seat's helper (or name) -> (when, its budget)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
@@ -1136,7 +1201,29 @@ class Links:
             return
         p.tx_ctr += 1
         data = DGRAM + bytes([dtype]) + self.hid + struct.pack(">I", p.tx_ctr) + body
-        self._sendto(data + _mac(p.sess, data)[:TAG_LEN], p.addr)
+        data += _mac(p.sess, data)[:TAG_LEN]
+        if self.impair is not None and dtype in IMPAIRED and self.impair.take("out", data, p.addr):
+            return
+        self._sendto(data, p.addr)
+
+    def impair_off(self):
+        """The impairment ends: what it still holds goes now. Its NetImpair, or None."""
+        imp = self.impair
+        if imp is not None:
+            self.impair_pump(float("inf"))
+            self.impair = None
+        return imp
+
+    def impair_pump(self, now):
+        """A diagnostics run's held datagrams that are due: sent, or taken as if they came now."""
+        imp = self.impair
+        if imp is None:
+            return
+        for kind, data, addr in imp.due(now):
+            if kind == "out":
+                self._sendto(data, addr)
+            else:
+                self._datagram(data, addr, held=True)
 
     def _hello(self, addr, n, echo=NO_NONCE, key=None, first=False, reply=False, target=0, lan=False):
         ext = self.ext[1] if self.ext else 0
@@ -1804,7 +1891,7 @@ class Links:
                 if addr is not None:
                     self._strike(addr, now, "a datagram that raised")
 
-    def _datagram(self, data, addr):
+    def _datagram(self, data, addr, held=False):
         now = self.clock()
         if data[:4] != DGRAM:
             got = stun_parse(data)
@@ -1822,6 +1909,8 @@ class Links:
             return
         dtype, hid = data[4], bytes(data[5:13])
         if hid == self.hid:
+            return
+        if not held and self.impair is not None and dtype in IMPAIRED and self.impair.take("in", data, addr):
             return
         if dtype == D_HELLO:
             self._on_hello(hid, addr, bytes(data[13:]), now)
@@ -2620,6 +2709,7 @@ class Links:
 
     def tick(self):
         now = self.clock()
+        self.impair_pump(now)
         self.discs.tick(now)
         self.diag.tick()
         for c in list(self.cands):
@@ -3185,6 +3275,8 @@ class Links:
             due.append(now + self.ls.next_due())
         if self.diag.next_due() is not None:
             due.append(now + self.diag.next_due())
+        if self.impair is not None and self.impair.next_due(now) is not None:
+            due.append(now + self.impair.next_due(now))
         return max(0.0, min(due) - now) if due else None
 
     def close(self):
@@ -3463,6 +3555,7 @@ class LsRelay:
         self.shift = 0                  # input delay added since the start: + a bundle repeated, - a pad frame dropped
         self.repeat = 0                 # repeats still to add
         self.lower = 0                  # pad frames still to drop, each equal to the bundle before it
+        self.inserted = self.skipped = 0    # bundles repeated and pad frames dropped by delay changes so far
         self.changed = 0                # the last frame the delay changed at
         self.breaks = 0                 # a change waits for this many bundles in a row equal to the last (0: never)
         self.quiet = 0                  # bundles in a row equal to the one before (a sync point counts as a break)
@@ -3590,6 +3683,7 @@ class LsRelay:
                 self.pframes[self.next] = self.pframes.get(self.next - 1)
                 self.repeat -= 1
                 self.shift += 1
+                self.inserted += 1
                 self.changed = self.next
                 self.quiet += 1
                 self.next += 1
@@ -3623,6 +3717,7 @@ class LsRelay:
             if self.lower and self.next and f >= self.delay and same and at_break:
                 self.lower -= 1
                 self.shift -= 1
+                self.skipped += 1
                 self.changed = self.next
                 self.pnext += 1
                 continue
@@ -3780,6 +3875,7 @@ class LsFeed:
         self.p1_start = None            # the first frame P1's pad holds START
         self.on_row = None              # each bundle as it comes in order: on_row(frame, row) (the paint test)
         self.v2, self.queue, self.queue_v2 = False, LS_QUEUE, LS_QUEUE2
+        self.margin = LS_DELAY_MARGIN   # frames asked past the measured loop
         self.probe_t = None
         self.waiting = None             # the run our Saturn said it waits for
         self.rtt = None                 # smoothed: a bundle sent to the end of our Saturn's wait for it (the modem)
@@ -4050,7 +4146,7 @@ class LsFeed:
             rare = self.v2 and not self.every
             # a rare hook's pad reaches us up to LS_UPK - 1 runs after its run: the loop misses that much
             ask = max(self.loop or 0.0, self.rtt)
-            self.need = int(math.ceil(ask * max(self.fps, 1.0))) + LS_DELAY_MARGIN + (LS_UPK - 1) * rare
+            self.need = int(math.ceil(ask * max(self.fps, 1.0))) + self.margin + (LS_UPK - 1) * rare
             self.waits += 1
             self.wait_run = self.waiting
             self.slow_n = self.slow_n + 1 if x > LS_SLOW_RTT else 0
@@ -4377,6 +4473,8 @@ class EdgeSession:
         self.next_rel = 0
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
+        self.waited = [0] * seats                   # frames our release waited on each seat's pad
+        self.wait_f = None
 
     # -- the delay schedule
     def _timeline(self, s):
@@ -4594,6 +4692,11 @@ class EdgeSession:
                 else:
                     break
             if len(row) < self.seats:
+                if f != self.wait_f:
+                    self.wait_f = f
+                    for s in range(self.seats):
+                        if not self.dropped(f, s) and f not in self.pads[s]:
+                            self.waited[s] += 1
                 break
             # a dropped seat waits at a sync point with the rest (as LsRelay's dead seats), else it is idle
             idle = sync if any(p == sync for p in row) else 0
@@ -4729,6 +4832,7 @@ class Lockstep:
     edge = None                         # --sync edge's EdgeSession (_reset sets it per session)
     probe = None                        # --lag-probe's LagProbe for the session
     ctl = None                          # --debug-remote's held pad (_reset sets it per session)
+    tune = {}                           # a diagnostics run's DG_PARAMS (_reset sets it per session; never mutated)
 
     def __init__(self, links, path=None):
         self.L = links
@@ -4804,6 +4908,7 @@ class Lockstep:
         self.probe = None
         self.ctl = None                 # --debug-remote: dict(bits, first, last, what, done) ORed into our pad's runs
         self.paint = None               # the paint test's PaintModel, from the bundles our Saturn gets
+        self.tune = {}                  # a diagnostics run's mode parameters (DG_PARAMS) for this session
 
     @property
     def save_wait(self):
@@ -4967,9 +5072,11 @@ class Lockstep:
         self.host = host_hid == self.L.hid
         self.host_hid = host_hid
         self.room = self.rcfg is not None and self.rcfg["sid"] == sid
+        self.tune = dict(self.rcfg.get("tune") or {}) if self.room else {}
         if self.host and self.L.my_save is not None and self.L.my_save_game == game:
             self.shared = self.L.my_save
         self.feed = LsFeed(src, seats, delay, self.L.clock, width)
+        self.feed.margin = self.tune.get("margin", LS_DELAY_MARGIN)
         if self.L.lag_probe:
             self.probe = LagProbe(self.L.lag_probe, width)
         self.relay = LsRelay(seats, delay, self.L.clock, width, len(self.srcs)) if self.host else None
@@ -4987,7 +5094,7 @@ class Lockstep:
         if game == PAINT_MATCH:             # the seed carries auto-mash and the length (paintlogic.h)
             pc = (self.rcfg or {}).get("paint") or {}
             self.game_seed = pt_seed(self.game_seed, pc.get("auto"), pc.get("units", PT_LEN_DEFAULT),
-                                     pc.get("press", PT_MASH))
+                                     pc.get("press", PT_MASH), pc.get("script") or ())
             self.paint = PaintModel(seats, self.game_seed)
             self.feed.on_row = lambda f, b: self.paint.row(f, [int.from_bytes(b[2 * i:2 * i + 2], "big")
                                                                for i in range(len(b) // 2)])
@@ -5612,7 +5719,8 @@ class Lockstep:
 
     def _edge_start(self, delay):
         """Each seat starts at its last session's path (EDGE_PATH_KEEP_S), never under the session's delay."""
-        if not self.host or self.edge is None or self.game_fixed is not None or self.delay_mode() != DM_ADAPTIVE:
+        if not self.host or self.edge is None or self.game_fixed is not None or self.delay_mode() != DM_ADAPTIVE or \
+                not self.tune.get("carry", True):
             return
         now = self.L.clock()
         last = [self.L.edge_paths.get(self.srcs[s]) if s < len(self.srcs) else None for s in range(self.seats)]
@@ -5883,13 +5991,14 @@ class Lockstep:
                 h.append((r.next, links[s]["need"]))
             while h and h[0][0] < r.next - LS_LOWER_RUNS:
                 h.popleft()
-        floor = max([LS_DELAY_MIN] + [max(n for _, n in self.need_hist[s]) - LS_DELAY_MARGIN * (s not in judged)
+        margin = self.tune.get("margin", LS_DELAY_MARGIN)
+        floor = max([LS_DELAY_MIN] + [max(n for _, n in self.need_hist[s]) - margin * (s not in judged)
                                      for s in consoles if self.need_hist[s]])
         # a wait that spans a load asks for nothing (LsFeed._waited); no session-rate gate here, it would block a
         # needed raise
         asking = fresh
         want = min(max([links[s]["need"] for s in asking] +
-                       [links[s]["need"] - LS_DELAY_MARGIN for s in quick if asking is fresh] or [0]), cap)
+                       [links[s]["need"] - margin for s in quick if asking is fresh] or [0]), cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), links[s]["need"]) for s in consoles)
         if self.lowered and r.next - self.lowered[0] >= LS_LOWER_RUNS and not any(
                 links[s]["waits"] is not None and links[s]["wait_run"] >= self.lowered[0] for s in fresh):
@@ -9252,11 +9361,22 @@ DG_RUN_SPEEDS = ("fastest", "Faster", "Fast", "Standard", "best")
 DG_RUN_SYNCS = (("adaptive", None), ("fixed", None)) + tuple(("fixed", n) for n in range(2, 9)) + \
     (("breaks", None), ("edge", None), ("room", None))
 DG_PRESSES = (("players", "Players press"), ("mash", "Auto-mash"), ("fighter", "Fighter bursts"),
-              ("shooter", "Shooter held"), ("puzzle", "Puzzle sparse"))
+              ("shooter", "Shooter held"), ("puzzle", "Puzzle sparse"), ("idle", "Idle"),
+              ("bursty", "Bursts and breaks"), ("heavy", "Heavy mash"))
 DG_LENGTHS = (1, 4, 10)     # x 30 s
 DG_LEAVE_S = 20.0           # host: Leave diagnostics ends the room's run this long after, whoever has not left
 DG_RESULTS_DIR = "sbhelper_diag"
-DG_SET_KEYS = ("preset", "presses", "length", "check", "runs", "what", "run", "dir")
+DG_SET_KEYS = ("preset", "presses", "length", "check", "runs", "what", "run", "dir", "modes", "profiles", "impairs",
+               "speed", "repeat", "name", "go", "file")
+DG_RUN_KEYS = ("speed", "sync", "n", "presses", "length", "params", "impair", "label")
+DG_FIXED_MAX = 30           # fixed N: a v2 hook's queue (LS_QUEUE2) less 2
+# a run's mode parameters: name -> (type, lowest, highest); each helper takes them for that run's session only
+DG_PARAMS = {"start": (int, 2, DG_FIXED_MAX), "margin": (int, 0, 10), "lower": (bool, 0, 1),
+             "break_runs": (int, 1, 600), "carry": (bool, 0, 1)}
+# a run's impairment of a helper's datagrams to and from its peers: each way, ms + up to jitter ms; loss per datagram,
+# in runs of burst on average; every spike_every s, spike_len s of an extra spike_ms
+IMPAIR_KEYS = {"ms": (0, 2000), "jitter": (0, 2000), "loss": (0, 0.9), "burst": (1, 50), "spike_ms": (0, 5000),
+               "spike_every": (0.5, 600), "spike_len": (0.01, 10)}
 DG_SYNCS = {"adaptive": ("host", DM_ADAPTIVE), "fixed": ("host", DM_FIXED), "breaks": ("host", DM_BREAKS),
             "edge": ("edge", DM_ADAPTIVE)}
 DG_RUN_GAP_S = 2.0          # host: after a run's result, before the next run's redial
@@ -9284,18 +9404,27 @@ PT_LEN_SHIFT = 28           # seed bits 28-31: the length, PT_RUNS x (1 + that) 
 PT_LEN_DEFAULT = 4          # x 30 s: 2 minutes
 PT_LEN_MAX = 16
 PT_PRESS_SHIFT = 24         # seed bits 24-26: the auto presses' pattern (paintlogic.h pt_auto)
-PT_MASH, PT_FIGHTER, PT_SHOOTER, PT_PUZZLE = range(4)
+PT_SCRIPT_SHIFT = 12        # PT_SCRIPT: seed bits 12-23 are four patterns, one per quarter of the length
+PT_MASH, PT_FIGHTER, PT_SHOOTER, PT_PUZZLE, PT_IDLE, PT_BURSTY, PT_HEAVY, PT_SCRIPT = range(8)
+DG_PROFILES = {"mash": PT_MASH, "fighter": PT_FIGHTER, "shooter": PT_SHOOTER, "puzzle": PT_PUZZLE, "idle": PT_IDLE,
+               "bursty": PT_BURSTY, "heavy": PT_HEAVY}
 
 
 def pt_runs(seed):
     return PT_RUNS * (1 + ((seed >> PT_LEN_SHIFT) & 15))
 
 
-def pt_seed(seed, auto, units, profile=PT_MASH):
-    """The session seed with the paint test's auto bit, its press pattern and its length in 30 s units (1-16)."""
+def pt_seed(seed, auto, units, profile=PT_MASH, script=()):
+    """The session seed with the paint test's auto bit, its press pattern and its length in 30 s units (1-16);
+    script: PT_SCRIPT's pattern for each quarter."""
     k = min(PT_LEN_MAX, max(1, units)) - 1
-    return (seed & ~(15 << PT_LEN_SHIFT | 7 << PT_PRESS_SHIFT | 1) & M32) | k << PT_LEN_SHIFT | \
+    seed = (seed & ~(15 << PT_LEN_SHIFT | 7 << PT_PRESS_SHIFT | 1) & M32) | k << PT_LEN_SHIFT | \
         (profile & 7) << PT_PRESS_SHIFT | int(bool(auto))
+    if profile == PT_SCRIPT:
+        seed &= ~(0xFFF << PT_SCRIPT_SHIFT) & M32
+        for q in range(4):
+            seed |= (script[q % len(script)] & 7 if script else PT_IDLE) << (PT_SCRIPT_SHIFT + 3 * q)
+    return seed
 PT_MARK, PT_DONE_PAD, PT_SENT_PAD, PT_SYNC, PT_ABSENT = 0x8000, 0x8D00, 0x8E00, 0xFFFF, 0xFFFE
 M32 = 0xFFFFFFFF
 
@@ -9312,6 +9441,12 @@ def pt_mix(seed, run, seat, button):
 def pt_auto(seed, me, run):
     """paintlogic.h pt_auto: the pattern in the seed's bits 24-26."""
     s, k = seed ^ 0x5A5A5A5A, (seed >> PT_PRESS_SHIFT) & 7
+    if k == PT_SCRIPT:
+        q = min(3, run * 4 // pt_runs(seed))
+        k = (seed >> (PT_SCRIPT_SHIFT + 3 * q)) & 7
+        k = PT_IDLE if k == PT_SCRIPT else k
+    if k == PT_IDLE or k == PT_BURSTY and run % 360 >= 120:
+        return 0
     if k == PT_FIGHTER:
         if pt_mix(s, run >> 5, me, 30) & 3:
             return 0
@@ -9319,6 +9454,8 @@ def pt_auto(seed, me, run):
     if k == PT_SHOOTER:
         return (1 if run & 63 < 60 else 0) | 1 << (4 + pt_mix(s, run >> 5, me, 29) % 4)
     h = pt_mix(s, run, me, 31)
+    if k == PT_HEAVY:
+        return 1 << ((h >> 8) % 15)
     if k == PT_PUZZLE:
         return 0 if h & 63 else 1 << ((h >> 8) % 15)
     return 0 if h & 3 else 1 << ((h >> 8) % 15)
@@ -9522,32 +9659,247 @@ def dg_runs_table(title, runs, names, status=None, width=40):
     return out
 
 
+def _dg_slope(sn, key, span=60.0):
+    """Change of sn's key per minute over the last span seconds of snapshots, or None with under two."""
+    pts = [(x["el"] if x.get("el") is not None else x["t"], x[key]) for x in sn if x.get(key) is not None]
+    if len(pts) < 2:
+        return None
+    t1, v1 = pts[-1]
+    t0, v0 = next(((t, v) for t, v in reversed(pts) if t <= t1 - span), pts[0])
+    return round((v1 - v0) * 60.0 / (t1 - t0), 3) if t1 > t0 else None
+
+
+def dg_score(run):
+    """One run's comparison row: the picture, how far behind the game fell late in the run (lag: wall time less runs
+    at EDGE_FIELD_S; slope over its last minute), each seat's stalled frames (its console's own count), waits and
+    delays."""
+    v = run.get("v") or {}
+    runs = PT_RUNS * (run.get("units") or PT_LEN_DEFAULT)
+    sn = [x for x in v.get("snaps") or run.get("snaps") or [] if x.get("run") is None or x["run"] < runs]
+    last = sn[-1] if sn else {}
+    late = sn[len(sn) // 2:]
+    seats, wait = [], last.get("wait") or []
+    for k, r in enumerate(v.get("rows") or []):
+        dl = [x["d"][k] for x in late if k < len(x.get("d") or []) and x["d"][k] is not None]
+        seats.append(dict(name=r.get("name"), same=r.get("same"), delays=r.get("delays"),
+                          late_delay=max(dl) if dl else None,
+                          stalled_frames=None if r.get("crc") is None else int(round(r["stalled"] * PAINT_FPS)),
+                          stalls=r.get("stalls"), waited=wait[k] if k < len(wait) else None))
+    stalled = [x["stalled_frames"] for x in seats if x["stalled_frames"] is not None]
+    lates = [x["late_delay"] for x in seats if x["late_delay"] is not None]
+    return dict(i=run.get("i"), label=dg_run_label(run), sync=run.get("sync"), n=run.get("n"),
+                presses=run.get("press_name") or run.get("presses"), params=run.get("params") or {},
+                impair=run.get("impair") or {},
+                identical=v.get("identical"), finished=bool(v) and not v.get("waiting"),
+                lag_end=last.get("lag"), lag_slope=_dg_slope(sn, "lag"), behind_slope=_dg_slope(sn, "behind"),
+                worst_stalled_frames=max(stalled) if stalled else None, late_delay=max(lates) if lates else None,
+                moved=last.get("moved"), seats=seats, impaired=run.get("impaired") or {})
+
+
+def dg_compare_lines(scores):
+    """The comparison table as text, a row per run."""
+    out = ["%-3s %-44s %4s %7s %7s %6s %5s" % ("run", "label", "same", "lag s", "s/min", "stall", "delay")]
+    for c in scores:
+        f = lambda v, fmt: "--" if v is None else fmt % v
+        out.append("%-3s %-44s %4s %7s %7s %6s %5s" % (
+            (c["i"] or 0) + 1, c["label"][:44], {True: "yes", False: "NO"}.get(c["identical"], "--"),
+            f(c["lag_end"], "%.2f"), f(c["lag_slope"], "%+.3f"), f(c["worst_stalled_frames"], "%d"),
+            f(c["late_delay"], "%d")))
+    return out
+
+
 def dg_press_profile(name):
     """A DG_PRESSES name's pattern in the paint seed (players press: none, the seed's auto bit is off)."""
-    return {"fighter": PT_FIGHTER, "shooter": PT_SHOOTER, "puzzle": PT_PUZZLE}.get(name, PT_MASH)
+    return PT_SCRIPT if str(name).startswith("script:") else DG_PROFILES.get(name, PT_MASH)
+
+
+def dg_script(name):
+    """"script:idle,mash,..." -> the pattern of each quarter (1 to 4 names, repeated), or None when it is not one."""
+    if not str(name).startswith("script:"):
+        return None
+    parts = [x.strip() for x in str(name)[7:].split(",") if x.strip()]
+    if not 1 <= len(parts) <= 4 or any(x not in DG_PROFILES for x in parts):
+        return None
+    return [DG_PROFILES[x] for x in parts]
+
+
+def dg_presses_ok(name):
+    return name in dict(DG_PRESSES) or dg_script(name) is not None
+
+
+def dg_presses_label(name):
+    return dict(DG_PRESSES).get(name) or "Script " + str(name)[7:]
 
 
 def dg_run_label(run):
-    return "%s, %s" % (dg_speed_label(run["speed"]), dg_sync_label(run))
+    if run.get("label"):
+        return str(run["label"])
+    out = "%s, %s" % (dg_speed_label(run["speed"]), dg_sync_label(run))
+    if run.get("presses"):
+        out += ", " + str(run["presses"])
+    if run.get("params"):
+        out += ", " + " ".join("%s=%s" % kv for kv in sorted(run["params"].items()))
+    if run.get("impair"):
+        out += ", impaired"
+    return out
 
 
 def _dg_parse_run(text):
     """"SPEED/SYNC" (e.g. Fast/fixed4, best/edge) -> dict(speed, sync, n), or None."""
     sp, _, sy = str(text).partition("/")
     speed = next((x for x in DG_RUN_SPEEDS if x.lower() == sp.strip().lower()), None)
-    m = re.fullmatch(r"(adaptive|fixed|breaks|edge|room)\s*(\d?)", sy.strip().lower())
+    m = re.fullmatch(r"(adaptive|fixed|breaks|edge|room)\s*(\d{0,2})", sy.strip().lower())
     if speed is None or m is None or (m.group(2) and m.group(1) != "fixed"):
         return None
     n = int(m.group(2)) if m.group(2) else None
-    if (m.group(1), n) not in DG_RUN_SYNCS:
+    if n is not None and not LS_DELAY_MIN <= n <= DG_FIXED_MAX:
         return None
     return dict(speed=speed, sync=m.group(1), n=n)
+
+
+def _dg_num(v, kind, lo, hi):
+    if kind is bool:
+        if isinstance(v, bool) or v in (0, 1):
+            return bool(v)
+        raise ValueError
+    x = kind(v)
+    if isinstance(v, bool) or not lo <= x <= hi:
+        raise ValueError
+    return x
+
+
+def dg_params(d):
+    """A run's mode parameters, checked against DG_PARAMS: (dict, None) or (None, what was wrong)."""
+    if d in (None, {}):
+        return {}, None
+    if not isinstance(d, dict):
+        return None, "params: an object of %s" % ", ".join(sorted(DG_PARAMS))
+    out = {}
+    for k, v in d.items():
+        if k not in DG_PARAMS:
+            return None, "params: no %r (%s)" % (k, ", ".join(sorted(DG_PARAMS)))
+        kind, lo, hi = DG_PARAMS[k][:3]
+        try:
+            out[k] = _dg_num(v, kind, lo, hi)
+        except (TypeError, ValueError):
+            return None, "params: %s is %s" % (k, "true or false" if kind is bool else "%s to %s" % (lo, hi))
+    return out, None
+
+
+def dg_impair(d):
+    """A run's impairments: {who: {ms, jitter, loss, burst, spike_ms, spike_every, spike_len}}, who a console's name,
+    "P1".."P10" (its seat) or "*" (every helper). (dict, None) or (None, what was wrong)."""
+    if d in (None, {}):
+        return {}, None
+    if not isinstance(d, dict):
+        return None, "impair: an object of seat -> {%s}" % ", ".join(IMPAIR_KEYS)
+    out = {}
+    for who, spec in d.items():
+        if not isinstance(spec, dict) or not spec:
+            return None, "impair %s: an object of %s" % (who, ", ".join(IMPAIR_KEYS))
+        one = {}
+        for k, v in spec.items():
+            if k not in IMPAIR_KEYS:
+                return None, "impair %s: no %r (%s)" % (who, k, ", ".join(IMPAIR_KEYS))
+            lo, hi = IMPAIR_KEYS[k]
+            try:
+                one[k] = _dg_num(v, float, lo, hi)
+            except (TypeError, ValueError):
+                return None, "impair %s: %s is %s to %s" % (who, k, lo, hi)
+        out[str(who)] = one
+    return out, None
+
+
+def dg_run(x):
+    """A plan run from "SPEED/SYNC" or a dict (speed, sync, n, presses, length, params, impair, label): (run, None) or
+    (None, what was wrong). Keys not given are the plan's."""
+    if not isinstance(x, dict):
+        r = _dg_parse_run(x)
+        return (r, None) if r else (None, "runs: SPEED (%s) / SYNC (adaptive, fixed, fixed2-%d, breaks, edge, room)" %
+                                    (", ".join(DG_RUN_SPEEDS), DG_FIXED_MAX))
+    unknown = set(x) - set(DG_RUN_KEYS)
+    if unknown:
+        return None, "run: no %s (%s)" % (", ".join(sorted(unknown)), ", ".join(DG_RUN_KEYS))
+    r = _dg_parse_run("%s/%s%s" % (x.get("speed") or "Standard", x.get("sync") or "adaptive",
+                                   x.get("n") if x.get("n") is not None else ""))
+    if r is None:
+        return dg_run(None)
+    if x.get("presses") is not None:
+        if not dg_presses_ok(x["presses"]):
+            return None, "presses: %s, or script:A,B,C,D" % ", ".join(n for n, _ in DG_PRESSES)
+        r["presses"] = x["presses"]
+    if x.get("length") is not None:
+        try:
+            ln = int(x["length"])
+        except (TypeError, ValueError):
+            ln = 0
+        if ln % 30 or not 1 <= ln // 30 <= PT_LEN_MAX:
+            return None, "length: 30 to %d seconds, in 30 s steps" % (30 * PT_LEN_MAX)
+        r["length"] = ln
+    for key, check in (("params", dg_params), ("impair", dg_impair)):
+        v, err = check(x.get(key))
+        if err:
+            return None, err
+        if v:
+            r[key] = v
+    if x.get("label"):
+        r["label"] = str(x["label"])[:60]
+    return r, None
+
+
+def dg_sweep(kw):
+    """do=sweep: every mode x profile x impairment (x repeat), as one plan's runs. (runs, None) or (None, why)."""
+    modes = kw.get("modes") or ["adaptive"]
+    profiles = kw.get("profiles") or [None]
+    impairs = kw.get("impairs") or [None]
+    try:
+        repeat = int(kw.get("repeat") or 1)
+    except (TypeError, ValueError):
+        repeat = 0
+    if not all(isinstance(v, list) for v in (modes, profiles, impairs)) or not 1 <= repeat <= 10:
+        return None, "sweep: modes, profiles and impairs are lists; repeat 1 to 10"
+    runs = []
+    for imp in impairs:
+        name = None
+        if isinstance(imp, dict) and "seats" in imp:
+            name, imp = imp.get("label"), imp.get("seats")
+        for prof in profiles:
+            for m in modes:
+                if isinstance(m, dict):
+                    base = dict(m)
+                elif "/" in str(m):
+                    base, err = dg_run(m)
+                    if err:
+                        return None, err
+                else:
+                    mm = re.fullmatch(r"fixed(\d+)", str(m).strip().lower())
+                    base = {"sync": "fixed", "n": int(mm.group(1))} if mm else {"sync": str(m).strip().lower()}
+                base.setdefault("speed", kw.get("speed") or "Standard")
+                if prof is not None:
+                    base["presses"] = prof
+                if kw.get("length") is not None:
+                    base.setdefault("length", kw.get("length"))
+                if imp:
+                    base["impair"] = imp
+                for _ in range(repeat):
+                    r, err = dg_run(base)
+                    if err:
+                        return None, err
+                    if r.get("label") and prof is not None:
+                        r["label"] = "%s, %s" % (r["label"], prof)
+                    if name:
+                        r["label"] = "%s, %s" % (dg_run_label(r), name)
+                    runs.append(r)
+    if not 1 <= len(runs) <= DgPlan.API_RUNS:
+        return None, "sweep: %d runs; at most %d" % (len(runs), DgPlan.API_RUNS)
+    return runs, None
 
 
 class DgPlan:
     """The host's test plan, edited on its TV, the page or ctl: its runs (speed, sync, fixed n), the presses and each
     run's length in 30 s units."""
-    MAX_RUNS = 8
+    MAX_RUNS = 8                        # the TV's Add a run
+    API_RUNS = 64                       # a plan set or swept from the page or ctl
 
     def __init__(self, preset=0):
         self.presses, self.check = "mash", "auto"
@@ -9615,37 +9967,46 @@ class DgPlan:
                 return "check: auto (only when a run needs Fastest or Best) or always"
             new.check = kw["check"]
         if kw.get("presses") is not None:
-            if kw["presses"] not in dict(DG_PRESSES):
-                return "presses: %s" % ", ".join(n for n, _ in DG_PRESSES)
+            if not dg_presses_ok(kw["presses"]):
+                return "presses: %s, or script:A,B,C,D" % ", ".join(n for n, _ in DG_PRESSES)
             new.presses = kw["presses"]
         if kw.get("length") is not None:
             try:
                 units = int(kw["length"]) // 30
             except (TypeError, ValueError):
                 units = 0
-            if units not in DG_LENGTHS or int(kw["length"]) % 30:
-                return "length: 30, 120 or 300 (seconds)"
+            if not 1 <= units <= PT_LEN_MAX or int(kw["length"]) % 30:
+                return "length: 30 to %d seconds, in 30 s steps" % (30 * PT_LEN_MAX)
             new.units = units
         if kw.get("runs") is not None:
             runs = kw["runs"]
             if isinstance(runs, str):
                 runs = [x for x in runs.split(",") if x]
-            if not isinstance(runs, list) or not 1 <= len(runs) <= self.MAX_RUNS:
-                return "runs: 1 to %d of SPEED/SYNC" % self.MAX_RUNS
-            got = [_dg_parse_run(x) if not isinstance(x, dict) else
-                   _dg_parse_run("%s/%s%s" % (x.get("speed"), x.get("sync"), x.get("n") or "")) for x in runs]
-            if None in got:
-                return "runs: SPEED (%s) / SYNC (adaptive, fixed, fixed2-8, breaks, edge, room)" % ", ".join(
-                    DG_RUN_SPEEDS)
+            if not isinstance(runs, list) or not 1 <= len(runs) <= self.API_RUNS:
+                return "runs: 1 to %d of SPEED/SYNC or run objects" % self.API_RUNS
+            got = []
+            for x in runs:
+                r, err = dg_run(x)
+                if err:
+                    return err
+                got.append(r)
             new.runs = got
-            if kw.get("preset") is None or [dict(r) for r in DG_PLANS[new.preset][1]] != got:
+            if kw.get("preset") is None or [dict(r, n=r.get("n")) for r in DG_PLANS[new.preset][1]] != got:
                 new._edited()
+        if kw.get("name"):
+            new.name = str(kw["name"])[:60]
         self.__dict__.update(new.__dict__)
         return None
 
     def to_dict(self):
         return dict(name=self.name, preset=DG_PLANS[self.preset][0], presses=self.presses, length_s=self.units * 30,
                     check=self.check, runs=[dict(r, label=dg_run_label(r)) for r in self.runs])
+
+    def run_presses(self, r):
+        return r.get("presses") or self.presses
+
+    def run_units(self, r):
+        return r["length"] // 30 if r.get("length") else self.units
 
     def length_text(self):
         s = self.units * 30
@@ -9654,7 +10015,7 @@ class DgPlan:
     def summary(self):
         """The plan in plain words, for every TV."""
         out = [(C_WHITE, ("Plan: %s" % self.name)[:40]),
-               (C_WHITE, ("%s, %s each run" % (dict(DG_PRESSES)[self.presses], self.length_text()))[:40])]
+               (C_WHITE, ("%s, %s each run" % (dg_presses_label(self.presses), self.length_text()))[:40])]
         out += [(C_DIM, (" Run %d: %s" % (k + 1, dg_run_label(r)))[:40]) for k, r in enumerate(self.runs)]
         return out
 
@@ -9718,14 +10079,15 @@ class DgMenu:
     def lines(self, status, results=False):
         p, rows = self.plan, self.rows(results)
         self.sel = min(self.sel, len(rows) - 1)
-        label = {"preset": "Preset: " + p.name, "presses": "Presses: " + dict(DG_PRESSES)[p.presses],
+        label = {"preset": "Preset: " + p.name, "presses": "Presses: " + dg_presses_label(p.presses),
                  "length": "Length: %s each run" % p.length_text(), "add": "Add a run", "go": "Run the plan",
                  "check": "Speed check: %s" % ("before this plan" if p.check == "always" else "when needed"),
                  "results": "Show the last results", "leave": "Leave diagnostics"}
         out = [(C_CYAN, "DIAGNOSTICS: TEST PLAN")]
         if status:
             out.append((C_YELLOW, status[:40]))
-        for k, (kind, i) in enumerate(rows):
+        first = max(0, min(self.sel - 9, len(rows) - 19))     # a long plan scrolls with the cursor
+        for k, (kind, i) in list(enumerate(rows))[first:first + 19]:
             t = "Run %d: %s" % (i + 1, dg_run_label(p.runs[i])) if kind == "run" else label[kind]
             out.append((C_GREEN if k == self.sel else C_WHITE, ((">" if k == self.sel else " ") + " " + t)[:40]))
         out.append((C_DIM, self.HELP[rows[self.sel][0]]))
@@ -10352,6 +10714,7 @@ class Diag:
         self.results_dir = None         # None: DG_RESULTS_DIR beside the state file
         self.last_file, self.plan_k, self.ran_plan = None, 0, None
         self.measure_on = False         # host: the 4-speed check was asked for in this run (its results serve on)
+        self.impair_i = 0
         self._paint_reset()
 
     def _paint_reset(self):
@@ -10400,6 +10763,7 @@ class Diag:
         if not self.active():
             return
         self.ended = why
+        self._impair_clear()
         if self.con is not None:
             self.con.show((self.host_lines or self.table())[:22] +
                           [(C_YELLOW, "Diagnostics over"), (C_DIM, "A+B+C+START: back to the room")])
@@ -10533,19 +10897,28 @@ class Diag:
             if not self.active():
                 code, _ = self.L.rooms.run_test(open_app=True)
                 err = WEB_ERRORS.get(code, "Error %d." % code) if code else None
-        elif op == "set":
+        elif op in ("set", "sweep"):
+            req = req or {}
             if self.running():
                 err = "a plan is running"
+            elif op == "sweep":
+                runs, err = dg_sweep(req)
+                if not err:
+                    err = self.plan.apply(dict({k: req.get(k) for k in ("presses", "check", "name")}, runs=runs))
             else:
-                err = self.plan.apply(req or {})
+                err = self.plan.apply(req)
+            if not err and req.get("go"):
+                err = self.run_plan()
         elif op == "edit":
             err = self._edit(req or {})
         elif op == "run":
             err = self.run_plan()
         elif op == "leave":
             err = self.leave_all()
+        elif op == "results":
+            return self.saved(req.get("file") if req else None)
         elif op != "state":
-            err = "unknown: %s (state, open, set, edit, run, leave)" % op
+            err = "unknown: %s (state, open, set, sweep, edit, run, leave, results)" % op
         if err == "not the host":
             code = E_NOT_HOST
         self.table_t = -1e9
@@ -10593,11 +10966,45 @@ class Diag:
                     players=[dict(name=p.get("name"), state=p.get("state"),
                                   speeds={k: (v or {}).get("verdict") for k, v in (p.get("speeds") or {}).items()})
                              for p in self.players.values()],
-                    lines=self.page_lines() or [], file=self.last_file)
+                    lines=self.page_lines() or [], file=self.last_file, compare=self.compare(),
+                    suggest_fixed=self.suggest_fixed() if self.active() and self.host == L.hid else None)
 
     def _runs_out(self):
-        return [dict(label=dg_run_label(r), speed=r["speed"], sync=r["sync"], n=r.get("n"), speeds=r.get("speeds"),
-                     v=r.get("v"), snaps=r.get("snaps") or []) for r in self.runs]
+        keep = ("speed", "sync", "n", "presses", "press_name", "units", "params", "impair", "speeds", "v", "plays",
+                "impaired")
+        return [dict({k: r.get(k) for k in keep}, label=dg_run_label(r), length_s=PT_RUNS * r.get(
+            "units", self.units) // 60, snaps=r.get("snaps") or []) for r in self.runs]
+
+    def compare(self):
+        return [dg_score(r) for r in self.runs if r.get("v")]
+
+    def results_path(self):
+        d = self.results_dir
+        if d is None and self.L.state_file:
+            d = os.path.join(os.path.dirname(os.path.abspath(self.L.state_file)), DG_RESULTS_DIR)
+        return d
+
+    def saved(self, name=None):
+        """(ok, record): this plan's results as results() makes them, or a saved file's (its name in the results
+        directory, which the reply lists)."""
+        d = self.results_path()
+        files = sorted(f for f in os.listdir(d) if f.endswith((".json", ".jsonl"))) if d and os.path.isdir(d) else []
+        if not name:
+            rec = self.results() if self.run is not None else {}
+            return True, dict(rec, files=files[-50:], file=self.last_file)
+        if os.path.basename(name) != name or name not in files:
+            return False, dict(error="no results file %r" % name, files=files[-50:])
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                if name.endswith(".jsonl"):
+                    return True, dict(lines=[json.loads(x) for x in f if x.strip()], files=files[-50:],
+                                      file=os.path.join(d, name))
+                rec = json.load(f)
+        except (OSError, ValueError) as e:
+            return False, dict(error="%s: %s" % (name, e), files=files[-50:])
+        if "compare" not in rec:
+            rec["compare"] = [dg_score(dict(r, i=k)) for k, r in enumerate(rec.get("runs") or []) if r.get("v")]
+        return True, dict(rec, files=files[-50:], file=os.path.join(d, name))
 
     def results(self):
         """One plan's record: the plan, every console's speeds and facts, the pairs, and each run with its snapshots."""
@@ -10605,7 +11012,7 @@ class Diag:
                     consoles=[dict(name=p.get("name"), hid=h.hex(), facts=p.get("facts"), state=p.get("state"),
                                    speeds=p.get("speeds")) for h, p in self.players.items()],
                     pairs=[dict(a=self._name(a), b=self._name(b), r=r) for (a, b), r in self.pair_res.items()],
-                    runs=self._runs_out())
+                    runs=self._runs_out(), compare=self.compare())
 
     def _save_results(self):
         d = self.results_dir
@@ -10702,6 +11109,7 @@ class Diag:
             self._paint_begin(m)
             return
         if op == "dial":
+            self._impair_clear()
             if self.con is not None:
                 self.con.redial(m.get("i"), m.get("speed"))
             return
@@ -10752,6 +11160,10 @@ class Diag:
                 if not m.get("ok"):
                     log.info("diagnostics %08X run %d: %s's call at %s: %s", self.run, self.run_i + 1, pl["name"],
                              m.get("speed"), m.get("why"))
+        elif op == "impair" and isinstance(m.get("s"), dict):
+            i = m.get("i")
+            if self.runs and isinstance(i, int) and 0 <= i < len(self.runs):
+                self.runs[i].setdefault("impaired", {})[pl["name"]] = m["s"]
         elif op == "snap" and isinstance(m.get("s"), dict):
             log.info("diagnostics %08X run %d at %s", self.run, (m.get("i") or 0) + 1, dg_snap_text(m["s"]))
             if self.runs and m.get("i") == self.run_i:
@@ -10821,15 +11233,17 @@ class Diag:
     def _plan_begin(self, now, done):
         self.plays, self.want_plan, p = done[:PAINT_SEATS], False, self.plan
         self.presses, self.units, self.plan_name, self.ran_plan = p.presses, p.units, p.name, p.to_dict()
-        self.runs = [dict(speed=sp["speed"], sync=sp["sync"], n=sp.get("n"), i=i, speeds={}, v=None)
+        self.runs = [dict(sp, press_name=p.run_presses(sp), units=p.run_units(sp), i=i, speeds={}, v=None)
                      for i, sp in enumerate(p.runs)]
         self.run_i, self.stage, self.paint_res, self.plan_k = -1, None, None, self.plan_k + 1
         log.info("diagnostics %08X: %s, %d run(s) of %d s, %d console(s), %s", self.run, self.plan_name,
-                 len(self.runs), self.units * 30, len(self.plays), dict(DG_PRESSES)[self.presses])
+                 len(self.runs), self.units * 30, len(self.plays), dg_presses_label(self.presses))
         self._next_run(now)
 
-    def _ideal(self):
-        return PT_RUNS * self.units / PAINT_FPS
+    def _ideal(self, run=None):
+        if run is None and self.runs and 0 <= self.run_i < len(self.runs):
+            run = self.runs[self.run_i]
+        return PT_RUNS * (run or {}).get("units", self.units) / PAINT_FPS
 
     def _plan_status(self):
         if self.stage == "over":
@@ -10872,15 +11286,17 @@ class Diag:
         sync = run.get("sync") or "room"
         mode, dmode = DG_SYNCS.get(sync, (None, None))
         if sync == "fixed" and run.get("n") is None:
-            done = [x["v"] for x in self.runs[:self.run_i] if (x.get("v") or {}).get("delays")]
-            run["n"] = max(done[-1]["delays"]) if done else PAINT_DELAY
+            run["n"] = self.suggest_fixed() or PAINT_DELAY
+        presses = run.get("press_name") or self.presses
         m = dict(op="paint", sid=struct.unpack(">I", os.urandom(4))[0] | 1, plays=[h.hex() for h in plays],
-                 lshost=lshost.hex(), auto=self.presses != "players", press=dg_press_profile(self.presses),
-                 i=self.run_i, sync=mode, dmode=dmode, fixed=run.get("n") if sync == "fixed" else None,
-                 units=self.units)
+                 lshost=lshost.hex(), auto=presses != "players", press=dg_press_profile(presses),
+                 script=dg_script(presses), i=self.run_i, sync=mode, dmode=dmode,
+                 fixed=run.get("n") if sync == "fixed" else None, units=run.get("units") or self.units,
+                 params=run.get("params") or {}, impair=run.get("impair") or {}, names=[self._name(h) for h in plays])
+        run["plays"] = [self._name(h) for h in plays]
         self.stage, self.stage_t = "paint", now
         log.info("diagnostics %08X run %d: the paint test, %d console(s), %s, %s", self.run, self.run_i + 1,
-                 len(plays), dg_sync_label(run), dict(DG_PRESSES)[self.presses])
+                 len(plays), dg_run_label(run), dg_presses_label(presses))
         for h in set(plays) | {self.L.hid}:
             self._post(h, m)
 
@@ -10912,6 +11328,9 @@ class Diag:
         if not self.runs:
             return []
         out = [t for _, t in dg_runs_table(self.plan_name, self.runs, {}, self._plan_status(), width=200)]
+        sc = self.compare()
+        if sc:
+            out += dg_compare_lines(sc)
         for k, run in enumerate(self.runs):
             for sn in (run.get("v") or {}).get("snaps") or run.get("snaps") or []:
                 out.append("run %d at %s" % (k + 1, dg_snap_text(sn)))
@@ -10927,9 +11346,10 @@ class Diag:
             return
         L, now = self.L, self.clock()
         self.paint_cfg = dict(sid=m.get("sid"), plays=plays, lshost=lshost, auto=bool(m.get("auto")), t=now,
-                              press=m.get("press") or PT_MASH, i=m.get("i", 0), units=m.get("units") or PT_LEN_DEFAULT,
-                              snaps=[])
+                              press=m.get("press") or PT_MASH, script=m.get("script") or (),
+                              i=m.get("i", 0), units=m.get("units") or PT_LEN_DEFAULT, snaps=[])
         self.paint_res, self.paint_delays, self.seat_delays = None, set(), [set() for _ in plays]
+        self._impair_set(m, plays, now)
         if L.hid not in plays:
             return
         if L.ls is None:
@@ -10939,10 +11359,11 @@ class Diag:
         if dmode is None:
             dmode = r.dmode if r is not None else DM_ADAPTIVE
         fixed = m.get("fixed")
+        tune, _ = dg_params(m.get("params"))
         L.ls.configure_room(dict(sid=m["sid"], game=PAINT_MATCH, kind=K_LOCKSTEP,
-                                 delay=fixed if fixed is not None else PAINT_DELAY, pad=2, lshost=lshost,
-                                 plays=list(plays), watchers=[], go=False, t=now, dmode=dmode, paint=self.paint_cfg,
-                                 sync=m.get("sync"), fixed=fixed))
+                                 delay=fixed if fixed is not None else (tune or {}).get("start", PAINT_DELAY), pad=2,
+                                 lshost=lshost, plays=list(plays), watchers=[], go=False, t=now, dmode=dmode,
+                                 paint=self.paint_cfg, sync=m.get("sync"), fixed=fixed, tune=tune or {}))
         if self.con is not None:
             self.con.paint()
 
@@ -10954,6 +11375,8 @@ class Diag:
                 and now - pc["t"] >= PAINT_WAIT_S:
             ls.rcfg["go"] = True                # the lockstep host starts without the consoles not there yet
         if ls is not None and ls.sid == pc["sid"]:
+            if ls.paint is not None and ls.paint.done and self.L.impair is not None:
+                self._impair_clear()
             seat = self._seat_delays(ls)
             if ls.relay is not None:
                 self.paint_delays.add(ls.relay.delay + ls.relay.shift)
@@ -10966,9 +11389,17 @@ class Diag:
                 el = now - pc["t0"]
                 if el >= DG_SNAP_S * (len(pc["snaps"]) + 1):
                     run = ls.feed.run if ls.feed is not None else 0
+                    n = len(pc["plays"])
+                    if ls.edge is not None:
+                        wait, moved = list(ls.edge.waited[:n]), len(ls.edge.sched) - ls.edge.seats
+                    else:
+                        r = ls.relay
+                        wait = list(r.last[:n]) if r is not None else None
+                        moved = r.inserted + r.skipped if r is not None else None
                     sn = dict(t=int(round(el)), behind=round(max(0.0, el - run / PAINT_FPS), 1), d=seat,
-                              st=[ls._stalls_of(s) for s in range(len(pc["plays"]))],
-                              names=[self._name(h) for h in pc["plays"]])
+                              st=[ls._stalls_of(s) for s in range(n)], names=[self._name(h) for h in pc["plays"]],
+                              el=round(el, 2), run=run, lag=round(el - run * EDGE_FIELD_S, 2), wait=wait,
+                              moved=moved, fps=round(ls.feed.fps, 2) if ls.feed is not None else None)
                     pc["snaps"].append(sn)
                     self._to_host(dict(op="snap", i=pc["i"], s=sn))
             if ls.host and ls.paint is not None and ls.paint.done and not pc.get("reported"):
@@ -10983,6 +11414,47 @@ class Diag:
                 now - pc["t"] >= PT_RUNS * pc["units"] / PAINT_FPS + DG_PAINT_LIMIT_S:
             self.paint_res = dict(ideal=PT_RUNS * pc["units"] / PAINT_FPS, waiting="It did not finish")
             self.table_t = -1e9
+
+    def _impair_set(self, m, plays, now):
+        """This run's impairment of our datagrams (by our name, our seat P1.., or "*"), until the run's end."""
+        self._impair_clear()
+        spec, _ = dg_impair(m.get("impair"))
+        if not spec or self.L.hid not in plays:
+            return
+        me = (self.L.local.get("name") or "").upper()
+        seat = "P%d" % (plays.index(self.L.hid) + 1)
+        mine = next((v for k, v in spec.items() if k.upper() in (me, seat)), spec.get("*"))
+        if not mine:
+            return
+        units = m.get("units") or PT_LEN_DEFAULT
+        self.L.impair = NetImpair(mine, self.clock, seed=(m.get("sid") or 0) ^ zlib.crc32(self.L.hid),
+                                  until=now + PT_RUNS * units / PAINT_FPS + DG_PAINT_LIMIT_S + PAINT_WAIT_S)
+        self.impair_i = m.get("i", 0)
+        log.info("diagnostics %08X run %d: our datagrams impaired: %s", self.run, self.impair_i + 1,
+                 ", ".join("%s %g" % kv for kv in sorted(mine.items())))
+
+    def _impair_clear(self):
+        imp = self.L.impair_off()
+        if imp is None:
+            return
+        st = imp.stats()
+        log.info("diagnostics %08X run %d: impairment off: %s", self.run, self.impair_i + 1, st)
+        self._to_host(dict(op="impair", i=self.impair_i, s=st))
+
+    def suggest_fixed(self):
+        """A fixed delay from what was measured: the highest any seat held over the second half of this plan's last
+        run, else its delays, else the longest recent --sync edge path. None: nothing measured."""
+        for x in reversed(self.runs[:max(0, self.run_i)]):
+            v = x.get("v") or {}
+            sn = v.get("snaps") or x.get("snaps") or []
+            late = [d for sp in sn[len(sn) // 2:] for d in sp.get("d") or [] if d is not None]
+            if late:
+                return min(DG_FIXED_MAX, max(late))
+            if v.get("delays"):
+                return min(DG_FIXED_MAX, max(v["delays"]))
+        now = self.clock()
+        paths = [b for t, b in self.L.edge_paths.values() if b is not None and now - t <= EDGE_PATH_KEEP_S]
+        return min(DG_FIXED_MAX, max(EdgeDelay.fields(b) for b in paths)) if paths else None
 
     @staticmethod
     def _seat_delays(ls):
@@ -11029,6 +11501,8 @@ class Diag:
             return
         L = self.L
         L.last_touch = now                  # a diagnostics run is activity: the lobby's idle hang-up never ends it
+        if L.impair is not None and L.impair.until is not None and now >= L.impair.until:
+            self._impair_clear()
         self._auto_go(now)
         self._paint_due(now)
         self._paint_tick(now)
@@ -12712,6 +13186,10 @@ class Web:
             return 200, "application/json", data, None
         if method == "GET" and path == "/api/diag" and self.C is not None:
             return 200, "application/json", json.dumps(self.C.L.diag.remote("state", {})[1]).encode(), None
+        if method == "GET" and path == "/api/diag/results" and self.C is not None:
+            q = dict(kv.partition("=")[::2] for kv in query.split("&") if kv)
+            ok, rec = self.C.L.diag.saved(urllib.parse.unquote(q.get("file") or ""))
+            return 200 if ok else 404, "application/json", json.dumps(rec, default=str).encode(), None
         if method == "POST" and path == "/api/do":
             # a custom header and a JSON type make a browser preflight any cross-site POST, which is never answered
             if headers.get("x-switchboard") != "1" or not headers.get("content-type", "").startswith(

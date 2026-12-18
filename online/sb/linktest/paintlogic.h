@@ -13,7 +13,8 @@
 #define PT_RUNS     1800        /* runs of painting per length unit: 30 s at 60 */
 #define PT_LEN_SHIFT 28         /* seed bits 28-31: the length, PT_RUNS x (1 + that) runs */
 #define PT_PRESS_SHIFT 24       /* seed bits 24-26: the auto presses' pattern (PT_MASH ...) */
-enum { PT_MASH, PT_FIGHTER, PT_SHOOTER, PT_PUZZLE };
+#define PT_SCRIPT_SHIFT 12      /* PT_SCRIPT: seed bits 12-23 are four patterns, one per quarter of the length */
+enum { PT_MASH, PT_FIGHTER, PT_SHOOTER, PT_PUZZLE, PT_IDLE, PT_BURSTY, PT_HEAVY, PT_SCRIPT };
 #define PT_CUTOFF   300         /* runs a console waits for a seat that never says it is done */
 #define PT_REPORT_RUNS 24       /* the report goes three times */
 #define PT_SEATS    10
@@ -128,18 +129,32 @@ static inline uint16_t pt_local(const pt_state_t* st, uint32_t run, uint16_t but
 }
 
 /* The auto presses, the same for a seed and a player on every console (sbhelper.py pt_auto): mash, a button about
- * every fourth run; fighter, bursts; shooter, fire held and a direction; puzzle, about one press a second. */
-static inline uint16_t pt_auto(uint32_t seed, uint32_t me, uint32_t run)
+ * every fourth run; fighter, bursts; shooter, fire held and a direction; puzzle, about one press a second; idle,
+ * none; bursty, 2 s of mash in every 6; heavy, a button every run; script, a pattern per quarter of the length. */
+static inline uint16_t pt_auto_k(uint32_t s, uint32_t k, uint32_t me, uint32_t run)
 {
-    uint32_t s = seed ^ 0x5A5A5A5Au, k = seed >> PT_PRESS_SHIFT & 7u;
+    if (k == PT_IDLE) return 0;
+    if (k == PT_BURSTY && run % 360u >= 120u) return 0;
     if (k == PT_FIGHTER) {
         if (pt_mix(s, run >> 5, me, 30) & 3) return 0;
         return (run & 3) < 2 ? (uint16_t)(1u << ((pt_mix(s, run >> 2, me, 31) >> 8) % 15)) : 0;
     }
     if (k == PT_SHOOTER) return (uint16_t)(((run & 63) < 60 ? 1u : 0u) | 1u << (4 + pt_mix(s, run >> 5, me, 29) % 4));
     uint32_t h = pt_mix(s, run, me, 31);
+    if (k == PT_HEAVY) return (uint16_t)(1u << ((h >> 8) % 15));
     if (k == PT_PUZZLE) return (h & 63) ? 0 : (uint16_t)(1u << ((h >> 8) % 15));
     return (h & 3) ? 0 : (uint16_t)(1u << ((h >> 8) % 15));
+}
+
+static inline uint16_t pt_auto(uint32_t seed, uint32_t me, uint32_t run)
+{
+    uint32_t s = seed ^ 0x5A5A5A5Au, k = seed >> PT_PRESS_SHIFT & 7u;
+    if (k == PT_SCRIPT) {
+        uint32_t q = run * 4u / (PT_RUNS * (1u + (seed >> PT_LEN_SHIFT & 15u)));
+        k = seed >> (PT_SCRIPT_SHIFT + 3u * (q < 3u ? q : 3u)) & 7u;
+        if (k == PT_SCRIPT) k = PT_IDLE;
+    }
+    return pt_auto_k(s, k, me, run);
 }
 
 /* Seat s's report: 1 with its CRC, fields and stalls when every byte came. */

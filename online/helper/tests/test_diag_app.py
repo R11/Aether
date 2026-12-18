@@ -71,7 +71,8 @@ class Plan(unittest.TestCase):
         self.assertEqual(d["runs"][0], dict(speed="Fast", sync="fixed", n=4, label="Fast, fixed 4"))
         self.assertEqual((d["presses"], d["length_s"]), ("shooter", 300))
         for bad in (dict(preset="nope"), dict(presses="kick"), dict(length=45), dict(runs=["Warp/edge"]),
-                    dict(runs=["Fast/sideways"]), dict(runs=[]), dict(runs=["Fast/edge"] * 9)):
+                    dict(runs=["Fast/sideways"]), dict(runs=[]), dict(runs=["Fast/edge"] * 65),
+                    dict(runs=["Fast/fixed31"]), dict(length=510)):
             self.assertIsNotNone(p.apply(bad), bad)
         self.assertIsNone(p.apply(dict(check="always")))
         self.assertEqual(p.check, "always")
