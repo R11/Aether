@@ -178,9 +178,27 @@ class Pad(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_hook_carries_bos_words_as_mkbr_does(self):
-        n = len(mkbr.COOP) + len(mkbr.SMOOTH) + len(mkbr.NO_TILT)
+        n = len(mkbr.COOP) + len(mkbr.SMOOTH) + len(mkbr.NO_TILT) + len(mkbr.NEAR)
         got = [(a, s, int(w, 16)) for a, s, w in table("bo")][:n]
-        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT))
+        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT + mkbr.NEAR))
+
+    def test_a_vertex_near_the_camera_is_clamped_not_dropped(self):
+        # the four vertex transforms (master 0x06013C78/0x06013C0C, the slave's draw jobs 0x06014750/0x060146E4): a
+        # vertex nearer than the clamp depth takes that depth (stock: invalid, and every face holding it is dropped:
+        # the black floor and wall flashes); each model draw gives such a vertex every clip bit (15), so a face of
+        # such vertices only is still rejected
+        w = dict((a, (s, n)) for a, s, n in mkbr.NEAR)
+        self.assertEqual(len(w), len(mkbr.NEAR))
+        self.assertEqual(len(w), 28)
+        for m32, clr, mac, fog in ((0x06013CBA, 0x06013CE4, 0x0E8F, 0x06013F34), (0x06013C16, 0x06013C4A, 0x438F, 0x06014092),
+                                   (0x06014790, 0x060147BA, 0x0E8F, 0x0601489C), (0x060146EE, 0x06014722, 0x438F, 0x060149AE)):
+            self.assertEqual(w[m32][0], 0xE520)                          # mov #32,r5 (shll16 below: 32 units) ...
+            self.assertEqual(w[m32][1] & 0xFF00, 0x9500)                 # ... -> mov.w @(disp,pc),r5: the clamp depth
+            self.assertEqual([w[clr + k][0] for k in (4, 6, 8)], [0x4528, 0x3653, mac])     # shll16, cmp/ge, mac
+            self.assertEqual(w[clr + 10][0] & 0xFF00, 0x8B00)            # bf: to the invalid return
+            self.assertEqual([w[clr + k][1] for k in (4, 6, 8, 10)], [0x3653, mac, 0x8900, 0x6653])  # z < it: z = it
+            self.assertEqual(w[fog], (0xC6C1, 0x9000 | (w[fog][1] & 0xFF)))                    # r0 = a depth >= it ...
+            self.assertEqual(w[fog + 4], (0x3103, 0x3013))               # ... and z <= r0: clip code 15
 
     def test_up_and_down_never_tilt_the_smooth_camera(self):
         # the controller's pitch target (0x06024C4C): Up loads 0xE000, Down 0x2000, else 0; both loads become mov #0
@@ -830,6 +848,22 @@ class Retail(unittest.TestCase):
         from prs import prs
         return prs(t1.extent(lba, size))[0]
 
+    def test_the_near_clamp_depths(self):
+        """Each transform's clamp depth and its model draw's clip depth: halfwords of 0.BIN that nothing writes, the
+        clip depth at least the clamp depth, both small (the divider's quotient focal << 32 / z stays below 2**31)."""
+        new = dict((a, n) for a, _, n in mkbr.NEAR)
+        patched = {a for name in ("bo", "sess16") for a, _, _ in table(name)} | {
+            a + k for name in ("lits", "sess32") for a, _, _ in table(name) for k in (0, 2)}
+        def lit(site):
+            ea = site + 4 + (new[site] & 0xFF) * 2
+            self.assertNotIn(ea, patched, hex(site))
+            return self.word(ea)
+        for m32, fog in ((0x06013CBA, 0x06013F34), (0x06013C16, 0x06014092), (0x06014790, 0x0601489C),
+                         (0x060146EE, 0x060149AE)):
+            c, f = lit(m32), lit(fog)
+            self.assertTrue(0x0400 <= c <= 0x7FF0 and c & 0xF == 0, hex(c))
+            self.assertTrue(c <= f <= 0x7FF0, (hex(c), hex(f)))
+
     def test_every_overlay_stock_word_matches_retail(self):
         """The words a session writes into an overlay each time it loads (MOV.BIN, PRGTTL.BIN at 0x06078000), and
         the entry words that name each overlay."""
@@ -940,7 +974,7 @@ class Retail(unittest.TestCase):
             self.assertEqual(cdda[2], len(t1.data) // 2352 + 150)  # still the CD-DA track's start
             brip = find(t1, *root, mkbr.IP_NAME)
             brip = t1.extent(*brip[2:4])
-        for a, stock, word in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT:      # hook_boot's table, in BRIP.BIN's tail
+        for a, stock, word in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT + mkbr.NEAR:   # hook_boot's table, in BRIP.BIN's tail
             self.assertTrue(struct.pack(">IHH", a, stock, word) in brip, hex(a))
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_FIRST_READ:mkbr.IP_FIRST_READ + 4])[0], mkbr.LOADER_ADDR)
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_JSR_LIT:mkbr.IP_JSR_LIT + 4])[0], mkbr.LOADER_ADDR)

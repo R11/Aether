@@ -328,6 +328,9 @@ NO_TILT_MUTATIONS = [   # (test_br.Table case, the index of mkbr.NO_TILT's word 
     ("test_up_and_down_never_tilt_the_smooth_camera", 0),
     ("test_up_and_down_never_tilt_the_smooth_camera", 1),
 ]
+NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back to retail; 0: its mov.w reads the next word)
+    [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(28)] +
+    [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12, 14, 19, 21, 26)])
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; _keep = .; *(.rodata.sess16)",
      "_slow = .; *(.rodata.sess16) _keep = .;"),
@@ -373,9 +376,9 @@ def only(muts):
 
 
 def main():
-    global PAD_MUTATIONS, SOURCE_MUTATIONS, NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS
+    global PAD_MUTATIONS, SOURCE_MUTATIONS, NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS, NEAR_MUTATIONS
     if os.environ.get("PROVE_ONLY"):
-        PAD_MUTATIONS, SOURCE_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS)
+        PAD_MUTATIONS, SOURCE_MUTATIONS, NEAR_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS), only(NEAR_MUTATIONS)
         NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS = only(NO_TILT_MUTATIONS), only(LD_MUTATIONS), []
     survived = []
     loader = unittest.TestLoader()
@@ -404,6 +407,16 @@ def main():
         if r.wasSuccessful():
             survived.append((name, "NO_TILT", i))
     t.mkbr.NO_TILT = no_tilt
+    near = t.mkbr.NEAR
+    for name, i, word in NEAR_MUTATIONS:
+        if word is None:            # put back to retail
+            t.mkbr.NEAR = tuple((a, s, s if k == i else w) for k, (a, s, w) in enumerate(near))
+        else:                       # the mov.w reads the word after the next instruction, not the depth
+            t.mkbr.NEAR = tuple((a, s, w & 0xFF00 if k == i else w) for k, (a, s, w) in enumerate(near))
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br." + name))
+        if r.wasSuccessful():
+            survived.append((name, "NEAR", i, word))
+    t.mkbr.NEAR = near
     ld = (HERE / "hook.ld").read_text().replace("\r\n", "\n")
     for name, old, new in LD_MUTATIONS:
         assert ld.count(old) == 1, (name, old)
@@ -431,7 +444,7 @@ def main():
     ti.SRC = None
     survived += logic_survivors()
     n = (len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS) +
-         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS))
+         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS))
     print("%d mutations, %d survived" % (n, len(survived)))
     for s in survived:
         print("  survived:", s)

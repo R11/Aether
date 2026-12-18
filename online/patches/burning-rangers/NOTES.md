@@ -2262,3 +2262,40 @@ seal-checking guard stand-in, --br-zone, --logic, dumps through Mission 1 and ar
 - **The final online disc:** S\brtest\final (mkonline from the clean Redump image, the boot library, match id
   9CD26307), Track 01 0ca4e576cddc454cab4f17414fb33735; switchboard.bin stamped LOBBY_VERSION 261214 / LT_COMMIT
   1077274 ("v261214" inside Track 01).
+
+## Black floor and wall pieces near the camera: near vertices clamped (2026-12-18)
+
+**Hardware (the user):** parts of the floor and walls blink black from the start of play, more in small rooms; the
+tilt removal and the map-zone fix did not remove it.
+
+**Cause (static, then measured in the Linux Beetle core with a per-PC execution counter, `S\kitpc`):** the model draw
+has no near clipping. Each vertex transform (master 0x06013C78 / 0x06013C0C, the slave's draw jobs 0x06014750 /
+0x060146E4) marks a vertex invalid when its view depth is under 32 units (`mov #32,r5; shll16 r5; cmp/ge r5,r6; bf`)
+or at the far plane GBR+0x308 (992 units); the model draw stores 0 for it and the face tests (table 0x06014460:
+`tst r13,r13; bt 0x06014468 / 0x060145A4`) drop every face holding such a vertex. A wall, floor or ceiling face that
+passes beside or under the camera has vertices behind it, so the whole face goes and what lies behind shows (black, or
+the backdrop). As the camera moves, faces cross that line frame by frame: the blinking. The smooth camera sits closer
+than the stock one (camera to P1, median of play frames: offline walk, stock camera 161 units, 2.67% of the faces
+tested dropped for an invalid vertex over 1,226 frames; Bo's smooth camera 135 units, 4.47% over 1,784; the published
+session build seat 0 135 units, 4.54% over 1,019): the game's own rule, made more frequent by the closer camera; the
+per-console camera adds nothing (seat 0's view is the stock camera logic). The map renderer's own cell window (cell
+centre depth 50-1070, 0x06037924/0x06037A90) also drops cells beside the camera; relaxing it restored at most 1.8% of
+the screen in 10 of 66 sampled frames: not done.
+
+**Fix (mkbr NEAR, 28 words in bo[], applied at boot, BRIP.BIN's tail: 0 resident bytes):** in each transform the
+y-test becomes `cmp/ge r5,r6; bt +0; mov r5,r6` (a vertex under the clamp depth takes that depth) with r5 a clamp
+depth read by `mov.w` from a constant halfword of 0.BIN (0x2100, 0x3D60, 0x1800, 0x1D00 raw: 0.13-0.24 units; the
+divider's quotient 256 << 32 / z stays under 2**31); the projection's x/y clamps (+-250/+-200) then put the vertex at
+the screen's border on its side. Each model draw's fog test (`mov.l @(772,gbr),r0; cmp/ge r0,r1`: GBR+0x304, always
+written equal to GBR+0x308, so dead for a valid vertex) becomes `mov.w` of a depth at least the clamp depth and
+`cmp/ge r1,r0`: a clamped vertex gets every clip bit (15), so a face of clamped vertices only is still rejected by the
+clip-code AND. Tests test_a_vertex_near_the_camera_is_clamped_not_dropped, test_the_near_clamp_depths (+36 mutations,
+0 survived). Home unchanged (bss end 0x060D3448, 440 B free); BRIP.BIN's tail 0x06003E74 of 0x06003FF0.
+
+**Rig (HARNESS disc br/hnear1 vs br/fm1, the m1pair Mission 1 route with --logic, both seats, shots every run
+1360-1560):** seat pair n0f/n1f 0 of 2,279 runs differ (stock s0L/s1L also 0; fixed vs stock per seat: 0 of 2,279,
+the fix is view only). Faces dropped for an invalid vertex in camera-mode-0 frames: seat 0 1,121 of 138,975 tested
+(177 of 495 frames) -> 34 (3 frames); seat 1 3,922 -> 2,477 (the rest are far-plane drops). Screen restored by the
+fix (pixels that differ from stock at the same run, the game state equal): seat 0 125 of 201 frames > 0.5% of the
+screen (104 > 5%, max 46%), seat 1 119 (111 > 5%, max 55%): near walls, railings, ceilings and the water shield's
+bubble around the camera. Emulator tier; on hardware: the checklist's black-flash item.
