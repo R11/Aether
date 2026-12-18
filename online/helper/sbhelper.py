@@ -47,6 +47,7 @@ AETHER_COMPAT = 1           # Aether's Card Manager requires this; bump when a c
 MIN_SATURN_VERSION = 1
 PICK_SATURN_VERSION = 4     # understands W_SWITCHING in STATE
 LOBBY_SATURN_VERSION = 5    # pages STATE, asks/answers, sends touched in POLL, reads the WELCOME pending start
+STATUS_SATURN_VERSION = 6   # reads ROOM rows' status byte and the lobby's W_IN_ROOM / W_OFFLINE / W_RECONNECTING
 LOBBY_HELPER_VERSION = 6    # INFO carries the lobby fields; introductions and game lists between peers
 ROOMS_HELPER_VERSION = 7    # rooms: D_ROOM, D_ROOM_REQ, D_ROOM_NO
 CAP_NAME = 0x01
@@ -68,8 +69,9 @@ CAP_DEBUG = 0x10000         # WELCOME: --debug-remote, PAD may come; HELLO: the 
 CAP_KEEP_LINE = 0x20000     # WELCOME only: --keep-line, BYE_KEEP keeps the call for the menu's re-attach
 CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a test card driven remotely): never idle
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
+CAP_ROOM_STATUS = 0x100000  # WELCOME only: ROOM rows carry the status byte to a STATUS_SATURN_VERSION client
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
-        CAP_LINKTEST | CAP_ROSTER)
+        CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS)
 
 SYNC = 0xA5
 ESC = 0x7D
@@ -994,6 +996,7 @@ class Links:
         self.rooms_client = False       # our Saturn's program shows rooms
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
+        self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
         self.disc = None                # (game, (files, whole) our Saturn sent, (files, whole) of its file here)
@@ -1331,7 +1334,7 @@ class Links:
         partner = self.partner_peer()
         now = self.clock()
         if roster:
-            rows = [self._state_row(p, switching, lobby, partner, now) for p in everyone]
+            rows = [self._state_row(p, switching, lobby, partner, now, ver) for p in everyone]
             pings = [self.ping_stepped(p) for p in everyone] if self.pings_client else []
             gen = self.roster_gens("roster", (tuple(rows), tuple(pings)))
             if start == 0 and held == gen:
@@ -1340,7 +1343,7 @@ class Links:
             rows = b"".join(rows[start:start + STATE_PAGE])
         else:
             shown = everyone[start:start + STATE_PAGE] if lobby else everyone[:OLD_STATE_ROWS]
-            rows = b"".join(self._state_row(p, switching, lobby, partner, now) for p in shown)
+            rows = b"".join(self._state_row(p, switching, lobby, partner, now, ver) for p in shown)
         fl = self.flags | flags | (F_FINDING if self.phase == "look" else 0)
         if self.lobby_on and self.mm_error:
             fl |= F_FIND_ERROR
@@ -1396,11 +1399,12 @@ class Links:
             return W_LOADING, r.game
         return W_IN_ROOM, self.rooms.handle(r.rid)      # the room's ROOMS handle: the Saturn names its host
 
-    def _state_row(self, p, switching, lobby, partner, now):
-        if lobby:
+    def _state_row(self, p, switching, lobby, partner, now, ver=0):
+        if lobby and ver >= STATUS_SATURN_VERSION:
             where, game = self.status_of(p.hid, switching)
-        else:
+        else:           # an older menu reads 12 and 13 as the lobby and 11 not at all
             where, game = self._row_where(p, switching, lobby)
+            where = W_RETURNING if where == W_RECONNECTING else where
         if lobby:
             mine = ((R_ASKED if self.ask == p.hid else 0) | (R_PARTNER if partner is p else 0) |
                     (R_READY if self.ready_for == p.hid else 0))
@@ -6561,13 +6565,16 @@ class Rooms:
         return p is not None and p.state == "linked" and p.sess is not None and not p.lflags & L_LEFT
 
     def has_game(self, hid, game):
-        """True only when that helper's list is known and has the game: an unknown list (plain, not read yet) has none."""
+        """True when that helper's list is known and has the game; with no list (plain, not read yet) only the disc
+        its Saturn announced counts."""
         if hid == self.L.hid:
             _, listing, plain = self.L.games_source()
-            return not plain and any(g == game for g, _ in listing)
+            return any(g == game for g, _ in listing) if not plain else bool(game) and game == self.L.local["game"]
         p = self.L.peers.get(hid)
-        if p is None or p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
+        if p is None:
             return False
+        if p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
+            return bool(game) and game == p.game
         return game in p.games
 
     def lacking(self, r, game, hids=None):
@@ -7897,10 +7904,12 @@ class Rooms:
         out = []
         for h, seat in rows:
             idx = self._idx(h)
-            where = self.L.status_of(h)[0]
-            out.append(bytes([0xFF if idx is None else idx, seat, r.mflags.get(h, 0) if seat != SEAT_INVITED else 0,
-                              r.requests.get(h, SEAT_NONE), W_PLAYING if where == W_WITH_OTHER else where]) +
-                       _pack_str(self.name_of(h, r), 12))
+            row = [0xFF if idx is None else idx, seat, r.mflags.get(h, 0) if seat != SEAT_INVITED else 0,
+                   r.requests.get(h, SEAT_NONE)]
+            if self.L.status_client:        # an older reader takes this byte as the name's length
+                where = self.L.status_of(h)[0]
+                row.append(W_PLAYING if where == W_WITH_OTHER else where)
+            out.append(bytes(row) + _pack_str(self.name_of(h, r), 12))
         return out
 
     def _seat_shown(self, r, seat):
@@ -9534,7 +9543,9 @@ class Helper:
             rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in listing]
         else:
             known = not (p.lflags & L_PLAIN or p.members is None or p.games is None or p.games_have != p.games_gen)
-            rows = pick_rows({} if plain else dict(listing), p.games if known else {})
+            ours = ({self.game: self.title} if self.game else {}) if plain else dict(listing)
+            theirs = p.games if known else ({p.game: self.links.title_for(p.game)} if p.game else {})
+            rows = pick_rows(ours, theirs)
         return rows, self.list_gens("pick", (p.idx if p else 0, rows))
 
     def _set_pick(self, game, hold=PICK_S):
@@ -9884,6 +9895,7 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
+                self.links.status_client = ver >= STATUS_SATURN_VERSION
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0

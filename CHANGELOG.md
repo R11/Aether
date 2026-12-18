@@ -10,6 +10,7 @@
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
 - A room offers only the games everyone in it has (a Lite disc has just its own game), and a start that seats someone without the game is refused with their name.
 - Every player shows what they are doing: In the lobby, In someone's room, Loading or Playing a game, Returning..., Reconnecting... or Offline.
+- Cards and discs from Beta 5 and 6 still work in rooms beside this version (they show players as before), and a Lite disc counts as owning its own game even when it sends no game list.
 - In a room, **Z** (on a Lite disc, **C**) shows the room list without leaving your room; **B** goes back.
 - Online discs boot through Aether's own loader and launcher; a launch, from the disc or from the Satiator, waits for a CD drive that has spun down after minutes in a room.
 

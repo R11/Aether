@@ -541,6 +541,8 @@ MUTATIONS = [
     (SBC, "sbc room: first ROOM page only", "if (r[13] == 0 || start >= r[11] || out->n >= SB_ROOM_ROWS) return true;",
      "return true;"),
     (SBC, "sbc room: rows misread", "m->seat = r[off + 1];", "m->seat = r[off];"),
+    (SBC, "sbc room: the status byte read from a helper that sends none", "st = s_room_status ? 1 : 0;", "st = 1;"),
+    (SBC, "sbc room: the status byte skipped", "st = s_room_status ? 1 : 0;", "st = 0;"),
     (SBC, "sbc room: the host idx misread", "e->host = r[off + 9];", "e->host = r[off + 8];"),
     (SBC, "sbc room: gens not read", "sbc_room_gen = p[2 + 20 * p[1] + 11];", "sbc_room_gen = 0;"),
     (SBC, "sbc room: the start's phase not read", "out->phase = r[off]; out->used", "out->used"),
@@ -564,15 +566,20 @@ MUTATIONS = [
      "W_RECONNECTING"),
     (PY, "where: a room start is not loading", "            return W_LOADING, r.game\n", "            return W_IN_ROOM, r.game\n"),
     (PY, "where: a lost helper is not offline", "        if where == W_LOST:\n            return W_OFFLINE, 0\n", ""),
-    (PY, "where: ROOM rows carry no state", "W_PLAYING if where == W_WITH_OTHER else where]",
-     "W_IN_ROOM]"),
+    (PY, "where: ROOM rows carry no state", "row.append(W_PLAYING if where == W_WITH_OTHER else where)",
+     "row.append(W_IN_ROOM)"),
+    (PY, "where: an older menu gets the status byte", "            if self.L.status_client:", "            if True:"),
+    (PY, "where: an older menu gets the new lobby codes", "        if lobby and ver >= STATUS_SATURN_VERSION:",
+     "        if lobby:"),
     (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
      "        if False:\n            r.count_end = None\n"),
     (PY, "library: a game a member lacks is taken", "        lack = self.lacking(r, game) if game else []", "        lack = []"),
     (PY, "library: a switch to a game a member lacks", "        if self.lacking(r, game):\n            return E_NOT_IN_GAME",
      "        if False:\n            return E_NOT_IN_GAME"),
-    (PY, "library: an unknown library has every game", "p.games_have != p.games_gen:\n            return False\n        return game",
-     "p.games_have != p.games_gen:\n            return p is not None\n        return game"),
+    (PY, "library: an unknown library has every game", "            return bool(game) and game == p.game\n",
+     "            return True\n"),
+    (PY, "library: a disc with no list owns nothing", "            return bool(game) and game == p.game\n",
+     "            return False\n"),
     (PY, "rooms: watchers are seats the host waits for", "                       plays=plays, watchers=watchers, go=False)",
      "                       plays=plays + watchers, watchers=[], go=False)"),
     (PY, "rooms: watchers are not started", "watchers = [h for h in r.members if kind == K_LOCKSTEP",
@@ -1135,7 +1142,7 @@ def main():
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
             elif what.startswith("where:"):
-                mods = ["test_room_rules.Status", "test_rooms", "test_lobby.StockGuard"]
+                mods = ["test_room_rules.Status", "test_room_rules.OlderMenus", "test_rooms", "test_lobby.StockGuard"]
             elif what.startswith("library:"):
                 mods = ["test_lite"]
             elif what.startswith("roster:"):

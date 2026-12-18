@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #define SB_HELPER_CODE "7926"     /* plain digits only: an unconfigured #..# would be matchmaking */
-#define SB_VERSION     5
+#define SB_VERSION     6
 /* The UART divisor (8: 14400) of every disc and of the menu that dials: the NetLink locks its DTE rate at the dial,
  * and a disc re-attaching at another divisor garbles every byte. */
 #define SB_UART_DIVISOR 8
@@ -28,6 +28,7 @@
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
+#define SB_CAP_ROOM_STATUS 0x00100000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER | SB_CAP_DEBUG)

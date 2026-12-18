@@ -48,7 +48,7 @@ int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; r
 /* --- the helper ---------------------------------------------------------------------------------------------- */
 static sb_decoder_t s_hd;
 static int s_silent, s_taken;
-static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
+static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
@@ -280,7 +280,7 @@ static void reset(const char *name)
     memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
-    s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
+    s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
@@ -1699,7 +1699,7 @@ static void roster_old_helper(void)
 {
     int p;
     reset("GARY"); rows_set(4, 7);                                 /* (b) a helper without the cap: the old exchange */
-    s_caps = (SB_CAPS & ~SB_CAP_ROSTER) | SB_CAP_MENU | SB_CAP_ROOMS;
+    s_caps = (SB_CAPS & ~SB_CAP_ROSTER) | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
     go_online();
     CHECK((s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4]) & SB_CAP_ROSTER);   /* we still say it */
     CHECK_INT(s_poll_n[0], 2); CHECK_INT(s_last_rows, 4);

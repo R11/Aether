@@ -918,12 +918,12 @@ def distinct_hosts():
 
 
 class LobbySaturn(Saturn):
-    """A version 5 switchboard: pages STATE, says when it was touched, asks and answers."""
+    """A version 5 switchboard (or ver): pages STATE, says when it was touched, asks and answers."""
 
-    def __init__(self, helper, game, title, keep=False):
+    def __init__(self, helper, game, title, keep=False, ver=5):
         self.lock = threading.RLock()
         self.keep = None
-        super().__init__(helper, game, title, ver=5)
+        super().__init__(helper, game, title, ver=ver)
         if keep:
             self.keep_polling()
 
