@@ -185,6 +185,12 @@ class Round3(Page):
         self.advance(1.0)
         for w in (wa, wb):
             self.assertTrue(all(s["status"].startswith("Playing") for s in self.get(w)["room"]["seats"][:2]))
+        b.ls.end("our player left the game")                    # B leaves; A plays on
+        b.set_local(where=sb.W_SWITCHBOARD, partner=sb.NO_HID)
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
+        self.assertEqual([self.get(w)["room"]["seats"][1]["status"] for w in (wa, wb)],
+                         ["Left - idle pad", "In the room"])
 
     def test_the_host_removes_a_player_and_only_the_host(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")

@@ -977,6 +977,7 @@ class Links:
         self.leave_to_room = lambda: False              # our Saturn leaves its game: True when we load the lobby disc
         self.retry_boot = lambda game: None             # our Saturn's game never ran: how its disc loads again, or None
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
+        self.played = set()             # (room, start stamp, hid): that member played in that start
         self.drop_line = lambda why: None               # end the local call (the Server's)
         self.drain_saturn = lambda: None                # read what our Saturn sent that is still unread (the Server's)
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
@@ -1250,6 +1251,7 @@ class Links:
         if not changed:
             return
         self.local.update(changed)
+        self._note_play(self.hid, self.local["where"])
         self._update_ready(quiet=True)
         self._info_all()
         self._try_match()
@@ -1356,6 +1358,11 @@ class Links:
             body += bytes([len(shown)]) + b"".join(struct.pack(">H", self.ping_ms(p)) for p in shown)
         return body
 
+    def _note_play(self, hid, where):
+        r = self.rooms.room_of(hid) if where == W_PLAYING else None
+        if r is not None and r.start:
+            self.played.add((r.rid, r.start["stamp"], hid))
+
     def status_of(self, hid, switching=True):
         """(where, game) a lobby Saturn shows for that player: lobby, room (game: the room's handle), loading, playing,
         returning, reconnecting or offline. A room's start counts as loading for its included members until their game
@@ -1382,7 +1389,8 @@ class Links:
         r = self.rooms.room_of(hid)
         if r is None:
             return where, game
-        if r.start and r.phase != PH_IDLE and hid in self.rooms._included(r.start):
+        if r.start and r.phase != PH_IDLE and hid in self.rooms._included(r.start) and \
+                (r.rid, r.start["stamp"], hid) not in self.played:      # one that left the game is back in the room
             return W_LOADING, r.game
         return W_IN_ROOM, self.rooms.handle(r.rid)      # the room's ROOMS handle: the Saturn names its host
 
@@ -2265,6 +2273,7 @@ class Links:
             log.info("%s: %s %s %08X %r%s%s", p.label(), name, what.get(where, where), game, title,
                      "; picked %08X" % pick if pick else "", "; ready to start with us" if they else "")
         p.name, p.where, p.game, p.title, p.pick = name, where, game, title, pick
+        self._note_play(p.hid, where)
         p.ready_for, p.epoch, p.partner = ready, epoch, partner
         pt = self.patch
         if pt and pt.hid == p.hid:
