@@ -1033,13 +1033,13 @@ class LobbyE2E(E2E):
         self.ports = [free_port(socket.SOCK_DGRAM) for _ in range(sb.MAX_PEERS + 2)]
         self.lan = ["--lan-ports", ",".join(map(str, self.ports))]
 
-    def lplayer(self, tag, name, n, game=DIE_HARD, title=b"DIE HARD ARCADE", args=()):
+    def lplayer(self, tag, name, n, game=DIE_HARD, title=b"DIE HARD ARCADE", args=(), ver=5):
         host = "127.0.0.%d" % (n + 2) if self.distinct else "127.0.0.1"
         h = HelperProc(tag, self.dir, self.mm, self.stun, name, list(args) + self.lan +
                        (["--udp-host", host] if self.distinct else []), udp=self.ports[n])
         h.host = host
         self.helpers.append(h)
-        s = LobbySaturn(h, game, title, keep=True)
+        s = LobbySaturn(h, game, title, keep=True, ver=ver)
         self.saturns.append(s)
         return h, s
 
@@ -1061,7 +1061,7 @@ class Lobby(LobbyE2E):
     distinct = False
 
     def test_six_players_one_lobby_off_and_the_hub_leaving(self):
-        g = self.group(6)
+        g = self.group(6, ver=sb.STATUS_SATURN_VERSION)
         self.assertEqual({q["gameID"] for q in self.mm.log}, {"-1"})
         self.assertTrue({q["action"] for q in self.mm.log} <= {"match", "wait", "status", "timeout"})
         for h, s in g:
