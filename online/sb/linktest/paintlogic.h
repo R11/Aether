@@ -10,7 +10,8 @@
 #define PT_W        40
 #define PT_H        26
 #define PT_NCOL     61          /* prime: a press maps each colour one-to-one, so no press is ever erased */
-#define PT_RUNS     1800        /* runs of painting: 30 s at 60 */
+#define PT_RUNS     1800        /* runs of painting per length unit: 30 s at 60 */
+#define PT_LEN_SHIFT 28         /* seed bits 28-30: the length, PT_RUNS x (1 + that) runs */
 #define PT_CUTOFF   300         /* runs a console waits for a seat that never says it is done */
 #define PT_REPORT_RUNS 24       /* the report goes three times */
 #define PT_SEATS    10
@@ -26,7 +27,7 @@ typedef struct {
     uint16_t prev[PT_SEATS];
     uint8_t  rep[PT_SEATS][PT_REP], have[PT_SEATS], sent[PT_SEATS], marked[PT_SEATS];
     uint8_t  mine[PT_REP];
-    uint32_t seed, frozen_run, done_run, crc;
+    uint32_t seed, runs, frozen_run, done_run, crc;
     uint8_t  seats, frozen, done;
 } pt_state_t;
 
@@ -64,6 +65,7 @@ static inline void pt_init(pt_state_t* st, uint32_t seed, int seats)
 {
     memset(st, 0, sizeof(*st));
     st->seed = seed;
+    st->runs = PT_RUNS * (1u + (seed >> PT_LEN_SHIFT & 7u));
     st->seats = (uint8_t)(seats < PT_SEATS ? seats : PT_SEATS);
 }
 
@@ -91,7 +93,7 @@ static inline void pt_row(pt_state_t* st, uint32_t run, const uint16_t* pads)
         if (k < PT_REP) { st->rep[s][k] = (uint8_t)p; st->have[s] |= (uint8_t)(1u << k); }
         if (p == PT_SENT_PAD) st->sent[s] = 1;
     }
-    if (!st->frozen && run >= PT_RUNS && (all_marked || run >= PT_RUNS + PT_CUTOFF)) {
+    if (!st->frozen && run >= st->runs && (all_marked || run >= st->runs + PT_CUTOFF)) {
         st->frozen = 1;
         st->frozen_run = run;
         st->crc = pt_crc32(0, &st->pic[0][0], PT_W * PT_H);
@@ -116,7 +118,7 @@ static inline void pt_set_mine(pt_state_t* st, uint16_t fields, uint16_t stalls)
 /* The pad this console sends at run: its buttons while painting (bit 15 cleared), then the markers and its report. */
 static inline uint16_t pt_local(const pt_state_t* st, uint32_t run, uint16_t buttons)
 {
-    if (run < PT_RUNS) return (uint16_t)(buttons & 0x7FFFu);
+    if (run < st->runs) return (uint16_t)(buttons & 0x7FFFu);
     if (!st->frozen || run <= st->frozen_run) return PT_DONE_PAD;
     uint32_t k = run - st->frozen_run - 1;
     if (k < PT_REPORT_RUNS) return (uint16_t)(PT_MARK | (k % PT_REP) << 8 | st->mine[k % PT_REP]);

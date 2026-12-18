@@ -118,7 +118,8 @@ int paint_run(uint32_t me)
     bool aut = (start.seed2 & 1) != 0;
     ls_arm();
     status(C_CYAN, aut ? "PAINT TEST: auto-mash" : "PAINT TEST: mash any button!", "A+B+C+START: leave");
-    uint32_t f0 = fields(), fpaint = 0;
+    uint32_t f0 = fields(), fpaint = 0, shown = 0;
+    unsigned len_s = (unsigned)(P.runs / 60u);
     int out = PAINT_CUT;
     while (!P.done) {
         next_field();
@@ -135,13 +136,17 @@ int paint_run(uint32_t me)
 #ifdef PAINT_DESYNC
         if (S.run == PAINT_DESYNC) pt_press(&P, S.run, 0, 0);     /* bench build only: this picture differs */
 #endif
-        if (S.run + 1 == PT_RUNS) fpaint = fields() - f0;
+        if (S.run + 1 == P.runs) fpaint = fields() - f0;
         if (!was && P.frozen) pt_set_mine(&P, (uint16_t)(fpaint ? fpaint : fields() - f0), S.aux[LS_STALLS]);
         S.run++;
         draw_pic();
-        if (!(S.run & 15) && !P.frozen) {
-            lt_fmt(a, sizeof(a), "PAINT TEST %u s  %u stalls  %d players", (unsigned)(S.run / 60u),
-                   (unsigned)S.aux[LS_STALLS], P.seats);
+        uint32_t el = fields() - f0;
+        if (!P.frozen && (S.run == 1 || el - shown >= 10u * g_fps)) {
+            int behind = (int)(el * 10u / g_fps) - (int)(S.run * 10u / 60u);     /* tenths of a second */
+            if (behind < 0) behind = 0;
+            shown = el;
+            lt_fmt(a, sizeof(a), "%u s of %u:%u%u, %d.%d s behind, %u stalls", (unsigned)(S.run / 60u), len_s / 60u,
+                   len_s % 60u / 10u, len_s % 10u, behind / 10, behind % 10, (unsigned)S.aux[LS_STALLS]);
             scr_row(PT_H, 0, C_CYAN, a);
         }
     }

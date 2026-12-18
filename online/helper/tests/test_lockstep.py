@@ -2904,9 +2904,9 @@ class EdgeSession(SessionBase):
             want = sb.ls_pad(pad_of(2)(r - 3)) if 3 <= r < x else 0
             self.assertEqual(ref[r][2], want, "frame %d" % r)
 
-    def test_a_session_file_start_that_falls_back_to_host_says_why_once(self):
-        """A session-file start that falls back to host-decided (a seat's helper without --sync edge) says so once, at the
-        start, naming that helper, as a room start does."""
+    def test_the_hosts_sync_edge_decides_whatever_the_seats_flags(self):
+        """Every helper can play edge: a session-file start from a host with --sync edge plays edge though a seat's
+        helper has no --sync edge (its flag only sets its own default)."""
         names = ["HOST", "SEAT2", "SEAT3"]
         path = session_file(self.dir, names, 3)
         out = []
@@ -2929,10 +2929,8 @@ class EdgeSession(SessionBase):
             t.join()
         self.play(out, 60)
         self.assertEqual(out[0][1].bundles[:60], out[1][1].bundles[:60])
-        off = [l for l in out[0][0].log().splitlines() if "--sync edge off" in l]
-        self.assertEqual(len(off), 1, off)
-        self.assertIn("SEAT2", off[0])
-        self.assertNotIn("SEAT3", off[0].split("--sync edge off", 1)[1])
+        self.assertNotIn("edge off", out[0][0].log())
+        self.assertIn("--sync edge: every helper decides its own seat's pads", out[0][0].log())
 
     def test_a_helper_without_sync_edge_keeps_the_session_on_the_host(self):
         names = ["HOST", "SEAT2"]

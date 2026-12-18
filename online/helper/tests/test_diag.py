@@ -8,6 +8,7 @@ import random
 import struct
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_lobby  # noqa: E402
@@ -91,6 +92,62 @@ class Picker(unittest.TestCase):
                "Fast": dict(verdict=sb.DG_BAD, rtt_ms=10), "Standard": dict(verdict=sb.DG_OK, rtt_ms=84)}
         self.assertEqual(sb.dg_best(res), "Faster")
         self.assertIsNone(sb.dg_best({"Fast": dict(verdict=sb.DG_NO)}))
+
+
+class Plans(unittest.TestCase):
+    def test_each_consoles_speed_for_a_run(self):
+        ok, bad, no = dict(verdict=sb.DG_OK, rtt_ms=90), dict(verdict=sb.DG_BAD), dict(verdict=sb.DG_NO)
+        res = {"Fastest": no, "Faster": dict(ok, rtt_ms=80), "Fast": bad, "Standard": dict(ok, rtt_ms=85)}
+        self.assertEqual(sb.dg_run_speed("fastest", res), "Faster")
+        self.assertEqual(sb.dg_run_speed("best", res), "Faster")
+        self.assertEqual(sb.dg_run_speed("Standard", res), "Standard")
+        self.assertEqual(sb.dg_run_speed("Fast", res), "Faster")        # refused or bad there: its best valid one
+        self.assertEqual(sb.dg_run_speed("fastest", {}), "Standard")    # nothing measured: where every game dials
+
+    def test_the_presets(self):
+        names = [n for n, _ in sb.DG_PLANS]
+        self.assertEqual(names, ["One paint test", "Speeds x edge/adaptive", "Sync methods"])
+        self.assertEqual([(r["speed"], r["sync"]) for r in sb.DG_PLANS[1][1]],
+                         [("Standard", "adaptive"), ("fastest", "adaptive"), ("Standard", "edge"), ("fastest", "edge")])
+        self.assertEqual([(r["speed"], r["sync"]) for r in sb.DG_PLANS[2][1]],
+                         [("Standard", s) for s in ("adaptive", "fixed", "breaks", "edge")])
+
+    def test_the_length_rides_in_the_seed(self):
+        for units in range(1, 9):
+            seed = sb.pt_seed(0xFFFFFFFF, units % 2, units)
+            self.assertEqual((sb.pt_runs(seed), seed & 1), (sb.PT_RUNS * units, units % 2))
+            self.assertEqual(sb.PaintModel(2, seed).runs, sb.PT_RUNS * units)
+        self.assertEqual(sb.pt_runs(sb.pt_seed(0, 0, sb.PT_LEN_DEFAULT)), 7200)     # 2 minutes
+
+    def test_one_table_a_block_per_run(self):
+        def v(same, snaps=()):
+            rows = [dict(name=n, hid=h, crc=1, same=same or n == "A", secs=121.5, stalled=1.5, stalls=40,
+                         delays=[4, 6] if n == "A" else [5]) for n, h in (("A", "aa"), ("BOBBYLONGNAME", "bb"),
+                                                                           ("C", "cc"))]
+            return dict(identical=same, ideal=120.0, rows=rows, snaps=list(snaps))
+        snaps = [dict(t=t, behind=t / 100.0, d=[4, 5, 5], st=[1, 2, 3], names=["A", "B", "C"]) for t in
+                 range(10, 130, 10)]
+        runs = [dict(speed="Standard", sync="adaptive", speeds={"aa": "Standard", "bb": "Standard"}, v=v(True, snaps)),
+                dict(speed="fastest", sync="adaptive", speeds={"aa": "Fastest", "bb": "Standard"}, v=v(False)),
+                dict(speed="Standard", sync="fixed", n=6, speeds={}, v=dict(ideal=120.0, waiting="It did not finish")),
+                dict(speed="fastest", sync="edge", speeds={}, v=None)]
+        lines = sb.dg_runs_table("Speeds x edge/adaptive", runs, {}, "Run 4 of 4: calling again")
+        text = "\n".join(t for _, t in lines)
+        self.assertLessEqual(len(lines), 22)
+        self.assertTrue(all(len(t) <= 40 for _, t in lines), lines)
+        self.assertIn("1 Standard, adaptive: same picture yes", text)
+        self.assertIn("2 Fastest, adaptive: same picture NO", text)
+        self.assertIn("Seconds; each run ideally 120 s", text)
+        self.assertIn(" Player delay   took stalled stalls", text)
+        self.assertIn(" A      4-6    121.5     1.5     40", text)
+        self.assertIn(" BOBBYLO5      121.5     1.5     40", text)
+        self.assertIn(" BOBBYLONGNAM played at Standard", text)        # its modem refused the fastest
+        self.assertIn("3 Standard, fixed 6: It did not finish", text)
+        self.assertIn("4 Fastest, edge: next", text)
+        self.assertIn(" behind: 0.2 0.4 0.6 0.8 1.0 1.2", text)                # every 20 s on the TV
+        for word in ("DTE", "divisor", "dmode", "bundle"):
+            self.assertNotIn(word, text)
+        self.assertIn("120 s, 1.2 s behind; A d4 1 stalls, B d5 2 stalls, C d5 3 stalls", sb.dg_snap_text(snaps[-1]))
 
 
 class Wire(unittest.TestCase):
@@ -243,10 +300,11 @@ class Harness:
         links.lt = self.lt
         links.diag.lt = self.lt
         links.ls = sb.Lockstep(links)
-        self.paint = PaintSim(links, clock, int.from_bytes(links.hid[:4], "big"), desync, quit_early)
+        self.sim = lambda: PaintSim(links, clock, int.from_bytes(links.hid[:4], "big"), desync, quit_early)
+        self.paint = self.sim()
         links.ls.deliver = self.paint.deliver
         self.painting = self.painted = False
-        self.paint_seen = 0
+        self.paint_seen = self.paint_taken = self.paints = 0
         self.shows = []
 
     def _deliver(self, pkt):
@@ -275,14 +333,18 @@ class Harness:
 
     def pump(self):
         d = self.disc
-        if self.paint_seen and not self.painting and not self.painted:     # its HELLO on the paint test
-            self.painting = True
+        if self.paint_seen > self.paint_taken and not self.painting:     # its HELLO on the paint test
+            self.painting, self.paint_taken, self.paints = True, self.paint_seen, self.paints + 1
+            if self.paints > 1:
+                self.paint = self.sim()
+                self.L.ls.deliver = self.paint.deliver
             self.lt.end(sb.REATTACHED_LT)
             self.L.set_local(game=sb.PAINT_MATCH, where=sb.W_SWITCHBOARD)
         if self.painting:
             self.paint.step()
             if self.paint.done_t is not None and self.clock() - self.paint.done_t >= 3.0:
                 self.painting, self.painted = False, True               # its HELLO and LT_GO on the test again
+                self.paint_taken = self.paint_seen
                 if self.L.ls.active:
                     self.L.ls.end("our Saturn re-attached")
                 self.L.set_local(game=LT, where=sb.W_SWITCHBOARD)
@@ -476,6 +538,85 @@ class FromTheRoom(RoomRun):
         for h in self.h:
             self.assertTrue(h.paint.auto)
             self.assertEqual(h.paint.model.seed & 1, 1)
+
+    def test_a_plan_redials_each_run_and_picks_the_sync_per_run(self):
+        """Speeds x edge/adaptive: four runs, each console's call at the run's speed first (B's modem refuses the
+        faster speeds: it plays those runs at Standard and the table says so), host-bundled then edge though only B's
+        helper defaults to edge, every 10 s a snapshot, one table on every TV and the helper's page."""
+        a, b = self.test_room()
+        a.sync, b.sync = "host", "edge"
+        self.h[1].disc.cfg["fast_ok"] = False
+        sessions, dials = [], []
+        for h in self.h:
+            def rec(*args, _o=h.L.ls._begin, _l=h.L, **kw):
+                if args[1] == sb.PAINT_MATCH:
+                    sessions.append((_l.name, kw.get("edge")))
+                return _o(*args, **kw)
+            h.L.ls._begin = rec
+        start = sb.DgConsole._start
+
+        def rec_start(con, step):
+            if step.get("run") is not None:
+                dials.append((con.diag.L.name, step["run"], step["speed"]))
+            return start(con, step)
+        snap = sb.DG_SNAP_S
+        sb.DG_SNAP_S = 0.25
+        self.addCleanup(setattr, sb, "DG_SNAP_S", snap)
+        with unittest.mock.patch.object(sb.DgConsole, "_start", rec_start):
+            self.assertEqual(a.rooms.run_test(True, 1, 1), (0, 2))
+            self.until(lambda: all(h.L.diag.active() for h in self.h), 20, "started")
+            for h in self.h:
+                h.load()
+            self.until(lambda: a.diag.stage == "over", 3000, "every run")
+            self.advance(4)
+        runs = a.diag.runs
+        self.assertEqual(len(runs), 4)
+        self.assertTrue(all(r["v"]["identical"] for r in runs), [r["v"] for r in runs])
+        self.assertEqual([r["speeds"][b.hid.hex()] for r in runs], ["Standard"] * 4)
+        self.assertEqual([r["speeds"][a.hid.hex()] for r in runs], ["Standard", "Fastest", "Standard", "Fastest"])
+        self.assertEqual(dials, [("A", 1, "Fastest"), ("A", 2, "Standard"), ("A", 3, "Fastest")])   # B never moves
+        self.assertEqual([e for n, e in sessions if n == "A"], [False, False, True, True])
+        self.assertEqual([e for n, e in sessions if n == "B"], [False, False, True, True])
+        self.assertTrue(all(r["v"]["snaps"] for r in runs), [len(r["v"]["snaps"]) for r in runs])
+        for h in self.h:
+            shown = "\n".join(h.shows[-1])
+            self.assertIn("PAINT TESTS: Speeds x edge/adaptive", shown)
+            self.assertIn("All runs done", shown)
+            self.assertIn("2 Fastest, adaptive: same picture yes", shown)
+            self.assertIn("4 Fastest, edge: same picture yes", shown)
+            self.assertIn("B played at Standard", shown)
+            self.assertIn("back to the room", shown)
+        page = "\n".join(a.rooms.view()["room"]["diag"])
+        self.assertIn("run 4 at", page)
+        self.assertIn("All runs done", page)
+
+    def test_sync_methods_fixed_holds_the_delay_and_breaks_is_the_rooms_mode(self):
+        a, b = self.test_room()
+        seen = []
+        orig = a.ls.configure_room
+        a.ls.configure_room = lambda cfg: (seen.append((cfg.get("sync"), cfg.get("dmode"), cfg.get("fixed"))),
+                                           orig(cfg))[1]
+        held, start = [], a.ls._edge_start
+        a.ls._edge_start = lambda d: (held.append(a.ls.game_fixed), start(d))[1]
+        self.assertEqual(a.rooms.run_test(True, 2, 1), (0, 2))
+        self.until(lambda: all(h.L.diag.active() for h in self.h), 20, "started")
+        for h in self.h:
+            h.load()
+        self.until(lambda: a.diag.stage == "over", 3000, "every run")
+        n = a.diag.runs[1]["n"]
+        self.assertEqual(n, max(a.diag.runs[0]["v"]["delays"]))        # fixed at what adaptive settled on
+        self.assertEqual(seen, [("host", sb.DM_ADAPTIVE, None), ("host", sb.DM_FIXED, n), ("host", sb.DM_BREAKS, None),
+                                ("edge", sb.DM_ADAPTIVE, None)])
+        self.assertEqual(held, [None, n, None, None])                 # the lockstep host holds it there
+        self.assertEqual(a.diag.runs[1]["v"]["delays"], [n])
+        self.assertTrue(all(r["v"]["identical"] for r in a.diag.runs))
+
+    def test_the_room_and_the_page_pick_the_plan(self):
+        a, b = self.test_room()
+        self.assertEqual(a.rooms.run_test(True, 9), (sb.E_BAD_BODY, 0))
+        self.assertEqual(a.rooms.run_test(True, 2, 1)[0], 0)
+        r = a.rooms.room()
+        self.assertEqual((r.test_plan, r.test_units, r.test_auto), (2, 1, True))
 
     def test_an_older_disc_is_left_out_and_said_so(self):
         a, b, c = self.test_room(old=("C",))

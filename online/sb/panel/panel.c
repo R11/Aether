@@ -834,6 +834,9 @@ static void room_rows(panel_t* p)
             if (alone || !r->game) grey_last(p);
             line(p, R_RTEST, 0, "Run connection test");
             line(p, R_RTEST, 1, "Run connection test, auto-mash");
+            line(p, R_RTEST, 2, "Test speeds x edge/adaptive");
+            line(p, R_RTEST, 3, "Test sync methods");
+            line(p, R_RTEST, 4, "Quick test plan, 30 s runs");
         }
         line(p, R_RINVITE, 0, "Invite a player");
     } else if (r->my_seat != SB_SEAT_NONE) {
@@ -1869,8 +1872,9 @@ static int room_select(panel_t* p, const panel_row_t* r)
     case R_START:
         (void)room_do(p, SB_RO_START, 0, 0);
         return PANEL_EV_POLL;
-    case R_RTEST:
-        (void)room_do(p, SB_RO_DIAG, (uint8_t)r->arg, 0);
+    case R_RTEST:     /* 2-4: auto-mash plans; b is the helper's plan | 30 s units << 8 (0: 2 minutes) */
+        if (r->arg <= 1) (void)room_do(p, SB_RO_DIAG, (uint8_t)r->arg, 0);
+        else (void)room_do(p, SB_RO_DIAG, 1, r->arg == 3 ? 2u : r->arg == 4 ? 0x101u : 1u);
         return PANEL_EV_POLL;
     case R_RINVITE:
         go(p, PANEL_S_INVITE);

@@ -672,6 +672,15 @@ static void test_rooms_connection_test(void)
     fake.log[0] = '\0';
     choose("Run connection test, auto-mash");
     CHECK(strstr(fake.log, "do 21 1 0;") != 0, "RO_DIAG auto: %s", fake.log);
+    fake.log[0] = '\0';
+    choose("Test speeds x edge/adaptive");
+    CHECK(strstr(fake.log, "do 21 1 1;") != 0, "RO_DIAG speeds plan: %s", fake.log);
+    fake.log[0] = '\0';
+    choose("Test sync methods");
+    CHECK(strstr(fake.log, "do 21 1 2;") != 0, "RO_DIAG sync plan: %s", fake.log);
+    fake.log[0] = '\0';
+    choose("Quick test plan, 30 s runs");
+    CHECK(strstr(fake.log, "do 21 1 101;") != 0, "RO_DIAG quick plan: %s", fake.log);
 }
 
 static void test_rooms_host(void)
@@ -684,9 +693,10 @@ static void test_rooms_host(void)
     static const char* const r[] = {
         "Waiting for players", "Game: none yet", "Public room", "  Anyone in the lobby can join", "Seats 1/8",
         " P1 R11                    HOST", " + 7 open seats", "Start the game", "Run connection test",
-        "Run connection test, auto-mash", "Invite a player", "Leave the room", "Back",
+        "Run connection test, auto-mash", "Test speeds x edge/adaptive", "Test sync methods",
+        "Quick test plan, 30 s runs", "Invite a player", "Leave the room", "Back",
     };
-    expect_rows(r, 13);
+    expect_rows(r, 16);
     CHECK(shot.rows[7].grey, "alone: Start is greyed");
     choose("Game: none yet");
     static const char* const g[] = { "The room's game", "  DIE HARD ARCADE", "Back" };

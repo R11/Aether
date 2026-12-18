@@ -164,6 +164,14 @@ class Disc(unittest.TestCase):
         reports = sorted(x for x in out if x.startswith("report"))
         self.assertEqual(reports, ["report %d %08x %x %x" % (s, con[0].crc, 1800 + s, s) for s in range(4)])
 
+    def test_the_length_in_the_seed_is_the_same_on_both(self):
+        seed = sb.pt_seed(0xC0FFEE, 0, 2)
+        con, rows = play(2, seed, delay=5)
+        self.assertGreaterEqual(con[0].frozen_run, 2 * sb.PT_RUNS)
+        out = self.run_disc(2, seed, rows)
+        end = next(x for x in out if x.startswith("frozen"))
+        self.assertEqual(end, "frozen 1 %x crc %08x done 1 %x" % (con[0].frozen_run, con[0].crc, con[0].done_run))
+
     def test_the_disc_sends_what_the_helper_expects(self):
         m = sb.PaintModel(2, 3)
         rows = [[0, 0]] * (sb.PT_RUNS + 2) + [[sb.PT_DONE_PAD, sb.PT_DONE_PAD]]

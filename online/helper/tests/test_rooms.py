@@ -776,7 +776,8 @@ class Start(Rooms):
         disc), the host names the reason."""
         a, b = self.group("A", "B")
         for l in (a, b):
-            l.sync = "edge" if l is a else None                 # B's helper does not take --sync edge
+            l.sync = "edge" if l is a else None
+            l.edge_cap = l is a                                 # B's helper predates edge
             l._info_all()
             l.ls = sb.Lockstep(l)
             l.ls.deliver = lambda data: True
@@ -794,9 +795,9 @@ class Start(Rooms):
             self.advance(2.0)
         self.assertTrue(a.ls.go(BM))
         self.assertIsNone(a.ls.edge)
-        off = [m for m in logs.output if "--sync edge off" in m]
+        off = [m for m in logs.output if "edge off" in m]
         self.assertEqual(len(off), 1, logs.output)
-        self.assertIn("B", off[0].split("--sync edge off", 1)[1])     # names the helper without edge
+        self.assertIn("B", off[0].split("edge off", 1)[1])     # names the helper without edge
 
     def test_a_second_start_press_is_harmless_and_seats_wait_for_the_game(self):
         a, b = self.group("A", "B")
