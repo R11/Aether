@@ -2310,4 +2310,8 @@ unchanged (bss end 0x060D3448, 440 B free); BRIP.BIN's tail 0x06003E04 of 0x0600
   new dark area > 0.5% (a dark near wall now drawn over what lay behind it).
 - The one-run black count (black in a run but not in its neighbours) is the same with and without the fix on both
   routes (effects and fades dominate it): not a measure of this fix.
+- The combined route (igrm.sh: Mission 1 to its end, results, MODE SELECT, Versus, the rematch, A+B+C+Start at 4900;
+  Aether's stub planted), each seat on hnear2 and on fm1 with the same arguments: fixed vs stock 0 of 4,785 runs
+  differ on each seat; all four left through the guard with the seal (0xFFFFFFA5, "STUB"); shots every 50 runs: 4 of
+  97 frames differ > 0.5% on each seat (Mission 1's near ceilings and the bubble, max 12% / 30%), the arena 0.
 Emulator tier; on hardware: the checklist's black-flash item.
