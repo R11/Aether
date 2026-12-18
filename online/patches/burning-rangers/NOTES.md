@@ -432,8 +432,8 @@ instead have written past its pool). The hook moved to 0x060D0000, above the cap
 | 0x06003FF8-0x06003FFF | START's mailbox (session seed, START seed), consumed by hook_boot before any load |
 | 0x060CB700-0x060CFFFF | the map's polygon pool (buckets + entries), capped by the hook at 0x060CFFFF |
 | 0x060D0000-0x060D33FF | the resident hook: code, data, bss (13,312 B) |
-| 0x060D3400-0x060D35FF | the rig's mailbox (HARNESS builds only) |
-| 0x060D3600-0x060D37FF | margin (512 B, canary-clean) |
+| 0x060D3400-0x060D35FF | the rig's mailbox (HARNESS builds only; 0x060D3480-0x060D35FF since 2026-12-18) |
+| 0x060D3600-0x060D37FF | margin (512 B, canary-clean); since 2026-12-18 part of Aether's stub copy (In-game reset, below) |
 
 Size now (`build.sh`): code+data 5,768 B and bss 1,068 B in the 13,312 B home: **6,476 B free** (4 KB headroom kept).
 M9 (the patched game over the same coverage): the A/B below checks the home's bytes against build-harness/text2.bin at
@@ -2193,3 +2193,28 @@ the floor, fixed 2026-12-17). Tests: test_the_map_is_drawn_for_this_consoles_pla
   cursor on VS MODE (br/run/mnB/run001590.png). **firstdiff 0 of 1,599 runs differ (1-1599).**
 - Not run here (the coordinator's plan: once, on the merged build): the rematch (VS MODE picked again, a second
   match), and MODE SELECT with MAIL open (br/save_mail_host.bin).
+
+## The merged build (br-camera + the in-game reset + the map's zone + br-menu; 2026-12-18): one route, both seats
+
+HARNESS disc br/mt1 (merge 5e0f365; its hook.bin is byte-identical to brcam's build-harness), Linux Beetle, emulator
+tier, runs m6 (seat 0) and m7 (seat 1), Aether's real stub image planted and sealed (--plant stub --stub-image), the
+seal-checking guard stand-in, --br-zone, --logic, dumps through Mission 1 and around the two seat-pair runs below:
+- **MODE SELECT, MAIL closed** (the host's save, the first MODE SELECT, run 433): the cap goes 1 -> 2 (VS MODE in MAIL's
+  row); Down at 436 -> cursor 1, Down at 440 -> 2 (VS MODE, the last row), Up at 444 -> 1, Up at 448 -> 0; Start
+  picks STORY MODE (456). One press, one row (zone.json's per-run cap/cursor/row).
+- **Mission 1** to its end, the two rangers in different zones in 91 of 1,798 play runs: seat 0 drew P1's zone in 89,
+  seat 1 P2's in 89 (the other two: one-run zone changes). **Up held** by the walk: GBR+0xC0 (pitch) below -0x1000 in 0
+  of 14 (seat 0) and 0 of 21 (seat 1) Up dumps; one 0-cell dump on each seat, run 1572, the round load's first run.
+- **MODE SELECT, MAIL open** (after GAME END, 2906): cap 3; Down, Down, Down -> cursor 1, 2, 3 (2966/2986/3006).
+- **Versus** from 3466, three test hits on seat 1 -> "PLAYER 1 WINS!" -> scene 0x12 at 3711, MODE SELECT at 3712 with
+  the cursor on VS MODE (3) -> Start -> CHOOSE YOUR PLAYER (4005-4006) -> A on both seats -> **the rematch's arena at
+  4384** -> A+B+C+Start held by this console from 4900: both seats stopped at 4902 with the guard's sum **0xFFFFFFA5**
+  and "STUB" (the stub's path), 0x06002800 the stub's own first longs.
+- **Seat pair: 2 of 4,785 held runs differ (3683, 4794), the same byte both times:** GBR+0x6D (0xFF on one console, 0
+  on the other), equal again the next run (logicdiff 0 at 3682, 3684, 4793, 4795). GBR+0x6C-0x6F are four "copy
+  buffer N" requests: 0x06006F30 takes a free one (flag >= 0), fills its 27-long buffer (0x060FE8F8 + N x 0x70) and sets
+  it to 0xFF; 0x06006E38 (the field routine 0x06006DC8) copies that buffer to 0x060FEE58 and clears the flag; the only
+  stores of GBR+0x6D are those two sites, no byte load of it in 0.BIN or the overlays. So a request made at a step is
+  consumed one field later on one console than on the other at the dump's moment. Run 3683 is in the fade from the
+  arena to MODE SELECT (br-menu's scene 0x12 at the match's end), 4794 in the rematch's play. Not masked (the requester
+  reads the flags to pick a slot); open for the coordinator.
