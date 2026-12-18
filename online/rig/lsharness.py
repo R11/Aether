@@ -676,6 +676,10 @@ BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step
     (0x060FFC41, 0x060FFC42),   # VBlank's "drawing handed to VDP1" flag (set 0x0600667C, cleared 0x06006BBE; read only
                                 # in the interrupt handlers, 0x06006638 and 0x06006AD0)
     (0x060FFC44, 0x060FFC47),   # the sound queue's indices
+    (0x060FFC6C, 0x060FFC70),   # the slave's four draw-job flags (GBR+0x6C-0x6F): a model draw (0x0601241A, 0x06013E66)
+                                # posts a job (0x06006F30: 0xFF) or draws itself when all four are busy; the slave's loop
+                                # (0x06006E38) draws it and clears the flag when it gets to it. Read watch pr0/pr1 (runs
+                                # 3600-4799): loaded only there; A/B run 3683 one flag 0xFF vs 0, equal the next run
     (0x060FFD74, 0x060FFD78),   # the hook's view copies of this console's camera (VIEW_C0, VIEW_C4, VIEW_B0: read
     (0x060FFDC4, 0x060FFDC8),   # only by the view readers patched to them, hook.c sess16)
     (0x060FFF64, 0x060FFF70),

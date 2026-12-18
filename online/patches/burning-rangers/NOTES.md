@@ -2191,6 +2191,23 @@ the floor, fixed 2026-12-17). Tests: test_the_map_is_drawn_for_this_consoles_pla
   seat 1 at 1150/1190/1230: "PLAYER 1 WINS!" on both, **scene 0x12 at run 1341 and MODE SELECT (scene 01) at 1342 on
   both**, still armed with 2 seats at run 1600 (no leave); MODE SELECT shows STORY MODE / OPTIONS / VS MODE with the
   cursor on VS MODE (br/run/mnB/run001590.png). **firstdiff 0 of 1,599 runs differ (1-1599).**
+- **The merged route's A/B byte GBR+0x6D (runs 3683, 4794 of 4,785; the coordinator's follow-up):** a slave draw job's
+  flag, drawing only: masked in BR_NOISE (0x060FFC6C-0x060FFC6F, all four job flags). GBR+0x6C-0x6F are the four
+  slots of the slave's draw jobs. A model draw (0x0601241A, 0x06013E66; r1/r2 the model, GBR+0x94's matrix) calls
+  0x06006F30: a free slot gets the job (its buffer 0x060FE8F8 + N x 0x70: the job's routine 0x06012E96/0x06012D80/
+  0x0601480A and the draw's arguments; flag 0xFF) and the slave's loop (0x06006DC8, cpu 1) copies it to 0x060FEE58,
+  clears the flag (0x06006E38) and runs it: the same draw code the master runs itself (0x06012468) when all four are
+  busy. Read watch (core with the read watch, kitlxr; merged disc br/mt1, br/igrmk.sh, seat pair pr0/pr1, runs
+  3600-4799, 1,128/1,129 runs logged, at most 111 loads a run): the flags are loaded only by the requester (cpu 0, PC
+  0x06006F36, from 0x06012424 26,071 times on each seat, and from 0x06013E70 11,173 times on seat 1 only: seat 1's
+  camera draws more models, ~108 a run) and the slave's loop (cpu 1, 0x06006E3C, 18,375 / 23,185 loads); no other load.
+  So each console posts a different number of jobs every run (its own view), and whether a job is still pending when
+  the rig hashes a held run is timing; the job buffers (0x060FE900-0x060FEF00) were already named noise. pr0/pr1
+  reproduced it: firstdiff 1 of 4,683 runs differ (3683; seat 0 0xFF, seat 1 0; logicdiff 3682 and 3684 0 bytes);
+  run 3683 is during the winner's 3 s, before the switch to MODE SELECT (3711). With the mask: logicdiff 0 of 129 dump
+  pairs of pr0/pr1 (3683 included); seat pair pc0/pc1 (kitlx, the merged disc, the mask in the rig, runs to 4799):
+  **0 of 4,683 runs differ**; seat pair pd0/pd1 with the rematch (A on both seats at 4300/4340, the rematch's arena in
+  play from 4584): **0 of 4,773 runs differ (1-4889)**, scene timelines equal. Verdict: noise (drawing), no hook change.
 - Not run here (the coordinator's plan: once, on the merged build): the rematch (VS MODE picked again, a second
   match), and MODE SELECT with MAIL open (br/save_mail_host.bin).
 
