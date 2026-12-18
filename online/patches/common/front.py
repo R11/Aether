@@ -16,7 +16,7 @@ LOADER = HERE.parent.parent / "sb" / "build" / "loader.bin"
 
 def args(ap, lib, required=False):
     """--lib, --own-boot and --loader on a patch step's parser."""
-    ap.add_argument("--lib", required=required, default=None if required else str(lib),
+    ap.add_argument("--lib", default=None if required else str(lib),       # required unless --own-boot (blobs)
                     help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...); not read with --own-boot")
     ap.add_argument("--own-boot", action="store_true", help="our loader and no lib/ files: the tree mkdisc.py "
                     "--own-boot leaves, AETHER.DSC written here")

@@ -43,6 +43,14 @@ class Front(unittest.TestCase):
         with self.assertRaises(SystemExit):
             front.blobs(parse(), {})
 
+    def test_a_step_with_no_default_lib_takes_own_boot_alone(self):
+        ap = argparse.ArgumentParser()
+        front.args(ap, None, required=True)             # mkker4.py, mk3dd.py
+        b = front.blobs(ap.parse_args(["--own-boot", "--loader", str(self.loader)]), {})
+        self.assertEqual(b["LOADER.BIN"], self.loader.read_bytes())
+        with self.assertRaises(SystemExit):
+            front.blobs(ap.parse_args([]), {})
+
     def test_finish_leaves_our_tree_and_description(self):
         t1, at = fixture.track01()
         p = self.tmp / "t.bin"
