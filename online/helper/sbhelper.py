@@ -364,6 +364,10 @@ LS_DIGEST_EVERY = 600       # frames: each helper logs a digest of every bundle 
 EDGE_Q = 0.995              # --sync edge (#20): the delay is this quantile of a press's whole path (R11, A2)
 EDGE_FIELD_S = 1 / 59.825   # ... in the Saturn's measured fields (S0FF11EF: ~1,916 ppm slow of the nominal 59.94 Hz)
 EDGE_WINDOW_S = 60.0        # ... over the last this many seconds, re-evaluated this often
+EDGE_FIRST_S = 0.5          # ... the first evaluation this soon, then every EDGE_EARLY_STEP_S until EDGE_EARLY_S past
+EDGE_EARLY_STEP_S = 1.0     # ... the first known budget, then every EDGE_WINDOW_S
+EDGE_EARLY_S = 10.0
+EDGE_PATH_KEEP_S = 600.0    # ... a seat's last budget starts its next session (as host) within this long
 EDGE_AHEAD = 60             # ... a change lands this many runs past the run it was decided at (every helper hears it)
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
@@ -988,6 +992,7 @@ class Links:
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.conntest = False           # our Saturn's switchboard runs the connection test in place (CAP_CONNTEST)
+        self.edge_paths = {}            # --sync edge, as lockstep host: a seat's helper (or name) -> (when, its budget)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
@@ -4260,25 +4265,35 @@ class EdgeSeats:
 
     def __init__(self, seats, now=0.0, cap=EDGE_SEAT_CAP, field_s=EDGE_FIELD_S):
         self.cap, self.field_s = cap, field_s
-        self.next_t = now + EDGE_WINDOW_S
+        self.next_t = now + EDGE_FIRST_S
+        self.t_known = None
         self.last_raise = [-EDGE_LOWER_QUIET] * seats
+
+    def capped(self, budgets, delays):
+        """Each seat's ask (None: unknown or not playing), capped at the median known ask + cap."""
+        want = [None if b is None or delays[s] in (None, EDGE_DROP) else EdgeDelay.fields(b, self.field_s)
+                for s, b in enumerate(budgets)]
+        known = sorted(w for w in want if w is not None)
+        if not known:
+            return want
+        top = known[len(known) // 2] + self.cap
+        return [None if w is None else min(w, top) for w in want]
 
     def evaluate(self, now, run, budgets, delays):
         """[(seat, new delay)] once every EDGE_WINDOW_S. budgets: each seat's (s; None unknown: kept), delays: each
         seat's now (None or EDGE_DROP: not a playing seat)."""
         if now < self.next_t:
             return []
-        self.next_t = now + EDGE_WINDOW_S
-        want = [None if b is None else EdgeDelay.fields(b, self.field_s) for b in budgets]
-        known = sorted(w for s, w in enumerate(want) if w is not None and delays[s] not in (None, EDGE_DROP))
-        if not known:
-            return []
-        top = known[len(known) // 2] + self.cap
+        want = self.capped(budgets, delays)
+        if self.t_known is None and any(w is not None for w in want):
+            self.t_known = now
+        early = self.t_known is None or now - self.t_known < EDGE_EARLY_S
+        self.next_t = now + (EDGE_EARLY_STEP_S if early else EDGE_WINDOW_S)
         out = []
         for s, w in enumerate(want):
-            if w is None or delays[s] in (None, EDGE_DROP):
+            if w is None:
                 continue
-            to = EdgeDelay.next_delay(delays[s], min(w, top), run, self.last_raise[s])
+            to = EdgeDelay.next_delay(delays[s], w, run, self.last_raise[s])
             if to > delays[s]:
                 self.last_raise[s] = run
             if to != delays[s]:
@@ -4409,6 +4424,15 @@ class EdgeSession:
         frame = max(frame, self.horizon, self._timeline(seat)[-1][0] + 1)
         self.sched.append((frame, seat, delay))
         return frame
+
+    def start(self, seat, delay):
+        """The lockstep host, before it decides or sends anything: seat's delay from frame 0. False: too late."""
+        if self.decided >= 0 or self.sent_upto >= 0 or self.sent_t > -1e9 or len(self._timeline(seat)) != 1:
+            return False
+        delay = min(EDGE_DELAY_MAX, max(LS_DELAY_MIN, delay))
+        if delay != self.delay_at(0, seat):
+            self.sched.append((0, seat, delay))
+        return True
 
     def drop(self, seat):
         """The lockstep host: seat plays as an idle pad from the first frame no helper we hear from holds of it."""
@@ -5583,6 +5607,19 @@ class Lockstep:
                     hids.append(p.hid)
         return [p for p in (self.L.peers.get(h) for h in hids) if p is not None and p.sess]
 
+    def _edge_start(self, delay):
+        """Each seat starts at its last session's path (EDGE_PATH_KEEP_S), never under the session's delay."""
+        if not self.host or self.edge is None or self.game_fixed is not None or self.delay_mode() != DM_ADAPTIVE:
+            return
+        now = self.L.clock()
+        last = [self.L.edge_paths.get(self.srcs[s]) if s < len(self.srcs) else None for s in range(self.seats)]
+        budgets = [b if b is not None and now - t <= EDGE_PATH_KEEP_S else None for t, b in (x or (0, None)
+                                                                                                for x in last)]
+        for s, w in enumerate(self.edge_seats.capped(budgets, [delay] * self.seats)):
+            if w is not None and w > delay and self.edge.start(s, w):
+                log.info("lockstep %08X: --sync edge: seat %d starts at delay %d (its last path %.0f ms)", self.sid,
+                         s + 1, w, budgets[s] * 1000)
+
     def _edge_measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
         e, ed, f = self.edge, self.edge_delay, self.feed
@@ -5603,6 +5640,9 @@ class Lockstep:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
             budgets = [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.seats)]
+            for s, b in enumerate(budgets):
+                if b is not None and s < len(self.srcs):
+                    self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
                                                  [e.delay_at(e.horizon, s) for s in range(e.seats)]):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s)", self.sid,
@@ -6069,6 +6109,7 @@ class Lockstep:
             self.game_fixed = fixed
             log.info("lockstep %08X: this game plays at input delay %d from its first frame, whatever the room's "
                      "mode", self.sid, fixed)
+        self._edge_start(c["delay"])
         for i, h in enumerate(srcs):
             if h is None or (h != L.hid and h not in ready):
                 self.relay.dead.add(i)
@@ -6103,6 +6144,7 @@ class Lockstep:
         if cfg["pin"]:                  # a bench's delay, never moved (as a room's game with its own)
             self.game_fixed = cfg["delay"]
             log.info("lockstep %08X: the session file pins the input delay at %d", self.sid, cfg["delay"])
+        self._edge_start(cfg["delay"])
         self._emit()
 
     def tick(self):

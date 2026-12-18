@@ -205,7 +205,7 @@ class Seats(unittest.TestCase):
 
     def test_each_seat_gets_its_own_paths_delay(self):
         p = sb.EdgeSeats(4)
-        self.assertEqual(p.evaluate(30.0, 1800, [self.b(12)] * 4, [12] * 4), [])     # not a minute yet
+        self.assertEqual(p.evaluate(0.2, 10, [self.b(14)] * 4, [12] * 4), [])        # not EDGE_FIRST_S yet
         got = p.evaluate(60.0, 3600, [self.b(12), self.b(14), self.b(12), self.b(13)], [12] * 4)
         self.assertEqual(got, [(1, 14), (3, 13)])                                 # only the slow seats move
 
@@ -220,6 +220,22 @@ class Seats(unittest.TestCase):
         # seat 0 raised at run 3600: a minute on, 3700 is under 300 runs, so it keeps 16; seat 1 goes on down
         self.assertEqual(p.evaluate(120.0, 3700, [self.b(10), self.b(10)], [16, 13]), [(1, 12)])
         self.assertEqual(p.evaluate(180.0, 3900, [self.b(10), self.b(10)], [16, 12]), [(0, 15), (1, 11)])
+
+    def test_early_evaluations_every_second_for_ten_seconds_then_every_minute(self):
+        p = sb.EdgeSeats(2)
+        self.assertEqual(p.evaluate(0.5, 30, [None, None], [4, 4]), [])               # nothing known: still early
+        self.assertEqual(p.evaluate(1.0, 60, [self.b(9), None], [4, 4]), [])          # not a second on
+        self.assertEqual(p.evaluate(1.5, 90, [self.b(9), None], [4, 4]), [(0, 9)])
+        self.assertEqual(p.evaluate(2.5, 150, [self.b(9), self.b(11)], [9, 4]), [(1, 11)])
+        for t in range(3, 12):
+            p.evaluate(t + 0.5, 60 * t, [self.b(9), self.b(11)], [9, 11])
+        self.assertEqual(p.evaluate(12.5, 750, [self.b(12), self.b(11)], [9, 11]), [])   # a minute now
+        self.assertEqual(p.evaluate(71.5, 4290, [self.b(12), self.b(11)], [9, 11]), [(0, 12)])
+
+    def test_the_start_asks_capped_and_unknowns_kept(self):
+        p = sb.EdgeSeats(4)
+        self.assertEqual(p.capped([self.b(9), self.b(30), self.b(10), None, self.b(11)], [4, 4, 4, 4, sb.EDGE_DROP]),
+                         [9, 12, 10, None, None])
 
     def test_an_unknown_or_dropped_seat_keeps_its_delay(self):
         p = sb.EdgeSeats(3)
@@ -306,7 +322,7 @@ class Mesh(unittest.TestCase):
     T = sb.EDGE_FIELD_S
 
     def mesh(self, n, frames, delay=8, loss=0.0, seed=1, lat=0.010, cut=None, pause=None, die=None, revive=None,
-             plan=(), watchers=0, pads=None, drop_lost=True, width=1, limit_s=None):
+             plan=(), watchers=0, pads=None, drop_lost=True, width=1, limit_s=None, lat_from=None, tick=None, setup=None):
         rng = random.Random(seed)
         T = self.T
         hs = [sb.EdgeSession(s, n, delay, host=(s == 0), width=width) for s in range(n + watchers)]
@@ -322,6 +338,8 @@ class Mesh(unittest.TestCase):
         plan = sorted(plan, key=lambda x: x[0])
         released = [[] for _ in hs]
         cur, step_t = [0] * n, [0.0] * n
+        if setup:
+            setup(hs)
         for s in range(n):
             hs[s].own(0, pads[s][0])
         dead, revived = set(), set()
@@ -342,6 +360,8 @@ class Mesh(unittest.TestCase):
                     revived.add(s)
                     del revive[s]
                     fn(hs, t)
+            if tick:
+                tick(hs, t)
             for s, h in enumerate(hs):
                 if s in dead:
                     continue
@@ -359,7 +379,7 @@ class Mesh(unittest.TestCase):
                 for o in range(len(hs)):
                     if o == s or rng.random() < loss or (cut and cut(t, s, o)):
                         continue
-                    wire.append((t + lat, s, o, data))
+                    wire.append((t + (lat_from[s] if lat_from and s < len(lat_from) else lat), s, o, data))
             if drop_lost:
                 host = hs[0]
                 for s in range(1, n):
@@ -423,6 +443,46 @@ class Mesh(unittest.TestCase):
         self.assertEqual(h.sample(f, s), h.sample(f - 1, s))
         f, s, _ = self.at[1]                                # a lowering of 3 skips 3 samples
         self.assertEqual(h.sample(f, s), h.sample(f - 1, s) + 4)
+
+    def edge_run(self, starts=None):
+        """The RT12 paint test: 3 seats, paths 128/173/187 ms, delay 4, 1,800 frames; the host's EdgeSeats as the
+        helper drives it, each seat's budget known 0.3 s in. (wall seconds, when each seat reached its delay)."""
+        paths = [0.128, 0.173, 0.187]
+        es = sb.EdgeSeats(3, 0.0)
+        want = [sb.EdgeDelay.fields(b) for b in paths]
+        reached = [None] * 3
+        self.t_end = 0.0
+
+        def tick(hs, t):
+            h = hs[0]
+            self.t_end = t
+            for s, d in es.evaluate(t, h.own_next, [b if t >= 0.3 else None for b in paths],
+                                    [h.delay_at(h.horizon, s) for s in range(3)]):
+                h.schedule(h.horizon, s, d)
+            for s in range(3):
+                if reached[s] is None and h.delay_at(h.horizon, s) == want[s]:
+                    reached[s] = t
+        def setup(hs):
+            for s, d in enumerate(starts or ()):
+                self.assertTrue(hs[0].start(s, d))
+        rel, pads, hs, _ = self.mesh(3, 1800, delay=4, lat_from=paths, tick=tick, limit_s=200, setup=setup)
+        rows = self.same(rel, range(3), 1800)
+        self.played(rows, pads, hs[0], range(3))
+        return self.t_end, reached, want
+
+    def test_rt12_paths_reach_their_delays_in_two_seconds_and_barely_stall(self):
+        ideal = self.edge_run(starts=[9, 11, 12])[0]        # the sim's own pace at the right delays from frame 0
+        t, reached, want = self.edge_run()
+        self.assertEqual(want, [9, 11, 12])
+        for s in range(3):
+            self.assertIsNotNone(reached[s])
+            self.assertLess(reached[s], 2.0)
+        self.assertLess(t - ideal, 1.5)
+
+    def test_a_remembered_path_starts_each_seat_there(self):
+        t, reached, _ = self.edge_run(starts=[9, 11, 12])
+        self.assertEqual(reached, [0.0] * 3)
+        self.assertLess(t, 1800 * 0.020 + 1.0)          # the sim steps a console every 5 of its 4 ms ticks
 
     def test_lost_datagrams_and_a_one_way_cut_change_nothing(self):
         cut = lambda t, a, b: a == 2 and b == 1 and 3.0 <= t < 4.0     # noqa: E731
