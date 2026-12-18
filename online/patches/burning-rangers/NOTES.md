@@ -2235,3 +2235,30 @@ seal-checking guard stand-in, --br-zone, --logic, dumps through Mission 1 and ar
   consumed one field later on one console than on the other at the dump's moment. Run 3683 is in the fade from the
   arena to MODE SELECT (br-menu's scene 0x12 at the match's end), 4794 in the rematch's play. Not masked (the requester
   reads the flags to pick a slot); open for the coordinator.
+
+## The final build (br-camera 1077274: + br-menu f6d09b2, the analog hook br-hook fbf7098, the helper's 4-byte pads; 2026-12-18)
+
+- **Memory:** release home 0x060D3448 (440 B free; the user set the floor to 400 B for this release, the pool cap and
+  lsnet's queue unchanged). The HARNESS build no longer fits the rig's 0x180 B mailbox in the home: HARNESS builds cap
+  the polygon pool at 0x060CFDE8 (release 0x060CFFE8; the highest entry seen 0x060CF910) and put the mailbox at
+  0x060CFE00-0x060CFF7F (in the pool's range the A/B masks); release hook.bin byte-identical. The BIOS area was
+  ruled out first (write watch 0x06000400-0x0600102F, run lw: its unwritten bytes hold BIOS code).
+- **The combined route, once, on that build** (HARNESS disc br/fm1, runs f0 seat 0 and f1 seat 1, seat 1 an analog 3D
+  pad (--br-analog 1), seat 0 digital; Aether's real stub planted and sealed; to run 4902):
+  MODE SELECT with MAIL closed: cap 2, Down/Down/Up/Up = cursor 1, 2, 1, 0 (one press one row); with MAIL open: cap 3,
+  three Downs = 1, 2, 3. Mission 1: the rangers in different zones in 420 of 2,317 play runs; seat 0 drew P1's zone in
+  416, seat 1 P2's in 412 (the rest: one-run zone changes). Up held: pitch below -0x1000 in 0 of 28 / 0 of 45 Up dumps.
+  Versus: winner -> MODE SELECT (3712, cursor on VS MODE) -> rematch arena 4384 -> A+B+C+Start at 4900: both seats
+  stopped at 4902, the guard's sum 0xFFFFFFA5, "STUB". Analog: this console's up pads carried a stick in 4,815 runs
+  (4,771 the script's own), P2 moved by it; the line's bytes 43,783 up and ~22,440 down over 4,902 runs (about 180 B/s
+  up, 92 B/s down at 20 runs/s); bundles ahead 6 at every 250-run sample (no creep). **Seat pair: 0 of 4,785 runs
+  differ** (br-menu's GBR+0x6C-0x6F masked).
+- Noted, not blocking: the rig's local pad check flags 12 runs from 2308 (the mission load after the skipped movie) on
+  both seats with 4-byte pads (0 in the 2-byte m6); the seat pair is equal there. Low RAM 0x00249C86/0x00249CA1
+  differ between the seats in round 00 (22 of 142 dump pairs, runs 948-1200), equal from round 01's load; the same in
+  the 2-byte merged pair (m6/m7): not the analog hook's. The arena's 0-cell dumps (3678-3690 on seat 0, 4788-4800 on
+  both) are P1 past the map's edge (z 0x6FEF > 0x6FE0), the known fl2 case; the first match's zone equals the
+  pre-fix build's at every sampled run.
+- **The final online disc:** S\brtest\final (mkonline from the clean Redump image, the boot library, match id
+  9CD26307), Track 01 0ca4e576cddc454cab4f17414fb33735; switchboard.bin stamped LOBBY_VERSION 261214 / LT_COMMIT
+  1077274 ("v261214" inside Track 01).
