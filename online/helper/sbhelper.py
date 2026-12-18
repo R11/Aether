@@ -10299,8 +10299,9 @@ class Companion:
         port = ls.port_of(h) if c else None
         if port is not None and ls.seat_gone(port) and not status.startswith("Returning"):
             status = "Left - idle pad"
-        if status == "In lobby":
-            status = "In the room"     # on the menu, here
+        if status == "In lobby":       # on the menu, here; or a start's member on its game disc before play
+            w, g = self.L.status_of(h)
+            status = self._where(W_LOADING, g) if w == W_LOADING else "In the room"
         out = dict(self._who(h, r), status=status, tags=[t for bit, t in MEMBER_FLAGS if fl & bit])
         if h == R.next_host(r):
             out["tags"].append("NEXT HOST")

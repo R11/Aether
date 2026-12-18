@@ -162,6 +162,30 @@ class Round3(Page):
         self.advance(sb.NEWS_S + 1)
         self.assertIsNone(self.get(wb)["news"])
 
+    def test_a_started_member_reads_loading_until_it_plays(self):
+        """Between its game disc's HELLO and the session, a member of the start is still loading, never in the room."""
+        (a, b), (wa, wb) = self.pages("A", "B")
+        for l in (a, b):
+            l.ls = sb.Lockstep(l)
+            l.ls.deliver = lambda data: True
+        self.do(wa, op="create")
+        self.do(wa, op="game", game="%08x" % BM)
+        self.advance(2.5)
+        self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
+        self.do(wa, op="start")
+        for l in (a, b):
+            l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
+        self.advance(1.0)
+        for w in (wa, wb):
+            self.assertEqual([s.get("status") for s in self.get(w)["room"]["seats"][:2]],
+                             ["Loading SATURN BOMBERMAN"] * 2)
+        for l in (a, b):
+            self.assertTrue(l.ls.go(BM), l.name)
+        self.advance(1.0)
+        for w in (wa, wb):
+            self.assertTrue(all(s["status"].startswith("Playing") for s in self.get(w)["room"]["seats"][:2]))
+
     def test_the_host_removes_a_player_and_only_the_host(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
         self.do(wa, op="create")
