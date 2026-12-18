@@ -50,6 +50,8 @@
 #define PIT_BOX    0x0603D1D4                       /* a pit object's handler: P1 in its box, game over (0x060196DC) */
 #define SCENE_SET  0x0601E246                       /* the scene change (r7 = the scene; 15 callers) */
 #define SCENE_OVER 0x0B                             /* game over: a hit with no crystals (0x0602FF2C) */
+#define SCENE_MENU 0x12                             /* back to MODE SELECT: PRGTTL's entry 5 (0x06079CD0: FFC1F = 0, scene
+                                                       1, the menu's task), MAIL's EXIT's and every row's return scene */
 #define CRYSTALS(p) W16((p) + 0x18)                 /* a player's stats block: crystals */
 #define STATS_P1   0x060FFE50
 #define STATS_P2   0x060FFE80                       /* P2's for a hit (0x0602FF48) */
@@ -399,7 +401,6 @@ static struct {
     unsigned char cam_ran;          /* the camera object ran since the last step (else the view is the game's own) */
     unsigned char mfield, mrun;     /* fields counted by the pad step; the field of the movie's last run */
     unsigned long vs_menu_task;     /* the MODE SELECT task whose VS MODE row is in */
-    unsigned char vs_skip, vs_prev; /* MAIL closed (the cursor passes over it); the cursor at the last step */
     unsigned char save_in;          /* the session's save moved from its staging to its home (first BUP init) */
     br_vs vs;                       /* the Versus match (br_vs.h), in the arena only */
     unsigned char vs_on;            /* the step is in the Versus arena (two-player mode, round 04, in play) */
@@ -1286,7 +1287,7 @@ static void hook_bup_init(long lib, long work, long cfg)
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
 
 /* ---- Versus (the user's rule, br_vs.h: count hits, the first to 3 wins, the winner shown on both consoles, then
-   both back to the room; the game's own timer does nothing, as in the game) ---- */
+   both to MODE SELECT, still in the session; the game's own timer does nothing, as in the game) ---- */
 
 /* In place of the hurt's first words (0x0602FD94, entered with *0x060FB064 the player being hurt, as the game's
    two-player update points it): a Versus hit on that seat, unless the stock returns at once (the player already
@@ -1335,16 +1336,16 @@ static const char vs_text[2][20] = {"PLAYER 1 WINS!\xFE", "PLAYER 2 WINS!\xFE"};
 /* VS MODE on MODE SELECT (PRGTTL's task 0x06079F80): the game keeps two rows hidden, index 3 SUB-GAME (scene 0x16)
    and index 4 VS MODE (scene 0x18, the game's own two-player path), with their art; its init caps the cursor at 1-3
    (by MAIL and SUB-GAME being open) and clears both rows. In a session VS MODE is the next row after the last open
-   one: index 4 as the game has it, else that row's scene and art made VS MODE's; it is drawn as the game draws a row
-   (0x0607AF48: a map of w x h cells from the title's image, 64 bytes a line, plus the row's attribute), then the cap
-   moves to it. The menu reads seat 0's (P1's) words, as every title screen does. */
+   one (br_vs_row): index 4 as the game has it, else that row's scene and art made VS MODE's (with MAIL closed, MAIL's
+   row: no closed row is shown, one Down is one row); it is drawn as the game draws a row (0x0607AF48: a map of w x h
+   cells from the title's image, 64 bytes a line, plus the row's attribute), then the cap moves to it. The menu reads
+   seat 0's (P1's) words, as every title screen does. */
 #define VS_TASK     0x06079F80
 #define VS_SCENES   0x0607A288      /* index -> scene: 05 13 14 16 18 */
 #define VS_ROWS_N   0x0607A1C8      /* index -> {VDP2 map, title image map, w, h, attribute}, 16 bytes: plain */
 #define VS_ROWS_H   0x0607A218      /* ... highlighted */
 #define VS_ART_N    (VS_ROWS_N + 16 * 4 + 4)   /* VS MODE's art: 0x002005D8 */
 #define VS_ART_H    (VS_ROWS_H + 16 * 4 + 4)   /* ... 0x0021D3F0 */
-#define VS_MENU_CUR 0x06048968      /* the cursor MODE SELECT starts at next time */
 
 __attribute__((noinline)) static unsigned long ttl_task(unsigned long handler)
 {
@@ -1370,6 +1371,18 @@ __attribute__((noinline)) static void row_draw(unsigned long e)
                 dst[x] = v + a;
 }
 
+/* A row's w x h cells cleared on both planes (the task draws row 0 on the second too, 0x800 on), as the init clears
+   rows 3 and 4: the closed MAIL the title drew goes before VS MODE takes its row. */
+__attribute__((noinline)) static void row_clear(unsigned long e)
+{
+    volatile unsigned long *dst = (volatile unsigned long *)W32(e);
+    int w = W16(e + 8), h = W16(e + 10), x;
+
+    for (; h > 0; h--, dst += 16)
+        for (x = 0; x < w; x++)
+            dst[x] = dst[x + 0x200] = 0;
+}
+
 __attribute__((noinline)) static void vs_menu(void)
 {
     unsigned long t, d;
@@ -1380,20 +1393,11 @@ __attribute__((noinline)) static void vs_menu(void)
         return;
     }
     d = t + 16;                                     /* the task's data: the cap, the cursor, the last row drawn */
-    if (t == G.vs_menu_task) {
-        /* MAIL shown but closed (the cap was 1): the cursor passes over it, as the game's cap kept it off */
-        if (G.vs_skip && *(volatile unsigned char *)(d + 1) == 2)
-            *(volatile unsigned char *)(d + 1) = (unsigned char)(G.vs_prev < 2 ? 3 : 1);
-        G.vs_prev = *(volatile unsigned char *)(d + 1);
+    if (t == G.vs_menu_task)
         return;
-    }
     G.vs_menu_task = t;
-    G.vs_prev = *(volatile unsigned char *)(d + 1);
-    idx = *(volatile unsigned char *)d + 1;
-    G.vs_skip = idx == 2;                           /* MAIL closed: VS MODE is still the fourth row */
-    if (idx == 2)
-        idx = 3;
-    if (idx < 2 || idx > 4 || W32(VS_ART_N) != 0x002005D8 || W32(VS_ART_H) != 0x0021D3F0 ||
+    idx = br_vs_row(*(volatile unsigned char *)d);
+    if (idx < 0 || W32(VS_ART_N) != 0x002005D8 || W32(VS_ART_H) != 0x0021D3F0 ||
         *(volatile unsigned char *)(VS_SCENES + 4) != 0x18)
         return;                                     /* not the retail title as checked: left as it is */
     if (idx < 4) {
@@ -1402,8 +1406,11 @@ __attribute__((noinline)) static void vs_menu(void)
         W32(VS_ROWS_H + 16 * idx + 4) = W32(VS_ART_H);
         W32(VS_ROWS_N + 16 * idx + 12) = W32(VS_ROWS_N + 16 * 4 + 12);
         W32(VS_ROWS_H + 16 * idx + 12) = W32(VS_ROWS_H + 16 * 4 + 12);
+        row_clear(VS_ROWS_N + 16 * idx);
     }
-    row_draw(VS_ROWS_N + 16 * idx);
+    row_draw((*(volatile unsigned char *)(d + 1) == idx ? VS_ROWS_N : VS_ROWS_H) + 16 * idx);
+    if (*(volatile unsigned char *)(d + 1) > idx)
+        *(volatile unsigned char *)(d + 1) = (unsigned char)idx;
     *(volatile unsigned char *)(d) = (unsigned char)idx;
 }
 
@@ -1436,7 +1443,9 @@ __asm__(".text\n.global _cam_box_a\n_cam_box_a:\n"
         "  .align 2\n1: .long 0x06024350\n2: .long _vs_cam_box\n");
 
 /* Each step in play: the arena's match. Its first step starts it; each later one counts the step's hits; the winner
-   is printed on every console while it is shown; then every console leaves at the same run (back to the room). */
+   is printed on every console while it is shown; then every console goes to MODE SELECT at the same run, in the
+   session (the game's own return scene; the cursor the game stored at VS MODE's select, 0x0607A14C, stays: a rematch
+   starts on VS MODE). */
 __attribute__((noinline)) static void versus(void)
 {
     int r;
@@ -1446,8 +1455,6 @@ __attribute__((noinline)) static void versus(void)
         return;
     }
     if (!G.vs_on) {
-        *(volatile unsigned char *)VS_MENU_CUR = 0;     /* MODE SELECT starts at STORY MODE next time (offline its
-                                                           row 3 is SUB-GAME's again) */
         br_vs_new(&G.vs);
         G.vs_on = 1;
         G.vs_hit[0] = G.vs_hit[1] = 0;
@@ -1457,8 +1464,8 @@ __attribute__((noinline)) static void versus(void)
     G.vs_hit[0] = G.vs_hit[1] = 0;
     if (r == BR_VS_SHOWING)
         print_call(VS_COL, VS_ROW, vs_text[br_vs_winner(&G.vs)]);
-    else if (r == BR_VS_ROOM)
-        ls_sysres();
+    else if (r == BR_VS_MENU)
+        scene_call(SCENE_MENU);
 }
 
 /* ---- the session ---- */
