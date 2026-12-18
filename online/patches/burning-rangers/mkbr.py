@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Burning Rangers (USA) with the lockstep hook, laid out as an online disc.
 
-  mkbr.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBR] [--lib DIR] [--plain]
+  mkbr.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBR] [--lib DIR | --own-boot] [--plain]
   mkbr.py SRC.cue OUTDIR --probe [--smooth] [--name BRPROBE]
 
 The hook: BRIP.BIN is the retail IP at 0x2000 bytes with hook_boot in its tail and its last jsr (IP+0xF78) through
@@ -27,7 +27,9 @@ sys.path.insert(0, str(HERE.parent.parent / "tools"))
 sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "blast-chamber"))
+sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records  # noqa: E402
+import front  # noqa: E402
 
 GAME_BASE = 0x06004000
 GAME_FILE = "0.BIN"
@@ -164,7 +166,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name")
-    ap.add_argument("--lib", help="the boot library directory (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap, None, required=True)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online-disc layout")
     ap.add_argument("--probe", action="store_true", help="Bo's words in 0.BIN, no hook")
     ap.add_argument("--smooth", action="store_true", help="--probe: also Bo's smooth camera")
@@ -234,15 +236,7 @@ def main():
     if not a.plain:
         import mkbc
         from mkgh import LIB_MD5, dir_record, iso_key, path_table
-        if not a.lib:
-            raise SystemExit("the online-disc layout needs --lib (the boot library; --plain for a probe disc)")
-        lib = Path(a.lib)
-        blobs = {}
-        for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT",
-                  "GAMEINFO.BIN", "XBMAP.BIN"):
-            blobs[f] = (lib / f).read_bytes()
-            if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-                raise SystemExit("%s is not the boot %s this was tested with" % (lib / f, f))
+        blobs = front.blobs(a, LIB_MD5)
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
@@ -343,6 +337,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     t1_name = "%s (Track 01).bin" % a.name
     write_out(t1, src_cue, files, out, t1_name, a.name)
+    front.finish(a, out / t1_name)
     print("%-12s hook_boot %d bytes at %08X, jsr -> %08X; mailbox %08X" % (IP_NAME, len(tail), BOOT_BASE,
                                                                          sym["_hook_boot"], MAILBOX))
     print("%-12s %d + %d bytes (the hook for %08X) at sector %d" % (GAME_FILE, GAME_SIZE, len(body), HOME, glba))
