@@ -24,7 +24,7 @@ class Combo(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "ccombo")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-Wno-int-to-pointer-cast",
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L", "-Wno-int-to-pointer-cast",
                                "-I", os.path.join(HERE, "stub"), "-I", SB, "-o", cls.exe,
                                "-include", os.path.join(HERE, "stub", "host_smpc.h"),
                                "-DREG8(a)=host_smpc[(a) - 0x20100000u]",
