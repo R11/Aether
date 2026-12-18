@@ -1092,5 +1092,51 @@ class GameNews(Aether):
             self.assertEqual(l.rooms.news_now()[1], "C doesn't have %s" % title, l.name)
 
 
+
+BR2, BR4 = 0xF1B4D0BA, 0x9CD26307   # Burning Rangers (Aether): today's disc (2-byte pads), the analog disc (4-byte pads)
+
+
+class TwoBurningRangers(test_rooms.Rooms):
+    """Both Burning Rangers discs say BURNING RANGERS; the helper keys the pad width by the match id, so a room of
+    today's disc plays as it did (2-byte pads) and a room of the analog disc with 4. A member with only the other disc
+    does not have the room's game: it is never seated in its start."""
+
+    def room(self, game):
+        a, b, c = self.group("A", "B", "C")
+        for l in (a, b):
+            test_rooms.lists(l, {game: "BURNING RANGERS"})
+        test_rooms.lists(c, {(BR2 if game == BR4 else BR4): "BURNING RANGERS"})
+        for l in (a, b, c):
+            l._info_all()
+            for p in l.peers.values():
+                p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+        a.rooms.create()
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+        self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
+        self.assertEqual(a.rooms.set_game(game)[0], 0)
+        self.advance(1.0)
+        return a, b, c
+
+    def check(self, game, pad):
+        a, b, c = self.room(game)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual((st["game"], st["pad"]), (game, pad))
+        self.assertEqual([h for h in st["plays"] if h], [a.hid, b.hid])
+        self.assertNotIn(c.hid, st["watchers"])
+        self.advance(1.0)
+        self.assertEqual(b.rooms.room().start["pad"], pad)        # the guest plays the host's width
+        self.assertEqual(c.rooms.news_now()[1], "You don't have BURNING RANGERS")
+
+    def test_the_analog_disc_starts_with_4_byte_pads_and_never_seats_todays(self):
+        self.check(BR4, 4)
+
+    def test_todays_disc_starts_with_2_byte_pads_as_before_and_never_seats_the_analog_one(self):
+        self.check(BR2, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
