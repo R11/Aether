@@ -17,7 +17,7 @@ LOADER = HERE.parent.parent / "sb" / "build" / "loader.bin"
 def args(ap, lib, required=False):
     """--lib, --own-boot and --loader on a patch step's parser."""
     ap.add_argument("--lib", required=required, default=None if required else str(lib),
-                    help="Sega's H2H library directory (LOADER.BIN, FLD_KNL.BIN, ...); not read with --own-boot")
+                    help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...); not read with --own-boot")
     ap.add_argument("--own-boot", action="store_true", help="our loader and no lib/ files: the tree mkdisc.py "
                     "--own-boot leaves, AETHER.DSC written here")
     ap.add_argument("--loader", default=str(LOADER), help="--own-boot: our loader (sb/build/loader.bin)")
@@ -32,14 +32,14 @@ def blobs(a, lib_md5, error=SystemExit):
                     "XBMAP.BIN": bytes(68)})
         return out
     if not a.lib:
-        raise error("--lib DIR (Sega's XBAND files) or --own-boot")
+        raise error("--lib DIR (the boot files) or --own-boot")
     lib, out = Path(a.lib), {}
     for f in OLD:
         if not (lib / f).is_file():
-            raise error("missing %s: Sega's XBAND files go in %s (--lib DIR)" % (lib / f, lib))
+            raise error("missing %s: the boot files go in %s (--lib DIR)" % (lib / f, lib))
         out[f] = (lib / f).read_bytes()
         if f in lib_md5 and hashlib.md5(out[f]).hexdigest() != lib_md5[f]:
-            raise error("%s is not the XBAND %s this was tested with" % (lib / f, f))
+            raise error("%s is not the boot file %s this was tested with" % (lib / f, f))
     return out
 
 

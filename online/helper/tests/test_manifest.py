@@ -63,7 +63,7 @@ class Schema(unittest.TestCase):
 
     def test_only_retail_sources(self):
         for n, g in GAMES.items():
-            if "XBAND build" in g.source:
+            if "classic build" in g.source:
                 self.assertFalse(g.retail, n)
         for d in committed()["discs"]:
             if d["disc"] in GAMES:
@@ -158,7 +158,7 @@ class Generator(unittest.TestCase):
         self.disc(wh, name="SBWH4")
         self.assertEqual(mkmanifest.manifest(self.dir, "abc1234"), want)
 
-    def test_disc_from_an_xband_build_refused(self):
+    def test_disc_from_a_classic_build_refused(self):
         for disc, gid, title in (("SBLB", 0x299ABC16, "LAST BRONX"), ("SBGG2", 0xEA46156B, "GUNGRIFFON II 2P")):
             self.disc({"disc": disc, "match_id": "%08X" % gid, "disc_title": title})
             with self.assertRaises(SystemExit):

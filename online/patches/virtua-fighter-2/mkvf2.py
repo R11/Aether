@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build a copy of Virtua Fighter 2 (USA) laid out the way Sega's H2H library boots a game, with the network pad hook.
+"""Build a copy of Virtua Fighter 2 (USA) laid out the way the boot files boot a game, with the network pad hook.
 
   mkvf2.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBVF2] [--lib DIR] [--plain]
 
-mkfv.py's layout: root `0` = XBAND LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, VF2IP.BIN (the game's IP, its first 0x2000 bytes,
+mkfv.py's layout: root `0` = LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, VF2IP.BIN (the game's IP, its first 0x2000 bytes,
 with the hook in its tail and its jmp to AAAVF2.BIN through hook_boot), VFINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}; the game's 188 files stay in the root and are listed again in VF/.
 mkdisc.py --mailbox 06003FFC --save VFIGHTER_ON:002FC000:2CA8 then puts the switchboard in XBAND.BIN.
@@ -83,7 +83,7 @@ def main():
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBVF2")
     front.args(ap, LIB)
-    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no H2H layout")
+    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online-disc layout")
     a = ap.parse_args()
 
     src_cue = Path(a.cue).resolve()

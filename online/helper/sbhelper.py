@@ -208,7 +208,7 @@ REATTACH_QUIET_S = 1.0      # design 2: HELLO after this much Saturn silence may
 HOLD_S = 0.15
 HOLD_MAX = 192
 GO_RETRY_S = 3.0
-HELD_S = 150.0              # the H2H library redials for up to two minutes
+HELD_S = 150.0              # a classic game's own network library redials for up to two minutes
 RECENT_S = 3600.0           # a peer linked this recently is relinked without the matchmaker
 RECENT_MAX = 16
 RELINK_FAST_S, RELINK_SLOW_S, RELINK_FAST_FOR = 2.0, 10.0, 60.0
@@ -432,7 +432,8 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("CHO ANIKI", 2, K_LOCKSTEP, 2, 6),
               ("COTTON BOOMERANG", 2, K_LOCKSTEP, 2, 6),
               ("STREET FIGHTER ALPHA", 2, K_LOCKSTEP, 2, 6),
-              ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6))  # the four-player tap, one player per console
+              ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6),  # the four-player tap, one player per console
+              ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6))  # co-op and Versus, one player per console
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 ROOM_FIXED_DELAY = {"WINTER HEAT": 7}
 # the lockstep discs by match id (games.json; test_manifest keeps them equal)
@@ -445,8 +446,9 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x0C542E8C: "FIGHTING VIPERS", 0x6D6A0788: "VIRTUA FIGHTER 2", 0xD9B290D9: "RADIANT SILVERGUN",
                  0x427EBFAF: "FIRE PRO WRESTLING S", 0x9CC23CB8: "THREE DIRTY DWARVES",
                  0xE4225CD8: "THE LEGEND OF OASIS",
-                 0x11659EE9: "CHO ANIKI", 0x1CD04323: "COTTON BOOMERANG", 0xE074E35A: "STREET FIGHTER ALPHA", 0x3444CE4A: "BLAST CHAMBER"}
-# titles a relay disc also carries (the XBAND builds'): these games are known by their match id alone
+                 0x11659EE9: "CHO ANIKI", 0x1CD04323: "COTTON BOOMERANG", 0xE074E35A: "STREET FIGHTER ALPHA", 0x3444CE4A: "BLAST CHAMBER",
+                 0xF1B4D0BA: "BURNING RANGERS"}
+# titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
 RF_PRIVATE, RF_PLAYING, RF_MINE, RF_HOST, RF_INVITED, RF_CLOSED = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
