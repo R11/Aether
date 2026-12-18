@@ -1135,6 +1135,8 @@ def main():
     ap.add_argument("--br-teleport", help="SEAT,RUN: Burning Rangers' script holds L+R for that seat from RUN")
     ap.add_argument("--plant", choices=("lite", "guard", "stub"), help="0x060003C0 before the hook boots: the Lite mark and "
                     "stub (booted without Aether) or an Aether guard stand-in (SYS_EXECDMP's cell at it)")
+    ap.add_argument("--br-zone", action="store_true", help="Burning Rangers: each run's scene, both players' y, the map "
+                    "draw's zone GBR+0x26 and its table 0x06034C8E, to OUT/zone.json")
     ap.add_argument("--stub-image", help="with --plant stub: Aether's stub image (launcher.elf's .igrstub, 1,352 B), "
                     "sealed as arming seals it, in place of the pattern")
     ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
@@ -1257,6 +1259,7 @@ def main():
     shot_at = None
     wlog = bootlog
     rlog = {}
+    zlog = []
     if a.watch_write:
         wlo, whi = (int(x, 16) for x in a.watch_write.split(":"))
         h.s.core.watch_log.restype = ctypes.c_void_p
@@ -1286,6 +1289,11 @@ def main():
         else:
             d = DIRS[(st["run"] // 16) % len(DIRS)] if st["run"] % 400 < 300 else None     # then 100 runs idle
             h.field({0: [d]} if d else None)
+        if a.br_zone:                   # the map draw's zone (GBR+0x26) and each player's height, once a run
+            o1, o2 = h.u32(0x060FB064), h.u32(0x060FB068)
+            y = [h.u32(o + 0x34) if 0x06000000 <= o < 0x06100000 else None for o in (o1, o2)]
+            zlog.append((st["run"], h.s.peek(0x060FFC00, 1)[0], y[0], y[1], o1 == o2, h.s.peek(0x060FFC26, 1)[0],
+                         h.s.peek(0x06034C8E, 10).hex()))
         if a.watch_write:
             n = h.s.core.watch_count()
             if n:
@@ -1385,6 +1393,8 @@ def main():
                 spans.append([b, b + 256])
         out["canary_changed"] = ["%08X-%08X" % (x, y - 1) for x, y in spans]
         out["canary_blocks"] = "%d of %d" % (len(bad), (hi - lo) // 256)
+    if a.br_zone:
+        (h.s.out / "zone.json").write_text(json.dumps(zlog))
     if a.watch_write:
         (h.s.out / "watch.json").write_text(json.dumps(wlog))
     if a.watch_read:

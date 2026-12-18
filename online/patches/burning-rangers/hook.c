@@ -251,6 +251,7 @@ static const patch32 lits[] = {
 /* In a session only (arm, disarm): VBlank-In's per-field RNG step and field counts (both move per step instead), and
    the debug teleport on P2's A (the session's is L+R). */
 unsigned long view_ptr;               /* the camera object the view readers see: this console's camera's image */
+unsigned long zone_obj;               /* the player whose zone the map is drawn for: this console's, never swapped */
 void hook_movie(void);
 unsigned long movie_vec = (unsigned long)hook_movie;           /* scene 0x10's stub jumps through this word */
 /* The game's exits through SYS_EXECDMP (its cell 0x0600026C, lsnet LS_IGR_EXECDMP: 5 literals in 0.BIN, 0 in the 15
@@ -278,6 +279,8 @@ static const patch32 sess32[] = {
     {0x0600F7E8, 0x060FB09C, (unsigned long)&view_ptr},         /* a 3D sound's volume (0x0600F782) */
     {0x0601039C, 0x060FB0A0, (unsigned long)&view_ptr},         /* the sky (0x060102F0) */
     {0x06034AAC, 0x060FB0A0, (unsigned long)&view_ptr},         /* the map draw (0x06034A64) */
+    {0x06034A44, 0x060FB064, (unsigned long)&zone_obj},         /* the map draw's zone (0x060349F0, the slave's): its
+                                                                   player's height zone picks the cells drawn */
 };
 static const patch16 sess16[] = {
     {0x06006558, 0x7001, 0x7000},                               /* VBlank-In: GBR+0x228 += 1 */
@@ -521,6 +524,7 @@ static void view_live(void)
 {
     view_set((const volatile unsigned char *)(GBR + 0xB0), (const volatile unsigned char *)(GBR + 0xC0),
              W32(0x060FB09C));
+    zone_obj = P1_OBJ;
 }
 
 /* The view matrix (the matrix stack's top) from a camera's copy: the frame's drawing is this console's. */
@@ -544,11 +548,13 @@ static void view_matrix(const unsigned char *from)
 static void cam_leave(void)
 {
     const unsigned char *mine = G.cam[br_view_seat(G.seat)];
+    unsigned long p2 = P2_OBJ;
 
     cam_load(G.cam[0]);                     /* the agreed camera for the simulation */
     view_matrix(G.cam[br_view_seat(G.seat)]);
     view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];
     view_set(mine + CAM_GBR, mine + CAM_GBR + 0x0E, view_ptr);
+    zone_obj = br_view_seat(G.seat) && p2 >= 0x06000000 && p2 < 0x06100000 && p2 != P1_OBJ ? p2 : P1_OBJ;
 }
 
 extern void cam_call(unsigned long fn, unsigned long obj);

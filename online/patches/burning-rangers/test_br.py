@@ -402,6 +402,22 @@ class Source(unittest.TestCase):
                           if lit == "0x0600F7E8" else "{%s, 0x060FB0A0, (unsigned long)&view_ptr}" % lit, s)
         self.assertIn("view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];", s)
 
+    def test_the_map_is_drawn_for_this_consoles_players_zone(self):
+        # the slave's zone lookup 0x060349F0 (the map renderer's, 0x060376CE) reads its player through its sole
+        # literal 0x06034A44 (= 0x060FB064, P1's object, also swapped to P2's during P2's camera pass) and draws only
+        # that height zone's cells: on seat 1's console P1's zone, on either console P2's when the lookup fell in the
+        # swap (black floor and walls). In a session it reads this console's player, set outside the swap.
+        s = self.src()
+        self.assertIn((0x06034A44, 0x060FB064, "(unsigned long)&zone_obj"), table("sess32"))
+        leave = re.search(r"static void cam_leave\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("unsigned long p2 = P2_OBJ;", leave)
+        self.assertIn("zone_obj = br_view_seat(G.seat) && p2 >= 0x06000000 && p2 < 0x06100000 && p2 != P1_OBJ ? "
+                      "p2 : P1_OBJ;", leave)
+        live = re.search(r"static void view_live\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("zone_obj = P1_OBJ;", live)
+        cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertLess(cam.rindex("cam_swap();"), cam.index("cam_leave();"))      # set after the swaps are undone
+
     def test_the_simulation_keeps_the_agreed_camera(self):
         s = self.src()
         self.assertIn("    cam_load(G.cam[0]);                     /* the agreed camera for the simulation */", s)
