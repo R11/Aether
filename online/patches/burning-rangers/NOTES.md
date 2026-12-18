@@ -935,7 +935,8 @@ object's table, the allocator's free space); logicdiff now equal at every dump t
 **3. The pits (a fall, a pit box) were P1's only.** Cause: the fall test 0x0601DE04 (the handler of round 0x11's fall
 object, set up by 0x0601DD78) and the pit box 0x0603D1D4 (its type's handler entry 0x060196DC) test *0x060FB064 only
 and call the scene change 0x0601E246 with the game over. Fix: both scene literals -> hook_death_entry (a seat that
-falls is down: it respawns at its partner after 60 steps for 10 crystals; both down is the game's own game over), and
+falls is down: it respawns at its partner after 60 steps for 10 crystals; both down, or a down with the pool at 0
+(2026-12-18, below: The LIMIT bar), is the game's own game over), and
 each test runs once per seat that is not down (P2 as P1, as the game's player update does). Test:
 test_a_pit_downs_either_seat (+4 mutations). Proof (round 0x11, runs pF2-pF4): P2 falls -> down[1] with no game
 over (run 1100); P1 in the pit with P2 up -> down[0] (1027), respawned at P2 at about 1087; both down -> the game's
@@ -2315,3 +2316,40 @@ unchanged (bss end 0x060D3448, 440 B free); BRIP.BIN's tail 0x06003E04 of 0x0600
   differ on each seat; all four left through the guard with the seal (0xFFFFFFA5, "STUB"); shots every 50 runs: 4 of
   97 frames differ > 0.5% on each seat (Mission 1's near ceilings and the bubble, max 12% / 30%), the arena 0.
 Emulator tier; on hardware: the checklist's black-flash item.
+
+## The LIMIT bar, crystals and hits online (2026-12-18; hardware report: bar full at LIMIT 100 %, no down at 0 crystals)
+
+Emulator tier (Linux Beetle in brrig). Offline = the probe disc (Bo's words, no hook, one pad); online = HARNESS discs,
+both seats idle after the landing (--br-quiet), P2 brought to P1 by its L+R teleport, LIMIT poked where stated.
+
+- **The green bar** is the position of LIMIT (team block +8, 0x060FFEB8) inside its 20 % band (band count +4/+6,
+  0x060FFEB4/B6, stepped by 0x060225A6/AC, where the explosions start). Offline it drains 97 -> 6 px over 3,600 fields
+  and refills at each step; online the same on both seats (v0.2: 99 -> 7 over runs 1310-2410). At 100 % the next band
+  never comes: the bar stays full, offline too (stock). The hook never froze it.
+- 0x060FFECC (the accumulator without a writer, named noise) is written by 0x06006DEE through the cache-through
+  address 0x260FFECC: not the bar.
+- **P2 took no fire, explosion or enemy hit (v0.2).** 14 handlers (TOUCH_SITES in test_br.py; the LIMIT explosion
+  0x06046D20, fires, enemies) run the touch test 0x060199E8, which in a session (GBR+0x18) finds P2 too and leaves the
+  toucher in r9, then gate on and hurt *0x060FB064, P1. So P2's touch hurt P1 and P2 was never hurt. Measured on v0.2
+  at LIMIT 100 % with P2 beside P1: P1 down 8 times in 870 runs, P2 never; every hurt's crystal store into P1's block.
+  Fix (touch16, boot-time like Bo's words): each gate reads r9 (`mov r9,r4`), its literal is hurt_touch (`mov.l
+  lit,r14`, `jsr @r14`), which points P1's word at the toucher for the stock hurt and back (28 B in the tail).
+  Offline r9 is P1: no change. Two more hurts test P1 alone by distance (0x060410D6, 0x06041A88): not changed.
+- 0x0603D6F6 (6 calls in the same objects) is not a hit test: it registers the nearest object in front of P1 as the
+  lock-on target 0x060FB0A4/0x060FB0A8 (read by the player's shot 0x0602C336-0x0602C81A and the camera 0x06024AEE).
+  P1's only; not changed. The explosions are placed around P1 (0x06046F4C/0x06046F8A, literal 0x06046FC0): not changed.
+- **A down the pool cannot pay is game over** (the user, 2026-12-18): with the pool at 0 a down cost nothing (the
+  respawn's penalty floors at 0) and only both down within 60 steps ended the run, so at 0 crystals nobody died.
+  br_down_ends (br_logic.h): pool 0 or the partner down -> hook_death calls the game's own game over (GBR+0x49, scene
+  0x0B), on every console at the same step; pool > 0 keeps the respawn for 10. A hit at 0 crystals always has the pool
+  at 0 (every count mirrors it), so it is offline's game over; a fall with crystals still respawns.
+- Beetle, both seats (brlimit, HARNESS): idle pair fd0/fd1: the bar 99 -> 7 by run 2410, the 20 % step at ~2500,
+  P2 hurt by an explosion at 2556 (pool 5 -> 0), P1 hit at 0 at 2558 -> GBR+0x49 -> scene 0x0B at 2608 on both. LIMIT
+  100 % pair fc0/fc1: P2 hurt at 2109 (10 -> 0), the game over, scene 0x01 at 2163 on both, the mission again at 2549.
+- **Seat pairs:** fd0/fd1 51 of 2,899 runs differ, fv0/fv1 18 of 2,574: at every dump only low RAM 0x00249C86 and
+  0x00249CA1 (round 00's, listed under The final build; the v0.2 pair ob0/ob1 the same two bytes, runs 2138-2499).
+  **Open, not this fix's: after a game over and the mission's restart the consoles split** (v0.2 og0/og1: both down at
+  1501, the mission again at 1938, first difference 2033; this build fc0/fc1: restart 2549, difference 2645): one
+  console's camera handler draws two numbers from the game's RNG 0x06023720 (0x060240AA and 0x06024136, its random
+  cut list 0x0602417C, counter 0x0602420C+13) and the other's does not. The camera's own state, not the session's,
+  decides it. With a down at pool 0 now a game over, this path is common.

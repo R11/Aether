@@ -12,6 +12,8 @@ MUTANTS = [
     ("    t->saved[seat] = br_add(t->saved[seat], 1);\n", ""),
     ("a + n > 0xFFFF ? 0xFFFF : a + n", "a + n"),
     ("    return local_seat;", "    return 0;"),
+    ("    return t->pool == 0 || partner_down;", "    return partner_down;"),
+    ("    return t->pool == 0 || partner_down;", "    return t->pool == 0;"),
 ]
 survived = []
 for old, new in MUTANTS:

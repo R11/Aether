@@ -5,6 +5,7 @@
  *   rescue SEAT            SEAT rescues a survivor
  *   state                  pool rescues got0 got1 saved0 saved1
  *   view SEAT              the seat this console's camera, HUD and navigation follow
+ *   down PARTNER           a seat goes down (its partner down: 1): answers 1 if that ends the run, else 0
  */
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +34,8 @@ int main(void)
             puts("ok");
         } else if (!strcmp(cmd, "state")) {
             printf("%u %u %u %u %u %u\n", t.pool, t.rescues, t.got[0], t.got[1], t.saved[0], t.saved[1]);
+        } else if (!strcmp(cmd, "down") && scanf("%u", &a) == 1) {
+            printf("%d\n", br_down_ends(&t, (int)a));
         } else if (!strcmp(cmd, "view") && scanf("%u", &a) == 1) {
             printf("%d\n", br_view_seat((int)a));
         } else {

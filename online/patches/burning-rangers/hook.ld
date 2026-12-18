@@ -15,12 +15,12 @@ SECTIONS
 {
     . = 0x06003800;
     _hook_start = .;
-    .text : { *(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }   /* Bo's words and the literals: read at boot only */
+    .text : { *(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) *(.rodata.touch16) }   /* Bo's words and the literals: read at boot only */
     .data : { . = ALIGN(4); }
     _hook_end = .;
     _body_lma = .;
     .tail 0x0606CCA0 : AT(_body_lma) {    /* 0.BIN's own load puts it here: the file's next bytes, no copy */
-        _tail = .; *(.text.vs_menu) *(.text.row_draw) *(.text.ttl_task) *(.text.versus) *(.text.team)
+        _tail = .; *(.text.vs_menu) *(.text.row_draw) *(.text.ttl_task) *(.text.versus) *(.text.team) *(.text.hurt_touch)
         *(.text.igr_put) *(.igrp) . = ALIGN(4); *(.igrt) . = ALIGN(4); _tail_end = .; }
     .slow 0x002FF200 : AT(LOADADDR(.tail) + SIZEOF(.tail)) {
         _slow = .; _keep = .; *(.rodata.sess16) *(.rodata.sess32) . = ALIGN(4); _slow_end = .; }
