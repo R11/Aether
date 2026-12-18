@@ -81,9 +81,9 @@
 void igr_put(void);
 #define LS_GUARD_PREP() igr_put()
 #ifdef HARNESS
-#define LS_MB     0x260D3480        /* rig/lsharness.py's mailbox: the top of the hook's home (NOTES.md, Code space) */
-unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld: keeps the bss below it (its last
-                                                                                   byte used: 0x173) */
+#define LS_MB     0x260CFE00        /* rig/lsharness.py's mailbox: above the polygon pool, capped lower in HARNESS builds
+                                       (POOL_CAP; the home is full: NOTES.md, The merged build) */
+unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x173) */
 #define LS_PADLOG
 #endif
 #include "lsnet.h"
@@ -1808,12 +1808,17 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
+#ifdef HARNESS
+#define POOL_CAP "0x060CFDE8"       /* the rig's mailbox from 0x060CFE00 (test builds only) */
+#else
+#define POOL_CAP "0x060CFFE8"       /* POOL_LAST */
+#endif
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
             "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
             "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long 0x060CFFE8\n3: .long " back "\n4: .long " skip "\n")
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n")
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 
