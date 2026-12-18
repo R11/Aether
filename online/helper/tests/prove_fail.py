@@ -1092,6 +1092,32 @@ MUTATIONS = [
      "                    (self.sat_menu or caps & CAP_LOADS_DISCS):\n",
      "            if L and L.returning and self.game and not self.return_sent:\n"),
     (SATRET, "satret: the wrong cell", "#define IGR_EXECDMP REG32(0x0600026Cu)", "#define IGR_EXECDMP REG32(0x06000270u)"),
+    (PY, "live delay: Per player plays host-bundled", "        per = c.get(\"dmode\") == DM_EDGE\n",
+     "        per = False\n"),
+    (PY, "live delay: a seat's helper refuses a Per player start",
+     "(self.L.sync == \"edge\" or bool(self.L.xcaps & X_LIVE))", "self.L.sync == \"edge\""),
+    (PY, "live delay: Per player on the old estimator", "            v2 = EDGE_V2 if self.edge_v2 else None\n",
+     "            v2 = None\n"),
+    (PY, "live delay: the old sample window", "window=v2[\"edge_window\"] if v2 else EDGE_WINDOW_S",
+     "window=EDGE_WINDOW_S"),
+    (PY, "live delay: first evaluation a minute in", "(EDGE_FIRST_S if v2 else EDGE_WINDOW_S)", "EDGE_WINDOW_S"),
+    (PY, "live delay: no ask cap", "min(EdgeDelay.fields(b, self.field_s), self.v2[\"edge_cap\"])",
+     "EdgeDelay.fields(b, self.field_s)"),
+    (PY, "live delay: the upper median", "known[(len(known) - 1) // 2] + self.cap", "known[len(known) // 2] + self.cap"),
+    (PY, "live delay: no hold before a lowering", "if now - self.below[s] >= self.v2[\"edge_hold\"]:", "if True:"),
+    (PY, "live delay: no start at the last path", "        self._edge_start(c[\"delay\"])\n", ""),
+    (PY, "live delay: a Saturn reads mode 3", "r.dmode if r.dmode < DM_SATURN else DM_ADAPTIVE", "r.dmode"),
+    (PY, "live delay: no X_LIVE announced", "X_PADW4 | X_LIVE   #", "X_PADW4   #"),
+    (PY, "live delay: no gate", "        return all(h == self.L.hid or (h in peers and bool(peers[h].xflags & X_LIVE)) for h in r.members)",
+     "        return True"),
+    (PY, "live delay: no fallback news", "if kind == K_LOCKSTEP and r.dmode == DM_EDGE and not self.live_ok(r):",
+     "if False:"),
+    (PY, "live delay: fixed N not held", "            return self._hold_live(live[\"n\"])\n", "            pass\n"),
+    (PY, "live delay: no method op", "\"restart\", \"delay\", \"method\")", "\"restart\", \"delay\")"),
+    (PY, "live delay: Per player mid-game moves the running game",
+     "ls.sid is not None and ls.edge is None and mode == DM_EDGE:", "False:"),
+    (PY, "live delay: a room mode leaves the live method on", "            ls.live = None              # the room's mode",
+     "            pass              # the room's mode"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
@@ -1121,6 +1147,8 @@ def main():
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("switch:"):
                 mods = ["test_switch"]
+            elif what.startswith("live delay:"):
+                mods = ["test_delay_live"]
             elif what.startswith("ls:"):
                 mods = ["test_lockstep"]
             elif what.startswith("lt:"):
