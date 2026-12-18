@@ -760,10 +760,11 @@ static void room_rows(panel_t* p)
     line(p, R_INFO, 0, r->flags & SB_RF_PRIVATE ? "  Only invited players join" : "  Anyone in the lobby can join");
     grey_last(p);
     if (r->dmode < SB_DM_COUNT) {
-        static const char* const name[SB_DM_COUNT] = { "Delay: Adaptive", "Delay: Fixed", "Delay: At breaks" };
+        static const char* const name[SB_DM_COUNT] = { "Delay: Adaptive", "Delay: Fixed", "Delay: At breaks",
+                                                       "Delay: Per player (edge)" };
         static const char* const help[SB_DM_COUNT] = { "  Follows the line up and down",
                                                        "  Set at start; may slow down",
-                                                       "  Changes only in pauses" };
+                                                       "  Changes only in pauses", "  Each console its own" };
         line(p, host ? R_RDELAY : R_INFO, 0, name[r->dmode]);
         if (!host) grey_last(p);
         line(p, R_INFO, 0, help[r->dmode]);
@@ -832,11 +833,7 @@ static void room_rows(panel_t* p)
             owner_offer(p);
             line(p, alone || !r->game ? R_INFO : R_START, 0, "Start the game");
             if (alone || !r->game) grey_last(p);
-            line(p, R_RTEST, 0, "Run connection test");
-            line(p, R_RTEST, 1, "Run connection test, auto-mash");
-            line(p, R_RTEST, 2, "Test speeds x edge/adaptive");
-            line(p, R_RTEST, 3, "Test sync methods");
-            line(p, R_RTEST, 4, "Quick test plan, 30 s runs");
+            line(p, R_RTEST, 0, "Diagnostics");
         }
         line(p, R_RINVITE, 0, "Invite a player");
     } else if (r->my_seat != SB_SEAT_NONE) {
@@ -848,7 +845,7 @@ static void room_rows(panel_t* p)
 
 /* ---- a Lite disc's room: Aether's room screen (its menu/src/onui.c and onhint.c), every place a row ---- */
 
-enum { LA_TAKE, LA_WATCH, LA_WAIT, LA_UNWAIT, LA_MOVE, LA_BENCH, LA_KICK, LA_CARD, LA_TEST, LA_TEST_AUTO };
+enum { LA_TAKE, LA_WATCH, LA_WAIT, LA_UNWAIT, LA_MOVE, LA_BENCH, LA_KICK, LA_CARD, LA_TEST };
 
 static int lite_room(const panel_t* p) { return lite(p) && p->screen == PANEL_S_ROOM && my_room(p); }
 static int lseats(const panel_t* p) { int n = used_seats(p); return n > PANEL_LSEATS ? PANEL_LSEATS : n; }   /* the game's seats, as Aether's room */
@@ -965,7 +962,8 @@ static void lite_room_rows(panel_t* p)
     if (i_host(p)) {
         line(p, R_RPRIV, 0, r->flags & SB_RF_PRIVATE ? "ROOM Private" : "ROOM Public");
         if (r->dmode < SB_DM_COUNT) {
-            static const char* const name[SB_DM_COUNT] = { "DELAY Adaptive", "DELAY Fixed", "DELAY At breaks" };
+            static const char* const name[SB_DM_COUNT] = { "DELAY Adaptive", "DELAY Fixed", "DELAY At breaks",
+                                                           "DELAY Per player" };
             line(p, R_RDELAY, 0, name[r->dmode]);
         }
     }
@@ -1872,9 +1870,8 @@ static int room_select(panel_t* p, const panel_row_t* r)
     case R_START:
         (void)room_do(p, SB_RO_START, 0, 0);
         return PANEL_EV_POLL;
-    case R_RTEST:     /* 2-4: auto-mash plans; b is the helper's plan | 30 s units << 8 (0: 2 minutes) */
-        if (r->arg <= 1) (void)room_do(p, SB_RO_DIAG, (uint8_t)r->arg, 0);
-        else (void)room_do(p, SB_RO_DIAG, 1, r->arg == 3 ? 2u : r->arg == 4 ? 0x101u : 1u);
+    case R_RTEST:     /* a 2: the diagnostics app, the plan the host's to build there */
+        (void)room_do(p, SB_RO_DIAG, 2, 0);
         return PANEL_EV_POLL;
     case R_RINVITE:
         go(p, PANEL_S_INVITE);
@@ -2062,8 +2059,7 @@ static int lite_act(panel_t* p, int a)
     case LA_BENCH: (void)room_do(p, SB_RO_SEAT, SB_SEAT_NONE, p->lact_idx); break;
     case LA_KICK: (void)room_do(p, SB_RO_KICK, p->lact_idx, 0); break;
     case LA_CARD: p->peer = p->lact_idx; go(p, PANEL_S_PLAYER); return PANEL_EV_NONE;
-    case LA_TEST:
-    case LA_TEST_AUTO: (void)room_do(p, SB_RO_DIAG, a == LA_TEST_AUTO, 0); break;
+    case LA_TEST: (void)room_do(p, SB_RO_DIAG, 2, 0); break;
     }
     return PANEL_EV_POLL;
 }
@@ -2088,7 +2084,7 @@ static int lite_acts(panel_t* p)
     if (!x) { if (r->kind == R_SEAT) p->lact[n++] = LA_TAKE; }
     else if (x->idx == 0) {
         p->lact[n++] = lplayer(x) ? LA_WATCH : x->line ? LA_UNWAIT : LA_WAIT;
-        if (ltest_on(p)) { p->lact[n++] = LA_TEST; p->lact[n++] = LA_TEST_AUTO; }
+        if (ltest_on(p)) p->lact[n++] = LA_TEST;
     } else {
         if (host && lplayer(x)) { p->lact[n++] = LA_MOVE; p->lact[n++] = LA_BENCH; }
         if (host && x->seat != SB_SEAT_INVITED) p->lact[n++] = LA_KICK;
@@ -2541,8 +2537,7 @@ static const char* busy_split(const char* cap, char bar[BUSY_W + 1])
 
 #ifdef SB_FRONT_AETHER
 static const char* const k_lact[] = { "Take this seat", "Watch", "Join the wait line", "Watch instead", "Move to a seat",
-                                      "Move to watching", "Remove from room", "Player card", "Run connection test",
-                                      "Test, auto-mash" };
+                                      "Move to watching", "Remove from room", "Player card", "Diagnostics" };
 
 /* "A\0Take seat P3\0..." as the bar's items; a leading + green, ! red, - dim (Aether's onhint.c) */
 static uint8_t hint_bar(panel_hint_t* o, uint8_t n, const char* t, int cap)

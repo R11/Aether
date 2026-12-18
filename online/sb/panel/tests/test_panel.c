@@ -659,28 +659,17 @@ static void host_room(void)
     fake_member(0, 0, SB_M_HOST, "R11");
 }
 
-/* The host's Run connection test (alone too: the test runs on one console) asks the helper for it; auto-mash is a=1. */
+/* The host's Diagnostics (alone too: the test runs on one console) opens the app: a=2, the host's menu there. */
 static void test_rooms_connection_test(void)
 {
-    start("rooms: the host's Run connection test, and with auto-mash");
+    start("rooms: the host's Diagnostics opens the app on every console");
     host_room();
     CHECK(panel_poll(&P) == 1, "poll");
     in_room_at_boot();
+    CHECK(row_of("Run connection test") < 0 && row_of("Test sync methods") < 0, "one row, not one per plan");
     fake.log[0] = '\0';
-    choose("Run connection test");
-    CHECK(strstr(fake.log, "do 21 0 0;") != 0, "RO_DIAG: %s", fake.log);
-    fake.log[0] = '\0';
-    choose("Run connection test, auto-mash");
-    CHECK(strstr(fake.log, "do 21 1 0;") != 0, "RO_DIAG auto: %s", fake.log);
-    fake.log[0] = '\0';
-    choose("Test speeds x edge/adaptive");
-    CHECK(strstr(fake.log, "do 21 1 1;") != 0, "RO_DIAG speeds plan: %s", fake.log);
-    fake.log[0] = '\0';
-    choose("Test sync methods");
-    CHECK(strstr(fake.log, "do 21 1 2;") != 0, "RO_DIAG sync plan: %s", fake.log);
-    fake.log[0] = '\0';
-    choose("Quick test plan, 30 s runs");
-    CHECK(strstr(fake.log, "do 21 1 101;") != 0, "RO_DIAG quick plan: %s", fake.log);
+    choose("Diagnostics");
+    CHECK(strstr(fake.log, "do 21 2 0;") != 0, "RO_DIAG, the app: %s", fake.log);
 }
 
 static void test_rooms_host(void)
@@ -692,11 +681,10 @@ static void test_rooms_host(void)
     CHECK(P.screen == PANEL_S_ROOM, "our room");
     static const char* const r[] = {
         "Waiting for players", "Game: none yet", "Public room", "  Anyone in the lobby can join", "Seats 1/8",
-        " P1 R11                    HOST", " + 7 open seats", "Start the game", "Run connection test",
-        "Run connection test, auto-mash", "Test speeds x edge/adaptive", "Test sync methods",
-        "Quick test plan, 30 s runs", "Invite a player", "Leave the room", "Back",
+        " P1 R11                    HOST", " + 7 open seats", "Start the game", "Diagnostics",
+        "Invite a player", "Leave the room", "Back",
     };
-    expect_rows(r, 16);
+    expect_rows(r, 12);
     CHECK(shot.rows[7].grey, "alone: Start is greyed");
     choose("Game: none yet");
     static const char* const g[] = { "The room's game", "  DIE HARD ARCADE", "Back" };
@@ -718,7 +706,7 @@ static void test_rooms_host(void)
     choose("Public room");
     CHECK(strstr(fake.log, "do 7 1 0;") != 0, "make it private: %s", fake.log);
     fake.log[0] = '\0';
-    cursor_to("Run connection test");
+    cursor_to("Diagnostics");
     press(PANEL_UP);
     draw();
     CHECK(!strcmp(shot.rows[shot.cursor].text, " + 7 open seats"), "alone: the cursor skips Start, on '%s'",
@@ -1637,7 +1625,18 @@ static void test_round5_cursors_and_rows(void)
     fake.room.n = 1;                                     /* both leave: alone, Start is a grey line, Leave slides up */
     fake_rooms_changed();
     CHECK(panel_poll(&P) == 1, "poll");
-    CHECK(!strncmp(at_cursor(), " P1", 3), "on our own seat: '%s'", at_cursor());
+    CHECK(!strncmp(at_cursor(), " P1", 3) || !strcmp(at_cursor(), "Invite a player"), "a harmless row: '%s'",
+          at_cursor());
+    host_room();
+    fake.room.game = fake.rooms.room[0].game = DH;
+    fake_member(1, 1, 0, "MAC");
+    CHECK(panel_poll(&P) == 1, "poll");
+    in_room_at_boot();
+    cursor_to("Start the game");
+    fake.room.n = 1;                                     /* MAC leaves: Diagnostics slides under the cursor */
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    CHECK(!strncmp(at_cursor(), " P1", 3), "not Diagnostics, on our own seat: '%s'", at_cursor());
 
     start("round 5: a host alone with a game picked still cannot start");
     host_room();
@@ -2001,7 +2000,17 @@ static void test_delay_mode(void)
     CHECK(panel_poll(&P) == 1, "poll");
     fake.log[0] = '\0';
     choose("Delay: At breaks");
+    CHECK(strstr(fake.log, "do 16 3 0;") != 0, "then Per player: %s", fake.log);
+    fake.room.dmode = SB_DM_EDGE;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    CHECK(row_of("Delay: Per player (edge)") == at && row_of("  Each console its own") == at + 1, "now Per player");
+    fake.log[0] = '\0';
+    choose("Delay: Per player (edge)");
     CHECK(strstr(fake.log, "do 16 0 0;") != 0, "and round to Adaptive: %s", fake.log);
+    fake.room.dmode = SB_DM_BREAKS;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
     fake.room.flags = SB_RF_MINE;
     fake.room.host = 1;
     fake_rooms_changed();

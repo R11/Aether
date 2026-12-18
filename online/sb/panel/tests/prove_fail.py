@@ -8,11 +8,13 @@ HERE = Path(__file__).resolve().parent
 SRC = (HERE.parent / "panel.c").read_text()
 
 MUTANTS = [
-    ("rooms: the test row asks for nothing", "        (void)room_do(p, SB_RO_DIAG, (uint8_t)r->arg, 0);", "        (void)r;"),
-    ("rooms: no test rows", '            line(p, R_RTEST, 0, "Run connection test");\n', ""),
-    ("card: the Lite host has no test", "        if (ltest_on(p)) { p->lact[n++] = LA_TEST; p->lact[n++] = LA_TEST_AUTO; }", ""),
-    ("card: auto-mash is not asked", "    case LA_TEST_AUTO: (void)room_do(p, SB_RO_DIAG, a == LA_TEST_AUTO, 0); break;",
-     "    case LA_TEST_AUTO: (void)room_do(p, SB_RO_DIAG, 0, 0); break;"),
+    ("rooms: the Diagnostics row asks for nothing", "        (void)room_do(p, SB_RO_DIAG, 2, 0);\n        return", "        (void)r;\n        return"),
+    ("rooms: Diagnostics runs a test instead of the app", "        (void)room_do(p, SB_RO_DIAG, 2, 0);\n        return", "        (void)room_do(p, SB_RO_DIAG, 0, 0);\n        return"),
+    ("rooms: no Diagnostics row", '            line(p, R_RTEST, 0, "Diagnostics");\n', ""),
+    ("card: the Lite host has no Diagnostics", "        if (ltest_on(p)) p->lact[n++] = LA_TEST;", ""),
+    ("card: Lite's Diagnostics runs a test instead of the app", "    case LA_TEST: (void)room_do(p, SB_RO_DIAG, 2, 0); break;",
+     "    case LA_TEST: (void)room_do(p, SB_RO_DIAG, 0, 0); break;"),
+    ("delay mode: no Per player", '"  Changes only in pauses", "  Each console its own" };', '"  Changes only in pauses", "" };'),
     ("lite: every game's rooms listed", 'return !lite(p) || e->game == p->host->only_game', 'return 1 || e->game == p->host->only_game'),
     ('lite: the Games row stays', "    if (lite(p)) return;                        /* the game is this disc's */", '    if (0) return;'),
     ('lite: Create sets no game', ' && (!lite(p) || room_do(p, SB_RO_GAME, 0, p->host->only_game) >= 0)', ''),

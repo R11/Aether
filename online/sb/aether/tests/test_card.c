@@ -339,14 +339,12 @@ static void test_lite_room(void)
           "the host's hints");
     panel_input(&P, PANEL_A);
     panel_draw(&P, &with_card);
-    CHECK(r->dl == PANEL_LDL_ACTS && r->n_opt == 3 && !strcmp(r->opt[0], "Watch") &&
-          !strcmp(r->opt[1], "Run connection test") && !strcmp(r->opt[2], "Test, auto-mash"),
-          "the host's own seat: the connection test (%d)", r->n_opt);
+    CHECK(r->dl == PANEL_LDL_ACTS && r->n_opt == 2 && !strcmp(r->opt[0], "Watch") &&
+          !strcmp(r->opt[1], "Diagnostics"), "the host's own seat: Diagnostics (%d)", r->n_opt);
     fake.log[0] = '\0';
     panel_input(&P, PANEL_DOWN);
-    panel_input(&P, PANEL_DOWN);
     panel_input(&P, PANEL_A);
-    CHECK(strstr(fake.log, "do 21 1 0;") != 0, "RO_DIAG auto from a Lite room: %s", fake.log);
+    CHECK(strstr(fake.log, "do 21 2 0;") != 0, "RO_DIAG, the app, from a Lite room: %s", fake.log);
     panel_draw(&P, &with_card);
     panel_input(&P, PANEL_UP);
     panel_draw(&P, &with_card);

@@ -337,10 +337,15 @@ static void editor(void)
     u.sel = 0; u.hl.kind = OM_HL_CREATE; om_onui_press(&u, OM_PK_A);   /* New room */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
     u.sel = OM_RROW_DELAY;                                         /* the Delay row: A cycles, Left goes back */
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_FIXED);   /* Adaptive -> Fixed -> At breaks -> Adaptive */
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_FIXED);   /* Adaptive, Fixed, At breaks, Per player */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_EDGE);
+    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player");
+    act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
+    CHECK_STR(om_onui_term(&u), "Per-player delay");
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_EDGE);
     om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     act_is(&u, OM_LA_DELAY, OM_DM_BREAKS, 0);
     CHECK_STR(om_onui_term(&u), "Delay at breaks");               /* R on it: its mode's term */

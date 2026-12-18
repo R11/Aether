@@ -311,8 +311,8 @@ def parse(typ, body):
                  pending=struct.unpack_from(">I", body, 19)[0] if len(body) >= 23 else None)
     elif typ == T_DATA and len(body) >= 8:
         d.update(off=struct.unpack_from(">I", body, 4)[0], data=bytes(body[8:]))
-    elif typ == T_START:
-        pass
+    elif typ == T_START:            # the buttons pressed on the helper's screen (an older disc: START, none sent)
+        d.update(buttons=struct.unpack_from(">H", body, 4)[0] if len(body) >= 6 else 0x0008)
     else:
         return None
     return d

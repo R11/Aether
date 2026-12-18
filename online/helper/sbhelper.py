@@ -350,8 +350,9 @@ LS_FLOOR_RUNS = 1800        # a console's ask (its loop) is a floor under any lo
                             # wait it was measured on (an ask is only remeasured on a wait: a slow spell's must lapse)
 LS_SLOW_SAMPLES = 3         # round trips in a row past LS_SLOW_RTT before a line counts as slow (one is a host stall)
 LS_FAST_SAMPLES = 5         # ... and in a row under LS_FAST_RTT before it counts as fast again
-DM_ADAPTIVE, DM_FIXED, DM_BREAKS = 0, 1, 2   # the room's input delay mode, which only the lockstep host acts on
-DELAY_MODES = ("adaptive", "fixed", "breaks")
+DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3     # the room's input delay mode (the lockstep host acts on it)
+DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")        # edge: each console its own (--sync edge for the game)
+DELAY_WORDS = ("Adaptive", "Fixed", "At breaks", "Per player")
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
 LS_UPK = 5                  # a v2 hook sends an unchanged pad every LS_UPK runs: the host learns it that much later
@@ -468,7 +469,7 @@ RO_SWITCH = 15              # b: the game everyone switches to (0: restart the r
 RO_DELAY = 16               # a: the input delay mode (DM_*)
 RO_WAIT, RO_UNWAIT = 17, 18  # a member not in a game seat joins / leaves the wait line
 RO_READY, RO_UNREADY = 19, 20   # a member says it is ready (or not) for the next game; it only shows
-RO_DIAG = 21                # host: run the connection test (a: 1 auto-mash); the room's game comes back after it
+RO_DIAG = 21                # host: the connection test (a: 1 auto-mash, 2 the app's menu); the room's game after it
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
@@ -4907,7 +4908,7 @@ class Lockstep:
         if self.rcfg:
             r = self.L.rooms.room()
             if r is not None and r.start and r.start["sid"] == self.rcfg["sid"]:
-                return r.dmode
+                return r.dmode_base if r.dmode == DM_EDGE else r.dmode
             return self.rcfg.get("dmode", DM_ADAPTIVE)
         return self.cfg.get("dmode", DM_ADAPTIVE) if self.cfg else DM_ADAPTIVE
 
@@ -4985,7 +4986,8 @@ class Lockstep:
         self.game_seed = self._replay_seed(sid) or ls_session_seed(sid)
         if game == PAINT_MATCH:             # the seed carries auto-mash and the length (paintlogic.h)
             pc = (self.rcfg or {}).get("paint") or {}
-            self.game_seed = pt_seed(self.game_seed, pc.get("auto"), pc.get("units", PT_LEN_DEFAULT))
+            self.game_seed = pt_seed(self.game_seed, pc.get("auto"), pc.get("units", PT_LEN_DEFAULT),
+                                     pc.get("press", PT_MASH))
             self.paint = PaintModel(seats, self.game_seed)
             self.feed.on_row = lambda f, b: self.paint.row(f, [int.from_bytes(b[2 * i:2 * i + 2], "big")
                                                                for i in range(len(b) // 2)])
@@ -6431,6 +6433,7 @@ class Room:
         self.private = self.playing = self.closed = False
         self.game, self.title = 0, ""
         self.dmode = DM_ADAPTIVE
+        self.dmode_base = DM_ADAPTIVE   # host: the mode before Per player, for a game that cannot play edge
         self.seats = [None] * ROOM_SEATS_MAX
         self.members = []               # join order: the first one after the host becomes host when it leaves
         self.names, self.mflags, self.pads = {}, {}, {}
@@ -6454,7 +6457,8 @@ class Room:
         self.pre_test = None            # host: the (game, title) the connection test put aside
         self.test_auto = False          # host: the test's paint presses are the auto-mash pattern
         self.test_run = False           # host: the room's Run connection test started it (it goes by itself)
-        self.test_plan, self.test_units = 0, PT_LEN_DEFAULT     # host: its DG_PLANS entry, each run's 30 s units
+        self.test_plan, self.test_units = 0, None       # host: its DG_PLANS entry, each run's 30 s units (None: its)
+        self.test_open = False          # host: the room's Diagnostics opened the app: the host's menu, nothing runs
 
     def seat_of(self, hid):
         return next((i for i, s in enumerate(self.seats) if s and s[0] == hid), None)
@@ -7362,7 +7366,8 @@ class Rooms:
         else:
             if L.ls is None:
                 L.ls = Lockstep(L)
-            L.ls.configure_room(dict(st, t=now, dmode=r.dmode))
+            edge = r.dmode == DM_EDGE
+            L.ls.configure_room(dict(st, t=now, dmode=r.dmode_base if edge else r.dmode, sync="edge" if edge else None))
         seat = st["plays"].index(me) if me in st["plays"] else None
         log.info("room %08X starts %08X %s: %s", r.rid, st["game"], r.title,
                  "P%d of %d" % (seat + 1, len(st["plays"])) if seat is not None else "watching")
@@ -7537,6 +7542,12 @@ class Rooms:
             self._changed(r, "invited %s" % p.label())
         return 0, 0
 
+    def _edge_cap(self, h):
+        if h == self.L.hid:
+            return self.L.edge_cap
+        p = self.L.peers.get(h)
+        return p is not None and bool(p.xflags & X_EDGE)
+
     def _host_room(self):
         r = self.room()
         if r is None:
@@ -7545,14 +7556,15 @@ class Rooms:
             return None, E_NOT_HOST
         return r, 0
 
-    def run_test(self, auto=False, plan=0, units=None):
+    def run_test(self, auto=False, plan=0, units=None, open_app=False):
         """Host: everyone in the room runs the connection test now, each console's switchboard in place (or the
         diagnostics disc); the room's game comes back after it. auto: the paint test's presses are the auto-mash;
-        plan: DG_PLANS's index; units: each paint run's length in 30 s (0 or None: 2 minutes)."""
+        plan: DG_PLANS's index; units: each paint run's length in 30 s (0 or None: the plan's). open_app: the
+        diagnostics app opens on the host's menu and nothing runs until the host says."""
         r, err = self._host_room()
         if err:
             return err, 0
-        if not 0 <= plan < len(DG_PLANS) or units is not None and not 0 <= units <= 8:
+        if not 0 <= plan < len(DG_PLANS) or units is not None and not 0 <= units <= PT_LEN_MAX:
             return E_BAD_BODY, 0
         if r.phase == PH_PLAYING:
             return E_PLAYING, 0
@@ -7562,8 +7574,8 @@ class Rooms:
         err, _ = self.set_game(LT_MATCH, "CONNECTION TEST")
         if err:
             return err, 0
-        r.pre_test, r.test_auto, r.test_run = keep, auto, True
-        r.test_plan, r.test_units = plan, units or PT_LEN_DEFAULT
+        r.pre_test, r.test_auto, r.test_run, r.test_open = keep, auto, True, open_app
+        r.test_plan, r.test_units = plan, units or None
         err, n = self._start(r, START_COUNT_S > 0)
         if err:
             self._back_from_test(r)
@@ -7571,7 +7583,7 @@ class Rooms:
 
     def _back_from_test(self, r):
         """The connection test is over or never started: the room's game is the one it had before."""
-        r.test_run = False
+        r.test_run = r.test_open = False
         if r.pre_test is None or r.game != LT_MATCH:
             return
         game, title = r.pre_test
@@ -7613,6 +7625,8 @@ class Rooms:
         if not 0 <= mode < len(DELAY_MODES):
             return E_BAD_BODY, 0
         if r.dmode != mode:
+            if mode == DM_EDGE:
+                r.dmode_base = r.dmode
             r.dmode = mode
             self._changed(r, "input delay %s" % DELAY_MODES[mode])
         return 0, mode
@@ -7758,6 +7772,11 @@ class Rooms:
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
         r.ready = []                    # said for this game: the next one is asked afresh
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S
+        if kind == K_LOCKSTEP and r.dmode == DM_EDGE:
+            plain = [self.name_of(h, r) for h in players if not self._edge_cap(h)]
+            if plain:
+                self._say(r, "%s can't play Per player delay: %s instead" % (", ".join(plain),
+                                                                            DELAY_WORDS[r.dmode_base]))
         left = [h for h in r.members if h not in plays and h not in watchers]
         lack = [self.name_of(h, r) for h in left if not self.has_game(h, r.game)]
         if lack and kind == K_DIAG:
@@ -8007,7 +8026,8 @@ class Rooms:
                 "not_loaded": [who(h, r) for h in (self.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else [])],
                 "can": (["game", "private", "delay", "seat", "grant", "invite", "start", "wait", "leave"] if host else
                         ["take", "detach", "request", "wait", "leave"]),
-                "diag": self.L.diag.page_lines()}
+                "diag": self.L.diag.page_lines(),
+                "diag_app": self.L.diag.state() if self.L.diag.active() else None}
         return out
 
     def _idx(self, h):
@@ -9221,18 +9241,28 @@ DG_PAL_TPF16 = 63000                # 16 x FRT ticks a field: NTSC 56,000-59,700
 # the host's test plans: each run's serial speed ("fastest": each console's fastest valid one, "best": its measured
 # best, else a speed name) and sync method ("room": the room's delay mode and the helpers' default)
 DG_PLANS = (
-    ("One paint test", (dict(speed="Standard", sync="room"),)),
+    ("One paint test", (dict(speed="Standard", sync="room"),), 4),
     ("Speeds x edge/adaptive", (dict(speed="Standard", sync="adaptive"), dict(speed="fastest", sync="adaptive"),
-                                dict(speed="Standard", sync="edge"), dict(speed="fastest", sync="edge"))),
+                                dict(speed="Standard", sync="edge"), dict(speed="fastest", sync="edge")), 4),
     ("Sync methods", (dict(speed="Standard", sync="adaptive"), dict(speed="Standard", sync="fixed"),
-                      dict(speed="Standard", sync="breaks"), dict(speed="Standard", sync="edge"))),
+                      dict(speed="Standard", sync="breaks"), dict(speed="Standard", sync="edge")), 4),
+    ("Quick", (dict(speed="Standard", sync="adaptive"), dict(speed="fastest", sync="edge")), 1),
 )
+DG_RUN_SPEEDS = ("fastest", "Faster", "Fast", "Standard", "best")
+DG_RUN_SYNCS = (("adaptive", None), ("fixed", None)) + tuple(("fixed", n) for n in range(2, 9)) + \
+    (("breaks", None), ("edge", None), ("room", None))
+DG_PRESSES = (("players", "Players press"), ("mash", "Auto-mash"), ("fighter", "Fighter bursts"),
+              ("shooter", "Shooter held"), ("puzzle", "Puzzle sparse"))
+DG_LENGTHS = (1, 4, 10)     # x 30 s
+DG_LEAVE_S = 20.0           # host: Leave diagnostics ends the room's run this long after, whoever has not left
+DG_RESULTS_DIR = "sbhelper_diag"
+DG_SET_KEYS = ("preset", "presses", "length", "check", "runs", "what", "run", "dir")
 DG_SYNCS = {"adaptive": ("host", DM_ADAPTIVE), "fixed": ("host", DM_FIXED), "breaks": ("host", DM_BREAKS),
             "edge": ("edge", DM_ADAPTIVE)}
 DG_RUN_GAP_S = 2.0          # host: after a run's result, before the next run's redial
 LAB_STEP, LAB_GRANT, LAB_SHOW = 0x20, 0x23, 0x26        # linktest/labwire.h; helper/labwire.py is the lab's copy
 LAB_ACK, LAB_RESULT, LAB_START = 0x28, 0x29, 0x2E
-LAB_IDENT, LAB_LINE, LAB_DIAL = 0, 1, 2
+LAB_IDENT, LAB_LINE, LAB_DIAL, LAB_EXIT = 0, 1, 2, 7
 LAB_B5, LAB_B6 = 0xB5, 0xB6
 LAB_MIN = {0xB5: 16, 0xB6: 5, 0xB7: 11}
 LAB_COMMON = 30
@@ -9250,18 +9280,22 @@ PAINT_FPS = 60.0            # the ideal: one run a field
 # linktest/paintlogic.h: the picture, its end and the report must be the console's exactly
 PT_W, PT_H, PT_NCOL = 40, 26, 61
 PT_RUNS, PT_CUTOFF, PT_REPORT_RUNS, PT_REP = 1800, 300, 24, 8
-PT_LEN_SHIFT = 28           # seed bits 28-30: the length, PT_RUNS x (1 + that) runs (paintlogic.h pt_init)
+PT_LEN_SHIFT = 28           # seed bits 28-31: the length, PT_RUNS x (1 + that) runs (paintlogic.h pt_init)
 PT_LEN_DEFAULT = 4          # x 30 s: 2 minutes
+PT_LEN_MAX = 16
+PT_PRESS_SHIFT = 24         # seed bits 24-26: the auto presses' pattern (paintlogic.h pt_auto)
+PT_MASH, PT_FIGHTER, PT_SHOOTER, PT_PUZZLE = range(4)
 
 
 def pt_runs(seed):
-    return PT_RUNS * (1 + ((seed >> PT_LEN_SHIFT) & 7))
+    return PT_RUNS * (1 + ((seed >> PT_LEN_SHIFT) & 15))
 
 
-def pt_seed(seed, auto, units):
-    """The session seed with the paint test's auto-mash bit and its length in 30 s units (1-8)."""
-    k = min(8, max(1, units)) - 1
-    return (seed & ~(7 << PT_LEN_SHIFT | 1) & M32) | k << PT_LEN_SHIFT | int(bool(auto))
+def pt_seed(seed, auto, units, profile=PT_MASH):
+    """The session seed with the paint test's auto bit, its press pattern and its length in 30 s units (1-16)."""
+    k = min(PT_LEN_MAX, max(1, units)) - 1
+    return (seed & ~(15 << PT_LEN_SHIFT | 7 << PT_PRESS_SHIFT | 1) & M32) | k << PT_LEN_SHIFT | \
+        (profile & 7) << PT_PRESS_SHIFT | int(bool(auto))
 PT_MARK, PT_DONE_PAD, PT_SENT_PAD, PT_SYNC, PT_ABSENT = 0x8000, 0x8D00, 0x8E00, 0xFFFF, 0xFFFE
 M32 = 0xFFFFFFFF
 
@@ -9276,7 +9310,17 @@ def pt_mix(seed, run, seat, button):
 
 
 def pt_auto(seed, me, run):
-    h = pt_mix(seed ^ 0x5A5A5A5A, run, me, 31)
+    """paintlogic.h pt_auto: the pattern in the seed's bits 24-26."""
+    s, k = seed ^ 0x5A5A5A5A, (seed >> PT_PRESS_SHIFT) & 7
+    if k == PT_FIGHTER:
+        if pt_mix(s, run >> 5, me, 30) & 3:
+            return 0
+        return 1 << ((pt_mix(s, run >> 2, me, 31) >> 8) % 15) if run & 3 < 2 else 0
+    if k == PT_SHOOTER:
+        return (1 if run & 63 < 60 else 0) | 1 << (4 + pt_mix(s, run >> 5, me, 29) % 4)
+    h = pt_mix(s, run, me, 31)
+    if k == PT_PUZZLE:
+        return 0 if h & 63 else 1 << ((h >> 8) % 15)
     return 0 if h & 3 else 1 << ((h >> 8) % 15)
 
 
@@ -9422,6 +9466,8 @@ def dg_sync_label(run):
     sync = run.get("sync")
     if sync == "fixed" and run.get("n") is not None:
         return "fixed %d" % run["n"]
+    if sync == "fixed":
+        return "fixed (last run's)"
     return {"breaks": "at breaks", "room": "room's"}.get(sync, sync)
 
 
@@ -9474,6 +9520,218 @@ def dg_runs_table(title, runs, names, status=None, width=40):
         if sn:
             out.append((C_DIM, (" behind: " + " ".join("%.1f" % x["behind"] for x in sn))[:width]))
     return out
+
+
+def dg_press_profile(name):
+    """A DG_PRESSES name's pattern in the paint seed (players press: none, the seed's auto bit is off)."""
+    return {"fighter": PT_FIGHTER, "shooter": PT_SHOOTER, "puzzle": PT_PUZZLE}.get(name, PT_MASH)
+
+
+def dg_run_label(run):
+    return "%s, %s" % (dg_speed_label(run["speed"]), dg_sync_label(run))
+
+
+def _dg_parse_run(text):
+    """"SPEED/SYNC" (e.g. Fast/fixed4, best/edge) -> dict(speed, sync, n), or None."""
+    sp, _, sy = str(text).partition("/")
+    speed = next((x for x in DG_RUN_SPEEDS if x.lower() == sp.strip().lower()), None)
+    m = re.fullmatch(r"(adaptive|fixed|breaks|edge|room)\s*(\d?)", sy.strip().lower())
+    if speed is None or m is None or (m.group(2) and m.group(1) != "fixed"):
+        return None
+    n = int(m.group(2)) if m.group(2) else None
+    if (m.group(1), n) not in DG_RUN_SYNCS:
+        return None
+    return dict(speed=speed, sync=m.group(1), n=n)
+
+
+class DgPlan:
+    """The host's test plan, edited on its TV, the page or ctl: its runs (speed, sync, fixed n), the presses and each
+    run's length in 30 s units."""
+    MAX_RUNS = 8
+
+    def __init__(self, preset=0):
+        self.presses, self.check = "mash", "auto"
+        self.load(preset)
+
+    def load(self, i):
+        name, runs, units = DG_PLANS[i]
+        self.preset, self.name, self.units = i, name, units
+        self.runs = [dict(speed=r["speed"], sync=r["sync"], n=r.get("n")) for r in runs]
+
+    def _edited(self):
+        base = DG_PLANS[self.preset][0]
+        self.name = base + ", edited"
+
+    def speed(self, i, d):
+        r = self.runs[i]
+        r["speed"] = DG_RUN_SPEEDS[(DG_RUN_SPEEDS.index(r["speed"]) + d) % len(DG_RUN_SPEEDS)]
+        self._edited()
+
+    def sync(self, i, d):
+        r = self.runs[i]
+        k = DG_RUN_SYNCS.index((r["sync"], r["n"])) if (r["sync"], r["n"]) in DG_RUN_SYNCS else 0
+        r["sync"], r["n"] = DG_RUN_SYNCS[(k + d) % len(DG_RUN_SYNCS)]
+        self._edited()
+
+    def add(self):
+        if len(self.runs) < self.MAX_RUNS:
+            self.runs.append(dict(self.runs[-1]))
+            self._edited()
+
+    def remove(self, i):
+        if len(self.runs) > 1:
+            del self.runs[i]
+            self._edited()
+
+    def presses_by(self, d):
+        names = [n for n, _ in DG_PRESSES]
+        self.presses = names[(names.index(self.presses) + d) % len(names)]
+
+    def needs_speeds(self):
+        """A run takes each console's Fastest or Best: the 4-speed check must have run."""
+        return any(r["speed"] in ("fastest", "best") for r in self.runs)
+
+    def check_by(self, d):
+        self.check = "always" if self.check == "auto" else "auto"
+
+    def length_by(self, d):
+        k = DG_LENGTHS.index(self.units) if self.units in DG_LENGTHS else 1
+        self.units = DG_LENGTHS[(k + d) % len(DG_LENGTHS)]
+
+    def apply(self, kw):
+        """Remote: preset (index or name), presses, length (seconds: 30, 120, 300), runs (["SPEED/SYNC", ...] or
+        dicts). None, or what was wrong (nothing changes then)."""
+        new = DgPlan.__new__(DgPlan)
+        new.__dict__.update(self.__dict__, runs=[dict(r) for r in self.runs])
+        if kw.get("preset") is not None:
+            p = kw["preset"]
+            names = [n.lower() for n, _, _ in DG_PLANS]
+            i = int(p) if str(p).isdigit() else names.index(str(p).lower()) if str(p).lower() in names else -1
+            if not 0 <= i < len(DG_PLANS):
+                return "no preset %r (%s)" % (p, ", ".join(n for n, _, _ in DG_PLANS))
+            new.load(i)
+        if kw.get("check") is not None:
+            if kw["check"] not in ("auto", "always"):
+                return "check: auto (only when a run needs Fastest or Best) or always"
+            new.check = kw["check"]
+        if kw.get("presses") is not None:
+            if kw["presses"] not in dict(DG_PRESSES):
+                return "presses: %s" % ", ".join(n for n, _ in DG_PRESSES)
+            new.presses = kw["presses"]
+        if kw.get("length") is not None:
+            try:
+                units = int(kw["length"]) // 30
+            except (TypeError, ValueError):
+                units = 0
+            if units not in DG_LENGTHS or int(kw["length"]) % 30:
+                return "length: 30, 120 or 300 (seconds)"
+            new.units = units
+        if kw.get("runs") is not None:
+            runs = kw["runs"]
+            if isinstance(runs, str):
+                runs = [x for x in runs.split(",") if x]
+            if not isinstance(runs, list) or not 1 <= len(runs) <= self.MAX_RUNS:
+                return "runs: 1 to %d of SPEED/SYNC" % self.MAX_RUNS
+            got = [_dg_parse_run(x) if not isinstance(x, dict) else
+                   _dg_parse_run("%s/%s%s" % (x.get("speed"), x.get("sync"), x.get("n") or "")) for x in runs]
+            if None in got:
+                return "runs: SPEED (%s) / SYNC (adaptive, fixed, fixed2-8, breaks, edge, room)" % ", ".join(
+                    DG_RUN_SPEEDS)
+            new.runs = got
+            if kw.get("preset") is None or [dict(r) for r in DG_PLANS[new.preset][1]] != got:
+                new._edited()
+        self.__dict__.update(new.__dict__)
+        return None
+
+    def to_dict(self):
+        return dict(name=self.name, preset=DG_PLANS[self.preset][0], presses=self.presses, length_s=self.units * 30,
+                    check=self.check, runs=[dict(r, label=dg_run_label(r)) for r in self.runs])
+
+    def length_text(self):
+        s = self.units * 30
+        return "%d s" % s if s < 60 else "%d min" % (s // 60) if s % 60 == 0 else "%d:%02d" % (s // 60, s % 60)
+
+    def summary(self):
+        """The plan in plain words, for every TV."""
+        out = [(C_WHITE, ("Plan: %s" % self.name)[:40]),
+               (C_WHITE, ("%s, %s each run" % (dict(DG_PRESSES)[self.presses], self.length_text()))[:40])]
+        out += [(C_DIM, (" Run %d: %s" % (k + 1, dg_run_label(r)))[:40]) for k, r in enumerate(self.runs)]
+        return out
+
+
+class DgMenu:
+    """The host's menu in the diagnostics app: a row per setting and run, the cursor, and what the buttons do."""
+    HELP = {"preset": "LEFT/RIGHT: another preset", "presses": "LEFT/RIGHT: how the consoles press",
+            "length": "LEFT/RIGHT: each run's length", "check": "LEFT/RIGHT: measure every speed first?",
+            "run": "LEFT/RIGHT: speed  A/C: sync  B: remove", "add": "A: add a run like the last one",
+            "go": "A or START: run the plan", "results": "A: the last results",
+            "leave": "A: everyone back to the room"}
+
+    def __init__(self, plan):
+        self.plan, self.sel = plan, 0
+
+    def rows(self, results=False):
+        p = self.plan
+        out = [("preset", None), ("presses", None), ("length", None), ("check", None)] + \
+            [("run", i) for i in range(len(p.runs))]
+        if len(p.runs) < p.MAX_RUNS:
+            out.append(("add", None))
+        return out + [("go", None)] + ([("results", None)] if results else []) + [("leave", None)]
+
+    def key(self, bits, results=False):
+        """A press: "run", "results", "leave" or None (an edit, or nothing)."""
+        rows = self.rows(results)
+        self.sel = min(self.sel, len(rows) - 1)
+        if bits & PAD_BITS["START"]:
+            return "run"
+        if bits & PAD_BITS["UP"]:
+            self.sel = (self.sel - 1) % len(rows)
+            return None
+        if bits & PAD_BITS["DOWN"]:
+            self.sel = (self.sel + 1) % len(rows)
+            return None
+        kind, i = rows[self.sel]
+        d = 1 if bits & PAD_BITS["RIGHT"] else -1 if bits & PAD_BITS["LEFT"] else 0
+        a = bits & PAD_BITS["A"]
+        p = self.plan
+        if kind == "preset" and d:
+            p.load((p.preset + d) % len(DG_PLANS))
+        elif kind == "presses" and d:
+            p.presses_by(d)
+        elif kind == "length" and d:
+            p.length_by(d)
+        elif kind == "check" and d:
+            p.check_by(d)
+        elif kind == "run":
+            if d:
+                p.speed(i, d)
+            elif a or bits & PAD_BITS["C"]:
+                p.sync(i, 1 if a else -1)
+            elif bits & PAD_BITS["B"]:
+                p.remove(i)
+        elif kind == "add" and a:
+            p.add()
+        elif kind in ("go", "results", "leave") and a:
+            return {"go": "run"}.get(kind, kind)
+        return None
+
+    def lines(self, status, results=False):
+        p, rows = self.plan, self.rows(results)
+        self.sel = min(self.sel, len(rows) - 1)
+        label = {"preset": "Preset: " + p.name, "presses": "Presses: " + dict(DG_PRESSES)[p.presses],
+                 "length": "Length: %s each run" % p.length_text(), "add": "Add a run", "go": "Run the plan",
+                 "check": "Speed check: %s" % ("before this plan" if p.check == "always" else "when needed"),
+                 "results": "Show the last results", "leave": "Leave diagnostics"}
+        out = [(C_CYAN, "DIAGNOSTICS: TEST PLAN")]
+        if status:
+            out.append((C_YELLOW, status[:40]))
+        for k, (kind, i) in enumerate(rows):
+            t = "Run %d: %s" % (i + 1, dg_run_label(p.runs[i])) if kind == "run" else label[kind]
+            out.append((C_GREEN if k == self.sel else C_WHITE, ((">" if k == self.sel else " ") + " " + t)[:40]))
+        out.append((C_DIM, self.HELP[rows[self.sel][0]]))
+        if rows[self.sel][0] == "run" and p.runs[rows[self.sel][1]]["speed"] == "best":
+            out.append((C_DIM, "Best: each console's best measured speed"))
+        return out[:24]
 
 
 def dg_speed_div(name):
@@ -9820,6 +10078,7 @@ class DgConsole:
         self.paint_sent = None
         self.at = None                  # the speed the call is at, from its last clean DIAL
         self.ready_run = None           # a plan run at the speed we are at: said once the call is back on the stream
+        self.leaving = False            # the host left the diagnostics: our disc is sent EXIT, back to the room
 
     # -- LinkTest's lab hook --
 
@@ -9883,12 +10142,11 @@ class DgConsole:
                               params=dg_line_params(self.fields)))
         return steps
 
-    def begin(self):
-        """The host said go."""
-        if self.go:
-            return
+    def begin(self, measure=True):
+        """The host said go: every speed measured first, unless the plan needs none (measure later: again)."""
         self.go = True
-        self.queue = self.plan()
+        if measure:
+            self.queue = [q for q in self.queue if q.get("run") is not None] + self.plan()
         self.pump()
 
     def _start(self, step):
@@ -9913,6 +10171,9 @@ class DgConsole:
         if self.ready_run is not None and self.online and not self.painting and self.cur is None:
             run, self.ready_run = self.ready_run, None
             self.diag.redialed(run, self.at, None)
+        if self.leaving and self.cur is None and self.idented and self.online and not self.painting:
+            self._start(dict(probe=LAB_EXIT, name="EXIT", budget=20, params=b"\0"))
+            return
         c = self.cur
         if c is None and self.go and self.idented and self.queue and self.online:
             step = self.queue.pop(0)
@@ -9937,8 +10198,8 @@ class DgConsole:
         if len(b) < 4 or struct.unpack_from(">I", b)[0] != self.session:
             return
         c = self.cur
-        if typ == LAB_START:
-            self.diag.start_pressed()
+        if typ == LAB_START:            # a press on the helper's screen (an older disc's: START alone)
+            self.diag.key(struct.unpack_from(">H", b, 4)[0] if len(b) >= 6 else PAD_BITS["START"])
             return
         if typ == LAB_ACK and len(b) >= 17:
             seq, probe, status = struct.unpack_from(">HBB", b, 4)
@@ -10018,6 +10279,13 @@ class DgConsole:
     def finished(self):
         return self.go and not self.queue and self.cur is None
 
+    def exit(self):
+        """Back to the room: our disc goes when the step it runs is dropped."""
+        self.leaving, self.queue = True, []
+        if self.cur is not None and self.cur["probe"] != LAB_EXIT:
+            self.cur = None
+        self.pump()
+
     def redial(self, run, speed):
         """A plan run's serial speed: a DIAL at it, unless the call is at it already."""
         div = dict(DG_SPEEDS).get(speed)
@@ -10076,6 +10344,14 @@ class Diag:
         self.ended = None
         self.host_lines = None
         self.pairs_sent = False
+        self.plan = DgPlan()            # host: the plan its menu, page and ctl edit
+        self.menu = DgMenu(self.plan)
+        self.view = "menu"              # host: its TV shows the menu, or the runs' table ("run")
+        self.want_plan = False          # host: run the plan once every console has its speeds
+        self.leave_t = None             # host: Leave diagnostics was chosen then
+        self.results_dir = None         # None: DG_RESULTS_DIR beside the state file
+        self.last_file, self.plan_k, self.ran_plan = None, 0, None
+        self.measure_on = False         # host: the 4-speed check was asked for in this run (its results serve on)
         self._paint_reset()
 
     def _paint_reset(self):
@@ -10086,7 +10362,7 @@ class Diag:
         self.ready_t = self.speeds_t = self.go_t = None
         self.runs = []                  # host: the plan's runs, dict(speed, sync, i, speeds {hid hex: name}, v)
         self.plan_name, self.run_i, self.stage, self.stage_t = "", -1, None, None
-        self.plays, self.dialed, self.plan_auto, self.units = [], {}, False, PT_LEN_DEFAULT
+        self.plays, self.dialed, self.presses, self.units = [], {}, "players", PT_LEN_DEFAULT
 
     # -- the room --
 
@@ -10101,8 +10377,16 @@ class Diag:
         self.run, self.host, self.members, self.ended, self.go = run, host, list(members), None, False
         self.players = {h: dict(name=self._name(h), facts={}, speeds={}, state="loading the disc") for h in members}
         self.pair_res = {}
-        self.pairs, self.pairs_sent, self.host_lines = None, False, None
+        self.pairs, self.pairs_sent, self.host_lines, self.pair_peers = None, False, None, []
         self._paint_reset()
+        self.want_plan, self.leave_t, self.view, self.measure_on = False, None, "menu", False
+        r = self.L.rooms.room()
+        if r is not None and r.host == self.L.hid and r.test_run and not r.test_open:   # a plan picked in the room
+            self.plan.load(r.test_plan if 0 <= r.test_plan < len(DG_PLANS) else 0)
+            if r.test_units:
+                self.plan.units = r.test_units
+            self.plan.presses = "mash" if r.test_auto else "players"
+            self.plan.check, self.view = "always", "run"
         self.con = None
         if self.lt is not None and self.lt.lab is None:
             self.con = DgConsole(self, self.lt, run)
@@ -10163,20 +10447,207 @@ class Diag:
         """Host: a test started from the room's Run connection test goes by itself once every console is ready."""
         r = self.L.rooms.room()
         if self.host != self.L.hid or self.go or r is None or not r.start or r.start["sid"] != self.run or \
-                r.pre_test is None and not r.test_auto and not r.test_run:
+                r.test_open or r.pre_test is None and not r.test_auto and not r.test_run:
             return
         ready = [h for h in self.members if self.players.get(h, {}).get("state") == "ready"]
         if ready and self.ready_t is None:
             self.ready_t = now
         if ready and (len(ready) == len(self.members) or now - self.ready_t >= DG_READY_WAIT_S):
-            self.start_pressed()
+            self.run_plan()
 
-    def start_pressed(self):
+    def start_pressed(self, measure=True):
         if self.host != self.L.hid or self.go:
             return
+        self.measure_on = measure
         hids = [h.hex() for h in self.members]
         for h in self.members:
-            self._post(h, dict(op="go", members=hids))
+            self._post(h, dict(op="go", members=hids, measure=measure))
+
+    def _measure_again(self):
+        """Host: every console's 4-speed check (again), before the plan waiting for it."""
+        self.measure_on, self.speeds_t, self.pair_res = True, None, {}
+        for p in self.players.values():
+            if p.get("state") in ("ready", "done"):
+                p.update(state="ready", speeds={})
+        for h in self.members:
+            self._post(h, dict(op="measure"))
+
+    # -- the host's app: its menu, the page and ctl --
+
+    def running(self):
+        return self.want_plan or self.stage not in (None, "over")
+
+    def has_results(self):
+        return bool(self.runs) and self.stage == "over"
+
+    def run_plan(self):
+        """Host: the plan as edited now; every console's speeds first when they were never measured. None, or why
+        not."""
+        if not self.active() or self.host != self.L.hid:
+            return "not the host"
+        if self.running():
+            return "a plan is running"
+        need = self.plan.check == "always" or (self.plan.needs_speeds() and not self.measure_on)
+        self.want_plan, self.view, self.table_t = True, "run", -1e9
+        if not self.go:
+            self.start_pressed(need)
+        elif need:
+            self._measure_again()
+        return None
+
+    def leave_all(self):
+        """Host: every console goes back to the room (its disc told EXIT); the room's run ends DG_LEAVE_S after."""
+        if not self.active() or self.host != self.L.hid:
+            return "not the host"
+        self.leave_t = self.clock()
+        for h in self.members:
+            self._post(h, dict(op="leave"))
+        log.info("diagnostics %08X: the host leaves; every console back to the room", self.run)
+        return None
+
+    def key(self, bits):
+        """A press on our console's screen: the host's menu and table take it, nobody else's."""
+        if not self.active() or self.host != self.L.hid or self.leave_t is not None:
+            return
+        self.table_t = -1e9
+        if self.view == "menu":
+            act = self.menu.key(bits, self.has_results())
+            if act == "run":
+                if self.running():
+                    self.view = "run"
+                else:
+                    self.run_plan()
+            elif act == "results":
+                self.view = "run"
+            elif act == "leave":
+                self.leave_all()
+        elif bits & PAD_BITS["START"] and not self.running():
+            self.run_plan()
+        elif bits & (PAD_BITS["A"] | PAD_BITS["B"]):
+            self.view = "menu"
+
+    def remote(self, op, req):
+        """The page's and ctl's diagnostics: (ok, state with "error" when not)."""
+        err, code = None, 0
+        if op == "open":
+            if not self.active():
+                code, _ = self.L.rooms.run_test(open_app=True)
+                err = WEB_ERRORS.get(code, "Error %d." % code) if code else None
+        elif op == "set":
+            if self.running():
+                err = "a plan is running"
+            else:
+                err = self.plan.apply(req or {})
+        elif op == "edit":
+            err = self._edit(req or {})
+        elif op == "run":
+            err = self.run_plan()
+        elif op == "leave":
+            err = self.leave_all()
+        elif op != "state":
+            err = "unknown: %s (state, open, set, edit, run, leave)" % op
+        if err == "not the host":
+            code = E_NOT_HOST
+        self.table_t = -1e9
+        st = self.state()
+        if err:
+            st.update(error=err, code=code)
+        return err is None, st
+
+    def _edit(self, req):
+        """The page's buttons, as the TV's: what (speed, sync, remove, add, presses, length, preset), run, dir."""
+        if self.running():
+            return "a plan is running"
+        p, what = self.plan, req.get("what")
+        try:
+            d, i = int(req.get("dir") or 1), int(req.get("run") or 0)
+        except (TypeError, ValueError):
+            return "dir and run are numbers"
+        if what in ("speed", "sync", "remove") and not 0 <= i < len(p.runs):
+            return "no run %d" % (i + 1)
+        if what == "speed":
+            p.speed(i, d)
+        elif what == "sync":
+            p.sync(i, d)
+        elif what == "remove":
+            p.remove(i)
+        elif what == "add":
+            p.add()
+        elif what == "presses":
+            p.presses_by(d)
+        elif what == "length":
+            p.length_by(d)
+        elif what == "check":
+            p.check_by(d)
+        elif what == "preset":
+            p.load((p.preset + d) % len(DG_PLANS))
+        else:
+            return "edit what: speed, sync, remove, add, presses, length, check, preset"
+        return None
+
+    def state(self):
+        L = self.L
+        return dict(active=self.active(), host=self.active() and self.host == L.hid, view=self.view,
+                    stage=self.stage, run=self.run_i + 1 if self.runs else None, plan=self.plan.to_dict(),
+                    ran=self.ran_plan, runs=self._runs_out(),
+                    players=[dict(name=p.get("name"), state=p.get("state"),
+                                  speeds={k: (v or {}).get("verdict") for k, v in (p.get("speeds") or {}).items()})
+                             for p in self.players.values()],
+                    lines=self.page_lines() or [], file=self.last_file)
+
+    def _runs_out(self):
+        return [dict(label=dg_run_label(r), speed=r["speed"], sync=r["sync"], n=r.get("n"), speeds=r.get("speeds"),
+                     v=r.get("v"), snaps=r.get("snaps") or []) for r in self.runs]
+
+    def results(self):
+        """One plan's record: the plan, every console's speeds and facts, the pairs, and each run with its snapshots."""
+        return dict(when=time.strftime("%Y-%m-%d %H:%M:%S"), run="%08x" % self.run, plan=self.ran_plan,
+                    consoles=[dict(name=p.get("name"), hid=h.hex(), facts=p.get("facts"), state=p.get("state"),
+                                   speeds=p.get("speeds")) for h, p in self.players.items()],
+                    pairs=[dict(a=self._name(a), b=self._name(b), r=r) for (a, b), r in self.pair_res.items()],
+                    runs=self._runs_out())
+
+    def _save_results(self):
+        d = self.results_dir
+        if d is None and self.L.state_file:
+            d = os.path.join(os.path.dirname(os.path.abspath(self.L.state_file)), DG_RESULTS_DIR)
+        if not d:
+            return
+        path = os.path.join(d, "%s-%08x-%d.json" % (time.strftime("%Y%m%d-%H%M%S"), self.run, self.plan_k))
+        try:
+            os.makedirs(d, exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(self.results(), f, indent=1, default=lambda x: sorted(x) if isinstance(x, set) else str(x))
+            os.replace(path + ".tmp", path)
+            self.last_file = path
+            log.info("diagnostics %08X: results in %s", self.run, path)
+        except OSError as e:
+            log.warning("diagnostics %08X: results not written to %s: %s", self.run, path, e)
+
+    def host_view(self):
+        """The host's TV: its menu, or the table with what the buttons do."""
+        if self.view == "menu":
+            if not self.go:
+                ready = sum(1 for p in self.players.values() if p.get("state") == "ready")
+                status = "%d of %d ready: press START to test" % (ready, len(self.players))
+            elif self.running():
+                status = self._plan_status() or "Measuring every speed"
+            else:
+                status = "START: run the plan"
+            return self.menu.lines(status, self.has_results())
+        lines = self.table()
+        if self.running():
+            return lines[:23] + [(C_DIM, "B: the plan menu")]
+        return lines[:22] + [(C_DIM, "A: edit the plan  START: run it again")]
+
+    def shared_lines(self):
+        """What every other TV shows: the table, or while the host edits, the plan as it stands."""
+        if self.view != "menu" or self.running():
+            return self.table()
+        out = [(C_CYAN, "DIAGNOSTICS"), (C_WHITE, "The host is setting up the test plan")] + self.plan.summary()
+        if self.has_results():
+            out += [(C_DIM, "")] + self.table()
+        return out[:24]
 
     def speed_done(self, speed, res):
         self._to_host(dict(op="res", speed=speed, r=res))
@@ -10234,17 +10705,26 @@ class Diag:
             if self.con is not None:
                 self.con.redial(m.get("i"), m.get("speed"))
             return
-        if op == "go":
-            self.go, self.go_t = True, self.clock()
+        if op == "leave":
             if self.con is not None:
-                self.con.begin()
-            peers = []
-            for x in m.get("members") or []:
-                try:
-                    peers.append(bytes.fromhex(x))
-                except ValueError:
-                    pass
-            self.pairs = DgPairs(self.run, self.L.hid, peers, self.clock)
+                self.con.exit()
+            return
+        if op in ("go", "measure"):
+            if op == "go" and self.go:
+                return
+            measure = op == "measure" or m.get("measure", True)
+            self.go, self.go_t = True, self.clock()
+            if op == "go":
+                self.pair_peers = []
+                for x in m.get("members") or []:
+                    try:
+                        self.pair_peers.append(bytes.fromhex(x))
+                    except ValueError:
+                        pass
+            if self.con is not None:
+                self.con.begin(measure)
+            if measure:
+                self.pairs, self.pairs_sent = DgPairs(self.run, self.L.hid, self.pair_peers, self.clock), False
             return
         if self.host != self.L.hid:
             if op == "table" and self.con is not None:
@@ -10314,7 +10794,12 @@ class Diag:
     def _paint_due(self, now):
         """Host: every console has its speeds (or left) and the pairs are in, or have had their time: the paint test,
         for the consoles that finished (at most PAINT_SEATS), with the room's auto-mash choice."""
-        if self.host != self.L.hid or not self.go or self.paint_cfg is not None or self.runs:
+        if self.host != self.L.hid or not self.go or not self.want_plan:
+            return
+        if not self.measure_on:                 # no speed check: the consoles on the disc play
+            ready = [h for h in self.members if self.players.get(h, {}).get("state") in ("ready", "done")]
+            if ready:
+                self._plan_begin(now, ready)
             return
         states = [self.players.get(h, {}).get("state") for h in self.members]
         if "testing" in states or (any(st in ("ready", "loading the disc", "") for st in states) and
@@ -10329,14 +10814,16 @@ class Diag:
         have = sum(1 for (a, b) in self.pair_res if a in done and b in done)
         if have < want and now - self.speeds_t < DG_PAIRS_WAIT_S:
             return
-        self.plays = done[:PAINT_SEATS]
-        r = self.L.rooms.room()
-        self.plan_auto = bool(r is not None and r.test_auto)
-        self.units = r.test_units if r is not None else PT_LEN_DEFAULT
-        self.plan_name, specs = DG_PLANS[r.test_plan if r is not None and 0 <= r.test_plan < len(DG_PLANS) else 0]
-        self.runs = [dict(sp, i=i, speeds={}, v=None) for i, sp in enumerate(specs)]
-        log.info("diagnostics %08X: %s, %d run(s) of %d s, %d console(s)%s", self.run, self.plan_name, len(self.runs),
-                 self.units * 30, len(self.plays), ", auto-mash" if self.plan_auto else "")
+        self._plan_begin(now, done)
+
+    def _plan_begin(self, now, done):
+        self.plays, self.want_plan, p = done[:PAINT_SEATS], False, self.plan
+        self.presses, self.units, self.plan_name, self.ran_plan = p.presses, p.units, p.name, p.to_dict()
+        self.runs = [dict(speed=sp["speed"], sync=sp["sync"], n=sp.get("n"), i=i, speeds={}, v=None)
+                     for i, sp in enumerate(p.runs)]
+        self.run_i, self.stage, self.paint_res, self.plan_k = -1, None, None, self.plan_k + 1
+        log.info("diagnostics %08X: %s, %d run(s) of %d s, %d console(s), %s", self.run, self.plan_name,
+                 len(self.runs), self.units * 30, len(self.plays), dict(DG_PRESSES)[self.presses])
         self._next_run(now)
 
     def _ideal(self):
@@ -10363,6 +10850,7 @@ class Diag:
             log.info("diagnostics %08X: every run done", self.run)
             for line in self.plan_lines():
                 log.info("diagnostics %08X: %s", self.run, line)
+            self._save_results()
             return
         run = self.runs[self.run_i]
         self.stage, self.stage_t, self.dialed = "dial", now, {}
@@ -10385,11 +10873,12 @@ class Diag:
             done = [x["v"] for x in self.runs[:self.run_i] if (x.get("v") or {}).get("delays")]
             run["n"] = max(done[-1]["delays"]) if done else PAINT_DELAY
         m = dict(op="paint", sid=struct.unpack(">I", os.urandom(4))[0] | 1, plays=[h.hex() for h in plays],
-                 lshost=lshost.hex(), auto=self.plan_auto, i=self.run_i, sync=mode, dmode=dmode,
-                 fixed=run.get("n") if sync == "fixed" else None, units=self.units)
+                 lshost=lshost.hex(), auto=self.presses != "players", press=dg_press_profile(self.presses),
+                 i=self.run_i, sync=mode, dmode=dmode, fixed=run.get("n") if sync == "fixed" else None,
+                 units=self.units)
         self.stage, self.stage_t = "paint", now
-        log.info("diagnostics %08X run %d: the paint test, %d console(s), %s%s", self.run, self.run_i + 1, len(plays),
-                 dg_sync_label(run), ", auto-mash" if m["auto"] else "")
+        log.info("diagnostics %08X run %d: the paint test, %d console(s), %s, %s", self.run, self.run_i + 1,
+                 len(plays), dg_sync_label(run), dict(DG_PRESSES)[self.presses])
         for h in set(plays) | {self.L.hid}:
             self._post(h, m)
 
@@ -10413,7 +10902,7 @@ class Diag:
         if self.run is None:
             return None
         if self.host == self.L.hid:
-            return self.plan_lines() if len(self.runs) > 1 else [t for _, t in self.table()]
+            return self.plan_lines() if len(self.runs) > 1 else [t for _, t in self.shared_lines()]
         return [t for _, t in self.host_lines] if self.host_lines else None
 
     def plan_lines(self):
@@ -10436,7 +10925,8 @@ class Diag:
             return
         L, now = self.L, self.clock()
         self.paint_cfg = dict(sid=m.get("sid"), plays=plays, lshost=lshost, auto=bool(m.get("auto")), t=now,
-                              i=m.get("i", 0), units=m.get("units") or PT_LEN_DEFAULT, snaps=[])
+                              press=m.get("press") or PT_MASH, i=m.get("i", 0), units=m.get("units") or PT_LEN_DEFAULT,
+                              snaps=[])
         self.paint_res, self.paint_delays, self.seat_delays = None, set(), [set() for _ in plays]
         if L.hid not in plays:
             return
@@ -10541,6 +11031,11 @@ class Diag:
         self._paint_due(now)
         self._paint_tick(now)
         self._plan_tick(now)
+        if self.leave_t is not None and self.host == L.hid and now - self.leave_t >= DG_LEAVE_S:
+            log.info("diagnostics %08X: %.0f s after Leave diagnostics: the room's run ends", self.run, DG_LEAVE_S)
+            L.rooms.end_game()
+            self.end("the host left the diagnostics")
+            return
         if self.pairs is not None and not self.pairs_sent:
             for hid, body in self.pairs.due(now):
                 p = L.peers.get(hid)
@@ -10553,12 +11048,13 @@ class Diag:
         if self.con is not None:
             self.con.pump()
             if self.host == L.hid:
-                lines = self.table()
                 if now - self.table_t >= DG_TABLE_S:
                     self.table_t = now
+                    shared = self.shared_lines()
                     for h in self.members:
                         if h != L.hid:
-                            self._post(h, dict(op="table", lines=lines))
+                            self._post(h, dict(op="table", lines=shared))
+                lines = self.host_view()
             else:
                 lines = self.host_lines or self.table()
                 if not self.go:
@@ -11705,7 +12201,7 @@ class Helper:
         elif op in (RO_READY, RO_UNREADY):
             err, arg = R.set_ready(op == RO_READY)
         elif op == RO_DIAG:
-            err, arg = R.run_test(bool(a), b & 0xFF, b >> 8 & 0xFF)
+            err, arg = R.run_test(bool(a & 1), b & 0xFF, b >> 8 & 0xFF, open_app=bool(a & 2))
         else:
             return self._error(seq, E_BAD_BODY)
         log.info("ROOM_DO %d %d %08X -> %s", op, a, b, "error %d" % err if err else "OK %d" % arg)
@@ -11809,7 +12305,7 @@ class Companion:
     """What the page shows and does: every action is this helper's player's, under the same rules as its Saturn."""
 
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
-           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "test")
+           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "test", "diag")
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay", "test")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
@@ -12014,6 +12510,12 @@ class Companion:
             return 400, {"ok": False, "error": "Unknown action."}
         if op == "lt_set":
             return self.H.lt.set_from_page(req)
+        if op == "diag":
+            ok, st = self.L.diag.remote(req.get("do") or "state", {k: req.get(k) for k in DG_SET_KEYS})
+            log.info("companion: diagnostics %s -> %s", req.get("do"), "OK" if ok else st.get("error"))
+            if ok:
+                return 200, {"ok": True, "diag": st}
+            return 403 if st.get("code") == E_NOT_HOST else 409, {"ok": False, "error": st.get("error"), "diag": st}
         try:
             kw = {}
             if op in ("invite", "seat", "grant", "kick"):
@@ -12206,6 +12708,8 @@ class Web:
             if q.get("v") == ver:
                 return 200, "application/json", None, ver
             return 200, "application/json", data, None
+        if method == "GET" and path == "/api/diag" and self.C is not None:
+            return 200, "application/json", json.dumps(self.C.L.diag.remote("state", {})[1]).encode(), None
         if method == "POST" and path == "/api/do":
             # a custom header and a JSON type make a browser preflight any cross-site POST, which is never answered
             if headers.get("x-switchboard") != "1" or not headers.get("content-type", "").startswith(
@@ -12469,11 +12973,24 @@ function renderSwitch(r) {
   return h;
 }
 
-const DELAY_NAME = {adaptive: "Adaptive", fixed: "Fixed", breaks: "Change only at breaks"};
+const DELAY_NAME = {adaptive: "Adaptive", fixed: "Fixed", breaks: "Change only at breaks", edge: "Per player (edge)"};
 const DELAY_HELP = {
   adaptive: "The delay goes up when the line slows down and comes back down after.",
   fixed: "Measured in the first minute of the game, then kept: on a slow line the game slows down instead.",
-  breaks: "Like Adaptive, but it only changes in a pause: no pad changes for a second, or a loading wait."};
+  breaks: "Like Adaptive, but it only changes in a pause: no pad changes for a second, or a loading wait.",
+  edge: "Each console decides its own delay from its own line. A helper that cannot plays the mode before instead."};
+
+function renderDiag(d) {
+  const e = (what, extra) => Object.assign({op: "diag", do: "edit", what: what}, extra || {});
+  let h = `<h2 style="margin-top:14px">Diagnostics: test plan</h2>`;
+  h += `<div class="row"><div class="main"><div class="name">${esc(d.plan.name)}</div><div class="sub">${esc(d.plan.presses)}, ${d.plan.length_s} s each run</div></div></div>`;
+  h += `<div class="bar">` + btn("Preset >", e("preset")) + btn("Presses >", e("presses")) + btn("Length >", e("length")) + btn("Add a run", e("add")) + `</div>`;
+  d.plan.runs.forEach((x, i) => {
+    h += `<div class="bar"><span class="sub">Run ${i + 1}: ${esc(x.label)}</span>` + btn("Speed >", e("speed", {run: i})) + btn("Sync >", e("sync", {run: i})) + btn("Remove", e("remove", {run: i}), "no") + `</div>`;
+  });
+  h += `<div class="bar">` + btn(d.stage && d.stage !== "over" ? "Running..." : "Run the plan", {op: "diag", do: "run"}, "go") + confirmBtn("Leave diagnostics", "Everyone back to the room?", {op: "diag", do: "leave"}, "no") + (d.file ? `<span class="sub">Results: ${esc(d.file)}</span>` : "") + `</div>`;
+  return h;
+}
 
 function renderRoom(r) {
   const me = S.me.id, host = r.i_host, counting = r.phase === "idle" && r.secs != null;
@@ -12545,14 +13062,14 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
+    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;
     if (!counting) h += `<div class="bar">` + (r.title ? btn("Start " + r.title, {op: "start"}, "go") : `<button class="go" disabled>Start</button><span class="sub">Pick a game first.</span>`) + `</div>`;
-    if (!counting) h += `<div class="bar">` + btn("Run connection test", {op: "test"}, "fit") + btn("... with auto-mash", {op: "test", auto: true}, "fit") + `<span class="sub">Every console in the room tests its link, then paints together for 2 minutes.</span></div>`;
-    if (!counting) h += `<div class="bar">` + btn("Test speeds x edge/adaptive", {op: "test", auto: true, plan: 1}, "fit") + btn("Test sync methods", {op: "test", auto: true, plan: 2}, "fit") + btn("Quick: speeds x sync, 30 s runs", {op: "test", auto: true, plan: 1, units: 1}, "fit") + `<span class="sub">Several auto-mash paint runs, each console redialled at the run's speed first; one table at the end.</span></div>`;
+    if (!counting && !r.diag_app) h += `<div class="bar">` + btn("Diagnostics", {op: "diag", do: "open"}, "fit") + `<span class="sub">Opens the diagnostics app on every console: build a test plan, run it, read the table, edit and run again.</span></div>`;
   }
+  if (host && r.diag_app) h += renderDiag(r.diag_app);
   if (r.diag && r.diag.length) h += `<h2 style="margin-top:14px">Diagnostics</h2><pre class="sub" style="white-space:pre-wrap">${esc(r.diag.join("\n"))}</pre>`;
   h += `<div class="bar">` + (host && r.seats.concat(r.watching).filter((x) => x.id).length > 1 ?
     confirmBtn("Leave the room", "Leave your room? The next player becomes the host.", {op: "leave"}, "no") : btn("Leave the room", {op: "leave"}, "no")) + `</div></section>`;
@@ -12828,6 +13345,22 @@ def ctl_path(state_file):
     return os.path.join(os.path.dirname(os.path.abspath(state_file)), CTL_SOCK)
 
 
+def diag_ctl(diag, rooms, words):
+    """`ctl diag [state | open | run | leave | set preset=.. presses=.. length=SECONDS runs=SPEED/SYNC,..]`."""
+    op, kw = (words[0].lower() if words else "state"), {}
+    for w in words[1:]:
+        k, eq, v = w.partition("=")
+        if not eq or k not in DG_SET_KEYS:
+            return "error: set takes %s as KEY=VALUE" % ", ".join(DG_SET_KEYS)
+        kw[k] = v
+    if op == "open" and rooms.room() is None:
+        return "error: not in a room"
+    ok, st = diag.remote(op, kw)
+    if not ok:
+        return "error: %s" % st.get("error")
+    return "ok diag\n" + json.dumps(st, default=str)
+
+
 class DebugRemote:
     """--debug-remote: `sbhelper.py ctl CMD` on a unix socket beside the state file (mode 0600). Pads go to a program
     whose HELLO said CAP_DEBUG: a T_PAD frame just before the reply to its next request, or an LT_CTRL in the link test
@@ -12994,10 +13527,14 @@ class DebugRemote:
     def command(self, words, sock=None):
         """The answer's text, or None: queued, answered when delivered (or not within CTL_WAIT_S)."""
         if not words:
-            return "error: no command (status, pad BUTTONS [FIELDS], load DISC, menu, note TEXT)"
+            return "error: no command (status, pad BUTTONS [FIELDS], load DISC, menu, note TEXT, diag ...)"
         cmd, args, mode, h = words[0].lower(), words[1:], self._mode(), self.h
         if cmd == "status":
             return self.status()
+        if cmd == "diag":
+            if h.links is None:
+                return "error: this helper has no links"
+            return diag_ctl(h.links.diag, h.links.rooms, args)
         if cmd == "edge":
             ls = self._lockstep()
             if ls is None or ls.edge is None or ls.sid is None:
@@ -13005,7 +13542,7 @@ class DebugRemote:
             return "ok edge %08X\n%s" % (ls.sid, ls.edge_text(self.clock() if hasattr(self, "clock") else
                                                                 time.monotonic()).replace("; ", "\n"))
         if cmd not in ("pad", "load", "menu"):
-            return "error: unknown command %r (status, pad BUTTONS [FIELDS], load DISC, menu, note TEXT)" % cmd
+            return "error: unknown command %r (status, pad BUTTONS [FIELDS], load DISC, menu, note TEXT, diag ...)" % cmd
         if mode is None:
             return "error: no call: the Saturn is not on this helper's line"
         if mode == "relay" or mode == "lockstep" and cmd == "load":

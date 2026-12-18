@@ -779,6 +779,19 @@ class Steps(unittest.TestCase):
                                 ["5", "0", ("Press START to begin the tests" + "x" * 20)[:40]]])
         self.assertEqual([v for k, v in d.lines if k == "FINAL"], ["0", "1", "0"])
 
+    def test_every_button_on_the_helpers_screen_goes_to_it(self):
+        """The diagnostics app: the host's menu is the helper's, so each press on its screen goes as LAB_START with the
+        buttons (D-pad, A, B, C, START); the shoulders and none send nothing."""
+        d = Disc(self.card)
+        self.ident(d)
+        d.ctrl(lw.grant(SES, 1, 0))
+        d.do("poll 2")
+        d.ctrl(lw.show(SES, ["DIAGNOSTICS"]))
+        d.do("mark keys", "key 20", "key 4", "key 8", "key 41", "key 800", "key 0")
+        d.run()
+        self.assertEqual([(m["session"], m["buttons"]) for m in d.of(lw.T_START, "keys")],
+                         [(SES, 0x20), (SES, 0x4), (SES, 0x8), (SES, 0x41)])
+
     def test_paint_leaves_for_the_paint_test_only_in_its_session(self):
         """The lobby's paint test: LAB_PAINT of this session hands the call to the paint test; another's does nothing."""
         d = Disc(self.card)

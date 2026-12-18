@@ -105,8 +105,8 @@ class Plans(unittest.TestCase):
         self.assertEqual(sb.dg_run_speed("fastest", {}), "Standard")    # nothing measured: where every game dials
 
     def test_the_presets(self):
-        names = [n for n, _ in sb.DG_PLANS]
-        self.assertEqual(names, ["One paint test", "Speeds x edge/adaptive", "Sync methods"])
+        names = [n for n, _, _ in sb.DG_PLANS]
+        self.assertEqual(names, ["One paint test", "Speeds x edge/adaptive", "Sync methods", "Quick"])
         self.assertEqual([(r["speed"], r["sync"]) for r in sb.DG_PLANS[1][1]],
                          [("Standard", "adaptive"), ("fastest", "adaptive"), ("Standard", "edge"), ("fastest", "edge")])
         self.assertEqual([(r["speed"], r["sync"]) for r in sb.DG_PLANS[2][1]],
@@ -418,6 +418,7 @@ class RoomRun(test_rooms.Rooms):
         self.h[1].start()                       # a member's START does nothing
         self.advance(2)
         self.assertFalse(a.diag.go)
+        a.diag.plan.check = "always"            # the 4-speed check even for a plan at Standard
         self.h[0].start()
         self.until(lambda: all(len(a.diag.players[l.hid]["speeds"]) == 4 for l in (a, b)), 400, "every speed")
         self.until(lambda: len(a.diag.pair_res) == 2, 60, "both pairs")

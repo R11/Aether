@@ -24,8 +24,39 @@ CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
 PAINT_H = os.path.join(SB, "linktest", "paintlogic.h")
+PAINT_C = os.path.join(SB, "linktest", "paint.c")
 
 MUTATIONS = [
+    (PY, "app: the room's Diagnostics runs a test by itself", "                r.test_open or r.pre_test is None",
+     "                r.pre_test is None"),
+    (PY, "app: START on the menu does not run the plan", "            if act == \"run\":\n                if self.running():",
+     "            if act == \"nothing\":\n                if self.running():"),
+    (PY, "app: a guest runs the plan", "        if not self.active() or self.host != self.L.hid:\n            return \"not the host\"\n"
+     "        if self.running():", "        if not self.active():\n            return \"not the host\"\n        if self.running():"),
+    (PY, "app: the plan run is the preset, not the edit", "        self.presses, self.units, self.plan_name, self.ran_plan = p.presses, p.units, p.name, p.to_dict()",
+     "        p = DgPlan(p.preset)\n        self.presses, self.units, self.plan_name, self.ran_plan = p.presses, p.units, p.name, p.to_dict()"),
+    (PY, "app: Leave sends no EXIT", "            self._start(dict(probe=LAB_EXIT, name=\"EXIT\", budget=20, params=b\"\\0\"))\n            return",
+     "            return"),
+    (PY, "app: Leave never ends the run", "        if self.leave_t is not None and self.host == L.hid and now - self.leave_t >= DG_LEAVE_S:",
+     "        if False:"),
+    (PY, "app: no results file", "            self._save_results()\n", "\n"),
+    (PY, "app: the speed check always runs", "        need = self.plan.check == \"always\" or (self.plan.needs_speeds() and not self.measure_on)",
+     "        need = True"),
+    (PY, "app: the speed check is never reused", "        need = self.plan.check == \"always\" or (self.plan.needs_speeds() and not self.measure_on)",
+     "        need = self.plan.check == \"always\" or self.plan.needs_speeds()"),
+    (PY, "app: the press pattern is not in the seed", "                                     pc.get(\"press\", PT_MASH))",
+     "                                     PT_MASH)"),
+    (PY, "app: Per player plays host-bundled", "            L.ls.configure_room(dict(st, t=now, dmode=r.dmode_base if edge else r.dmode, sync=\"edge\" if edge else None))",
+     "            L.ls.configure_room(dict(st, t=now, dmode=r.dmode_base if edge else r.dmode, sync=None))"),
+    (PY, "app: Per player's fallback is adaptive, not the mode before", "                return r.dmode_base if r.dmode == DM_EDGE else r.dmode",
+     "                return DM_ADAPTIVE if r.dmode == DM_EDGE else r.dmode"),
+    (PY, "app: Per player's fallback names nobody", "            if plain:\n                self._say(r, \"%s can't play Per player delay",
+     "            if False:\n                self._say(r, \"%s can't play Per player delay"),
+    (PAINT_H, "app: the disc's fighter pattern is mash", "    if (k == PT_FIGHTER) {", "    if (0) {"),
+    (PAINT_C, "app: lsnet's state carries into the next paint run",
+     "    memset(&S, 0, sizeof(S));", "    (void)0;"),
+    (LAB["lab"], "lab: only START goes to the helper's screen",
+     "    if (s_show_n && keys) {", "    if (s_show_n && (keys & PAD_START)) {"),
     (PY, "diag: a run's sync is the helper's flag", "        want = (c.get(\"sync\") or L.sync) == \"edge\"",
      "        want = L.sync == \"edge\""),
     (PY, "diag: edge only on a helper with --sync edge", "        edge = len(body) > 11 and bool(body[11] & 0x80)\n",
@@ -37,7 +68,7 @@ MUTATIONS = [
      "        if self.ready_run is not None:"),
     (PY, "diag: fixed not held", "        fixed = c[\"fixed\"] if c.get(\"fixed\") is not None else \\",
      "        fixed = None if True else \\"),
-    (PAINT_H, "paint disc: the length not in the seed", "    st->runs = PT_RUNS * (1u + (seed >> PT_LEN_SHIFT & 7u));",
+    (PAINT_H, "paint disc: the length not in the seed", "    st->runs = PT_RUNS * (1u + (seed >> PT_LEN_SHIFT & 15u));",
      "    st->runs = PT_RUNS;"),
     (LAB["lab"], "lab: LAB_PAINT ignored", "    case LAB_T_PAINT:\n        lt_paint();\n", "    case LAB_T_PAINT:\n"),
     (PY, "paint: presses commute", "self.pic[i] = (self.pic[i] * 3 + c) % PT_NCOL", "self.pic[i] = (self.pic[i] + c) % PT_NCOL"),
@@ -54,8 +85,8 @@ MUTATIONS = [
      "PAINT_MATCH) and L.diag.con is not None and L.diag.con.idented:"),
     (PY, "diag: no paint test", "        for h in set(plays) | {self.L.hid}:\n            self._post(h, m)", "        pass"),
     (PY, "diag: the room's game is not put back", "        if over:\n            self._back_from_test(r)", "        pass"),
-    (PY, "diag: auto-mash not in the seed", "            self.game_seed = pt_seed(self.game_seed, pc.get(\"auto\"), pc.get(\"units\", PT_LEN_DEFAULT))",
-     "            self.game_seed = pt_seed(self.game_seed, False, pc.get(\"units\", PT_LEN_DEFAULT))"),
+    (PY, "diag: auto-mash not in the seed", "            self.game_seed = pt_seed(self.game_seed, pc.get(\"auto\"), pc.get(\"units\", PT_LEN_DEFAULT),",
+     "            self.game_seed = pt_seed(self.game_seed, False, pc.get(\"units\", PT_LEN_DEFAULT),"),
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
@@ -1028,8 +1059,6 @@ MUTATIONS = [
     (PY, "diag: a redial loses the lobby", "not self._playing() and not self.diag.holds_seat() and",
      "not self._playing() and"),
     (PY, "diag: an unknown list loads it", "        if game == LT_MATCH:\n            return self.can_diag(hid)\n", ""),
-    (PY, "diag: a member starts it", "        if self.host != self.L.hid or self.go:\n            return\n        hids",
-     "        if self.go:\n            return\n        hids"),
     (PY, "diag: a console on the disc waits for a call", "            if self.lt.active:                  # our Saturn",
      "            if False:                  # our Saturn"),
     (PY, "diag: the disc's bad count ignored", "down_bad=c.get(\"bad\", 0)", "down_bad=0"),
@@ -1155,6 +1184,7 @@ LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
 LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
 LAB_ENV[PAINT_H] = "PAINT_UNDER_TEST"
+LAB_ENV[PAINT_C] = "PAINT_C_UNDER_TEST"
 
 
 def main():
@@ -1218,6 +1248,8 @@ def main():
                 mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
+            elif what.startswith("app:"):
+                mods = ["test_diag_app", "test_paint"]
             elif what.startswith("diag:"):
                 mods = ["test_diag"]
             elif what.startswith("paint"):

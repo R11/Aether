@@ -12,7 +12,7 @@
  *   errors O F B NO NF NB      the link test's overruns, framing errors and bad packets now, and after a redial
  *   draw                      lab_draw: "ROW row colour text" each
  *   press | dcd 0/1 | now | mark NAME (prints "MARK NAME") | exists PATH (in the card: "EXISTS 0/1")
- *   start (START to lab_input) | final ("FINAL 0/1") | fastok 0/1 (the modem answers AT at a divisor not 8)
+ *   start (START to lab_input) | key HEX (those buttons to lab_input) | final ("FINAL 0/1") | fastok 0/1 (the modem answers AT at a divisor not 8)
  *   vblank T                  from now on a field edge is visible to tick_quiet only for T ticks (VBlank), as TVSTAT's
  *                             bit: a poll later than that never sees it (0, the default: every edge is seen)
  *   phase T                   tick_quiet until T ticks into a field (the next one when past T already)
@@ -391,6 +391,7 @@ int main(void)
             line_add(s_field_at + (uint64_t)f * FIELD, b, n);
         } else if (!strncmp(line, "press", 5)) s_press = 1;
         else if (!strncmp(line, "start", 5)) { if (lab_on) lab_input(PAD_START); }
+        else if (!strncmp(line, "key ", 4)) { if (lab_on) lab_input((uint16_t)strtoul(line + 4, 0, 16)); }
         else if (!strncmp(line, "final", 5)) printf("FINAL %d\n", lab_final());
         else if (!strncmp(line, "fastok ", 7)) s_fast_ok = (uint8_t)atoi(line + 7);
         else if (!strncmp(line, "draw", 4)) { s_rows = 1; (void)lab_draw(4); s_rows = 0; }

@@ -113,11 +113,15 @@ int paint_run(uint32_t me)
         if (r == 2 && start.game == PAINT_MATCH && start.master == SB_LOCKSTEP) break;
         if (!r && sbc_error == SB_E_CALL_ENDED) return PAINT_NO_CALL;
     }
+    memset(&S, 0, sizeof(S));                   /* a fresh session: lsnet's run, queue and v2/v3 never carry over */
     if (!ls_take_seed(start.seed) || !sbc_go(start.idx, start.game)) return PAINT_NO_START;
     pt_init(&P, start.seed2, S.seats);
     bool aut = (start.seed2 & 1) != 0;
     ls_arm();
-    status(C_CYAN, aut ? "PAINT TEST: auto-mash" : "PAINT TEST: mash any button!", "A+B+C+START: leave");
+    static const char* const k_auto[4] = { "PAINT TEST: auto-mash", "PAINT TEST: fighter bursts",
+                                            "PAINT TEST: shooter held", "PAINT TEST: puzzle sparse" };
+    status(C_CYAN, aut ? k_auto[start.seed2 >> PT_PRESS_SHIFT & 3u] : "PAINT TEST: mash any button!",
+           "A+B+C+START: leave");
     uint32_t f0 = fields(), fpaint = 0, shown = 0;
     unsigned len_s = (unsigned)(P.runs / 60u);
     int out = PAINT_CUT;

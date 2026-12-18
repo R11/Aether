@@ -11,7 +11,9 @@
 #define PT_H        26
 #define PT_NCOL     61          /* prime: a press maps each colour one-to-one, so no press is ever erased */
 #define PT_RUNS     1800        /* runs of painting per length unit: 30 s at 60 */
-#define PT_LEN_SHIFT 28         /* seed bits 28-30: the length, PT_RUNS x (1 + that) runs */
+#define PT_LEN_SHIFT 28         /* seed bits 28-31: the length, PT_RUNS x (1 + that) runs */
+#define PT_PRESS_SHIFT 24       /* seed bits 24-26: the auto presses' pattern (PT_MASH ...) */
+enum { PT_MASH, PT_FIGHTER, PT_SHOOTER, PT_PUZZLE };
 #define PT_CUTOFF   300         /* runs a console waits for a seat that never says it is done */
 #define PT_REPORT_RUNS 24       /* the report goes three times */
 #define PT_SEATS    10
@@ -65,7 +67,7 @@ static inline void pt_init(pt_state_t* st, uint32_t seed, int seats)
 {
     memset(st, 0, sizeof(*st));
     st->seed = seed;
-    st->runs = PT_RUNS * (1u + (seed >> PT_LEN_SHIFT & 7u));
+    st->runs = PT_RUNS * (1u + (seed >> PT_LEN_SHIFT & 15u));
     st->seats = (uint8_t)(seats < PT_SEATS ? seats : PT_SEATS);
 }
 
@@ -125,10 +127,18 @@ static inline uint16_t pt_local(const pt_state_t* st, uint32_t run, uint16_t but
     return PT_SENT_PAD;
 }
 
-/* Auto-mash: one button about every fourth run, the same for a seed and a player on every run of the test. */
+/* The auto presses, the same for a seed and a player on every console (sbhelper.py pt_auto): mash, a button about
+ * every fourth run; fighter, bursts; shooter, fire held and a direction; puzzle, about one press a second. */
 static inline uint16_t pt_auto(uint32_t seed, uint32_t me, uint32_t run)
 {
-    uint32_t h = pt_mix(seed ^ 0x5A5A5A5Au, run, me, 31);
+    uint32_t s = seed ^ 0x5A5A5A5Au, k = seed >> PT_PRESS_SHIFT & 7u;
+    if (k == PT_FIGHTER) {
+        if (pt_mix(s, run >> 5, me, 30) & 3) return 0;
+        return (run & 3) < 2 ? (uint16_t)(1u << ((pt_mix(s, run >> 2, me, 31) >> 8) % 15)) : 0;
+    }
+    if (k == PT_SHOOTER) return (uint16_t)(((run & 63) < 60 ? 1u : 0u) | 1u << (4 + pt_mix(s, run >> 5, me, 29) % 4));
+    uint32_t h = pt_mix(s, run, me, 31);
+    if (k == PT_PUZZLE) return (h & 63) ? 0 : (uint16_t)(1u << ((h >> 8) % 15));
     return (h & 3) ? 0 : (uint16_t)(1u << ((h >> 8) % 15));
 }
 

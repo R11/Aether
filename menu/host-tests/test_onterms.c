@@ -28,10 +28,11 @@ int main(void)
     uint8_t i;
     int bad = 0;
     load_file();
-    CHECK_INT(s_size, 1133);                                /* the text that was in the code (Seat now names A) */
-    CHECK_INT(om_term_count(), 20);
+    CHECK_INT(s_size, 1200);                                /* the text that was in the code, and Per-player delay */
+    CHECK_INT(om_term_count(), 21);
     CHECK_STR(om_term_at(0)->term, "Lobby");
-    CHECK(om_term_at(20) == 0);
+    CHECK_STR(om_term_at(20)->term, "Per-player delay");
+    CHECK(om_term_at(21) == 0);
     /* nothing read yet: names only, the first line asked for is the window's start */
     CHECK_INT(om_terms_want(), 0);                          /* term 0's, just now */
     om_terms_load(f_rd, s_size, 16);                        /* a window elsewhere: nothing asked */

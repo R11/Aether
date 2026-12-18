@@ -874,12 +874,15 @@ void lab_call_up(void)
     R.rx_field = lab_fields;
 }
 
+/* On the helper's screen every press is the helper's (its diagnostics menu): LAB_START with the buttons. */
 bool lab_input(uint16_t in)
 {
-    if (s_show_n && (in & PAD_START)) {
-        uint8_t b[4];
+    uint16_t keys = (uint16_t)(in & (PAD_A | PAD_B | PAD_C | PAD_START | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+    if (s_show_n && keys) {
+        uint8_t b[6];
         int o = 0;
         put_session(b, &o);
+        lw_put16(b, &o, keys);
         lt_ctl(LAB_T_START, b, o);
     }
     return true;
