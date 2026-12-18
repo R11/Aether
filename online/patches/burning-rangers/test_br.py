@@ -86,13 +86,13 @@ BITS = [  # game word bit, wire bit (lsharness PAD_BITS: the Saturn pad, active 
 @unittest.skipUnless(CC, "no host cc")
 class Pad(unittest.TestCase):
     def test_every_button_maps_both_ways(self):
-        out = host_pad(["wire %x" % g for g, _ in BITS] + ["game %x" % w for _, w in BITS])
+        out = host_pad(["wire %x" % g for g, _ in BITS] + ["game %x" % (w << 16) for _, w in BITS])
         self.assertEqual(out[:13], ["%04x" % w for _, w in BITS])
         self.assertEqual(out[13:], ["%04x" % g for g, _ in BITS])
 
     def test_sync_absent_and_a_leave_never_reach_the_game_as_buttons(self):
-        out = host_pad(["game ffff", "game fffe", "game 0f00", "game 0b00"])
-        self.assertEqual(out, ["0000", "0000", "0070", "00b0"])    # A+B+C+Start: no Start (no reset, no pause)
+        out = host_pad(["game ffffffff", "game fffffffe", "game 0f000000", "game 0b000000", "game 0f00fcfd"])
+        self.assertEqual(out, ["0000", "0000", "0070", "00b0", "0070"])    # A+B+C+Start: no Start (no reset, no pause)
 
     def test_lr_held_is_hidden_and_teleports_once_on_the_thirtieth_step(self):
         out = host_pad(["step 1 1840"] * 35 + ["step 1 0040", "step 1 1800"])
@@ -121,12 +121,28 @@ class Pad(unittest.TestCase):
             self.assertNotEqual(n & 0x0F00, 0x0F00, o)
 
     def test_the_probe_finds_the_seat_holding_the_nonce_alone(self):
-        out = host_pad(["probe 1234 1234 0", "probe 1234 0 1234", "probe 1234 1234 1234", "probe 1234 0 0"])
-        self.assertEqual(out, ["0", "1", "-1", "-1"])
+        out = host_pad(["probe 1234 12340000 0", "probe 1234 0 12340000", "probe 1234 12340000 12340000",
+                        "probe 1234 0 0", "probe 1234 1234 0", "probe 1234 12348081 0"])
+        self.assertEqual(out, ["0", "1", "-1", "-1", "-1", "-1"])
+
+    def test_a_nonce_goes_up_in_the_button_word_with_no_stick(self):
+        out = host_pad(["up 1234 0", "up 0f00 0", "up 0001 fcfd"])
+        self.assertEqual(out, ["12340000", "0f000000", "0001fcfd"])
+
+    def test_a_3d_pad_in_analog_mode_sends_its_stick_without_the_low_2_bits(self):
+        out = host_pad(["stick 7 80 80", "stick 7 ff 00", "stick 7 03 fe", "stick 7 7f 81", "stick 3 10 f0",
+                        "stick 0 80 80", "stick 2 ff ff"])
+        self.assertEqual(out, ["8081", "fc01", "00fd", "7c81", "0000", "0000", "0000"])  # Y bit 0: a stick
+
+    def test_each_seat_reads_analog_only_from_a_pad_with_a_stick(self):
+        out = host_pad(["axes 00008081", "axes 0040fc01", "axes 008000fd", "axes 00400000", "axes 0f000000",
+                        "axes ffffffff", "axes fffffffe", "axes 0000fcfc", "axes 00000001"])
+        self.assertEqual(out, ["7 80 80", "7 fc 00", "7 00 fc", "3 80 80", "3 80 80", "3 80 80", "3 80 80",
+                               "3 80 80", "7 00 00"])
 
 
     def test_the_voice_bits_are_no_button(self):
-        out = host_pad(["vbits 0 0", "vbits 0 1", "vbits 1 0", "vbits 3 1", "game 0003"])
+        out = host_pad(["vbits 0 0", "vbits 0 1", "vbits 1 0", "vbits 3 1", "game 00030000"])
         self.assertEqual(out, ["0000", "0001", "0002", "0003", "0000"])
 
     def test_the_voice_wait_ends_when_every_seat_ended_this_line(self):
@@ -146,9 +162,10 @@ class Pad(unittest.TestCase):
         self.assertEqual(out, ["0080", "0080", "0000", "0000", "0080", "0000"])
 
     def test_a_movie_is_over_when_every_seat_is_over(self):
-        out = host_pad(["mover ffff ffff", "mover ffff fffe", "mover ffff 0", "mover 0 ffff", "mover 0800 ffff",
-                        "mover fffe fffe"])
-        self.assertEqual(out, ["1", "1", "0", "0", "0", "1"])
+        out = host_pad(["mover ffffffff ffffffff", "mover ffffffff fffffffe", "mover ffffffff 0", "mover 0 ffffffff",
+                        "mover 08000000 ffffffff", "mover fffffffe fffffffe", "mover ffff0000 ffffffff",
+                        "mover fffffffd ffffffff"])
+        self.assertEqual(out, ["1", "1", "0", "0", "0", "1", "0", "0"])
 
     def test_one_pool_from_the_games_two_counts(self):
         out = host_pad(["pool 5 7 5", "pool 5 5 9", "pool 5 0 5", "pool 5 0 8", "pool 5 5 5", "pool 0 3 0", "pool 5 9 0", "pool 3 6 6"])
@@ -286,9 +303,67 @@ class Source(unittest.TestCase):
     def test_no_nonce_reaches_the_game_after_the_probe(self):
         s = self.src()
         self.assertIn("G.probe = 0;                        /* found: the nonce stops going up */", s)
-        self.assertIn("} else if (G.drain && w[G.seat] == G.nonce) {\n        G.drain--;\n        w[0] = w[1] = 0;", s)
+        self.assertIn("} else if (G.drain && w[G.seat] == br_up(G.nonce, 0)) {\n        G.drain--;\n        w[0] = w[1] = 0;", s)
         self.assertIn("G.drain = BR_DRAIN_RUNS;", s)
         self.assertIn("|| G.probe || G.drain ? BR_VOICE_ANY", s)
+
+    # ---- analog: a 3D pad's stick (the move 0x0602C07E takes it for a type 7, the D-pad for a 3) ----
+
+    def parse(self):
+        return re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
+
+    def test_the_pads_are_four_bytes(self):
+        self.assertIn("#define LS_PADW  4\n", self.src())
+
+    def test_this_consoles_stick_is_read_from_its_own_pad_before_the_sessions_go_in(self):
+        p = self.parse()
+        self.assertIn("    G.stick = 0;\n", p)
+        loop = p[p.index("for (i = 0; i < 6; i++)"):p.index("break;")]
+        self.assertIn("G.local = PAD_HELD[i];", loop)
+        self.assertIn("G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;", loop)  # the same connector
+        self.assertLess(p.index("CALL(PARSE)();"), p.index("G.stick = PAD_TYPE[i]"))
+        self.assertLess(p.index("G.stick = PAD_TYPE[i]"), p.index("feed_tables();"))   # before the run's go in
+        s = self.src()
+        self.assertIn("#define AX_X       ((volatile unsigned char *)0x060FF052)", s)   # the parser's analog tables
+        self.assertIn("#define AX_Y       ((volatile unsigned char *)0x060FF05E)", s)
+        self.assertIn("#define AX_R       ((volatile unsigned char *)0x060FF076)", s)
+        self.assertIn("#define AX_L       ((volatile unsigned char *)0x060FF082)", s)
+
+    def test_the_stick_goes_up_with_the_button_word(self):
+        s = self.src()
+        self.assertIn("S.local = G.probe ? br_up(G.nonce, 0) : br_up((unsigned short)(br_wire(G.local) | "
+                      "br_voice_bits(G.voice, !playing) |", s)
+        self.assertIn("(G.passed ? BR_VOICE_POS : 0)), G.stick);", s)
+        self.assertIn("S.local = G.probe ? br_up(G.nonce, 0) : br_up(br_wire(G.local), G.stick);", self.movie())
+
+    def test_each_seat_is_analog_from_its_own_bundle_and_a_downed_ranger_is_still(self):
+        take = re.search(r"static void take\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
+        self.assertIn("G.ana[s] = (unsigned char)br_axes(G.down[s] ? 0 : w[s], &G.ax[s], &G.ay[s]);", take)
+        self.assertLess(take.index("w[0] = w[1] = 0;"), take.index("G.ana[s] ="))    # the probe's runs: digital
+        self.assertIn("(unsigned char)(w[s] >> 16 & BR_VOICE_BITS)", take)
+        self.assertIn("(unsigned char)(w[s] >> 16 & 6)", take)
+        self.assertIn("G.pads.held[i] = G.pads.lr[i] = G.down[i] = G.ana[i] = 0;", self.src())
+
+    def test_the_game_reads_each_seats_type_and_stick_from_the_run(self):
+        s = self.src()
+        ft = re.search(r"static void feed_tables\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        # the stock pad step after the parse copies PAD_TYPE into each record and, for a 7, the tables' stick
+        self.assertIn("PAD_TYPE[i] = i < 2 ? (G.ana[i] ? 7 : 3) : 0;", ft)
+        self.assertIn("AX_X[i] = G.ax[i];", ft)
+        self.assertIn("AX_Y[i] = G.ay[i];", ft)
+        self.assertIn("AX_R[i] = AX_L[i] = 0;", ft)
+        rec = re.search(r"static void record\(unsigned long r, int s\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("p[0] = G.ana[s] ? 7 : 3;", rec)
+        self.assertIn("p[10] = G.ana[s] ? G.ax[s] : 0x80;", rec)
+        self.assertIn("p[11] = G.ana[s] ? G.ay[s] : 0x80;", rec)
+        self.assertIn("p[12] = p[13] = 0;", rec)
+        fd = re.search(r"static void feed\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("record(REC_P1, 0);", fd)
+        self.assertIn("record(REC_P2, 1);", fd)
+        self.assertLess(fd.index("feed_tables();"), fd.index("record(REC_P1, 0);"))
+
+    def test_the_smooth_camera_stays_digital_for_an_analog_pad(self):
+        self.assertIn((0x06024BD4, 0x6030, "0xE003"), table("bo"))  # Bo's: P1's record type read as 3 by the camera
 
     def test_the_game_knows_two_players_in_play(self):
         t = re.search(r"static void team\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)

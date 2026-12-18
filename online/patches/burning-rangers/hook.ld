@@ -21,7 +21,9 @@ SECTIONS
     _body_lma = .;
     .tail 0x0606CCA0 : AT(_body_lma) {    /* 0.BIN's own load puts it here: the file's next bytes, no copy */
         _tail = .; *(.text.vs_menu) *(.text.row_draw) *(.text.ttl_task) *(.text.versus) *(.text.team)
-        *(.text.igr_put) *(.igrp) . = ALIGN(4); *(.igrt) . = ALIGN(4); _tail_end = .; }
+        *(.text.igr_put) *(.igrp) . = ALIGN(4); *(.igrt) . = ALIGN(4);
+        *(.text.feed_tables) *(.text.record)     /* the seats' pads into the game (4-byte pads: the home's headroom) */
+        . = ALIGN(4); _tail_end = .; }
     .slow 0x002FF200 : AT(LOADADDR(.tail) + SIZEOF(.tail)) {
         _slow = .; _keep = .; *(.rodata.sess16) *(.rodata.sess32) . = ALIGN(4); _slow_end = .; }
     .cold _slow_end : AT(LOADADDR(.slow) + SIZEOF(.slow)) {
