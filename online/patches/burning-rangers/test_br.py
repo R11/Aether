@@ -329,6 +329,17 @@ class Source(unittest.TestCase):
         self.assertIn("#define AX_R       ((volatile unsigned char *)0x060FF076)", s)
         self.assertIn("#define AX_L       ((volatile unsigned char *)0x060FF082)", s)
 
+    def test_a_call_that_parses_no_pads_keeps_this_consoles_pad(self):
+        # the parser returns without parsing pads when SMPC has none (0x060071EA), reads the clock (0x060071FC) or
+        # gets part of the data (0x060072AE): the tables then hold the run's pads the hook put there, not this
+        # console's (rig anB2: seat 1's Control Pad sent seat 0's stick at 2 of 1,498 runs)
+        p = self.parse()
+        self.assertIn("    if (S.armed)\n        PAD_TYPE[0] = BR_NO_PARSE;\n    CALL(PARSE)();", p)
+        guard = p[p.index("    if (PAD_TYPE[0] != BR_NO_PARSE) {"):]
+        self.assertLess(guard.index("G.local = 0;"), guard.index("    }\n    ls_leave_watch"))
+        self.assertIn("G.stick = PAD_TYPE[i] == 7", guard[:guard.index("    }\n    ls_leave_watch")])
+        self.assertIn("#define BR_NO_PARSE 0xFF", self.src())     # no connector type the parser writes
+
     def test_the_stick_goes_up_with_the_button_word(self):
         s = self.src()
         self.assertIn("S.local = G.probe ? br_up(G.nonce, 0) : br_up((unsigned short)(br_wire(G.local) | "
@@ -739,7 +750,8 @@ class Source(unittest.TestCase):
         s = self.src()
         p = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
-        self.assertLess(p.index("ls_leave_watch("), p.index("if (S.armed)"))   # in every scene, armed or not
+        self.assertLess(p.index("ls_leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
+        self.assertNotIn("if (S.armed)" + chr(10) + "        ls_leave_watch", p)
         self.assertIn("{0x06006C5C, PARSE, (unsigned long)hook_parse},", s)       # the pad step's (and the movie's)
 
     def test_every_game_exit_is_a_leave_in_a_session(self):

@@ -39,6 +39,7 @@
 #define AX_Y       ((volatile unsigned char *)0x060FF05E)   /* 0x060074F0); the pad step copies a 7's into its record's */
 #define AX_R       ((volatile unsigned char *)0x060FF076)   /* +10 to +13 (0x06006CF8) */
 #define AX_L       ((volatile unsigned char *)0x060FF082)
+#define BR_NO_PARSE 0xFF                            /* PAD_TYPE[0] before the parser: left there, it parsed no pads */
 #define REC_P1     0x060F8442                       /* each player's pad record (type, analog) */
 #define REC_P2     0x060F8422
 #define OVL        ((volatile unsigned long *)0x06078000)   /* the loaded overlay's entry table */
@@ -856,22 +857,27 @@ static void rtc(void)
 }
 
 /* In place of the pad step's parser call (VBlank-In once a frame; MOV.BIN's own polls): the stock parser, then this
-   console's word and stick (the first pad on port 1, as the game takes P1), A+B+C+Start's leave, and in a session the run's
+   console's word and stick (the first pad on port 1, as the game takes P1; kept when the call parses no pads: the
+   clock, a part, none ready, and the tables hold the run's pads), A+B+C+Start's leave, and in a session the run's
    words in place of the pads (in a movie, the run's skip for one call: hook_movie). Counts the fields. */
 long hook_parse(void)
 {
     int i;
 
+    if (S.armed)
+        PAD_TYPE[0] = BR_NO_PARSE;
     CALL(PARSE)();
     G.mfield++;
-    G.local = 0;
-    G.stick = 0;
-    for (i = 0; i < 6; i++)
-        if (PAD_TYPE[i]) {
-            G.local = PAD_HELD[i];
-            G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;
-            break;
-        }
+    if (PAD_TYPE[0] != BR_NO_PARSE) {
+        G.local = 0;
+        G.stick = 0;
+        for (i = 0; i < 6; i++)
+            if (PAD_TYPE[i]) {
+                G.local = PAD_HELD[i];
+                G.stick = PAD_TYPE[i] == 7 ? br_stick(7, AX_X[i], AX_Y[i]) : 0;
+                break;
+            }
+    }
     ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));
     if (S.armed)
         feed_tables();
