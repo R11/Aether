@@ -25,7 +25,7 @@ games.json's; aether_ready is true exactly for AETHER_READY, lite for AETHER_LIT
 and an entry whose target md5 differs from the committed feed's (git HEAD) has a higher version. So a disc rebuilt without its patch, or a patch for a disc that is no longer published, fails.
 
 The BPS reader is the Aether Card Manager's (Bps.cs); the writer is its tools/omsat/mkpatches.py plus a match of moved
-source bytes (_literal), so the patches stay standard BPS.
+source bytes (_diff_into, _follow), so the patches stay standard BPS.
 """
 from __future__ import annotations
 
@@ -149,17 +149,27 @@ def _read_num(p, at: int, end: int) -> tuple[int, int]:
         data += shift
 
 
+def _ubefore(p: int) -> int:
+    """How many user-data bytes a raw track holds before raw offset p."""
+    k, r = divmod(p, SECTOR)
+    return k * USER + min(max(r - 16, 0), USER)
+
+
 class _Ops:
     """Actions in target order, merged where they continue each other: ('S', source offset, n), ('T', target offset,
-    n) and ('L', bytes)."""
+    n) and ('L', bytes). hint: (target, source) user-data offsets where the last source copy ended, so the next
+    sector's part of a moved file is found where it continues."""
 
     def __init__(self):
         self.ops: list = []
         self.o = 0
+        self.hint = None
 
     def source(self, s: int, n: int):
         if n <= 0:
             return
+        if _ubefore(self.o + n) > _ubefore(self.o):         # a run with user data in it (not a header alone)
+            self.hint = (_ubefore(self.o + n), _ubefore(s + n))
         last = self.ops[-1] if self.ops else None
         if last and last[0] == "S" and last[1] + last[2] == s:
             self.ops[-1] = ("S", last[1], last[2] + n)
@@ -176,6 +186,19 @@ class _Ops:
         else:
             self.ops.append(("L", bytearray(b)))
         self.o += len(b)
+
+    def retract(self, x: int):
+        """Drop what the actions write from target offset x on (a longer source copy takes it over)."""
+        while self.o > x:
+            op = self.ops[-1]
+            n = len(op[1]) if op[0] == "L" else op[2]
+            keep = x - (self.o - n)
+            if keep <= 0:
+                self.ops.pop()
+                self.o -= n
+            else:
+                self.ops[-1] = ("L", op[1][:keep]) if op[0] == "L" else (op[0], op[1], keep)
+                self.o = x
 
     def zeros(self, n: int, target_before_zero: bool):
         """n zero bytes: a TargetCopy of the byte before when it is zero, else one literal zero first."""
@@ -196,6 +219,8 @@ class _Ops:
 
 
 BLOCK = 64
+FOLLOW_MIN, FOLLOW_GAP = 8, 4096
+CANDIDATES = 8
 
 
 def _bkey(b) -> bytes:
@@ -203,24 +228,67 @@ def _bkey(b) -> bytes:
 
 
 def _blocks(source) -> dict:
-    """The source's user data in 64-byte blocks at 64-byte offsets, by content (uniform blocks left out)."""
+    """The source's user data in 64-byte blocks at 64-byte offsets, by content (uniform blocks left out): an offset,
+    or a list of up to CANDIDATES offsets for a block the source holds more than once."""
     out: dict = {}
     for k in range(len(source) // SECTOR):
         for at in range(k * SECTOR + 16, k * SECTOR + 16 + USER, BLOCK):
             b = source[at:at + BLOCK]
             if b.count(b[0]) != BLOCK:
-                out.setdefault(_bkey(b), at)
+                key = _bkey(b)
+                have = out.get(key)
+                if have is None:
+                    out[key] = at
+                elif isinstance(have, int):
+                    out[key] = [have, at]
+                elif len(have) < CANDIDATES:
+                    have.append(at)
     return out
 
 
-def _literal(ops: _Ops, t, a: int, b: int, s, blocks):
-    """t[a:b] from the patch, except runs the source holds anywhere (a 64-byte block of it, extended), which are
-    copied: so a file the source has, moved or embedded, is not carried as data."""
+def _plain(ops: _Ops, t, a: int, b: int):
+    """t[a:b] from the patch: zero runs of 16 or more repeated, the rest read."""
     i = lit = a
-    while blocks is not None and i + BLOCK <= b:
-        so = blocks.get(_bkey(t[i:i + BLOCK]))
-        if so is None or s[so:so + BLOCK] != t[i:i + BLOCK]:
+    while i < b:
+        if t[i] != 0:
             i += 1
+            continue
+        j = i
+        while j < b and t[j] == 0:
+            j += 1
+        if j - i >= 16:
+            ops.literal(bytes(t[lit:i]))
+            ops.zeros(j - i, i > 0 and t[i - 1] == 0)
+            lit = j
+        i = j
+    ops.literal(bytes(t[lit:b]))
+
+
+def _follow(ops: _Ops, t, i: int, b: int, s):
+    """(source offset, n) when t[i:] goes on from where the last source copy ended, user byte for user byte (a moved
+    file across its sector boundaries, zero runs and all), else None."""
+    if ops.hint is None:
+        return None
+    k, r = divmod(i, SECTOR)
+    if not 16 <= r < 16 + USER:
+        return None
+    d = k * USER + r - 16 - ops.hint[0]
+    if not 0 <= d <= FOLLOW_GAP:
+        return None
+    sk, sr = divmod(ops.hint[1] + d, USER)
+    sp = sk * SECTOR + 16 + sr
+    m, top = 0, min(b - i, 16 + USER - r, USER - sr, len(s) - sp)
+    while m < top and t[i + m] == s[sp + m]:
+        m += 1
+    return (sp, m) if m >= FOLLOW_MIN else None
+
+
+def _match(t, i: int, lit: int, b: int, s, at):
+    """(x, y, e): t[x:e] == s[y:y+e-x], the longest of the block's source copies (at: an offset, a list or None)
+    holding t[i:i+64], extended back to lit (at most) and on to b; None when none does."""
+    best = None
+    for so in ([at] if isinstance(at, int) else at or ()):
+        if s[so:so + BLOCK] != t[i:i + BLOCK]:
             continue
         x, y = i, so
         while x > lit and y > 0 and t[x - 1] == s[y - 1]:
@@ -228,43 +296,51 @@ def _literal(ops: _Ops, t, a: int, b: int, s, blocks):
         e, z = i + BLOCK, so + BLOCK
         while e < b and z < len(s) and t[e] == s[z]:
             e, z = e + 1, z + 1
-        ops.literal(bytes(t[lit:x]))
-        ops.source(y, e - x)
-        i = lit = e
-    ops.literal(bytes(t[lit:b]))
+        if best is None or e - x > best[2] - best[0]:
+            best = (x, y, e)
+    return best
 
 
-def _diff_into(ops: _Ops, t, t0: int, n: int, s, s0: int | None, tprev_zero: bool, blocks=None):
-    """t[t0:t0+n] against s[s0:s0+n] (None: nothing to compare): equal runs of 8 bytes or more are copied, zero runs of
-    16 or more repeated, the rest read from the patch."""
-    i = 0
-    lit_from = 0
-    while i < n:
-        if s0 is not None and t[t0 + i] == s[s0 + i]:
+def _diff_into(ops: _Ops, t, t0: int, n: int, s, s0: int | None, blocks=None):
+    """t[t0:t0+n] against the source: bytes that go on from the last source copy (_follow), runs of 8 or more equal
+    to s[s0:] (None: nothing to compare) and runs the source holds anywhere (a 64-byte block of it, extended both ways,
+    the longest found within a block of it, back over what is written in this sector part too) are copied, so a file the source has, moved or embedded, is not carried as data; the rest is read from the patch
+    (_plain)."""
+    i = lit = t0
+    b = t0 + n
+    while i < b:
+        f = _follow(ops, t, i, b, s)
+        if f is not None:
+            _plain(ops, t, lit, i)
+            ops.source(f[0], f[1])
+            i = lit = i + f[1]
+            continue
+        if s0 is not None and t[i] == s[s0 + i - t0]:
             j = i
-            while j < n and t[t0 + j] == s[s0 + j]:
+            while j < b and t[j] == s[s0 + j - t0]:
                 j += 1
             if j - i >= 8:
-                _literal(ops, t, t0 + lit_from, t0 + i, s, blocks)
-                ops.source(s0 + i, j - i)
-                i = lit_from = j
+                _plain(ops, t, lit, i)
+                ops.source(s0 + i - t0, j - i)
+                i = lit = j
                 continue
-            i = j
-            continue
-        if t[t0 + i] == 0:
-            j = i
-            while j < n and t[t0 + j] == 0:
-                j += 1
-            if j - i >= 16:
-                _literal(ops, t, t0 + lit_from, t0 + i, s, blocks)
-                before = t[t0 + i - 1] == 0 if t0 + i > 0 else False
-                ops.zeros(j - i, before)
-                i = lit_from = j
+        if blocks is not None and i + BLOCK <= b:
+            got = _match(t, i, t0, b, s, blocks.get(_bkey(t[i:i + BLOCK])))
+            if got is not None:
+                for j in range(i + 1, min(i + BLOCK, b - BLOCK + 1)):     # a longer one starting within a block?
+                    alt = _match(t, j, t0, b, s, blocks.get(_bkey(t[j:j + BLOCK])))
+                    if alt is not None and alt[2] - alt[0] > got[2] - got[0]:
+                        got = alt
+                x, y, e = got
+                if x < lit:                     # it goes back over what is already written: it takes that over
+                    ops.retract(x)
+                else:
+                    _plain(ops, t, lit, x)
+                ops.source(y, e - x)
+                i = lit = e
                 continue
-            i = j
-            continue
         i += 1
-    _literal(ops, t, t0 + lit_from, t0 + n, s, blocks)
+    _plain(ops, t, lit, b)
 
 
 def _key(user) -> bytes:
@@ -292,7 +368,7 @@ def encode(source: bytes, target: bytes, metadata: bytes = b"") -> bytes:
                 k = index.get(_key(target[o + 16:o + 16 + USER]))
                 if k is not None and source[k * SECTOR + 16:k * SECTOR + 16 + USER] == target[o + 16:o + 16 + USER]:
                     ref = k * SECTOR
-            _diff_into(ops, target, o, n, source, ref, o > 0 and target[o - 1] == 0, blocks)
+            _diff_into(ops, target, o, n, source, ref, blocks)
         o += n
     assert ops.o == len(target)
 

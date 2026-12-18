@@ -55,6 +55,30 @@ def sector(lba, rnd):
     return bytes(16) + (IP + user[len(IP):] if lba == 0 else user) + bytes(288)
 
 
+def patch_origin(patch):
+    """Per target byte: 1 when it comes from the patch (a TargetRead, or a TargetCopy of such a byte), 0 from the source."""
+    h = mk.header(patch)
+    end, at = len(patch) - 12, h["actions_at"]
+    out = bytearray(h["target_size"])
+    o = dst_rel = 0
+    while at < end:
+        n, at = mk._read_num(patch, at, end)
+        ln, cmd = (n >> 2) + 1, n & 3
+        if cmd == 1:
+            out[o:o + ln] = b"\x01" * ln
+            at += ln
+        elif cmd == 2:
+            _, at = mk._read_num(patch, at, end)
+        elif cmd == 3:
+            d, at = mk._read_num(patch, at, end)
+            dst_rel += -(d >> 1) if d & 1 else d >> 1
+            for k in range(ln):
+                out[o + k] = out[dst_rel + k]
+            dst_rel += ln
+        o += ln
+    return out
+
+
 class Discs(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
@@ -208,6 +232,81 @@ class Make(Discs):
         p = mk.encode(self.t1, bytes(built))
         self.assertEqual(mk.apply(self.t1, p), bytes(built))
         self.assertNotIn(self.t1[2352 * 5 + 300:2352 * 5 + 364], p)
+
+    def test_a_moved_file_with_zero_runs_comes_wholly_from_the_source(self):
+        # a file the source holds sector-aligned, moved to another sector phase: its short pieces between zero runs
+        # and the zero runs themselves are SourceCopy too, never patch data (literal or a TargetCopy of it)
+        rnd = random.Random(11)
+        f = b"".join(bytes(rnd.getrandbits(8) | 1 for _ in range(n)) + bytes(z) for n, z in
+                     ((13, 16), (21, 44), (13, 24), (136, 584), (8, 40), (1149, 0)))
+        self.assertEqual(len(f), 2048)
+        src = bytearray(self.t1)
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        built = bytearray(src)
+        built[2352 * 30 + 16 + 1784:2352 * 30 + 16 + 2048] = f[:264]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1784] = f[264:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        moved = list(range(2352 * 30 + 16 + 1784, 2352 * 30 + 16 + 2048)) + list(range(2352 * 31 + 16, 2352 * 31 + 16 + 1784))
+        self.assertEqual([o for o in moved if origin[o]], [])
+
+    def test_a_moved_file_is_copied_from_its_own_copy_not_an_earlier_partial_match(self):
+        # an earlier source sector holds the file's first 200 bytes (block-aligned alike): the copy comes from where the file goes on longest
+        rnd = random.Random(12)
+        f = bytes(rnd.getrandbits(8) for _ in range(2048))
+        src = bytearray(self.t1)
+        src[2352 * 2 + 16 + 320:2352 * 2 + 16 + 520] = f[:200]
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        built = bytearray(src)
+        built[2352 * 30 + 16 + 1784:2352 * 30 + 16 + 2048] = f[:264]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1784] = f[264:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        moved = list(range(2352 * 30 + 16 + 1784, 2352 * 30 + 16 + 2048)) + list(range(2352 * 31 + 16, 2352 * 31 + 16 + 1784))
+        self.assertEqual([o for o in moved if origin[o]], [])
+
+    def test_a_shorter_match_off_the_file_s_block_grid_does_not_win(self):
+        # the file's first 4 bytes are edited; an earlier source sector holds f[4:200] block-aligned, so the first block
+        # found is that partial copy, while the file's own copy, found a few bytes later, goes on to the sector's end
+        rnd = random.Random(13)
+        f = bytes(rnd.getrandbits(8) for _ in range(2048))
+        src = bytearray(self.t1)
+        src[2352 * 2 + 16 + 64:2352 * 2 + 16 + 260] = f[4:200]
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        built = bytearray(src)
+        at = 2352 * 30 + 16 + 1784
+        built[at:at + 264] = bytes(x ^ 0xFF for x in f[:4]) + f[4:264]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1784] = f[264:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        moved = list(range(at + 4, at + 264)) + list(range(2352 * 31 + 16, 2352 * 31 + 16 + 1784))
+        self.assertEqual([o for o in moved if origin[o]], [])
+
+    def test_the_file_s_own_copy_replaces_a_partial_one_before_its_first_block(self):
+        # the file opens with 4 bytes and 252 zeros (uniform blocks, never looked up); a source sector holds f[2:4] and
+        # 100 zeros block-aligned, found first (the copy before the file runs into it): the file's own copy, found at +256, takes over back to its start
+        rnd = random.Random(14)
+        f = bytes(rnd.getrandbits(8) | 1 for _ in range(4)) + bytes(252) + bytes(rnd.getrandbits(8) for _ in range(1792))
+        src = bytearray(self.t1)
+        src[2352 * 2 + 16 + 64:2352 * 2 + 16 + 166] = f[2:4] + bytes(100)
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        src[2352 * 8 + 16 + 200] = f[0]                         # what the target has before the file runs one byte into it
+        built = bytearray(src)
+        at = 2352 * 30 + 16 + 1000
+        built[at - 200:at] = src[2352 * 8 + 16:2352 * 8 + 16 + 200]
+        built[at:at + 1048] = f[:1048]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1000] = f[1048:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        self.assertEqual([o for o in range(at, at + 1048) if origin[o]], [])
 
     def test_deterministic_and_replaced_not_duplicated(self):
         self.make()
