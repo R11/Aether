@@ -2085,3 +2085,78 @@ match, round 04 only, test + mutation, a seat pair with both consoles' screensho
 - **The mail leave stands as proven from MODE SELECT's MAIL (Lmail3, GUAR).** The Mission 4 flight (BSHIP.BIN, scene
   0x16/0x17) has no mail scene: it is a playable ship flight, and its A+B+C+Start leave is proven separately (Lb3, GUAR).
   No other mail scene was found on any path run (Missions 1-4 chain, MODE SELECT).
+
+## In-game reset: the game's loads overwrote Aether's stub (found on hardware 2026-12-18; fixed)
+
+**Hardware:** A+B+C+Start in a session went straight to the Saturn logo (no "IN GAME RESET: RETURNING"), the call was
+lost (the helper saw no byte after the reset, NO CARRIER 20 s later, then a redial) and the other console went to the
+BIOS CD player.
+
+**Root cause (rig, Linux Beetle write-watch core, disc br/cam1 = c444519 HARNESS, seat 0, the three-console A/B route):**
+SYS_EXECDMP's guard (menu/launcher/igrguard.c:30-40) sums the stub home 0x06002800-0x06002D47 (0x152 longs) and enters
+the stub only if the sum is the seal 0xFFFFFFA5; else (:41-55) it masks interrupts and loops SMPC SYSRES: the Saturn
+logo, the modem hung up. The stub home is inside this game's CD read buffer 0x06002000-0x06003FFF. New rig option
+`--plant stub` (with `--stub-image`: launcher.elf's .igrstub, sealed as arming seals it) puts a sealed home and a guard
+that sums it exactly as igrguard.c does at 0x060003C0 (it marks "STUB" or "SRES" at 0x060003F8), SYS_EXECDMP's cell at
+it, when the IP with the hook is in RAM (boot field 355). Run igrA (write watch 0x06002800-0x06002D4B from power on,
+boot fields 355-1860 and runs 1-3801): the first store after the plant is at **boot field 842, PC 0x06065E4C, PR
+0x06065F84** (0.BIN's strided long copy from the CD data register, called through the transfer dispatcher 0x06065F7E:
+the file loader), the whole home each time, then runs 1, 106, 433, 506, 781, 833 and 854 (108,930 stores, all the
+master's). The leave at 3801: **"SRES", sum 0xFD1A6BFB**. Run igrB (watch 0x0600026C-0x060003FF): the cell and the
+guard are written by the BIOS before the plant and by nothing after it (0 game or hook stores). `--plant guard`'s
+stand-in never summed the home, so every "GUAR" leave above proved ls_sysres reached the guard, not that the guard would
+enter the stub. Full report: scratchpad br-igr-confirm.md.
+
+**Fix (br_igr.h, hook.c, hook.ld, common/lsnet.h):** hook_boot keeps the home (after the bss is zeroed, before the
+game's first load: the first overwrite is at field 842, before the title arms the session at 1861) in three parts:
+108 longs at the free end of the tail (0.BIN's load puts zeros there), 128 longs in the 512-B margin under the object
+pool (hook.ld .igrm 0x060D3600-0x060D37FF) and 102 longs in the home's bss. lsnet.h's ls_sysres calls a new opt-in
+LS_GUARD_PREP() right before its jump to the guard (no other game defines it: their builds are unchanged); this hook's
+igr_put puts the copy back only if it still sums to the seal (a damaged copy changes nothing: the guard resets, as
+before). Every leave goes through ls_sysres (A+B+C+Start, the host's RESET, a lost call, the game's SYS_EXECDMP exits
+via exit_vec, the Versus end). Nothing else the stub needs is in the game's way: its context 0x06001000 and stack are
+its own, it writes 0x0027F000 and 0x00200000 (not reads), its path and return longs are in the image, the guard and the
+cell are untouched (igrB).
+
+**Memory (release / HARNESS):** home headroom 1,340 -> 920 B with the copy's bss part (408 B), 820 B with the zone fix
+below; the test floor is now 768 B (was 1 KB). The rig mailbox (HARNESS only) shrinks from 0x200 to 0x180 B (its last
+byte used is 0x173) and moves to 0x060D3480, so the HARNESS build fits (76 B left). The margin: written by the BIOS at
+boot fields 10 and 462, by hook_boot's keep at field 595 (PC 0x06003888), then 0 SH-2 stores through the leave (runs z0
+and z1 below, margc before the fix); low RAM 0x002A6600-0x002CFFFF was tried
+first and is the game's (the decompressor 0x060062B0 writes it at the boot and runs 1, 506, 854: run lowc).
+
+Tests: test_br_igr (4, host: a kept stub is put back byte for byte with the seal's sum, the parts in order whatever
+their sizes, a damaged copy is never put back, no copy puts nothing back) and
+test_br.Source.test_a_leave_puts_aethers_stub_back_for_the_guard; prove_fail 4 br_igr.h + 3 hook.c + 1 hook.ld +
+1 lsnet.h mutations, 0 survived.
+
+**Rig proof (the combined route, Linux Beetle write-watch core, HARNESS disc br/zi1 = this fix and the zone fix below,
+--plant stub with the real stub image, both seats):** route ab3d's (Mission 1 to its end, MISSION RESULT, GAME END,
+MODE SELECT, VS MODE, the arena from 3466, three test hits, the match's own end): both seats left at run 3662 (the
+Versus end's ls_sysres); at the guard the home summed **0xFFFFFFA5** on both and 0x06002800 held the stub's first longs
+again (d00b2008 8906d109). Before (br/cam1 = c444519, the same route, b0/b1): 0xAB903CF3, game data at 0x06002800.
+(The stand-in's marker read "SRES" in z0/z1 though the sum was the seal: its "STUB" literal was loaded in a branch's
+delay slot, which Beetle reads wrong; rewritten without one, run zq: a leave at run 150 marked "STUB", sum 0xFFFFFFA5.)
+Seat pair z0/z1: 0 of 3,545 runs differ. Hardware: not yet run (emulator tier).
+
+## The map's zone: black floor and walls (2026-12-18; fixed)
+
+**Cause:** the slave's zone lookup 0x060349F0 (called by the map renderer 0x06037690 at 0x060376CE) reads its player
+through its sole literal 0x06034A44 (= 0x060FB064, P1's object; one loader, 0x060349F2, one caller), takes that
+object's height layer ((0x70000000 - y) >> 22) and the first pair of the round's table 0x06034C8E holding it, stores
+the zone pair 0x06034C93-94 and GBR+0x26, and the renderer draws only that zone's cells. hook.c redirected the map
+draw's camera reader (0x06034AAC) but not this one: on seat 1's console the map was drawn for P1's zone, and on either
+console for P2's whenever the lookup ran inside P2's camera pass (cam_swap swaps 0x060FB064).
+
+**Fix:** sess32 points the literal at zone_obj, written outside the swaps: cam_leave sets this console's player
+(seat 1: P2's object when it is a distinct one in work RAM), view_live P1's (the stock). GBR+0x26 and 0x06034C93-94
+are read only by the map draw (class (b) above: 0 other loads): view-only.
+
+**Rig (the same z0/z1 runs; before = b0/b1 on br/cam1; probe/zonesum.py on --br-zone's per-run log):** play runs with
+both rangers in RAM 1,750, the two in different zones 91 (runs 1021-1022, 1128, 1503-1570 in Mission 1, 3466-3468 and
+3566-3583 in the arena). Before: seat 0 and seat 1 both drew P1's zone in 89 of 91. After: seat 0 drew P1's zone in 89
+of 91, **seat 1 drew P2's in 89 of 91**. The other two runs are one-run zone changes (the sample after the field lags
+the slave's lookup), the same before and after; P2's zone on seat 0 (the swap race) was not seen in Beetle in either
+build (its timing is exact; on hardware the race is intermittent) and cannot happen after the fix (the literal no
+longer reads the swapped cell). Seat pair 0 of 3,545. The arena floor's open item above is a different cause (P1 under
+the floor, fixed 2026-12-17). Tests: test_the_map_is_drawn_for_this_consoles_players_zone + 3 mutations.
