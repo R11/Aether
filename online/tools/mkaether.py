@@ -52,9 +52,9 @@ AREAS = "JTUBKAEL"
 
 # The discs the Card Manager offers, by the user's choice; an untested one shows "Not yet played on real Saturns".
 AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA",
-                          "SBBLAST"})
+                          "SBBLAST", "SBBR"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
-AETHER_LITE = frozenset({"SBBOMB", "SBBLAST"})
+AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR"})
 # Played on real Saturns: the date of a clean two-Saturn game; a game-level fact kept across rebuilds (the user, 2026-12-15)
 PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
           "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
@@ -62,6 +62,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # What a person sees: the plain retail title plus " (Aether)", never a player count or tag. Reviewed by the user.
 DISPLAY_NAMES = {
     "SBBLAST": "Blast Chamber (Aether)",
+    "SBBR": "Burning Rangers (Aether)",
     "SBBOMB": "Saturn Bomberman (Aether)",
     "SBDAY": "Daytona USA Circuit Edition (Aether)",
     "SBDEC": "Decathlete (Aether)",

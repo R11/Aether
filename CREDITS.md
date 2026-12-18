@@ -23,6 +23,7 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | The erings Authors | Sega Saturn Action Replay cheat lists (https://github.com/user-none/erings) | GPL-3.0-or-later |
 | CMGSCCC.com and its contributors | Sega Saturn Action Replay codes, read from archive.org's copies; each code's contributors kept in tools/data/cheats/cm_keymap.json | none stated |
 | Rudger | Aether Online's switchboard, helper and game hooks (online/), and saturn-libs (NetLink I/O) | saturn-libs: MIT; switchboard: BSD-3-Clause |
+| Bo Bayles | Burning Rangers' co-op patch and smooth camera (https://bbayles.com) | used with permission |
 | eaudunord | Discovering the XBAND patching method; the NetLink tunnel (netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server | none stated |
 | LikeAGFeld | XBAND ports of Three Dirty Dwarves, WarCraft II and Keriotosse, the base of their Aether Online discs | BSD-3-Clause |
 | Catapult Entertainment | XBAND logo, from Sega's NetLink H2H library (1996), in the XBAND & NetLink folder art | none stated |
