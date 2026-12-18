@@ -63,7 +63,7 @@ GAMES = {
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),
     "br": dict(dir="burning-rangers", hook_base=0x06003800, mailbox=0x06003FF8, boot=("start",), mk="mkbr.py",
-               mb=0x060D3400, late_arm=True, save=0x060FE000, late_save=True),   # mb: the top of the hook's home (its NOTES.md, Code space);
+               mb=0x060D3480, late_arm=True, save=0x060FE000, late_save=True),   # mb: the top of the hook's home (its NOTES.md, Code space);
                # late_arm: the game's CD buffer (0x06002000-0x06003FFF) takes the START mailbox before it arms
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
@@ -529,6 +529,29 @@ def br_bot(frame, seat=1):
 
 BR_SEAT = 0                     # --as-seat: the seat this console plays (the bot takes the other)
 BR_TRACE = None                 # --br-trace LO:HI: print the bundles of those frames
+# --plant stub: 0x152 longs at 0x06002800 summing to OM_IGR_SEAL 0xFFFFFFA5, and at 0x060003C0 a guard that sums them as
+# menu/launcher/igrguard.c does, stores the sum at 0x060003FC and "STUB" (sealed: the stub's path) or "SRES" (its SYSRES
+# fallback) at 0x060003F8, then spins
+IGR_HOME = b"".join(struct.pack(">I", (0x49470000 + i * 0x01010101) & 0xFFFFFFFF) for i in range(0x151))
+IGR_HOME += struct.pack(">I", (0xFFFFFFA5 - sum(struct.unpack(">337I", IGR_HOME))) & 0xFFFFFFFF)
+
+
+def igr_seal(img):
+    """menu/launcher/igrcheck.c om_igr_seal: the image's last long makes its 0x152 longs sum to 0xFFFFFFA5."""
+    w = list(struct.unpack(">338I", img[:0x548]))
+    w[-1] = (0xFFFFFFA5 - sum(w[:-1])) & 0xFFFFFFFF
+    return struct.pack(">338I", *w)
+
+
+IGR_CHECK = bytes.fromhex("d108930de000621643108ffc302cd1061101d20688a58900d2052122affe000901520009"
+                          "06002800060003f85354554253524553")   # no PC-relative load in a delay slot (Beetle reads the wrong word)
+CANARY = None                   # --canary LO:HI: laid at seed() (the IP with the hook in RAM), read back at the end
+
+
+def canary_pattern(lo, hi):
+    return b"".join(struct.pack(">I", ((a * 0x9E3779B1) ^ 0x5AC3) & 0xFFFFFFFF) for a in range(lo, hi, 4))
+
+
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
@@ -865,6 +888,14 @@ class Harness:
             self.s.poke(0x060003C0, bytes.fromhex("d103d0042102affe0009000900000000") +
                         struct.pack(">II", 0x060003F8, 0x47554152))
             self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+        elif PLANT == "stub":           # Aether's sealed stub home (menu/launcher/igr.h) and a guard that checks the seal as
+            self.s.poke(0x06002800, IGR_HOME)   # igrguard.c does; it marks STUB (sealed) or SRES (its SYSRES fallback)
+            self.s.poke(0x060003C0, IGR_CHECK)
+            self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+            print("stub planted at field %d" % self.fields, flush=True)
+        if CANARY:                      # --canary: an address pattern from here to the end (canary_pattern)
+            self.s.poke(CANARY[0], canary_pattern(*CANARY))
+            print("canary laid at field %d" % self.fields, flush=True)
         self.s.poke(MB, bytes(0x152))
         if self.game == "wh":
             self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
@@ -1102,8 +1133,12 @@ def main():
     ap.add_argument("--watch-from", type=int, default=0, help="the first run the write watch logs (-1: from power on, the boot's stores as run -1)")
     ap.add_argument("--bdir", help="the HARNESS build the disc's hook came from (default: the game's build-harness)")
     ap.add_argument("--br-teleport", help="SEAT,RUN: Burning Rangers' script holds L+R for that seat from RUN")
-    ap.add_argument("--plant", choices=("lite", "guard"), help="0x060003C0 before the hook boots: the Lite mark and "
+    ap.add_argument("--plant", choices=("lite", "guard", "stub"), help="0x060003C0 before the hook boots: the Lite mark and "
                     "stub (booted without Aether) or an Aether guard stand-in (SYS_EXECDMP's cell at it)")
+    ap.add_argument("--stub-image", help="with --plant stub: Aether's stub image (launcher.elf's .igrstub, 1,352 B), "
+                    "sealed as arming seals it, in place of the pattern")
+    ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
+                    "blocks in the summary")
     ap.add_argument("--br-press", help="SEAT,RUN,HEX[;...]: Burning Rangers' script: that wire pad for 2 runs at RUN")
     ap.add_argument("--br-quiet", help="LO:HI[,...]: Burning Rangers' script presses nothing for both seats in those runs")
     ap.add_argument("--br-menu", type=int, help="Burning Rangers' script: the run its title Starts stop (default 510)")
@@ -1138,6 +1173,12 @@ def main():
     BR_MENU = a.br_menu if a.br_menu is not None else BR_MENU
     BR_TRACE = tuple(int(x) for x in a.br_trace.split(":")) if a.br_trace else None
     PLANT = a.plant
+    if a.stub_image:
+        global IGR_HOME
+        IGR_HOME = igr_seal(Path(a.stub_image).read_bytes())
+    if a.canary:
+        global CANARY
+        CANARY = tuple(int(x, 16) for x in a.canary.split(":"))
     BR_MOVIE_END = tuple(int(x) for x in a.br_movie_end.split(",")) if a.br_movie_end else ()
     h.as_seat = BR_SEAT = a.as_seat
     h.relay.consoles = {a.as_seat}
@@ -1332,6 +1373,18 @@ def main():
     for p in a.peek:
         ad, n = p.split(":")
         out["peek_" + ad.lower()] = h.s.peek(int(ad, 16), int(n)).hex()
+    if CANARY:                          # 256-byte blocks whose canary changed, as spans
+        lo, hi = CANARY
+        got, want = h.s.peek(lo, hi - lo), canary_pattern(lo, hi)
+        bad = [lo + k for k in range(0, hi - lo, 256) if got[k:k + 256] != want[k:k + 256]]
+        spans = []
+        for b in bad:
+            if spans and spans[-1][1] == b:
+                spans[-1][1] = b + 256
+            else:
+                spans.append([b, b + 256])
+        out["canary_changed"] = ["%08X-%08X" % (x, y - 1) for x, y in spans]
+        out["canary_blocks"] = "%d of %d" % (len(bad), (hi - lo) // 256)
     if a.watch_write:
         (h.s.out / "watch.json").write_text(json.dumps(wlog))
     if a.watch_read:

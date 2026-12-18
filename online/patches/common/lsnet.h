@@ -266,6 +266,9 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     __asm__("" : "+r"(g));
 #ifndef LS_NO_GUARD
     if (LS_R32(g - (LS_IGR_GUARD - LS_IGR_EXECDMP)) == g) {
+#ifdef LS_GUARD_PREP
+        LS_GUARD_PREP();                    /* the hook's own before the guard (a game whose loads overwrite the stub) */
+#endif
         LS_W16(0x25890008, (unsigned short)~0x0020);
         LS_JMP(g);
     }

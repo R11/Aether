@@ -226,6 +226,12 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_every_game_exit_is_a_leave_in_a_session", "{\n    ls_sysres();\n}", "{\n    LS_JSR(0x0600026C);\n}"),
     ("test_the_lite_path_sets_the_320_clock_first", "0x06000320))(0)", "0x06000320))(1)"),
     ("test_the_attract_is_held_in_a_session", "        if (S.armed)\n            hold_attract();\n", ""),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define LS_GUARD_PREP() igr_put()",
+     "#define LS_GUARD_PREP() (void)0"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard",
+     "    br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);    /* before the game's first load */\n", ""),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "{igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h,",
+     "{igr_t, IGR_T}, {igr_h, IGR_M}, {igr_m,"),
     ("Table.test_hook_carries_bos_words_as_mkbr_does", "    {0x06024C52, 0x9001, 0xE000},",
      "    {0x06024C52, 0x9001, 0x9001},"),
     ("Table.test_hook_carries_bos_words_as_mkbr_does", "    {0x06024C60, 0x9015, 0xE000},\n", ""),
@@ -241,6 +247,18 @@ LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
      "_stash = .; . += _cold_end - _keep - 64;"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }",
      "*(.boot) . = ALIGN(4); *(.rodata.bo) }"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", ".igrm 0x060D3600 (NOLOAD)", ".igrm 0x060D3400 (NOLOAD)"),
+]
+LSNET_MUTATIONS = [   # (test_br.Source case, old text in common/lsnet.h, new text)
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard",
+     "#ifdef LS_GUARD_PREP\n        LS_GUARD_PREP();", "#ifdef LS_GUARD_PREP\n        ;"),
+]
+IGR_MUTATIONS = [   # (test_br_igr.Igr case, old text in br_igr.h, new text)
+    ("test_a_damaged_copy_is_never_put_back", "    if (s != BR_IGR_SEAL)\n        return 0;\n", ""),
+    ("test_a_kept_stub_is_put_back_over_the_loaders_data", "pt[k].p[i] = *home++;", "pt[k].p[i] = *home;"),
+    ("test_the_parts_go_back_in_order_whatever_their_sizes", "            *home++ = pt[k].p[i];",
+     "            *home++ = pt[0].p[i];"),
+    ("test_no_copy_kept_puts_nothing_back", "    unsigned int i, k, s = 0;", "    unsigned int i, k, s = BR_IGR_SEAL;"),
 ]
 
 
@@ -296,8 +314,26 @@ def main():
         if r.wasSuccessful():
             survived.append((name, old, new))
     t.LD_SRC = None
+    lsn = (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
+    for name, old, new in LSNET_MUTATIONS:
+        assert lsn.count(old) == 1, (name, old)
+        t.LSNET_SRC = lsn.replace(old, new)
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Source." + name))
+        if r.wasSuccessful():
+            survived.append((name, old, new))
+    t.LSNET_SRC = None
+    import test_br_igr as ti
+    igr = (HERE / "br_igr.h").read_text().replace("\r\n", "\n")
+    for name, old, new in IGR_MUTATIONS:
+        assert igr.count(old) == 1, (name, old)
+        ti.SRC = igr.replace(old, new)
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br_igr.Igr." + name))
+        if r.wasSuccessful():
+            survived.append((name, old, new))
+    ti.SRC = None
     survived += logic_survivors()
-    n = len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS)
+    n = (len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS) +
+         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS))
     print("%d mutations, %d survived" % (n, len(survived)))
     for s in survived:
         print("  survived:", s)

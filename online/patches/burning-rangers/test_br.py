@@ -37,6 +37,7 @@ def hook_src():
 
 
 LD_SRC = None                       # prove_fail.py: a mutated hook.ld
+LSNET_SRC = None                    # prove_fail.py: a mutated common/lsnet.h
 
 
 def ld_src():
@@ -641,6 +642,31 @@ class Source(unittest.TestCase):
         self.assertEqual(ex.strip(), "ls_sysres();")
         self.assertIn("unsigned long exit_vec = (unsigned long)hook_exit;", s)
 
+    def test_a_leave_puts_aethers_stub_back_for_the_guard(self):
+        # the game's loader reads through 0x06002000-0x06003FFF from the boot's first load on and overwrote Aether's
+        # stub home 0x06002800-0x06002D47 (rig igrA: 0x06065E4C, boot field 842, runs 1-854), so the guard's seal
+        # check failed and every leave reset the console (NOTES.md, In-game reset): hook_boot keeps a copy (after
+        # the bss is zeroed, before the game), ls_sysres puts it back right before its jump to the guard
+        s = self.src()
+        self.assertIn("#define LS_GUARD_PREP() igr_put()", s)
+        self.assertLess(s.index("#define LS_GUARD_PREP()"), s.index('#include "lsnet.h"'))
+        b = re.search(r"void hook_boot\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);", b)
+        self.assertLess(b.index("*to++ = 0;"), b.index("br_igr_keep("))
+        self.assertLess(b.index("br_igr_keep("), b.index("CALL(GAME_ENTRY)();"))
+        p = re.search(r"void igr_put\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("br_igr_put((volatile unsigned int *)BR_IGR_STUB, igr_parts);", p)
+        parts = re.search(r"igr_parts\[BR_IGR_PARTS\][^=]*= \{(.*?)\};", s, re.S).group(1)
+        self.assertEqual(re.findall(r"\{(igr_\w)\, ", parts), ["igr_t", "igr_m", "igr_h"])
+        ls = LSNET_SRC or (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
+        g = ls[ls.index("if (LS_R32(g - (LS_IGR_GUARD - LS_IGR_EXECDMP)) == g) {"):]
+        g = g[:g.index("LS_JMP(g);")]
+        self.assertIn("#ifdef LS_GUARD_PREP\n        LS_GUARD_PREP();", g)
+        ld = ld_src()
+        self.assertIn(".igrm 0x060D3600 (NOLOAD) : { *(.igrm) _igrm_end = .; }", ld)
+        self.assertIn('ASSERT(_igrm_end <= 0x060D3800, ', ld)
+        self.assertIn("*(.text.igr_put) *(.igrp) . = ALIGN(4); *(.igrt)", ld)
+
     def test_the_lite_path_sets_the_320_clock_first(self):
         s = self.src()
         self.assertIn("#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)", s)
@@ -735,10 +761,11 @@ class Retail(unittest.TestCase):
         self.assertLessEqual(sym["_bss_max"] + 0x200, CLEAN[1])          # 512 B of margin to the object pool
         hs = HERE / "build-harness" / "hook.sym"
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
-            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3400)
-        # the headroom floor: 1 KB in the release build (was 4 KB; the user accepted less for the mission end's
-        # _stash, 2,604 B, 2026-12-17: NOTES.md, Mission 1's end); the HARNESS build fits (its bss assert above)
-        self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 1024)
+            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3480)
+        # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
+        # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
+        # (its bss assert above)
+        self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 768)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
         # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
         self.assertEqual(sym["_keep"], sym["_slow"])

@@ -70,17 +70,38 @@
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's
    launcher does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320, relaunch.h). */
 #define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
+/* Aether's path: its stub home put back for the guard (br_igr.h; the game's loads overwrite it) */
+void igr_put(void);
+#define LS_GUARD_PREP() igr_put()
 #ifdef HARNESS
-#define LS_MB     0x260D3400        /* rig/lsharness.py's mailbox: the top of the hook's home (NOTES.md, Code space) */
-unsigned char ls_rig_mb[0x200] __attribute__((section(".mbox"), used));     /* hook.ld: keeps the bss below it */
+#define LS_MB     0x260D3480        /* rig/lsharness.py's mailbox: the top of the hook's home (NOTES.md, Code space) */
+unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld: keeps the bss below it (its last
+                                                                                   byte used: 0x173) */
 #define LS_PADLOG
 #endif
 #include "lsnet.h"
 #include "br_logic.h"
 #include "br_pad.h"
 #include "br_vs.h"
+#include "br_igr.h"
 
-#define CALL(a) (*(void (*volatile)(void))(a))     /* D24: never a constant function pointer */
+/* The stub home's copy (br_igr.h), 0x152 longs in three parts: the free end of the tail (0.BIN's load puts zeros
+   there), the 512 B margin under the object pool (hook.ld .igrm) and the rest in the home's bss. */
+#define IGR_T 108
+#define IGR_M 128
+unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
+unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
+unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];
+static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
+    {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
+
+/* ls_sysres's LS_GUARD_PREP: right before its jump to Aether's guard */
+__attribute__((noinline)) void igr_put(void)
+{
+    (void)br_igr_put((volatile unsigned int *)BR_IGR_STUB, igr_parts);
+}
+
+#define CALL(a)(*(void (*volatile)(void))(a))     /* D24: never a constant function pointer */
 static long (*volatile voice_stat)(long) = (long (*)(long))VOICE_STAT;
 static long (*volatile voice_pos)(long) = (long (*)(long))VOICE_POS;
 static long (*volatile voice_now)(void) = (long (*)(void))VOICE_NOW;
@@ -1689,6 +1710,7 @@ __attribute__((section(".boot"))) void hook_boot(void)
     BOOT_COPY(text2);
     for (to = bss_start; to < bss_end; )
         *to++ = 0;
+    br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);    /* before the game's first load */
 #ifdef CANARY
     {                               /* candidate home ranges, an address pattern from before the game's first load
                                        (probe/canarycheck.py reads it back from rig dumps) */
