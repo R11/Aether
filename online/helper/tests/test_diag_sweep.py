@@ -172,6 +172,18 @@ class Sweep(test_diag_app.AppBase):
         self.assertTrue(any(line.startswith("run ") for line in a.diag.plan_lines()))
         json.dumps(a.diag.remote("state", {})[1])
 
+    def test_the_new_options_play_identical_pictures_on_an_impaired_link(self):
+        a, b = self.opened()
+        ok, st = a.diag.remote("sweep", dict(
+            modes=[dict(sync="breaks"), dict(sync="breaks", params=dict(raise_now=True)),
+                   dict(sync="edge", params=dict(edge_v2=True, edge_stall=2))],
+            profiles=["heavy"], impairs=[dict(label="B slow", seats={"B": dict(ms=80, jitter=40, loss=0.05)})],
+            length=60, go=True))
+        self.assertTrue(ok, st.get("error"))
+        self.until(lambda: a.diag.stage == "over", 9000, "the sweep")
+        runs = a.diag.runs
+        self.assertTrue(all(r["v"]["identical"] for r in runs), [r["v"] for r in runs])
+        self.assertTrue(all(r["impaired"]["B"]["lost"] > 0 for r in runs))
 
 
     def test_the_method_changes_while_a_run_plays_and_the_picture_stays_the_same(self):

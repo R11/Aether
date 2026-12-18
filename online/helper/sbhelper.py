@@ -380,6 +380,8 @@ EDGE_SEAT_CAP = 2           # ... no seat's delay more than this over the median
 EDGE_MIN_SAMPLES = 30       # ... a seat's budget is unknown (its delay kept) with fewer modem round trips in the window
 EDGE_LOWER_SAMPLES = 200    # ... and asks no lowering with fewer than this (1 / (1 - EDGE_Q): a thinner tail understates)
 EDGE_DELAY_MAX = 60         # ... a schedule entry's delay, at most (a session file's cap)
+EDGE_FLOOR_S = 60.0         # ... edge_v2: a delay raised for stalls is not lowered under for this long
+EDGE_STALL_WINDOW_S = 2.0   # ... edge_v2: release waits on a seat counted over this long
 EDGE_DROP = 0xFF            # ... a schedule entry's delay: its seat plays as an idle pad from the entry's frame
 EDGE_NO_BUDGET = 0xFFFF     # ... D_LS_EDGE's budget: not known
 LS_STALL, LS_VALID = 0x80, 0x40     # up-packet info bits; aux in the low 6 bits, by run % 4
@@ -3556,6 +3558,7 @@ class LsRelay:
         self.repeat = 0                 # repeats still to add
         self.lower = 0                  # pad frames still to drop, each equal to the bundle before it
         self.inserted = self.skipped = 0    # bundles repeated and pad frames dropped by delay changes so far
+        self.raise_now = False          # breaks: a raise is made at once (repeats cost no stall), lowerings at breaks
         self.changed = 0                # the last frame the delay changed at
         self.breaks = 0                 # a change waits for this many bundles in a row equal to the last (0: never)
         self.quiet = 0                  # bundles in a row equal to the one before (a sync point counts as a break)
@@ -3676,7 +3679,7 @@ class LsRelay:
                 self._bundle(self.replay[self.next], self.pnext - 1, arr)
                 out.append(self.next - 1)
                 continue
-            if self.repeat and self.next and self.pnext >= self.delay and at_break:
+            if self.repeat and self.next and self.pnext >= self.delay and (at_break or self.raise_now):
                 if self.record:
                     self.record.add(self.next, self.bundles[self.next - 1])
                 self.bundles[self.next] = self.bundles[self.next - 1]
@@ -4269,8 +4272,8 @@ class EdgeDelay:
     round trip + FIFO wait + the read's phase, the legs summed as histograms (the tail of the sum, not the sum of the
     tails). Pure: no clock or socket of its own."""
 
-    def __init__(self, reads=1, width=1, q=EDGE_Q, field_s=EDGE_FIELD_S):
-        self.reads, self.q, self.field_s = reads, q, field_s
+    def __init__(self, reads=1, width=1, q=EDGE_Q, field_s=EDGE_FIELD_S, window=EDGE_WINDOW_S):
+        self.reads, self.q, self.field_s, self.window = reads, q, field_s, window
         self.up_s = (6 if width == 1 else 7) / 1440.0       # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
         self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
@@ -4278,7 +4281,7 @@ class EdgeDelay:
     def _add(self, leg, t, x):
         d = self.legs[leg]
         d.append((t, x))
-        while d and d[0][0] < t - 2 * EDGE_WINDOW_S:
+        while d and d[0][0] < t - 2 * self.window:
             d.popleft()
 
     def modem(self, t, rtt):
@@ -4308,14 +4311,14 @@ class EdgeDelay:
         return out
 
     def count(self, now, leg):
-        t0 = now - EDGE_WINDOW_S
+        t0 = now - self.window
         return sum(1 for t, _ in self.legs[leg] if t0 <= t <= now)
 
     def budget(self, now, delay=None):
         """This seat's path budget (s) over [now - EDGE_WINDOW_S, now]; None (unknown) with fewer than
         EDGE_MIN_SAMPLES modem round trips in it. delay: the seat's now, which it asks no less than with fewer than
         EDGE_LOWER_SAMPLES."""
-        t0 = now - EDGE_WINDOW_S
+        t0 = now - self.window
         nw, nl = self.count(now, "modem"), self.count(now, "lead")
         if nw + nl < EDGE_MIN_SAMPLES:
             return None
@@ -4361,21 +4364,34 @@ class EdgeSeats:
     delay goes to what its own budget asks, capped at the median seat's ask + EDGE_SEAT_CAP; a raise at once, a lowering
     one field at a time and only EDGE_LOWER_QUIET runs after that seat's last raise. Pure."""
 
-    def __init__(self, seats, now=0.0, cap=EDGE_SEAT_CAP, field_s=EDGE_FIELD_S):
+    def __init__(self, seats, now=0.0, cap=EDGE_SEAT_CAP, field_s=EDGE_FIELD_S, v2=None):
         self.cap, self.field_s = cap, field_s
         self.next_t = now + EDGE_FIRST_S
         self.t_known = None
         self.last_raise = [-EDGE_LOWER_QUIET] * seats
+        # v2 (a run's edge_v2): dict(window, raise_s, hold, ask_cap); None: as before
+        self.v2 = v2
+        self.below = [None] * seats         # v2: since when each seat's ask sat 2 or more under its delay
+        self.floor = [(0, 0.0)] * seats     # v2: (delay, until): a delay that stalled is not lowered under for a while
 
     def capped(self, budgets, delays):
         """Each seat's ask (None: unknown or not playing), capped at the median known ask + cap."""
         want = [None if b is None or delays[s] in (None, EDGE_DROP) else EdgeDelay.fields(b, self.field_s)
                 for s, b in enumerate(budgets)]
+        if self.v2:
+            want = [None if w is None else min(w, self.v2["ask_cap"]) for w in want]
         known = sorted(w for w in want if w is not None)
         if not known:
             return want
-        top = known[len(known) // 2] + self.cap
+        top = known[(len(known) - 1) // 2 if self.v2 else len(known) // 2] + self.cap
         return [None if w is None else min(w, top) for w in want]
+
+    def stalled(self, now, run, s, d):
+        """v2: our release waited on seat s past its limit: one field more, and no lowering under it for a while."""
+        self.last_raise[s] = run
+        self.below[s] = None
+        self.floor[s] = (d + 1, now + EDGE_FLOOR_S)
+        return d + 1
 
     def evaluate(self, now, run, budgets, delays):
         """[(seat, new delay)] once every EDGE_WINDOW_S. budgets: each seat's (s; None unknown: kept), delays: each
@@ -4386,17 +4402,38 @@ class EdgeSeats:
         if self.t_known is None and any(w is not None for w in want):
             self.t_known = now
         early = self.t_known is None or now - self.t_known < EDGE_EARLY_S
-        self.next_t = now + (EDGE_EARLY_STEP_S if early else EDGE_WINDOW_S)
+        v2 = self.v2
+        self.next_t = now + (EDGE_EARLY_STEP_S if early else v2["raise_s"] if v2 else EDGE_WINDOW_S)
         out = []
         for s, w in enumerate(want):
             if w is None:
                 continue
-            to = EdgeDelay.next_delay(delays[s], w, run, self.last_raise[s])
+            if v2:
+                to = self._v2_next(now, s, delays[s], w)
+            else:
+                to = EdgeDelay.next_delay(delays[s], w, run, self.last_raise[s])
             if to > delays[s]:
                 self.last_raise[s] = run
             if to != delays[s]:
                 out.append((s, to))
         return out
+
+
+    def _v2_next(self, now, s, d, w):
+        """Raise at once; lower one field once the ask has sat 2 or more under for hold s, never under a floor."""
+        if w > d:
+            self.below[s] = None
+            return w
+        if w > d - 2 or d - 1 < (self.floor[s][0] if now < self.floor[s][1] else 0):
+            self.below[s] = None
+            return d
+        if self.below[s] is None:
+            self.below[s] = now
+            return d
+        if now - self.below[s] >= self.v2["hold"]:
+            self.below[s] = now
+            return d - 1
+        return d
 
 
 def _edge_pads(pads, width):
@@ -4854,6 +4891,7 @@ class Lockstep:
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
         self.edge_budget_t = 0.0
+        self.edge_waits = collections.deque()   # ... edge_v2: (when, release waits per seat) over the last window
         self.host = False
         self.src = None                 # our Saturn's source: its pad goes in whichever port plays it
         self.srcs = []                  # source -> helper id (a room's start) or name (a session file)
@@ -5089,9 +5127,12 @@ class Lockstep:
         if edge:
             now = self.L.clock()
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now)
-            self.edge_delay = EdgeDelay(width=width)
+            v2 = self.edge_v2()
+            self.edge_delay = EdgeDelay(width=width, q=self.tune.get("q", EDGE_Q),
+                                        window=v2["edge_window"] if v2 else EDGE_WINDOW_S)
             if self.host:
-                self.edge_seats = EdgeSeats(seats, now)
+                self.edge_seats = EdgeSeats(seats, now, cap=self.tune.get("seat_cap", EDGE_SEAT_CAP), v2=v2 and dict(
+                    raise_s=EDGE_EARLY_STEP_S, hold=v2["edge_hold"], ask_cap=v2["edge_cap"]))
                 for f, x, d in (self.cfg or {}).get("edge_sched", ()) if not self.rcfg else ():
                     log.info("lockstep %08X: --sync edge: seat %d at delay %d from frame %d (the session file)", sid,
                              x + 1, d, self.edge.schedule(f, x, d))
@@ -5737,6 +5778,36 @@ class Lockstep:
                 log.info("lockstep %08X: --sync edge: seat %d starts at delay %d (its last path %.0f ms)", self.sid,
                          s + 1, w, budgets[s] * 1000)
 
+    def edge_v2(self):
+        """This session's edge_v2 settings (EDGE_V2, a run's params over them), or None."""
+        if not self.tune.get("edge_v2"):
+            return None
+        return {k: self.tune.get(k, v) for k, v in EDGE_V2.items()}
+
+    def _edge_stalls(self, now):
+        """edge_v2, host: a seat our release waited on edge_stall frames or more over EDGE_STALL_WINDOW_S: one more."""
+        e, v2 = self.edge, self.edge_v2()
+        if not v2 or not v2["edge_stall"]:
+            return
+        h = self.edge_waits
+        h.append((now, list(e.waited)))
+        while len(h) > 1 and h[1][0] <= now - EDGE_STALL_WINDOW_S:
+            h.popleft()
+        t0, w0 = h[0]
+        if now - t0 < EDGE_STALL_WINDOW_S * 0.9:
+            return
+        for s in range(e.seats):
+            d = e.delay_at(e.horizon, s)
+            if d == EDGE_DROP or e.waited[s] - w0[s] < v2["edge_stall"] or d >= v2["edge_cap"]:
+                continue
+            to = self.edge_seats.stalled(now, e.own_next, s, d)
+            log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (waited on %d frames in "
+                     "%.0f s)", self.sid, s + 1, d, to, e.schedule(e.horizon, s, to), e.waited[s] - w0[s],
+                     EDGE_STALL_WINDOW_S)
+            h.clear()
+            h.append((now, list(e.waited)))
+            break
+
     def _edge_measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
         e, ed, f = self.edge, self.edge_delay, self.feed
@@ -5757,9 +5828,12 @@ class Lockstep:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
             budgets = [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.seats)]
+            # edge_v2: a path is kept for the next session only while the game runs (its end's waits are no path)
+            keep = not self.edge_v2() or (e.cap is None and f.fps >= 30)
             for s, b in enumerate(budgets):
-                if b is not None and s < len(self.srcs):
+                if b is not None and s < len(self.srcs) and keep:
                     self.L.edge_paths[self.srcs[s]] = (now, b)
+            self._edge_stalls(now)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
                                                  [e.delay_at(e.horizon, s) for s in range(e.seats)]):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s)", self.sid,
@@ -5946,6 +6020,7 @@ class Lockstep:
             if mode != DM_FIXED:
                 self.fixed = None
         r.breaks = self.tune.get("break_runs", LS_BREAK_RUNS) if mode == DM_BREAKS else 0
+        r.raise_now = mode == DM_BREAKS and bool(self.tune.get("raise_now"))
         if self.live and mode == DM_FIXED and self.live.get("n") is not None:
             return self._hold_live(self.live["n"])
         if mode == DM_FIXED and self.fixed is None and self.t_first is not None and \
@@ -6022,12 +6097,12 @@ class Lockstep:
             log.info("lockstep %08X: input delay %d -> %d frames at frame %d (asks: %s)", self.sid, have, want, r.next,
                      asks())
             return
-        if r.repeat or r.lower or now < self.lower_after:
+        if r.repeat or r.lower or now < self.lower_after or not self.tune.get("lower", True):
             return
         held = [links[s]["held"] for s in judged]
         if any(h is None for h in held) or any(links[s]["held_from"] < r.changed + LS_QUEUE2 for s in judged):
             return
-        k = min(min(held) - 1 - LS_LOWER_SPARE, have - floor)
+        k = min(min(held) - 1 - LS_LOWER_SPARE, have - floor, self.tune.get("lower_step", have))
         if k <= 0 and mode == DM_FIXED and now - self.t_first >= LS_FIX_MIN_S:
             self._fix(now)              # a whole window since the last change left nothing to take
         elif k > 0:
@@ -9457,10 +9532,14 @@ DG_SET_KEYS = ("preset", "presses", "length", "check", "runs", "what", "run", "d
                "speed", "repeat", "name", "go", "file")
 DG_RUN_KEYS = ("speed", "sync", "n", "presses", "length", "params", "impair", "label")
 DG_FIXED_MAX = 30           # fixed N: a v2 hook's queue (LS_QUEUE2) less 2
-DG_LIVE_PARAMS = ("lower", "break_runs")    # changed by the lockstep host while playing
+DG_LIVE_PARAMS = ("lower", "break_runs", "raise_now", "lower_step")    # changed by the lockstep host while playing
 # a run's mode parameters: name -> (type, lowest, highest); each helper takes them for that run's session only
 DG_PARAMS = {"start": (int, 2, DG_FIXED_MAX), "margin": (int, 0, 10), "lower": (bool, 0, 1),
-             "break_runs": (int, 1, 600), "carry": (bool, 0, 1)}
+             "break_runs": (int, 1, 600), "q": (float, 0.5, 0.9999), "seat_cap": (int, 0, 60), "carry": (bool, 0, 1),
+             "raise_now": (bool, 0, 1), "lower_step": (int, 1, DG_FIXED_MAX), "edge_v2": (bool, 0, 1),
+             "edge_cap": (int, 4, 60), "edge_window": (float, 5, 120), "edge_hold": (float, 1, 120),
+             "edge_stall": (int, 0, 120)}
+EDGE_V2 = dict(edge_cap=20, edge_window=20.0, edge_hold=10.0, edge_stall=6)     # edge_v2's defaults
 # a run's impairment of a helper's datagrams to and from its peers: each way, ms + up to jitter ms; loss per datagram,
 # in runs of burst on average; every spike_every s, spike_len s of an extra spike_ms
 IMPAIR_KEYS = {"ms": (0, 2000), "jitter": (0, 2000), "loss": (0, 0.9), "burst": (1, 50), "spike_ms": (0, 5000),
