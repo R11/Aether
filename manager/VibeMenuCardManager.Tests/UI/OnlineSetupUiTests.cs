@@ -277,14 +277,13 @@ public class OnlineSetupUiTests
     public void Where_updates_come_from_in_plain_words()
     {
         Assert.Contains("follows Aether by itself", OnlineSetupWindow.UpdateText("channel"));
-        Assert.Contains("Rudger's switchboard repository", OnlineSetupWindow.UpdateText("r11"));
         Assert.Contains("Aether's old pin", OnlineSetupWindow.UpdateText("aether"));
         foreach (var s in new[] { "channel", "r11", "aether" })
         {
             Assert.Contains("every 15 minutes", OnlineSetupWindow.UpdateText(s));
             Assert.DoesNotContain("R11", OnlineSetupWindow.UpdateText(s) + OnlineSetupWindow.SourceText(s));
         }
-        Assert.Equal("Rudger's switchboard repository", OnlineSetupWindow.SourceText("r11"));
+        Assert.Contains("follows Aether by itself", OnlineSetupWindow.UpdateText("r11"));    // the removed source reads as the channel
     }
 
     [Fact]

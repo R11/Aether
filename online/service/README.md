@@ -13,8 +13,8 @@ install folder; the last update check is in `aether_service_status.json`, and `a
 On Linux the service runs sandboxed (Rudger's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
 its install folder. The installer keeps it only if the running helper shows `NoNewPrivs: 1`, else removes it and says so.
 
-To follow Rudger's switchboard repository (R11/switchboard `main`) instead, run `run --source r11`, or put `r11` in a file `update_source` beside the
-service; `aether` follows the old pin (the `helper` in `online/switchboard.json` on Aether's `main`).
+To follow the old pin instead (the `helper` in `online/switchboard.json` on Aether's `main`), run `run --source aether`,
+or put `aether` in a file `update_source` beside the service; any other word there follows the channel.
 
 | Where | Install | Remove |
 |---|---|---|

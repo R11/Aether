@@ -29,12 +29,10 @@ def test_the_card_managers_games_list_is_onlines():
 
 def test_no_client_fetches_from_r11s_repository():
     """The feed, its patches and the helper come from Aether through the channel (online/channel.json on main). Rudger's
-    repository is named only as the archive (credits, online/README.md) and where the lab's pins and the service's
-    opt-in r11 source point."""
+    repository is named only as the archive (credits, online/README.md) and where the lab's pins point."""
     r = subprocess.run(["git", "-C", str(ROOT), "grep", "-n", "-I", "-E", r"(github\.com|githubusercontent\.com)/R11/switchboard",
                         "--", ".", ":!tools/tests/test_switchboard_merged.py", ":!CREDITS.md", ":!online/README.md",
-                        ":!online/helper/lab/sbtest.sh", ":!online/helper/tests/test_sbtest.py",   # pinned to his commits
-                        ":!online/service/test_service.py"],                                         # the opt-in sources
+                        ":!online/helper/lab/sbtest.sh", ":!online/helper/tests/test_sbtest.py"],  # pinned to his commits
                        capture_output=True, text=True, encoding="utf-8")
     assert r.stdout == "", "fetches from R11/switchboard:\n" + r.stdout
 

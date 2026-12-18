@@ -30,11 +30,11 @@ rolled back when the tunnel does not come up on them.
 Where updates come from (run --source, else the one word in update_source beside this file, else "channel"):
   channel The default. The channel file (online/channel.json on Aether's main, CHANNEL_URL; kept beside this file as
           channel.json, the built-in DEFAULT_CHANNEL when neither can be read) names a branch of likeagfeld/Aether and
-          the helper's path there; the helper at that branch's head is checked exactly as for r11 (below).
+          the helper's path there. A new file at that branch's head is used only when its git blob SHA matches the one
+          GitHub's API gives for that commit, it compiles (py_compile), and it passes a self-test: started alone in a
+          temporary folder on spare loopback ports, it must say idle within SELFTEST_S seconds.
   aether  the helper at Aether's switchboard pin (above).
-  r11     Rudger's switchboard helper on his repository's main branch (R11_REPO, R11_HELPER_PATH). A new file is used only when its git blob SHA matches the one GitHub's API gives for
-          that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
-          spare loopback ports, it must say idle within SELFTEST_S seconds.
+An update_source that names no source here (an older install's "r11") is channel.
 Python 3.5+, stdlib only.
 """
 import argparse
@@ -60,15 +60,9 @@ STATUS_FILE = "sbhelper_status.json"     # written by sbhelper.py beside its sta
 REFUSED = "sbhelper.refused"             # the SHA-256 of a release that was rolled back
 SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Card Manager's setup reads it)
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
-SOURCE_FILE = "update_source"            # one word beside this file: channel (default), r11 or aether
-SOURCES = ("channel", "aether", "r11")
-# the default (the user, 2026-12-14): R11's main, through incompatible(), so a helper fix reaches every install without
-# an Aether release; "aether" (Aether's pin) only when an update_source file says so
-DEFAULT_SOURCE = "channel"              # 2026-12-15, the merge: the channel's branch of Aether (r11 and aether opt-ins)
-# R11's switchboard helper on his main branch: the r11 source, ahead of Aether's pin
-R11_REPO = "R11/switchboard"
-R11_BRANCH = "main"
-R11_HELPER_PATH = "helper/sbhelper.py"
+SOURCE_FILE = "update_source"            # one word beside this file: channel (default) or aether
+SOURCES = ("channel", "aether")
+DEFAULT_SOURCE = "channel"              # "aether" (Aether's pin) only when an update_source file says so
 GITHUB_API = "https://api.github.com/repos/"
 GITHUB_RAW = "https://raw.githubusercontent.com/"
 # the channel: which branch of Aether the helper (and the Card Manager's feed) is read from, and its path there
@@ -86,9 +80,9 @@ TUNNEL_PENDING = "AETHER_PENDING"        # ours -> the Card Manager: new files, 
 TUNNEL_FAILED = "AETHER_FAILED"          # the Card Manager -> ours: the tunnel on new files did not come up (why)
 TUNNEL_REFUSED = "AETHER_REFUSED"        # the four blob SHAs of tunnel files rolled back (not tried again)
 SELFTEST_S = 20
-# What a helper must still serve before it replaces the running one (the r11 source: users' helpers follow R11's main,
-# and a change there must never break the Aether build on their cards): Aether's Saturn protocol version (online/sbc.h
-# SB_VERSION), the helper version with rooms, and AETHER_COMPAT, the number R11's helper is asked to carry (#20) and
+# What a helper must still serve before it replaces the running one (a change on the channel's branch must never break
+# the Aether build on their cards): the oldest Saturn protocol version Aether's menus still send (Beta 5/6's; online/sbc.h
+# SB_VERSION may be newer), the helper version with rooms, and AETHER_COMPAT, the number the helper is asked to carry (#20) and
 # bump on any change Aether has to follow (protocol, HELLO, match ids, the ctl/companion API, the delay table)
 AETHER_SATURN_VERSION = 5
 AETHER_HELPER_MIN = 7
@@ -287,15 +281,14 @@ def self_test(data, timeout=SELFTEST_S, popen=None, clock=time.time, sleep=time.
         shutil.rmtree(d, ignore_errors=True)
 
 
-class R11Updater(Updater):
-    """R11's helper from his repository's main branch, verified before it is used: the file's git blob SHA must match
-    the commit's (GitHub's API), it must compile, and it must pass self_test."""
+class BranchUpdater(Updater):
+    """The helper at a GitHub branch's head, verified before it is used: the file's git blob SHA must match the
+    commit's (GitHub's API), it must compile, and it must pass self_test."""
 
-    def __init__(self, folder, fetch=fetch, repo=R11_REPO, path=R11_HELPER_PATH, branch=R11_BRANCH,
-                 selftest=self_test):
+    def __init__(self, folder, repo, path, branch, fetch=fetch, selftest=self_test):
         Updater.__init__(self, folder, GITHUB_API + repo + "/commits/" + branch, fetch)
         self.repo, self.file, self.branch, self.selftest = repo, path, branch, selftest
-        self.who = "Rudger's"
+        self.who = repo + "'s"
 
     def _json(self, url):
         return json.loads(self.fetch(url).decode("utf-8"))
@@ -372,13 +365,13 @@ def parse_channel(raw):
     return out
 
 
-class ChannelUpdater(R11Updater):
+class ChannelUpdater(BranchUpdater):
     """The helper at the channel's branch of Aether: the channel from main (kept beside this file when it reads), else
-    the kept one, else DEFAULT_CHANNEL; then R11Updater's checks on that branch's head and the channel's helper path."""
+    the kept one, else DEFAULT_CHANNEL; then BranchUpdater's checks on that branch's head and the channel's helper path."""
 
     def __init__(self, folder, fetch=fetch, selftest=self_test):
-        R11Updater.__init__(self, folder, fetch=fetch, repo=AETHER_REPO, path=DEFAULT_CHANNEL["helper"],
-                            branch=DEFAULT_CHANNEL["branch"], selftest=selftest)
+        BranchUpdater.__init__(self, folder, AETHER_REPO, DEFAULT_CHANNEL["helper"], DEFAULT_CHANNEL["branch"],
+                               fetch=fetch, selftest=selftest)
         self.who = "the channel's"
 
     def channel(self):
@@ -399,7 +392,7 @@ class ChannelUpdater(R11Updater):
         c = self.channel()
         self.branch, self.file = c["branch"], c["helper"]
         self.url = GITHUB_API + self.repo + "/commits/" + self.branch
-        return R11Updater.check(self, busy)
+        return BranchUpdater.check(self, busy)
 
 
 class TunnelUpdater:
@@ -554,11 +547,12 @@ def _remove(path):
 def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):
     if source == "channel":
         return ChannelUpdater(folder, fetch=fetch)
-    return R11Updater(folder, fetch=fetch) if source == "r11" else Updater(folder, manifest_url, fetch)
+    return Updater(folder, manifest_url, fetch)
 
 
 def configured_source(folder, arg=None):
-    """--source, else update_source beside this file, else DEFAULT_SOURCE. Anything unknown is DEFAULT_SOURCE."""
+    """--source, else update_source beside this file, else DEFAULT_SOURCE. Anything unknown (an old "r11") is
+    DEFAULT_SOURCE."""
     s = arg
     if not s:
         raw = read_file(os.path.join(folder, SOURCE_FILE))
@@ -809,8 +803,7 @@ def run(folder, args, manifest_url, source=None):
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, on_signal)
     log.info("aether service in %s; updates from %s every %d s", folder,
-             manifest_url if source == "aether" else "Rudger's %s (%s)" % (R11_HELPER_PATH, R11_REPO) if source == "r11"
-             else "the channel (%s): its branch of %s" % (CHANNEL_URL, AETHER_REPO), CHECK_S)
+             manifest_url if source == "aether" else "the channel (%s): its branch of %s" % (CHANNEL_URL, AETHER_REPO), CHECK_S)
     try:
         while not stop:
             r.tick()
@@ -1091,8 +1084,8 @@ def main(argv=None):
     r = sub.add_parser("run")
     r.add_argument("--dir", default=here)
     r.add_argument("--manifest", default=MANIFEST_URL)
-    r.add_argument("--source", choices=SOURCES, help="where updates come from (default: the word in %s beside this "
-                   "file, else channel)" % SOURCE_FILE)
+    r.add_argument("--source", help="where updates come from (default: the word in %s beside this file, else "
+                   "channel): %s; any other word is channel" % (SOURCE_FILE, " or ".join(SOURCES)))
     st = sub.add_parser("status")
     st.add_argument("--dir", default=here)
     ad = sub.add_parser("add-dial-code")
