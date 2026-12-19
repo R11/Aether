@@ -431,6 +431,19 @@ class Source(unittest.TestCase):
         self.assertIn("return (long)G32(0x30C) * 0x170;", s)
         self.assertIn("G32(0x30C) += G8(2) + 1;", s)
 
+    def test_the_stream_cameras_clock_is_the_sessions(self):
+        # the stream camera (handler 0x060239B8 -> 0x06023F08: the mission restart's and the results' cuts) walks its
+        # cue list by the CD stream's play position (0x0604BEA6: each console's own CD) and its random cuts draw from
+        # the game's RNG 0x06023720 (0x060240AA): the consoles split one run apart (rig e0/e1: run 2025 vs 2026). In a
+        # session it reads the session's clock, as the talking model does; offline the stock literal (sess32 only).
+        s = self.src()
+        sess = s[s.index("static const patch32 sess32[] = {"):]
+        sess = sess[:sess.index("};")]
+        self.assertIn("{0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now}", sess)
+        self.assertIn("#define STREAM_NOW 0x0604BEA6", s)
+        lits = s[s.index("static const patch32 lits[] = {"):]
+        self.assertNotIn("0x06023F50", lits[:lits.index("};")])
+
     def test_a_hit_with_no_crystals_downs_the_seat_unless_its_partner_is_down(self):
         s = self.src()
         self.assertIn("{0x0602FF4C, SCENE_SET, (unsigned long)hook_death_entry}", s)
@@ -933,6 +946,17 @@ class Retail(unittest.TestCase):
         self.assertEqual(len(lits), 7)
         self.assertEqual(len(calls), 9)
         self.assertEqual(calls - named, set())
+
+    def test_the_stream_position_has_one_reader(self):
+        """0x0604BEA6 (the CD stream 0x0605BEB0's play position) has one literal in 0.BIN, 0x06023F50, loaded once,
+        by the stream camera 0x06023F08 (0x06023F14), whose handler 0x060239B8 is its only caller."""
+        at = [mkbr.GAME_BASE + i for i in range(0, len(self.blob) - 3, 4) if self.word(mkbr.GAME_BASE + i, 4) == 0x0604BEA6]
+        self.assertEqual(at, [0x06023F50])
+        loads = [mkbr.GAME_BASE + i for i in range(0, len(self.blob) - 1, 2)
+                 if self.word(mkbr.GAME_BASE + i) & 0xF000 == 0xD000
+                 and ((mkbr.GAME_BASE + i) & ~3) + 4 + (self.word(mkbr.GAME_BASE + i) & 0xFF) * 4 == 0x06023F50]
+        self.assertEqual(loads, [0x06023F14])
+        self.assertEqual(self.word(0x060239BA), 0xB2A5)                   # bsr 0x06023F08
 
     def test_every_touch_hurt_site_is_patched(self):
         """Every hurt (0x0602FD94, 0x0602FFFC) of *0x060FB064 within 48 bytes after a touch test (0x060199E8) call:

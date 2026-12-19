@@ -212,6 +212,7 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_either_seat_rescues_and_the_team_counts_it", "            P1_OBJ = P2_OBJ;", "            ;"),
     ("test_either_seat_rescues_and_the_team_counts_it", "    {0x06039308, 0x060FB064, (unsigned long)hook_rescue_entry},", ""),
     ("test_the_talking_models_clock_is_the_sessions", "    {0x06038B94, VOICE_NOW, (unsigned long)hook_voice_now},", ""),
+    ("test_the_stream_cameras_clock_is_the_sessions", "    {0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now},", ""),
     ("test_the_talking_models_clock_is_the_sessions", "return (long)G32(0x30C) * 0x170;", "return (long)G32(0x228) * 0x170;"),
     ("test_a_cell_outside_the_map_is_a_wall", "cmp/hs r12,r4\\n  bt 9f", "cmp/hs r4,r12\\n  bt 9f"),
     ("test_a_cell_outside_the_map_is_a_wall", "mul.l r0,r12", "nop"),

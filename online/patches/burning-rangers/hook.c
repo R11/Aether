@@ -20,6 +20,8 @@
                                                        next line) */
 #define VOICE_NOW  0x0604BEE0                       /* the voice stream's play position (1 literal, 0x06038B94: a talking
                                                        model's keys, 0x06038B38) */
+#define STREAM_NOW 0x0604BEA6                       /* the CD stream 0x0605BEB0's play position (1 literal, 0x06023F50: the
+                                                       stream camera 0x06023F08's cue walk) */
 #define VOICE_DONE 0x0604BDE2                       /* "has the voice line ended?" (22 literals over 0.BIN, PRGTTL, MAIL, MOV, PRG41) */
 #define RNG_STATE  W32(0x06023720)                  /* x = 5x + 0x3537 (0x06024334) */
 #define POOL_BUCKETS 0x060CB700                     /* the map's polygon pool: 64 depth buckets, then 0x18-byte entries */
@@ -337,6 +339,8 @@ static const patch32 sess32[] = {
                                                                    entry: then the arena's box (vs_cam_box) */
     {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},       /* scene 0x10's stub 0x06048EB0: its sole literal (the
                                                                    movie's frame is MOV.BIN's entry word 0x06078004) */
+    {0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now},    /* the stream camera's clock (0x06023F08, its sole
+                                                                   literal): its cue walk's random cuts draw the RNG */
     /* The view readers of the camera object (NOTES.md, The camera readers): this console's camera's image */
     {0x0600F7E8, 0x060FB09C, (unsigned long)&view_ptr},         /* a 3D sound's volume (0x0600F782) */
     {0x0601039C, 0x060FB0A0, (unsigned long)&view_ptr},         /* the sky (0x060102F0) */
@@ -965,7 +969,8 @@ long hook_voice_pos(long at)
 
 /* In place of the voice stream's play position (0x0604BEE0, read by 0x06038B38: a talking model's mouth and moves are
    keyed to it): each console's CD plays its own, so in a session the position is the game's own clock for no CD,
-   GBR+0x30C fields x 0x170 samples (0x06038B5C, its GBR+0x1F == 4 path), which the session steps by the frame. */
+   GBR+0x30C fields x 0x170 samples (0x06038B5C, its GBR+0x1F == 4 path), which the session steps by the frame. The
+   stream camera's read of the other stream (STREAM_NOW, sess32) comes here in a session too. */
 long hook_voice_now(void)
 {
     unsigned char sc = G8(0);
