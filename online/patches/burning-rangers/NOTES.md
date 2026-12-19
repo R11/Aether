@@ -2353,3 +2353,81 @@ both seats idle after the landing (--br-quiet), P2 brought to P1 by its L+R tele
   console's camera handler draws two numbers from the game's RNG 0x06023720 (0x060240AA and 0x06024136, its random
   cut list 0x0602417C, counter 0x0602420C+13) and the other's does not. The camera's own state, not the session's,
   decides it. With a down at pool 0 now a game over, this path is common.
+
+## v0.3: the merge, the mission restart's camera cuts, near clipping (2026-12-18)
+
+Emulator tier (Linux Beetle in brrig: kitlx with the write watch, kitpc with the per-PC counter). Release-stage 5f9eed1
++ the near clamp (br-flash 50a55c9) + the touch hurts and the pool's game over (br-limit 650e820).
+
+- **Boot area:** together the two branches ran hook_boot's tail 32 B into the START mailbox (.boot 0x1B0 + bo 0x270 +
+  lits 0x2A0 + touch16 0x150 = 0x06004010 > 0x06003FF0). touch16 is read at boot only, so it now sits first in .slow,
+  before _keep: hook_boot copies it there before applying it, and the mission end's stash (_keep to _cold_end) does not
+  grow. Release: boot 304 B free (0x06003EC0), tail 8 B (0x0606D3F8), home 416 B (0x060D3460, floor 400), cold 596 B
+  (0x002FFDAC). The HARNESS build links (bss end 0x060D35D0).
+- **The restart's split (v0.2 og0/og1, merged build e0/e1):** after a game over the mission restarts on the stream
+  camera: an object whose handler 0x060239B8 (set at 0x0602398C; init 0x06023920 clears its cue state and shuffles the
+  cut list, 0x06023EC2) calls 0x06023F08 once a frame. 0x06023F08 stores the CD stream 0x0605BEB0's play position
+  (0x0604BEA6, through 0x06060338/0x0606035E: each console's own CD) in 0x06026514, and its cue walk 0x06024028
+  advances the cue list against it; each random cut draws two numbers from the game's RNG 0x06023720 (0x060240AA,
+  0x06024136). Write watch 0x06023720-0x06023727 from run 1450, pair e0/e1 (game over 1544, restart 1930): the cut
+  timer 0x06023724 moved alike, the first random cut came at run 2026 on seat 0 and 2025 on seat 1, and RNG_STATE
+  differed at 286 of 3,091 runs from 2025. It is not one of hook_cam's passes: a save and restore of RNG_STATE around
+  them (x0/x1) changed nothing, the draws come after hook_cam's restore in the same run (PC 0x060240B2 after
+  0x060D1BCA).
+  **Fix:** 0x0604BEA6 has one literal in 0.BIN, 0x06023F50, loaded once (0x06023F14); in a session (sess32) it points
+  at hook_voice_now, the session's clock the talking model already reads (GBR+0x30C fields x 0x170); offline the stock
+  literal stays. 12 B of home (the sess32 entry's stash). Tests test_the_stream_cameras_clock_is_the_sessions (red
+  first) and Retail.test_the_stream_position_has_one_reader (the retail facts), one mutation.
+  **Rig:** pair z0/z1 (HARNESS disc brv03run/hm2, --scripted, both idle from 1300, P2 to P1 by L+R at 1400, LIMIT
+  poked to 94 % at 1450): an explosion hurt P2 at 1492 (the hurt's store at PC 0x0602FF5E into P2's block
+  0x060FFE98), the game over at 1544, the restart at 1930, play to 3979, then the title and menus: **0 of 4,214 runs
+  differ**; the stream camera's 47 cuts at the same runs on both seats, RNG_STATE equal at every run of y0/y1 to 4321
+  (the two later ones are in the attract movie, which steps nothing). The agreed camera G.cam[0] equal at 1520, 1540,
+  2600-4000 (at 2030 its view-matrix span, a per-console view, 15 bytes).
+- **Masks added (rig BR_NOISE), each with its census:** 0x06009CA0-0x06009E9F, the lit vertices' shades (0x06009F5C
+  from GBR+0x94's view matrix; literals 0x0600A004, the writer's two loads, and 0x06033D20/0x060346F4/0x060347FC, the
+  model draws'; the next literal 0x06009EA0): differed in y0/y1 at 3000-4000 with the views. Node 0x060DB420's freed
+  shading table (handler 0x06039F98, the known 0x00249C86/0x00249CA1 class above), at its second home 0x0024B9D4 after
+  the restart's reload: 0x0024BA86/0x0024BAA1 (12 vs 11), not pointed at by any node from run 3000, so br_dyn_noise
+  misses it. With them, logicdiff y0/y1 0 bytes at 1520, 1540, 3000, 3500, 4000.
+- **The combined route** (brv03run/igrv.sh = br/igrm.sh on hm2; seat 1 an analog 3D pad on both consoles, seat 0
+  digital; A on both seats at 4300 and 4340; Aether's stub planted and sealed; to run 4902; pair r0/r1): MODE SELECT
+  with MAIL closed cap 2, cursor 0 -> 1 -> 2 -> 1 -> 0 (434-454); with MAIL open cap 3, cursor 1, 2, 3 (2966-3006);
+  Mission 1 to its end (results 2308-2341); Versus (play 3466, seat 1 hit three times) -> scene 0x12 3711 -> MODE
+  SELECT 3712 with the cursor on VS MODE -> CHOOSE YOUR PLAYER 4005 -> the rematch's arena in play 4584 -> A+B+C+Start
+  at 4900: both stopped at 4902, the guard's sum 0xFFFFFFA5 and "STUB". Seat 1's pads carried a stick in 4,815 runs
+  (4,769 the script's own). 43,783 B up, ~22,550 B down. **0 of 4,785 runs differ.** The rig's pad check: the known
+  12 runs from 2308 on both seats.
+- **Near-wall frames** (brflash's m1 route with --logic, kitpc, pair n0/n1, shots every run 1360-1560): faces dropped
+  for an invalid vertex in camera-mode-0 frames seat 0 88 of 138,934 (4 of 495 frames), seat 1 2,569 of 148,044 (75),
+  as the near clamp's own build (n0f2/n1f2: 88, 2,569); of 201 shots per seat 198 / 194 are identical to it, the rest
+  differ in at most 0.1 % of the screen. Seat pair 0 of 2,279 runs differ.
+
+### Near clipping (the user's request): not built, and why
+
+The request: faces that cross the near limit clipped exactly at 32 units, the cut polygon drawn as the game draws
+faces, no stretch, the clamp removed. Two blockers, found before any code:
+
+- **Textured faces cannot be cut without stretching.** The model draw writes each face's command word as the face's
+  byte | 0x1000 (0x060142F0) and takes the character from the texture table 0x060F3000 by the face's texture index
+  (0x0601427A-0x0601428E). The distorted sprite command maps the whole character pattern (CMDSRCA, CMDSIZE) onto the
+  four vertices A-D; there is no per-vertex texture coordinate (per VDP1 User's Manual (ST-013-R3) §7.6, §6.7), so a
+  textured face cut to a smaller polygon shows the whole texture squeezed into the part kept: the stretch, by
+  construction. Only the polygon command (§7.7: no texture) can be cut exactly. The game draws both: command words
+  0x1000|kind over its command buffers 0x060E2000-0x060F2FFF in two dumps of pair g0 (runs 2400, 3000; every 32-byte
+  slot counted, stale ones included): kind 2 (distorted sprite) 98 and 102, kind 4 (polygon) 111 and 111, kind 1 17,
+  kind 6 1 and 16.
+- **No memory proven free.** Runtime code cannot live in the boot area (dead after the first load; Code space above);
+  .slow and .cold cost home one for one through the mission end's _stash; the tail has 8 B; the home has 16 B over the
+  user's 400 B floor. The canary-clean holes are not ledger-free: 0x060EE900-0x060EFFFF holds save-buffer bases
+  0x060EE970/0x060EEFC0 (static ledger above) and was never measured in mail, the base ship or a save;
+  0x060F8800-0x060F8FFF now holds the session's save (lssave.h, 0x060F8806). Both CPUs draw (master 0x06013C78 /
+  0x06013C0C, the slave's jobs 0x06014750 / 0x060146E4), so the code and any shared scratch would also have to be
+  reachable from the slave, cache-through for anything shared (per Dual CPU User's Guide §7.0-7.2: no bus snoop).
+
+Options for the user: (1) keep the clamp (v0.3 as built); (2) exact clipping for the untextured faces only, the clamp
+kept for textured ones, once room is found; (3) textured faces cut into horizontal strips of their character (a strip
+of whole rows is itself a character: CMDSRCA moved by rows, CMDSIZE's height cut), only the strip that crosses the
+limit clamped, at the cost of extra commands per crossing face; (2) and (3) need a few hundred bytes the ledger does
+not have: a runtime census of 0x060EE900-0x060EFFFF through mail, the base ship and saves, or the user's decision on
+the floor or the polygon pool cap. The clamp words stay until one of them replaces them.
