@@ -2376,11 +2376,14 @@ Emulator tier (Linux Beetle in brrig: kitlx with the write watch, kitpc with the
   0x060D1BCA).
   **Fix:** 0x0604BEA6 has one literal in 0.BIN, 0x06023F50, loaded once (0x06023F14); in a session (sess32) it points
   at hook_voice_now, the session's clock the talking model already reads (GBR+0x30C fields x 0x170); offline the stock
-  literal stays. 12 B of home (the sess32 entry's stash). Tests test_the_stream_cameras_clock_is_the_sessions (red
+  literal stays. 12 B of home (the sess32 entry's stash). What a player sees: in a session the restart's and the
+  results' camera cuts follow the frame clock, not the CD's music (e0's first random cut at run 2005, y0's at 1992).
+  In a movie scene hook_voice_now returns the voice stream's position (0x0604BEE0), not this stream's: movies step
+  nothing, and the stream camera does not run in them. Tests test_the_stream_cameras_clock_is_the_sessions (red
   first) and Retail.test_the_stream_position_has_one_reader (the retail facts), one mutation.
   **Rig:** pair z0/z1 (HARNESS disc brv03run/hm2, --scripted, both idle from 1300, P2 to P1 by L+R at 1400, LIMIT
-  poked to 94 % at 1450): an explosion hurt P2 at 1492 (the hurt's store at PC 0x0602FF5E into P2's block
-  0x060FFE98), the game over at 1544, the restart at 1930, play to 3979, then the title and menus: **0 of 4,214 runs
+  poked to 94 % at 1450): an explosion hurt P2 at 1492 (the hurt's store into P2's block 0x060FFE98, PC 0x0602FF62
+  as the watch reports it), the game over at 1544, the restart at 1930, play to 3979, then the title and menus: **0 of 4,214 runs
   differ**; the stream camera's 47 cuts at the same runs on both seats, RNG_STATE equal at every run of y0/y1 to 4321
   (the two later ones are in the attract movie, which steps nothing). The agreed camera G.cam[0] equal at 1520, 1540,
   2600-4000 (at 2030 its view-matrix span, a per-console view, 15 bytes).
@@ -2398,6 +2401,9 @@ Emulator tier (Linux Beetle in brrig: kitlx with the write watch, kitpc with the
   at 4900: both stopped at 4902, the guard's sum 0xFFFFFFA5 and "STUB". Seat 1's pads carried a stick in 4,815 runs
   (4,769 the script's own). 43,783 B up, ~22,550 B down. **0 of 4,785 runs differ.** The rig's pad check: the known
   12 runs from 2308 on both seats.
+- **Three routes, not one:** the near-wall counts need the kitpc core, and a game over in Mission 1 would collide with
+  the route's position pokes (1500-1700), so the restart is its own pair (z0/z1) and the near-wall frames another
+  (n0/n1). Not exercised in one session: a restart followed by Versus and the leave.
 - **Near-wall frames** (brflash's m1 route with --logic, kitpc, pair n0/n1, shots every run 1360-1560): faces dropped
   for an invalid vertex in camera-mode-0 frames seat 0 88 of 138,934 (4 of 495 frames), seat 1 2,569 of 148,044 (75),
   as the near clamp's own build (n0f2/n1f2: 88, 2,569); of 201 shots per seat 198 / 194 are identical to it, the rest
@@ -2416,7 +2422,10 @@ faces, no stretch, the clamp removed. Two blockers, found before any code:
   construction. Only the polygon command (§7.7: no texture) can be cut exactly. The game draws both: command words
   0x1000|kind over its command buffers 0x060E2000-0x060F2FFF in two dumps of pair g0 (runs 2400, 3000; every 32-byte
   slot counted, stale ones included): kind 2 (distorted sprite) 98 and 102, kind 4 (polygon) 111 and 111, kind 1 17,
-  kind 6 1 and 16.
+  kind 6 1 and 16. That count mixes the map and the models (both go through the face loop 0x0601414C and the writer
+  0x060142F0); the map's faces alone, the ones the clamp covers, were not separated. Mission 1's corridor frames in
+  n0's shots (runs 1400, 1500) look shaded and untextured, so option (2) below may cover most of what the clamp
+  covers: not measured.
 - **No memory proven free.** Runtime code cannot live in the boot area (dead after the first load; Code space above);
   .slow and .cold cost home one for one through the mission end's _stash; the tail has 8 B; the home has 16 B over the
   user's 400 B floor. The canary-clean holes are not ledger-free: 0x060EE900-0x060EFFFF holds save-buffer bases
