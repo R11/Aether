@@ -95,6 +95,30 @@ NO_TILT = (
     (0x06024C52, 0x9001, 0xE000),   # Up: mov.w 0xE000 -> mov #0
     (0x06024C60, 0x9015, 0xE000),   # Down: mov.w 0x2000 -> mov #0
 )
+# Not Bo's: a map vertex nearer than 32 units of view depth (or behind the camera) was invalid and every face holding it
+# was dropped, with no near clipping: the black floor and wall pieces near the camera. The two vertex transforms with
+# the 32-bit matrix (the map's cells: master and the slave's draw jobs) take the clamp depth for it instead (a halfword of 0.BIN read by mov.w: (shll16, cmp/ge, bf) -> (cmp/ge, bt, mov)), and its
+# model draw gives a vertex at or under that depth every clip bit (15) in place of the fog test (GBR+0x304, always set
+# equal to the far plane GBR+0x308), so a face of such vertices only is still rejected. Not the 16-bit-matrix pair
+# (0x06013C0C, 0x060146E4: models): clamped there, a model face near the camera covered the whole screen (rig, 2026-12-18)
+NEAR = (
+    # master, 32-bit matrix (0x06013C78; model draw 0x06013EC0)
+    (0x06013CBA, 0xE520, 0x95FF),
+    (0x06013CE8, 0x4528, 0x3653),
+    (0x06013CEA, 0x3653, 0x0E8F),
+    (0x06013CEC, 0x0E8F, 0x8900),
+    (0x06013CEE, 0x8B09, 0x6653),
+    (0x06013F34, 0xC6C1, 0x9082),
+    (0x06013F38, 0x3103, 0x3013),
+    # slave draw job, 32-bit (0x06014750; 0x0601480A)
+    (0x06014790, 0xE520, 0x95CF),
+    (0x060147BE, 0x4528, 0x3653),
+    (0x060147C0, 0x3653, 0x0E8F),
+    (0x060147C2, 0x0E8F, 0x8900),
+    (0x060147C4, 0x8B0C, 0x6653),
+    (0x0601489C, 0xC6C1, 0x9049),
+    (0x060148A0, 0x3103, 0x3013),
+)
 
 
 def apply(blob, table):

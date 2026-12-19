@@ -350,13 +350,13 @@
     ]
    },
    "target": {
-    "track01_md5": "0ca4e576cddc454cab4f17414fb33735",
+    "track01_md5": "912baf24e46f8ad7a950474d605ec044",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "2e4faafd84cce6bced5ee3c4b5f1ac25a907bd2ff741586f0e5b8b1d1a6d98fe"
+    "bps_sha256": "926236017ea07af80af7623acbcd02bda61e870ab88dfbbad016035f841b703b"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "Analog control with the 3D Control Pad. The camera no longer tilts with Up or Down. Fixes: black flashes of floor and walls, leaving a game keeps the call, MODE SELECT moves one row per press, a Versus match ends on MODE SELECT."
+   "version": "v0.3",
+   "changes": "Near walls, floors and ceilings no longer flash black. Fire, explosions and enemies now hurt both players. A player downed with no crystals left ends the run. Fixes a desync after a game over."
   },
   {
    "disc": "SBCHO",

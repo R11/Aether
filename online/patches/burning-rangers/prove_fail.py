@@ -130,7 +130,18 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
      "        return voice_pos(at);"),
     ("test_the_position_poll_is_the_sessions", "(G.passed ? BR_VOICE_POS : 0)", "0"),
     ("test_a_hit_with_no_crystals_downs_the_seat_unless_its_partner_is_down", "    G.down[seat] = 1;", ""),
-    ("test_a_hit_with_no_crystals_downs_the_seat_unless_its_partner_is_down", " || G.down[!seat]) {", ") {"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", r"  jsr @r0\n  mov.l r4,@r14\n", r"  jsr @r0\n  nop\n"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", r"  rts\n  mov.l r2,@r14\n", r"  rts\n  nop\n"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "{0x06046DCA, 0x6442, 0x6493}, ", ""),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "{0x060423EC, 0x400B, 0x4E0B},", ""),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "{0x06043CBC, 0xD417, 0xDE17}", "{0x06043CBC, 0xD417, 0xD417}"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch",
+     "    {0x06046E24, 0x060FB064, (unsigned long)hurt_touch},\n", ""),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", " || apply16(touch16, NTOUCH, 1)", ""),
+    ("test_a_hit_with_no_crystals_downs_the_seat_unless_its_partner_is_down",
+     " || br_down_ends(&G.team, G.down[!seat])) {", ") {"),
+    ("test_a_hit_with_no_crystals_downs_the_seat_unless_its_partner_is_down",
+     " || br_down_ends(&G.team, G.down[!seat])) {", " || G.down[!seat]) {"),
     ("test_the_team_steps_the_rules_and_shares_the_pool", "                teleport(s);", "                ;"),
     ("test_the_team_steps_the_rules_and_shares_the_pool", "    CRYSTALS(STATS_P1) = CRYSTALS(STATS_P2) = CRYSTALS(STATS_P2V) = G.team.pool;",
      "    CRYSTALS(STATS_P2) = CRYSTALS(STATS_P2V) = G.team.pool;"),
@@ -201,6 +212,7 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_either_seat_rescues_and_the_team_counts_it", "            P1_OBJ = P2_OBJ;", "            ;"),
     ("test_either_seat_rescues_and_the_team_counts_it", "    {0x06039308, 0x060FB064, (unsigned long)hook_rescue_entry},", ""),
     ("test_the_talking_models_clock_is_the_sessions", "    {0x06038B94, VOICE_NOW, (unsigned long)hook_voice_now},", ""),
+    ("test_the_stream_cameras_clock_is_the_sessions", "    {0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now},", ""),
     ("test_the_talking_models_clock_is_the_sessions", "return (long)G32(0x30C) * 0x170;", "return (long)G32(0x228) * 0x170;"),
     ("test_a_cell_outside_the_map_is_a_wall", "cmp/hs r12,r4\\n  bt 9f", "cmp/hs r4,r12\\n  bt 9f"),
     ("test_a_cell_outside_the_map_is_a_wall", "mul.l r0,r12", "nop"),
@@ -328,13 +340,21 @@ NO_TILT_MUTATIONS = [   # (test_br.Table case, the index of mkbr.NO_TILT's word 
     ("test_up_and_down_never_tilt_the_smooth_camera", 0),
     ("test_up_and_down_never_tilt_the_smooth_camera", 1),
 ]
+NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back to retail; 0: its mov.w reads the next word)
+    [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(14)] +
+    [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
-    ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; _keep = .; *(.rodata.sess16)",
-     "_slow = .; *(.rodata.sess16) _keep = .;"),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", "_keep = .; *(.rodata.sess16)",
+     "*(.rodata.sess16) _keep = .;"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_stash = .; . += _cold_end - _keep;",
      "_stash = .; . += _cold_end - _keep - 64;"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }",
      "*(.boot) . = ALIGN(4); *(.rodata.bo) }"),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .;",
+     "_slow = .; _keep = .; *(.rodata.touch16) . = ALIGN(4);"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "_slow = .; *(.rodata.touch16) . = ALIGN(4);",
+     "_slow = .;"),
+    ("test_fire_explosions_and_enemies_hurt_the_player_they_touch", "*(.text.team) *(.text.hurt_touch)", "*(.text.team)"),
     ("test_a_leave_puts_aethers_stub_back_for_the_guard", ".igrm 0x060D3600 (NOLOAD)", ".igrm 0x060D3400 (NOLOAD)"),
 ]
 LSNET_MUTATIONS = [   # (test_br.Source case, old text in common/lsnet.h, new text)
@@ -373,9 +393,9 @@ def only(muts):
 
 
 def main():
-    global PAD_MUTATIONS, SOURCE_MUTATIONS, NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS
+    global PAD_MUTATIONS, SOURCE_MUTATIONS, NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS, NEAR_MUTATIONS
     if os.environ.get("PROVE_ONLY"):
-        PAD_MUTATIONS, SOURCE_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS)
+        PAD_MUTATIONS, SOURCE_MUTATIONS, NEAR_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS), only(NEAR_MUTATIONS)
         NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS = only(NO_TILT_MUTATIONS), only(LD_MUTATIONS), []
     survived = []
     loader = unittest.TestLoader()
@@ -404,6 +424,16 @@ def main():
         if r.wasSuccessful():
             survived.append((name, "NO_TILT", i))
     t.mkbr.NO_TILT = no_tilt
+    near = t.mkbr.NEAR
+    for name, i, word in NEAR_MUTATIONS:
+        if word is None:            # put back to retail
+            t.mkbr.NEAR = tuple((a, s, s if k == i else w) for k, (a, s, w) in enumerate(near))
+        else:                       # the mov.w reads the word after the next instruction, not the depth
+            t.mkbr.NEAR = tuple((a, s, w & 0xFF00 if k == i else w) for k, (a, s, w) in enumerate(near))
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br." + name))
+        if r.wasSuccessful():
+            survived.append((name, "NEAR", i, word))
+    t.mkbr.NEAR = near
     ld = (HERE / "hook.ld").read_text().replace("\r\n", "\n")
     for name, old, new in LD_MUTATIONS:
         assert ld.count(old) == 1, (name, old)
@@ -431,7 +461,7 @@ def main():
     ti.SRC = None
     survived += logic_survivors()
     n = (len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS) +
-         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS))
+         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS))
     print("%d mutations, %d survived" % (n, len(survived)))
     for s in survived:
         print("  survived:", s)

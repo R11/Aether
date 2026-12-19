@@ -1,6 +1,7 @@
 /* Burning Rangers' team rules, shared by hook.c and host_test.c (the user's, 2026-12-16): a seat that goes down comes
-   back at its partner after 3 s for 10 crystals; both down at once is game over; one team pool and rescue count, with
-   each seat's part kept for the results. Simulation state: both consoles step it from the same pads. */
+   back at its partner after 3 s for 10 crystals; a down the pool cannot pay (0 crystals, the user's, 2026-12-18) and
+   both down at once are game over; one team pool and rescue count, with each seat's part kept for the results.
+   Simulation state: both consoles step it from the same pads. */
 
 #ifndef BR_STEPS_PER_S
 #error "BR_STEPS_PER_S: the game's steps per second in a mission (NOTES.md)"
@@ -44,6 +45,13 @@ static int br_step(br_team *t, int down0, int down1)
         mask |= 1 << s;
     }
     return mask;
+}
+
+/* A seat goes down (a hit with no crystals, a fall): 1 when that ends the run with the game's own game over, as a hit
+   with no crystals does offline: the team cannot pay the respawn (pool 0) or the partner is already down. */
+static int br_down_ends(const br_team *t, int partner_down)
+{
+    return t->pool == 0 || partner_down;
 }
 
 static void br_collect(br_team *t, int seat, unsigned int n)

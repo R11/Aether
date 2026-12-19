@@ -20,6 +20,8 @@
                                                        next line) */
 #define VOICE_NOW  0x0604BEE0                       /* the voice stream's play position (1 literal, 0x06038B94: a talking
                                                        model's keys, 0x06038B38) */
+#define STREAM_NOW 0x0604BEA6                       /* the CD stream 0x0605BEB0's play position (1 literal, 0x06023F50: the
+                                                       stream camera 0x06023F08's cue walk) */
 #define VOICE_DONE 0x0604BDE2                       /* "has the voice line ended?" (22 literals over 0.BIN, PRGTTL, MAIL, MOV, PRG41) */
 #define RNG_STATE  W32(0x06023720)                  /* x = 5x + 0x3537 (0x06024334) */
 #define POOL_BUCKETS 0x060CB700                     /* the map's polygon pool: 64 depth buckets, then 0x18-byte entries */
@@ -157,6 +159,24 @@ static const patch16 bo[] = {
     {0x06024C90, 0xE000, 0xC000},
     {0x06024C52, 0x9001, 0xE000},   /* not Bo's: Up/Down never set the smooth camera's pitch target (mkbr NO_TILT) */
     {0x06024C60, 0x9015, 0xE000},
+    /* not Bo's: a map vertex near or behind the camera takes the clamp depth instead of dropping its faces (the black
+       floor and wall flashes; mkbr NEAR: the 32-bit-matrix transforms only), its model draw gives it every clip bit */
+    /* master, 32-bit matrix (0x06013C78; model draw 0x06013EC0) */
+    {0x06013CBA, 0xE520, 0x95FF},
+    {0x06013CE8, 0x4528, 0x3653},
+    {0x06013CEA, 0x3653, 0x0E8F},
+    {0x06013CEC, 0x0E8F, 0x8900},
+    {0x06013CEE, 0x8B09, 0x6653},
+    {0x06013F34, 0xC6C1, 0x9082},
+    {0x06013F38, 0x3103, 0x3013},
+    /* slave draw job, 32-bit (0x06014750; 0x0601480A) */
+    {0x06014790, 0xE520, 0x95CF},
+    {0x060147BE, 0x4528, 0x3653},
+    {0x060147C0, 0x3653, 0x0E8F},
+    {0x060147C2, 0x0E8F, 0x8900},
+    {0x060147C4, 0x8B0C, 0x6653},
+    {0x0601489C, 0xC6C1, 0x9049},
+    {0x060148A0, 0x3103, 0x3013},
     {0x06028062, 0x7000, 0x6F00},   /* Versus: P1's arena spawn y above the floor (Bo's hacking guide) */
     /* "has the voice line ended?" 0x0604BDE2: jump to hook_voice through the literal below */
     {0x0604BDE2, 0x4F22, 0xD001},
@@ -203,7 +223,7 @@ extern unsigned long hook_bup_tbl;
 extern const unsigned long hook_bup_init_ptr;
 extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void), hook_rts(void), pool_a(void),
     pool_b(void), warp_a(void), warp_b(void), hook_death_entry(void), hook_fall_entry(void), hook_box_entry(void), hook_rescue_entry(void), near_a(void), near_b(void), los_a(void), hook_ref(void), win_first(void),
-    cell_q(void), cam_box_a(void), stash_out_a(void), stash_back_a(void);
+    cell_q(void), cam_box_a(void), stash_out_a(void), stash_back_a(void), hurt_touch(void);
 long hook_parse(void), hook_voice(void), hook_voice_pos(long at), hook_voice_now(void);
 
 static const patch32 lits[] = {
@@ -252,8 +272,45 @@ static const patch32 lits[] = {
     {0x0601E43C, 0xD304D205, 0xD004402B},
     {0x0601E440, 0xD7056026, 0x00090009},
     {0x0601E450, 0x06080000, (unsigned long)stash_back_a},
+    {0x0603EB0C, 0x060FB064, (unsigned long)hurt_touch},  /* the touch test's hurts: their gates' literals */
+    {0x0603FFD8, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06040584, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06040638, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06040AE0, 0x060FB064, (unsigned long)hurt_touch},
+    {0x060414E8, 0x060FB064, (unsigned long)hurt_touch},
+    {0x060423FC, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06042E18, 0x060FB064, (unsigned long)hurt_touch},
+    {0x060436CC, 0x060FB064, (unsigned long)hurt_touch},
+    {0x060438C4, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06043B84, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06043D1C, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06044238, 0x060FB064, (unsigned long)hurt_touch},
+    {0x06046E24, 0x060FB064, (unsigned long)hurt_touch},
 };
 #define NLITS (sizeof lits / sizeof lits[0])
+
+/* The touch test 0x060199E8 finds either player in a session (GBR+0x18), and 14 handlers (fire, the LIMIT explosions
+   0x06046D20, enemies; test_br TOUCH_SITES) then hurt *0x060FB064: P2's touch hurt P1, and P2 took no fire,
+   explosion or enemy hit. Each gate reads the toucher the test left in r9, and its hurt runs through hurt_touch
+   (`mov.l lit,r14` gives it the literal, now hurt_touch). Read at boot only, as Bo's words (in .slow ahead of
+   _keep: BRIP.BIN's tail is full); offline r9 is P1. */
+static const patch16 touch16[] = {
+    {0x0603EAEE, 0xD407, 0xDE07}, {0x0603EAF0, 0x6442, 0x6493}, {0x0603EAFC, 0x400B, 0x4E0B},
+    {0x0603FF5C, 0xD41E, 0xDE1E}, {0x0603FF5E, 0x6442, 0x6493}, {0x0603FF6A, 0x400B, 0x4E0B},
+    {0x06040536, 0xD413, 0xDE13}, {0x06040538, 0x6442, 0x6493}, {0x06040544, 0x400B, 0x4E0B},
+    {0x060405C4, 0xD41C, 0xDE1C}, {0x060405C6, 0x6442, 0x6493}, {0x060405D2, 0x400B, 0x4E0B},
+    {0x06040ABA, 0xD409, 0xDE09}, {0x06040ABC, 0x6442, 0x6493}, {0x06040AC8, 0x400B, 0x4E0B},
+    {0x060414B4, 0xD40C, 0xDE0C}, {0x060414B6, 0x6442, 0x6493}, {0x060414C2, 0x400B, 0x4E0B},
+    {0x060423DA, 0xD408, 0xDE08}, {0x060423DC, 0x6442, 0x6493}, {0x060423EC, 0x400B, 0x4E0B},
+    {0x06042D6E, 0xD42A, 0xDE2A}, {0x06042D70, 0x6442, 0x6493}, {0x06042D7C, 0x400B, 0x4E0B},
+    {0x060436AA, 0xD408, 0xDE08}, {0x060436AC, 0x6442, 0x6493}, {0x060436BC, 0x400B, 0x4E0B},
+    {0x06043898, 0xD40A, 0xDE0A}, {0x0604389A, 0x6442, 0x6493}, {0x060438A6, 0x400B, 0x4E0B},
+    {0x06043B5A, 0xD40A, 0xDE0A}, {0x06043B5C, 0x6442, 0x6493}, {0x06043B68, 0x400B, 0x4E0B},
+    {0x06043CBC, 0xD417, 0xDE17}, {0x06043CBE, 0x6442, 0x6493}, {0x06043CCA, 0x400B, 0x4E0B},
+    {0x060441CE, 0xD41A, 0xDE1A}, {0x060441D0, 0x6442, 0x6493}, {0x060441DC, 0x400B, 0x4E0B},
+    {0x06046DC8, 0xD416, 0xDE16}, {0x06046DCA, 0x6442, 0x6493}, {0x06046DD6, 0x400B, 0x4E0B},
+};
+#define NTOUCH (sizeof touch16 / sizeof touch16[0])
 
 /* In a session only (arm, disarm): VBlank-In's per-field RNG step and field counts (both move per step instead), and
    the debug teleport on P2's A (the session's is L+R). */
@@ -282,6 +339,8 @@ static const patch32 sess32[] = {
                                                                    entry: then the arena's box (vs_cam_box) */
     {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},       /* scene 0x10's stub 0x06048EB0: its sole literal (the
                                                                    movie's frame is MOV.BIN's entry word 0x06078004) */
+    {0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now},    /* the stream camera's clock (0x06023F08, its sole
+                                                                   literal): its cue walk's random cuts draw the RNG */
     /* The view readers of the camera object (NOTES.md, The camera readers): this console's camera's image */
     {0x0600F7E8, 0x060FB09C, (unsigned long)&view_ptr},         /* a 3D sound's volume (0x0600F782) */
     {0x0601039C, 0x060FB0A0, (unsigned long)&view_ptr},         /* the sky (0x060102F0) */
@@ -910,7 +969,8 @@ long hook_voice_pos(long at)
 
 /* In place of the voice stream's play position (0x0604BEE0, read by 0x06038B38: a talking model's mouth and moves are
    keyed to it): each console's CD plays its own, so in a session the position is the game's own clock for no CD,
-   GBR+0x30C fields x 0x170 samples (0x06038B5C, its GBR+0x1F == 4 path), which the session steps by the frame. */
+   GBR+0x30C fields x 0x170 samples (0x06038B5C, its GBR+0x1F == 4 path), which the session steps by the frame. The
+   stream camera's read of the other stream (STREAM_NOW, sess32) comes here in a session too. */
 long hook_voice_now(void)
 {
     unsigned char sc = G8(0);
@@ -988,8 +1048,8 @@ void hook_box(unsigned long obj)
 }
 
 /* In place of the hit-with-no-crystals' game over (0x0602FF2C, r7 = 0x0B): in a session that seat is down (its pad
-   is no one's, it respawns at its partner after 3 s for 10 crystals: take()); if its partner is already down, both are:
-   the game's own game over. The hit player is the one whose update is running (0x0602A306 points P1's word at it). */
+   is no one's, it respawns at its partner after 3 s for 10 crystals: take()); if the team cannot pay that (pool 0) or
+   its partner is already down, the game's own game over (br_down_ends), on every console at the same step. The hit player is the one whose update is running (0x0602A306 points P1's word at it). */
 void hook_death(long scene)
 {
     int seat = P1_OBJ == P2_OBJ;
@@ -997,7 +1057,7 @@ void hook_death(long scene)
     if (G.vs_on && scene == SCENE_OVER)     /* Versus: a hit with no crystals is a hit (counted), never a game over */
         return;
 
-    if (!S.armed || G.seat < 0 || scene != SCENE_OVER || G.down[!seat]) {
+    if (!S.armed || G.seat < 0 || scene != SCENE_OVER || br_down_ends(&G.team, G.down[!seat])) {
         G.over = S.armed && scene == SCENE_OVER;
         scene_call(scene);
         return;
@@ -1753,12 +1813,21 @@ __attribute__((section(".boot"))) void hook_boot(void)
     if (ls_take_seed(MAILBOX[1]))
         G.seed = MAILBOX[0];
     MAILBOX[0] = MAILBOX[1] = 0;            /* a warm reset must not find it again */
-    if (apply16(bo, NBO, 1) || apply32(lits, NLITS, 1))
+    if (apply16(bo, NBO, 1) || apply16(touch16, NTOUCH, 1) || apply32(lits, NLITS, 1))
         G.bad = 1;
     CALL(GAME_ENTRY)();
 }
 
 /* ---- entries the game calls with its own conventions ---- */
+
+/* The touch test's hurt (touch16): r4 the toucher, r0 the stock hurt (0x0602FD94 or 0x0602FFFC), r1 and r8 its inputs.
+   P1's word is the toucher for the hurt, as the game's two-player update points it (0x0602A306), then back; r2 and
+   r14 are scratch (every site writes both before its next read of them). In the tail (hook.ld). */
+__asm__(".section .text.hurt_touch,\"ax\"\n.global _hurt_touch\n_hurt_touch:\n"
+        "  sts.l pr,@-r15\n  mov.l 1f,r14\n  mov.l @r14,r2\n  mov.l r2,@-r15\n  mov.l r14,@-r15\n"
+        "  jsr @r0\n  mov.l r4,@r14\n  mov.l @r15+,r14\n  mov.l @r15+,r2\n  lds.l @r15+,pr\n"
+        "  rts\n  mov.l r2,@r14\n"
+        "  .align 2\n1: .long 0x060FB064\n.previous\n");
 
 /* The frame wait: the stock head pushed r0 and jumped here; everything else is saved as the stock wait does (GBR is
    left at the game's, as it sets it), and r0 comes back in the delay slot. */

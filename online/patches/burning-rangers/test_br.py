@@ -56,6 +56,19 @@ def table(name, src=None):
     return out
 
 
+# The touch test's hurt sites (Retail.test_every_touch_hurt_site_is_patched finds them in 0.BIN): the gate's
+# `mov.l lit,r4` (address, word), its literal 0x060FB064 (sole user) and the hurt's `jsr @r0`.
+TOUCH_SITES = (
+    (0x0603EAEE, 0xD407, 0x0603EB0C, 0x0603EAFC), (0x0603FF5C, 0xD41E, 0x0603FFD8, 0x0603FF6A),
+    (0x06040536, 0xD413, 0x06040584, 0x06040544), (0x060405C4, 0xD41C, 0x06040638, 0x060405D2),
+    (0x06040ABA, 0xD409, 0x06040AE0, 0x06040AC8), (0x060414B4, 0xD40C, 0x060414E8, 0x060414C2),
+    (0x060423DA, 0xD408, 0x060423FC, 0x060423EC), (0x06042D6E, 0xD42A, 0x06042E18, 0x06042D7C),
+    (0x060436AA, 0xD408, 0x060436CC, 0x060436BC), (0x06043898, 0xD40A, 0x060438C4, 0x060438A6),
+    (0x06043B5A, 0xD40A, 0x06043B84, 0x06043B68), (0x06043CBC, 0xD417, 0x06043D1C, 0x06043CCA),
+    (0x060441CE, 0xD41A, 0x06044238, 0x060441DC), (0x06046DC8, 0xD416, 0x06046E24, 0x06046DD6),
+)
+
+
 def game_file(cue):
     cue = Path(cue)
     t1 = Track(cue.parent / parse_cue(cue)[0])
@@ -178,16 +191,34 @@ class Pad(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_hook_carries_bos_words_as_mkbr_does(self):
-        n = len(mkbr.COOP) + len(mkbr.SMOOTH) + len(mkbr.NO_TILT)
+        n = len(mkbr.COOP) + len(mkbr.SMOOTH) + len(mkbr.NO_TILT) + len(mkbr.NEAR)
         got = [(a, s, int(w, 16)) for a, s, w in table("bo")][:n]
-        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT))
+        self.assertEqual(got, list(mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT + mkbr.NEAR))
+
+    def test_a_vertex_near_the_camera_is_clamped_not_dropped(self):
+        # the two vertex transforms with the 32-bit matrix (the map's cells: master 0x06013C78, the slave's draw jobs
+        # 0x06014750): a vertex nearer than the clamp depth takes that depth (stock: invalid, and every face holding it
+        # is dropped: the black floor and wall flashes); each model draw gives such a vertex every clip bit (15), so a
+        # face of such vertices only is still rejected. The 16-bit-matrix pair (models) stays stock
+        w = dict((a, (s, n)) for a, s, n in mkbr.NEAR)
+        self.assertEqual(len(w), len(mkbr.NEAR))
+        self.assertEqual(len(w), 14)
+        self.assertFalse({0x06013C16, 0x060146EE, 0x06014092, 0x060149AE} & set(w))     # the models' pair: stock
+        for m32, clr, mac, fog in ((0x06013CBA, 0x06013CE4, 0x0E8F, 0x06013F34), (0x06014790, 0x060147BA, 0x0E8F, 0x0601489C)):
+            self.assertEqual(w[m32][0], 0xE520)                          # mov #32,r5 (shll16 below: 32 units) ...
+            self.assertEqual(w[m32][1] & 0xFF00, 0x9500)                 # ... -> mov.w @(disp,pc),r5: the clamp depth
+            self.assertEqual([w[clr + k][0] for k in (4, 6, 8)], [0x4528, 0x3653, mac])     # shll16, cmp/ge, mac
+            self.assertEqual(w[clr + 10][0] & 0xFF00, 0x8B00)            # bf: to the invalid return
+            self.assertEqual([w[clr + k][1] for k in (4, 6, 8, 10)], [0x3653, mac, 0x8900, 0x6653])  # z < it: z = it
+            self.assertEqual(w[fog], (0xC6C1, 0x9000 | (w[fog][1] & 0xFF)))                    # r0 = a depth >= it ...
+            self.assertEqual(w[fog + 4], (0x3103, 0x3013))               # ... and z <= r0: clip code 15
 
     def test_up_and_down_never_tilt_the_smooth_camera(self):
         # the controller's pitch target (0x06024C4C): Up loads 0xE000, Down 0x2000, else 0; both loads become mov #0
         self.assertEqual(mkbr.NO_TILT, ((0x06024C52, 0x9001, 0xE000), (0x06024C60, 0x9015, 0xE000)))
 
     def test_entries_unique_aligned_and_changing(self):
-        for name in ("bo", "lits", "sess16", "sess32"):
+        for name in ("bo", "lits", "sess16", "sess32", "touch16"):
             t = table(name)
             addrs = [a for a, _, _ in t]
             self.assertEqual(len(addrs), len(set(addrs)), name)
@@ -400,13 +431,26 @@ class Source(unittest.TestCase):
         self.assertIn("return (long)G32(0x30C) * 0x170;", s)
         self.assertIn("G32(0x30C) += G8(2) + 1;", s)
 
+    def test_the_stream_cameras_clock_is_the_sessions(self):
+        # the stream camera (handler 0x060239B8 -> 0x06023F08: the mission restart's and the results' cuts) walks its
+        # cue list by the CD stream's play position (0x0604BEA6: each console's own CD) and its random cuts draw from
+        # the game's RNG 0x06023720 (0x060240AA): the consoles split one run apart (rig e0/e1: run 2025 vs 2026). In a
+        # session it reads the session's clock, as the talking model does; offline the stock literal (sess32 only).
+        s = self.src()
+        sess = s[s.index("static const patch32 sess32[] = {"):]
+        sess = sess[:sess.index("};")]
+        self.assertIn("{0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now}", sess)
+        self.assertIn("#define STREAM_NOW 0x0604BEA6", s)
+        lits = s[s.index("static const patch32 lits[] = {"):]
+        self.assertNotIn("0x06023F50", lits[:lits.index("};")])
+
     def test_a_hit_with_no_crystals_downs_the_seat_unless_its_partner_is_down(self):
         s = self.src()
         self.assertIn("{0x0602FF4C, SCENE_SET, (unsigned long)hook_death_entry}", s)
         d = re.search(r"void hook_death\(long scene\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("int seat = P1_OBJ == P2_OBJ;", d)
         self.assertIn("G.over = S.armed && scene == SCENE_OVER;" + chr(10) + "        scene_call(scene);", d)
-        self.assertIn("scene != SCENE_OVER || G.down[!seat]) {", d)
+        self.assertIn("scene != SCENE_OVER || br_down_ends(&G.team, G.down[!seat])) {", d)   # pool 0: game over
         self.assertIn("G.down[seat] = 1;", d)
 
     def test_a_pit_downs_either_seat(self):
@@ -700,7 +744,7 @@ class Source(unittest.TestCase):
         self.assertIn(r"mov.l @r2,r0\n  mov.l @r3,r1\n  mov.l r1,@r2\n  mov.l r0,@r3", helpers)
         # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the home's bss
         ld = ld_src()
-        self.assertIn("_slow = .; _keep = .; *(.rodata.sess16)", ld)
+        self.assertIn("_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .; *(.rodata.sess16)", ld)
         self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }", ld)
         self.assertIn("_stash = .; . += _cold_end - _keep; _bss_end = .;", ld)
 
@@ -732,6 +776,29 @@ class Source(unittest.TestCase):
         self.assertIn("if (G.vs_on)", t)
         d = re.search(r"void hook_death\(long scene\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("if (G.vs_on && scene == SCENE_OVER)", d)
+
+    def test_fire_explosions_and_enemies_hurt_the_player_they_touch(self):
+        # 14 handlers hurt *0x060FB064 after the touch test 0x060199E8 found either player (GBR+0x18 in a session):
+        # P2's touch hurt P1, and P2 took no fire, explosion or enemy hit (rig on6/on7: P1 down 8 times at LIMIT 100 %,
+        # P2 never, side by side). Each site's gate reads the toucher (r9) and its hurt runs through hurt_touch.
+        s = self.src()
+        lits = {a: (st, w) for a, st, w in table("lits")}
+        t16 = {a: (st, w) for a, st, w in table("touch16")}
+        self.assertEqual(len(t16), 3 * len(TOUCH_SITES))
+        for r4, mov, lit, jsr in TOUCH_SITES:
+            self.assertEqual(lits.get(lit), (0x060FB064, "(unsigned long)hurt_touch"), hex(lit))
+            self.assertEqual(t16.get(r4), (mov, "0x%04X" % (mov & 0xF0FF | 0x0E00)), hex(r4))    # mov.l ...,r14
+            self.assertEqual(t16.get(r4 + 2), (0x6442, "0x6493"), hex(r4))                       # mov r9,r4
+            self.assertEqual(t16.get(jsr), (0x400B, "0x4E0B"), hex(jsr))                          # jsr @r14
+        th = re.search(r'__asm__\("\.section \.text\.hurt_touch,\\"ax\\"\\n\.global _hurt_touch\\n_hurt_touch:\\n"(.*?)\);',
+                       s, re.S).group(1)
+        self.assertIn(r'"  jsr @r0\n  mov.l r4,@r14\n', th)       # P1's word on the toucher for the stock hurt
+        self.assertIn(r'"  rts\n  mov.l r2,@r14\n', th)           # ... and back after it
+        self.assertIn(r'.long 0x060FB064', th)
+        self.assertIn("apply16(touch16, NTOUCH, 1)", s)
+        ld = ld_src()
+        self.assertIn("*(.text.team) *(.text.hurt_touch)", ld)
+        self.assertIn("_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .;", ld)    # read at boot, before _keep
 
     def test_the_hosts_save_starts_both_consoles(self):
         s = self.src()
@@ -816,7 +883,7 @@ class Retail(unittest.TestCase):
 
     def test_every_stock_word_matches_retail(self):
         bo_new = {a: int(w, 16) for a, _, w in table("bo")}
-        for name, n in (("bo", 2), ("sess16", 2), ("lits", 4), ("sess32", 4)):
+        for name, n in (("bo", 2), ("sess16", 2), ("lits", 4), ("sess32", 4), ("touch16", 2)):
             for a, stock, _ in table(name):
                 want = self.word(a, n) if a not in bo_new or name == "bo" else bo_new[a]   # on top of Bo's word
                 self.assertEqual(want, stock, "%s %08X" % (name, a))
@@ -829,6 +896,21 @@ class Retail(unittest.TestCase):
         _, _, lba, size, _, _, _ = find(t1, root[0], root[1], name)
         from prs import prs
         return prs(t1.extent(lba, size))[0]
+
+    def test_the_near_clamp_depths(self):
+        """Each transform's clamp depth and its model draw's clip depth: halfwords of 0.BIN that nothing writes, the
+        clip depth at least the clamp depth, both small (the divider's quotient focal << 32 / z stays below 2**31)."""
+        new = dict((a, n) for a, _, n in mkbr.NEAR)
+        patched = {a for name in ("bo", "sess16") for a, _, _ in table(name)} | {
+            a + k for name in ("lits", "sess32") for a, _, _ in table(name) for k in (0, 2)}
+        def lit(site):
+            ea = site + 4 + (new[site] & 0xFF) * 2
+            self.assertNotIn(ea, patched, hex(site))
+            return self.word(ea)
+        for m32, fog in ((0x06013CBA, 0x06013F34), (0x06014790, 0x0601489C)):
+            c, f = lit(m32), lit(fog)
+            self.assertTrue(0x0400 <= c <= 0x7FF0 and c & 0xF == 0, hex(c))
+            self.assertTrue(c <= f <= 0x7FF0, (hex(c), hex(f)))
 
     def test_every_overlay_stock_word_matches_retail(self):
         """The words a session writes into an overlay each time it loads (MOV.BIN, PRGTTL.BIN at 0x06078000), and
@@ -865,6 +947,46 @@ class Retail(unittest.TestCase):
         self.assertEqual(len(calls), 9)
         self.assertEqual(calls - named, set())
 
+    def test_the_stream_position_has_one_reader(self):
+        """0x0604BEA6 (the CD stream 0x0605BEB0's play position) has one literal in 0.BIN, 0x06023F50, loaded once,
+        by the stream camera 0x06023F08 (0x06023F14), whose handler 0x060239B8 is its only caller."""
+        at = [mkbr.GAME_BASE + i for i in range(0, len(self.blob) - 3, 4) if self.word(mkbr.GAME_BASE + i, 4) == 0x0604BEA6]
+        self.assertEqual(at, [0x06023F50])
+        loads = [mkbr.GAME_BASE + i for i in range(0, len(self.blob) - 1, 2)
+                 if self.word(mkbr.GAME_BASE + i) & 0xF000 == 0xD000
+                 and ((mkbr.GAME_BASE + i) & ~3) + 4 + (self.word(mkbr.GAME_BASE + i) & 0xFF) * 4 == 0x06023F50]
+        self.assertEqual(loads, [0x06023F14])
+        self.assertEqual(self.word(0x060239BA), 0xB2A5)                   # bsr 0x06023F08
+
+    def test_every_touch_hurt_site_is_patched(self):
+        """Every hurt (0x0602FD94, 0x0602FFFC) of *0x060FB064 within 48 bytes after a touch test (0x060199E8) call:
+        the 14 of TOUCH_SITES, each literal 0x060FB064 its gate's alone; hurt_touch in the tail (the game's own load)."""
+        lit = lambda a: self.word((a & ~3) + 4 + (self.word(a) & 0xFF) * 4, 4)
+        found = set()
+        for i in range(0, len(self.blob) - 3, 2):
+            a = mkbr.GAME_BASE + i
+            if self.word(a) != 0x400B or self.word(a - 2) & 0xFF00 != 0xD000 or lit(a - 2) != 0x060199E8:
+                continue
+            for k in range(a + 4, a + 52, 2):
+                if self.word(k) & 0xFF00 == 0xD400 and lit(k) == 0x060FB064 and self.word(k + 2) == 0x6442:
+                    for j in range(k + 4, k + 20, 2):
+                        if self.word(j) & 0xFF00 == 0xD000 and lit(j) in (0x0602FD94, 0x0602FFFC) and                                 self.word(j + 2) == 0x400B:
+                            found.add((k, self.word(k), (k & ~3) + 4 + (self.word(k) & 0xFF) * 4, j + 2))
+                            break
+                    break
+        self.assertEqual(sorted(found), sorted(TOUCH_SITES))
+        loads = {}
+        for i in range(0, len(self.blob) - 1, 2):
+            w = self.word(mkbr.GAME_BASE + i)
+            if w & 0xF000 == 0xD000:
+                t = ((mkbr.GAME_BASE + i) & ~3) + 4 + (w & 0xFF) * 4
+                loads[t] = loads.get(t, 0) + 1
+        for _, _, l, _ in TOUCH_SITES:
+            self.assertEqual(loads[l], 1, hex(l))
+        sym = mkbr.symbols(HERE / "build" / "hook.sym")
+        self.assertTrue(sym["_tail"] <= sym["_hurt_touch"] < sym["_tail_end"])
+        self.assertTrue(sym["_slow"] <= sym["_touch16"] < sym["_keep"])    # copied at boot, never stashed
+
     def test_no_pc_relative_load_in_a_delay_slot(self):
         """A PC-relative load in a branch's delay slot read the wrong word on Beetle (the line-of-sight thunk's
         address error): none in the built hook."""
@@ -891,7 +1013,7 @@ class Retail(unittest.TestCase):
         self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 400)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
         # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
-        self.assertEqual(sym["_keep"], sym["_slow"])
+        self.assertEqual(sym["_keep"] - sym["_slow"], 8 * len(TOUCH_SITES) * 3)    # only touch16 ahead of _keep
         self.assertLessEqual(sym["_bss_start"], sym["_stash"])
         self.assertEqual(sym["_bss_end"] - sym["_stash"], sym["_cold_end"] - sym["_keep"])
         for s in ("_stash_out_a", "_stash_back_a"):
@@ -940,7 +1062,7 @@ class Retail(unittest.TestCase):
             self.assertEqual(cdda[2], len(t1.data) // 2352 + 150)  # still the CD-DA track's start
             brip = find(t1, *root, mkbr.IP_NAME)
             brip = t1.extent(*brip[2:4])
-        for a, stock, word in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT:      # hook_boot's table, in BRIP.BIN's tail
+        for a, stock, word in mkbr.COOP + mkbr.SMOOTH + mkbr.NO_TILT + mkbr.NEAR:   # hook_boot's table, in BRIP.BIN's tail
             self.assertTrue(struct.pack(">IHH", a, stock, word) in brip, hex(a))
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_FIRST_READ:mkbr.IP_FIRST_READ + 4])[0], mkbr.LOADER_ADDR)
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_JSR_LIT:mkbr.IP_JSR_LIT + 4])[0], mkbr.LOADER_ADDR)

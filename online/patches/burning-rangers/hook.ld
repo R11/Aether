@@ -3,8 +3,8 @@
    sections one after another (their load addresses follow hook_boot's end), and hook_boot copies each to its home:
      .text2 0x060D0000-0x060D33FF  the code that runs every frame, data and bss, above the map's polygon pool as the hook
                                    caps it (NOTES.md, Code space); the rig's mailbox is 0x060CFE00-0x060CFF7F
-     .slow  0x002FF200-            the session's patch tables (Bo's words and the literals, read at boot only, stay
-                                   in BRIP.BIN's tail with hook_boot), then
+     .slow  0x002FF200-            touch16 (read at boot only, before _keep: never stashed), then the session's
+                                   patch tables (Bo's words and the literals stay in BRIP.BIN's tail with hook_boot), then
      .cold  -0x002FFFFF            the code that runs at boot, at arming or at a game event (work RAM low)
    A mission's end copies 8 KB over 0x002FE000-0x002FFFFF until the next load: _keep to _cold_end is saved in the
    bss's _stash and put back around both copies (hook.c, stash_out/stash_back).
@@ -20,10 +20,10 @@ SECTIONS
     _hook_end = .;
     _body_lma = .;
     .tail 0x0606CCA0 : AT(_body_lma) {    /* 0.BIN's own load puts it here: the file's next bytes, no copy */
-        _tail = .; *(.text.vs_menu) *(.text.row_draw) *(.text.ttl_task) *(.text.versus) *(.text.team)
+        _tail = .; *(.text.vs_menu) *(.text.row_draw) *(.text.ttl_task) *(.text.versus) *(.text.team) *(.text.hurt_touch)
         *(.text.igr_put) *(.igrp) . = ALIGN(4); *(.igrt) . = ALIGN(4); _tail_end = .; }
     .slow 0x002FF200 : AT(LOADADDR(.tail) + SIZEOF(.tail)) {
-        _slow = .; _keep = .; *(.rodata.sess16) *(.rodata.sess32) . = ALIGN(4); _slow_end = .; }
+        _slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .; *(.rodata.sess16) *(.rodata.sess32) . = ALIGN(4); _slow_end = .; }
     .cold _slow_end : AT(LOADADDR(.slow) + SIZEOF(.slow)) {
         _cold = .;
         *(.text.apply16) *(.text.apply32) *(.text.rtc) *(.text.teleport) *(.text.drop_in) *(.text.warp_before) *(.text.warp_after) *(.text.cam_shift) *(.text.pit) *(.text.hook_fall)
