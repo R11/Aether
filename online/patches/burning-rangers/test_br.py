@@ -862,6 +862,24 @@ class Source(unittest.TestCase):
         lite = ls[ls.index("if (LS_R32(g) == LS_LITE_MARK) {"):]
         self.assertLess(lite.index("LS_LITE_PREP();"), lite.index("LS_JSR(g + 8);"))
 
+    def test_the_frame_waits_tail_runs_before_the_step(self):
+        # a step past VBlank-Out before the tail: GBR+0x23 stays set, VBlank-Out never clears VDP1's TVMR.VBE and the
+        # next V-blank erases the shown frame buffer (the screen's top goes black)
+        s = self.src()
+        w = re.search(r"void hook_wait\(unsigned long ret\)\n\{(.*?)\n\}", s, re.S).group(1)
+        tail = ('"mov #0,r0\\n  mov.w r0,@(146,gbr)\\n  mov.b @(2,gbr),r0\\n  mov.b r0,@(3,gbr)\\n"\n'
+                '                     "  mov #0,r0\\n  mov.b r0,@(35,gbr)\\n  mov.b r0,@(74,gbr)"')
+        self.assertIn(tail, w)
+        self.assertLess(w.index("while ((signed char)G8(3) >= 0)"), w.index(tail))
+        self.assertLess(w.index(tail), w.index("arm();"))
+        self.assertLess(w.index(tail), w.index("step();"))
+        # ... and a step that waits keeps VBlank-In's field count under its forced flip's 40
+        self.assertIn("#define LS_WAIT_SPIN() (G8(0x22) = 0)", s)
+        self.assertLess(s.index("#define LS_WAIT_SPIN()"), s.index('#include "lsnet.h"'))
+        ls = LSNET_SRC or (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
+        wait = re.search(r"LS_FN void ls_wait\(void\)\n\{(.*?)\n\}", ls, re.S).group(1)
+        self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n        ls_rx();", wait)
+
     def test_the_attract_is_held_in_a_session(self):
         s = self.src()
         self.assertIn("{0x06079AB2, 0x8B02, 0xA002}", s)

@@ -82,6 +82,8 @@
 /* Aether's path: its stub home put back for the guard (br_igr.h; the game's loads overwrite it) */
 void igr_put(void);
 #define LS_GUARD_PREP() igr_put()
+/* While a step waits: VBlank-In's field count GBR+0x22 under 40 (its forced flip for a slow frame) */
+#define LS_WAIT_SPIN() (G8(0x22) = 0)
 #ifdef HARNESS
 #define LS_MB     0x260CFE00        /* rig/lsharness.py's mailbox: above the polygon pool, capped lower in HARNESS builds
                                        (POOL_CAP; the home is full: NOTES.md, The merged build) */
@@ -1752,7 +1754,8 @@ static int site(unsigned long ret)
     return 0;
 }
 
-/* The frame wait (0x060068A4, entered through its own head): the stock wait, then a step for a frame loop's wait. */
+/* The frame wait (0x060068A4, entered through its own head): the stock wait and its tail, then a step for a frame
+   loop's wait (the tail first: a step past VBlank-Out before it leaves VDP1's V-blank erase on, a black screen top). */
 void hook_wait(unsigned long ret)
 {
     int k;
@@ -1761,6 +1764,9 @@ void hook_wait(unsigned long ret)
     SCUIM((short)0xDFFC, 0);
     while ((signed char)G8(3) >= 0)
         ;
+    /* the stock tail's own instructions (0x060068DE-0x060068EC), by GBR as the stock wait uses it after this call */
+    __asm__ volatile("mov #0,r0\n  mov.w r0,@(146,gbr)\n  mov.b @(2,gbr),r0\n  mov.b r0,@(3,gbr)\n"
+                     "  mov #0,r0\n  mov.b r0,@(35,gbr)\n  mov.b r0,@(74,gbr)" : : : "r0", "memory");
     if (S.seats) {
         k = site(ret);
         if (k == 2 && !S.armed)
@@ -1770,10 +1776,6 @@ void hook_wait(unsigned long ret)
         if (S.armed)
             hold_attract();
     }
-    G16(0x92) = 0;
-    G8(3) = G8(2);
-    G8(0x23) = 0;
-    G8(0x4A) = 0;
 }
 
 /* ---- boot ---- */

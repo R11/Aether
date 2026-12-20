@@ -343,6 +343,12 @@ NO_TILT_MUTATIONS = [   # (test_br.Table case, the index of mkbr.NO_TILT's word 
 NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back to retail; 0: its mov.w reads the next word)
     [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(14)] +
     [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
+SOURCE_MUTATIONS += [
+    ("test_the_frame_waits_tail_runs_before_the_step", "  mov.b r0,@(35,gbr)\\n", ""),
+    ("test_the_frame_waits_tail_runs_before_the_step", "            step();\n        if (S.armed)\n",
+     "            ;\n        if (S.armed)\n"),
+    ("test_the_frame_waits_tail_runs_before_the_step", "#define LS_WAIT_SPIN() (G8(0x22) = 0)\n", ""),
+]
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_keep = .; *(.rodata.sess16)",
      "*(.rodata.sess16) _keep = .;"),
@@ -360,6 +366,7 @@ LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
 LSNET_MUTATIONS = [   # (test_br.Source case, old text in common/lsnet.h, new text)
     ("test_a_leave_puts_aethers_stub_back_for_the_guard",
      "#ifdef LS_GUARD_PREP\n        LS_GUARD_PREP();", "#ifdef LS_GUARD_PREP\n        ;"),
+    ("test_the_frame_waits_tail_runs_before_the_step", "#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n", ""),
 ]
 IGR_MUTATIONS = [   # (test_br_igr.Igr case, old text in br_igr.h, new text)
     ("test_a_damaged_copy_is_never_put_back", "    if (s != BR_IGR_SEAL)\n        return 0;\n", ""),

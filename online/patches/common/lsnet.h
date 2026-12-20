@@ -746,6 +746,9 @@ LS_FN void ls_wait(void)
     ls_send_up(LS_STALL | LS_CAPS);         /* v1: earns the helper's budget for this bundle */
     LS_WAIT_IN();
     for (;;) {
+#ifdef LS_WAIT_SPIN
+        LS_WAIT_SPIN();
+#endif
         ls_rx();
         if (S.rx_next > S.run) {
             LS_WAIT_OUT();
