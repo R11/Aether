@@ -325,7 +325,7 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "9CD26307",
+   "match_id": "D3F6BC28",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -350,13 +350,13 @@
     ]
    },
    "target": {
-    "track01_md5": "912baf24e46f8ad7a950474d605ec044",
+    "track01_md5": "81f3ab634803f17081f69a183534d3dc",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "926236017ea07af80af7623acbcd02bda61e870ab88dfbbad016035f841b703b"
+    "bps_sha256": "5814f109566fcb5b1341d1ea686fcdf448294fb7ec5851dea524de48af71836e"
    },
    "hardware": "untested",
-   "version": "v0.3",
-   "changes": "Near walls, floors and ceilings no longer flash black. Fire, explosions and enemies now hurt both players. A player downed with no crystals left ends the run. Fixes a desync after a game over."
+   "version": "v0.4",
+   "changes": "Fixes the black flicker of the whole screen when the other player's input is late."
   },
   {
    "disc": "SBCHO",
