@@ -89,5 +89,16 @@ int main(void)
         CHECK_STR(om_loader_panel(OM_LDR_CWX, &a, b, sizeof b), "JHL (CWX not available)");
         CHECK_STR(om_loader_panel(OM_LDR_JHL, &a, b, sizeof b), "JHL");
     }
+    {   /* the loading screen's steps follow the work at once, in order: no minimum time (one call, no clock) */
+        int real[3] = { 1, 0, 0 }, done[3] = { 0, 0, 0 };
+        om_load_steps(real, done);
+        CHECK_INT(done[0], 1); CHECK_INT(done[1], 0); CHECK_INT(done[2], 0);
+        real[1] = 1;
+        om_load_steps(real, done);
+        CHECK_INT(done[1], 1); CHECK_INT(done[2], 0);
+        real[0] = real[1] = 0; real[2] = 1; done[0] = done[1] = 0;
+        om_load_steps(real, done);
+        CHECK_INT(done[2], 0);                                                    /* never ahead of the step before */
+    }
     return th_done("test_loader");
 }

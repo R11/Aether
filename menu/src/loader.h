@@ -22,6 +22,9 @@ int om_igr_want(int global_on, uint8_t per_game, uint8_t compat_flags);
  * up -- unless OM_CF_NOIGR, and never runs cheats; otherwise om_igr_want / om_ch_want. */
 int om_launch_igr(int room, int global_on, uint8_t per_game, uint8_t compat_flags);
 int om_launch_cheats(int room, int global_on, uint8_t per_game);
+/* The loading screen's steps: one shows done as soon as its work is (real) and the steps before it are. No clock:
+ * the screen lasts as long as the work. */
+void om_load_steps(const int real[3], int done[3]);
 const char *om_igr_panel(uint8_t per_game, int global_on, uint8_t compat_flags, char *buf, uint32_t cap);
 int om_saves_want(int global_on, uint8_t per_game, int savetool);
 /* For tools GAMES.DB does not know; the card's own matches carry OM_CF_SAVETOOL. */

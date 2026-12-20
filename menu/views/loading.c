@@ -8,6 +8,7 @@
 #include "layout.h"
 #include "ldtext.h"
 #include "loadbg.h"
+#include "loader.h"
 #include "loading.h"
 #include "logo.h"
 #include "marquee.h"
@@ -40,7 +41,6 @@
 #define PRELOAD_US  12500            /* the preload's end while the loop stands still (a step starts only if it fits) */
 #define SD_OP_US    3000
 #define OP_WAIT     8u               /* ... for at most 8 frames: then it runs anyway (a missed frame, never a stall) */
-#define SCREAM_CAP  120u             /* V-blanks: the scream wait is bounded whatever the audio side reports */
 #define NOTICE_VBL  60u              /* a non-fatal notice (RECENT.TXT) holds the launch for one second, as before */
 #define BG_NOTICE   180u             /* a background notice replaces the cancel hint for three seconds */
 #define REFL_ROWS_T 69u              /* the reflection: the cover's last 69 rows (tall 128x200; mockup 60 of 174) */
@@ -58,7 +58,7 @@ enum {   /* Z bands (menu/ui/v1.h): bigger is further back */
     ZL_REFLCLIP = 200, ZL_REFL = 199, ZL_COVER = 197, ZL_EDGE = 196, ZL_NOART = 195, ZL_DECO = 190,
     ZL_T1 = 180, ZL_T2 = 178, ZL_M1 = 176, ZL_M2 = 174, ZL_TXT = 170, ZL_PILL = 160, ZL_STATUS = 158
 };
-enum { ST_WAIT_BG, ST_BEGIN, ST_OPEN, ST_READ, ST_LOADED, ST_SCREAM, ST_SCREAMING, ST_COMMIT, ST_NOTICE, ST_DONE,
+enum { ST_WAIT_BG, ST_BEGIN, ST_OPEN, ST_READ, ST_LOADED, ST_COMMIT, ST_NOTICE, ST_DONE,
        ST_FAILED };   /* from ST_COMMIT on the launch is committed: no cancel */
 static const char *const k_step[3] = { "Reading disc image", "Preparing launcher", "Starting game" };
 
@@ -70,8 +70,6 @@ static const char *const k_step[3] = { "Reading disc image", "Preparing launcher
                                                 * transfer), the 2-entry staging table */
 #define TBL_ALIGN   4096u
 #define FADE_VBL    36u              /* at most 600 ms after the launch for the music's fade */
-#define MIN_UP_NTSC 240u
-#define MIN_UP_PAL  200u             /* the final fade; the dots pace to it, the scream ends it */
 
 static struct {
     uint8_t *arena, *file, *pix, *stage;
@@ -849,8 +847,8 @@ typedef struct {
     om_launch_ld ld;
     int state, done[3], real[3], failed_step, lines, exiting, marquee, miss_state, prev_state, crc_frame, raster, tool;
     uint32_t deferred;                  /* frames an unchunked step has waited for time (run anyway after OP_WAIT) */
-    uint32_t vb_last, wait_vbl, notice_vbl, bg_notice, mq;
-    uint32_t up_vbl, min_up;            /* the V-blank the screen was fully up (0: not yet), and the minimum time */
+    uint32_t vb_last, notice_vbl, bg_notice, mq;
+    uint32_t up_vbl;                    /* the V-blank the screen was fully up (0: not yet) */
     uint32_t fade_vbl;                  /* the V-blank the fade-up began (the screen's first visible frame) */
     int32_t real_q, bar_q;              /* the bar's target from the work done, and as last set */
     om_tween cover, tfade, prog;
@@ -873,29 +871,13 @@ static void set_target(ld_ctx *x, int32_t q12)
     x->real_q = q12;
 }
 
-static uint32_t up_for(const ld_ctx *x) { return x->up_vbl ? om_v2_vblanks() - x->up_vbl : 0u; }
-
-static uint32_t scream_gate(const ld_ctx *x)
-{
-    uint32_t len = om_audio_scream_len(), g = x->min_up > len ? x->min_up - len : 0u;
-    return g > x->min_up * 2u / 3u ? g : x->min_up * 2u / 3u;
-}
-
+/* The steps and the bar follow the work alone: the screen has no minimum time. */
 static void pace(ld_ctx *x)
 {
-    uint32_t el = up_for(x), gate[3];
-    int32_t tq = !x->up_vbl ? 0 : el >= x->min_up ? OM_Q : (int32_t)((el << 12) / x->min_up), q;
-    int i;
-    gate[0] = x->min_up / 3u;
-    gate[1] = scream_gate(x);
-    gate[2] = x->min_up;
-    for (i = 0; i < 3; i++)
-        if (x->real[i] && !x->done[i] && x->up_vbl && el >= gate[i] && (i == 0 || x->done[i - 1]))
-            x->done[i] = 1;
-    q = x->real_q < tq ? x->real_q : tq;
-    if (q != x->bar_q) {
-        bar_to(x, q, q == x->real_q);
-        x->bar_q = q;
+    om_load_steps(x->real, x->done);
+    if (x->real_q != x->bar_q) {
+        bar_to(x, x->real_q, 1);
+        x->bar_q = x->real_q;
     }
 }
 
@@ -956,26 +938,7 @@ static void work(ld_ctx *x, uint16_t t0)
     case ST_LOADED:                                      /* LAUNCHER.BIN in and its CRC passed */
         x->real[1] = 1;
         set_target(x, OM_Q * 72 / 100);
-        x->state = x->tool ? ST_COMMIT : ST_SCREAM;      /* a tool: no scream, no minimum time */
-        return;
-    case ST_SCREAM:
-        if (!x->done[1] || up_for(x) < scream_gate(x)) return;
-        om_audio_event(OM_AEV_SCREAM);
-        x->wait_vbl = om_v2_vblanks();
-        set_target(x, OM_Q);
-        x->state = ST_SCREAMING;
-        if (LD_VERBOSE) {
-            char line[41], n[12];
-            strcpy(line, "SCREAM HOOK AT V");
-            strcat(line, om_itoa(n, (int)x->wait_vbl));
-            om_text_put(0, 2, line, 40);
-        }
-        return;
-    case ST_SCREAMING:
-        if (om_audio_scream_remaining() && om_v2_vblanks() - x->wait_vbl < SCREAM_CAP) return;
-        x->real[2] = 1;
-        if (!x->done[2]) return;                         /* pace(): not before the minimum time */
-        x->state = ST_COMMIT;
+        x->state = ST_COMMIT;                            /* no end sound: nothing to wait for */
         return;
     case ST_COMMIT:
         x->notice[0] = 0;
@@ -1193,7 +1156,7 @@ static void diag(const ld_ctx *x)
     strcat(line, "/");
     strcat(line, om_itoa(n, (int)s_bg.late));
     om_text_put(0, 1, line, 40);
-    if (x->state < ST_SCREAMING) {                       /* V-blanks since the launch (A): fade-up, up, first flip */
+    if (x->state < ST_COMMIT) {                       /* V-blanks since the launch (A): fade-up, up, first flip */
         strcpy(line, "T VIS");
         strcat(line, om_itoa(n, (int)(x->fade_vbl - s_pre.t_vbl0)));
         strcat(line, " UP");
@@ -1375,7 +1338,6 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
     om_tween_run(&x.cover, 0, OM_Q, om_anim_frames(300, env->anim, 0, env->fps));
     om_tween_run(&x.tfade, 0, 256, om_anim_frames(200, env->anim, 0, env->fps));
     om_tween_jump(&x.prog, 0);
-    x.min_up = env->fps == 5000u ? MIN_UP_PAL : MIN_UP_NTSC;
     set_target(&x, OM_Q / 20);                           /* a sliver: the screen is up, nothing done yet */
     {
         uint32_t v0 = om_v2_vblanks();
@@ -1400,7 +1362,7 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
     slSynch();                                           /* the setup ended mid-frame: start the loop on a V-blank */
     x.fade_vbl = om_v2_vblanks();
     om_fade_in(FADE_MASK, FADE_MS, env->anim, frame, &x);
-    x.up_vbl = om_v2_vblanks();                          /* fully faded up: the minimum time starts */
+    x.up_vbl = om_v2_vblanks();                          /* fully faded up */
     if (!x.up_vbl) x.up_vbl = 1;
     while (!x.exiting) {
         frame(&x);

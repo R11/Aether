@@ -55,6 +55,13 @@ int om_launch_cheats(int room, int global_on, uint8_t per_game)
     return !room && (per_game == OM_PG_ON || (per_game != OM_PG_OFF && global_on));
 }
 
+void om_load_steps(const int real[3], int done[3])
+{
+    int i;
+    for (i = 0; i < 3; i++)
+        if (real[i] && (i == 0 || done[i - 1])) done[i] = 1;
+}
+
 int om_saves_want(int global_on, uint8_t per_game, int savetool)
 {
     if (savetool) return 0;
