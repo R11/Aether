@@ -8982,6 +8982,8 @@ class LinkTest:
         if kind >= 0x10:  # lab mode hook (helper/lab_mode.py): lab helpers' datagrams (an older helper ignores them)
             if self.agent_notes and self.agent_notes.on_datagram(p, body):
                 return
+            if agent_note_msg(body) is not None:    # no --agent-notes: dropped, and never the lab's
+                return
             if self.lab:
                 self.lab.on_datagram(p, body)
             return
@@ -9290,6 +9292,7 @@ AGENT_NOTE_WATCH_S = 1.0
 AGENT_NOTE_SEEN = 256
 AGENT_NOTE_BURST, AGENT_NOTE_RATE = 20, 2.0     # per sender; a note over it is not acked, so it comes again
 AGENT_NOTE_IN, AGENT_NOTE_OUT = "note.in", "note.out"
+AGENT_NOTE_IN_MAX = 1 << 20     # bytes of note.in; a note past it starts a new file, the full one kept as note.in.1
 
 
 def agent_note_text(s):
@@ -9300,10 +9303,21 @@ def agent_note_text(s):
     return s if s and len(s.encode("utf-8")) <= AGENT_NOTE_MAX else None
 
 
+def agent_note_msg(body):
+    """The {"op": "note"} or {"op": "note_ack"} in a D_LT body of kind LTD_LAB_SYNC, else None."""
+    if body[:1] != bytes([LTD_LAB_SYNC]) or b'"note' not in body:
+        return None
+    try:
+        m = json.loads(body[1:].decode("utf-8"))
+    except ValueError:
+        return None
+    return m if isinstance(m, dict) and m.get("op") in ("note", "note_ack") else None
+
+
 class AgentNotes:
-    """Text between the agents driving two helpers: `ctl note TEXT` or a line appended to note.out goes to the lab
-    peer (else every linked peer) as an LTD_LAB_SYNC {"op": "note"}, resent until acked; one received is appended to
-    note.in and acked."""
+    """Text between the agents driving two helpers (--agent-notes; off otherwise): `ctl note TEXT` or a line appended
+    to note.out goes to the lab peer (else every linked peer) as an LTD_LAB_SYNC {"op": "note"}, resent until acked;
+    one received is appended to note.in as "time, the sender's helper id, the name it gave, text" and acked."""
 
     def __init__(self, links, state_dir, lab=lambda: None):
         self.L, self.lab, self.clock = links, lab, links.clock
@@ -9411,13 +9425,8 @@ class AgentNotes:
 
     def on_datagram(self, p, body):
         """True if body was a note or its ack (LinkTest's D_LT kinds >= 0x10, before the lab's)."""
-        if body[:1] != bytes([LTD_LAB_SYNC]) or b'"note' not in body:
-            return False
-        try:
-            m = json.loads(body[1:].decode("utf-8"))
-        except ValueError:
-            return False
-        if not isinstance(m, dict) or m.get("op") not in ("note", "note_ack"):
+        m = agent_note_msg(body)
+        if m is None:
             return False
         nid = m.get("id")
         if not isinstance(nid, int) or isinstance(nid, bool):
@@ -9437,8 +9446,13 @@ class AgentNotes:
             if not self._allow(p.hid, self.clock()):
                 return True
             frm = re.sub(r"\s+", "_", agent_note_text(m.get("from")) or "") or p.name or p.hid.hex()[:8]
-            line = "%s %s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.L.wall())), frm, text)
+            # p.hid is the link's (every datagram is MAC'd under its session); frm is only what the note says
+            line = "%s %s %s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.L.wall())), p.hid.hex(),
+                                      frm, text)
             try:
+                if os.path.exists(self.in_path) and \
+                        os.path.getsize(self.in_path) + len(line.encode("utf-8")) > AGENT_NOTE_IN_MAX:
+                    os.replace(self.in_path, self.in_path + ".1")
                 with open(self.in_path, "a", encoding="utf-8") as f:
                     f.write(line)
             except OSError as e:
@@ -11639,6 +11653,8 @@ class DebugRemote:
 
     def note(self, text):
         notes = self.h.agent_notes
+        if notes is None and self.h.links:
+            return "error: agent notes are off: start this helper with --agent-notes (or SBHELPER_AGENT_NOTES=1)"
         if notes is None:
             return "error: this helper has no links: nobody to send a note to"
         ok, what = notes.send(text)
@@ -12513,6 +12529,10 @@ def build_parser():
     ap.add_argument("--debug-remote", action="store_true", default=os.environ.get("SBHELPER_DEBUG_REMOTE") == "1",
                     help="unattended testing: `sbhelper.py ctl status|pad|load|menu` on %s beside the state file "
                          "drives the Saturn (pads to switchboard discs, loads to its menu)" % CTL_SOCK)
+    ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
+                    help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
+                         "line appended to %s beside the state file; what a linked helper sends is appended to %s). "
+                         "Off by default: a helper without it drops such notes" % (AGENT_NOTE_OUT, AGENT_NOTE_IN))
     ap.add_argument("--lag-probe", metavar="GAME[,KEY=VALUE...]", default=os.environ.get("SBHELPER_LAG_PROBE"),
                     help="lag benchmark (a PROBE=1 hook build; every helper in the session gives the same): presses "
                          "at set runs in our seat's pad, our console's reaction run per press, R-F and pauses/min "
@@ -12611,7 +12631,9 @@ def main(argv=None):
         log.info("keep-line bytes: on (debug): our Saturn's bytes during a keep-line wait are logged in hex")
     elif a.debug_keep_line_bytes:
         log.warning("--debug-keep-line-bytes needs --keep-line (there is no keep-line wait without it): ignored")
-    srv.helper.attach_agent_notes(os.path.dirname(os.path.abspath(state)))
+    if a.agent_notes:
+        srv.helper.attach_agent_notes(os.path.dirname(os.path.abspath(state)))
+        log.info("agent notes: on: a linked helper's notes are appended to %s beside the state file", AGENT_NOTE_IN)
     if a.lab:  # lab mode hook (helper/lab_mode.py)
         sys.path.insert(0, here)
         import lab_mode
