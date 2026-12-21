@@ -219,5 +219,44 @@ class TextOnLinks(Pair):
         self.assertNotIn("\x1b", line[0])
 
 
+class FarBundles(unittest.TestCase):
+    def test_bundles_far_past_the_ones_held_are_not_kept(self):
+        f = sb.LsFeed(0, 1, 2, test_lockstep.Clock())
+        for i in range(5000):
+            f.add(10 ** 6 + 7 * i, b"\x01")
+        self.assertEqual(len(f.bundles), 0)
+        for fr in range(sb.LS_KEEP - 1, 0, -1):         # out of order within the window: kept, played once whole
+            f.add(fr, bytes([fr & 0xFF]))
+        f.add(sb.LS_KEEP + 5, b"\x02")
+        self.assertEqual((f.have, len(f.bundles)), (0, sb.LS_KEEP - 1))
+        f.add(0, b"\x00")
+        self.assertEqual(f.have, sb.LS_KEEP)
+        f.add(sb.LS_KEEP + 5, b"\x02")                  # in the window now
+        self.assertIn(sb.LS_KEEP + 5, f.bundles)
+
+
+class LongLists(unittest.TestCase):
+    def room(self, seats=sb.ROOM_SEATS_MAX, plays=None):
+        now = 1000.0
+        host = b"\x01" * 8
+        r = sb.Room(7, host, now)
+        r.ver, r.members, r.seats = 1, [host], [(host, 0)] + [None] * (seats - 1)
+        if plays is not None:
+            r.stamp, r.phase, r.playing = 1, sb.PH_LOADING, True
+            r.start = dict(stamp=1, sid=7, game=BM, kind=sb.K_RELAY, delay=0, pad=0, lshost=host,
+                           plays=[host] * plays, watchers=[], go=False)
+        return sb.room_unpack(sb.room_pack(r, now), now)
+
+    def test_a_room_with_more_seats_than_a_room_has_is_dropped(self):
+        self.assertEqual(len(self.room().seats), sb.ROOM_SEATS_MAX)
+        for n in (sb.ROOM_SEATS_MAX + 1, 100, 255):
+            self.assertIsNone(self.room(seats=n), n)
+
+    def test_a_start_with_more_players_than_a_game_seats_is_dropped(self):
+        self.assertEqual(len(self.room(plays=sb.LS_SEATS_MAX).start["plays"]), sb.LS_SEATS_MAX)
+        for n in (sb.LS_SEATS_MAX + 1, 100, 255):
+            self.assertIsNone(self.room(plays=n), n)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -3957,7 +3957,7 @@ class LsFeed:
     def add(self, frame, row, pframe=None, lead=None):
         """Bundle `frame`, which plays pad frame `pframe`; our pad for it waited `lead` s at the host for the last one
         in (None: not known; its first copy says)."""
-        if frame >= self.have:
+        if self.have <= frame < self.have + LS_KEEP:    # a frame past this comes again: the host re-sends from `have`
             self.bundles[frame] = bytes(row)
             if self.sent <= frame < self.run + self.queue and self.run >= 0 and not self.loading:
                 self.ready_t.setdefault(frame, self.clock())
@@ -6743,6 +6743,8 @@ def room_unpack(body, now):
             return None
         r.title = _shown(t)
         n, off = body[off], off + 1
+        if n > ROOM_SEATS_MAX:
+            return None
         r.seats = []
         for _ in range(n):
             h = bytes(body[off:off + 8])
@@ -6772,7 +6774,7 @@ def room_unpack(body, now):
             lshost = bytes(body[off + 15:off + 23])
             plays, off = _hids(body, off + 24, body[off + 23])
             watchers, off = _hids(body, off + 1, body[off])
-            if len(lshost) != 8 or off > len(body):
+            if len(lshost) != 8 or off > len(body) or len(plays) > LS_SEATS_MAX:
                 return None
             r.start = dict(stamp=stamp, sid=sid, game=game, kind=kind, delay=delay, pad=pad, lshost=lshost,
                            plays=[h if h != NO_HID else None for h in plays], watchers=watchers, go=False)
