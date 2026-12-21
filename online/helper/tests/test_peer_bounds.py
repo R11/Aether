@@ -66,5 +66,80 @@ class Handlers(unittest.TestCase):
         self.assertEqual(len(logs.records), 1)
 
 
+class Reflection(test_lobby.Lobby):
+    """A linked helper's introductions and game list queries make us send: to few addresses, real ones, not often."""
+
+    def pair(self):
+        v, x = self.make("V", hid=0x30), self.make("X", hid=1)
+        self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
+        return v, x
+
+    def intro(self, by, to, addr, name=b"GHOST"):
+        p = by.peers[to.hid]
+        salt = os.urandom(8)
+        pad = sb._mac(p.sess, b"intro", salt)
+        body = (salt + bytes(a ^ b for a, b in zip(os.urandom(sb.TOKEN_LEN), pad)) + socket.inet_aton(addr[0]) +
+                struct.pack(">H", addr[1]) + bytes([len(name)]) + name)
+        by._send(sb.D_INTRO, body, p)
+
+    def targets(self, l, known):
+        """The addresses l sends to that are not known ones, as they come."""
+        out, sendto = set(), l.sock.sendto
+
+        def spy(data, addr):
+            if tuple(addr) not in known and addr[0] != "255.255.255.255":
+                out.add(tuple(addr))
+            return sendto(data, addr)
+        l.sock.sendto = spy
+        return out
+
+    def test_a_peers_introductions_reach_only_so_many_addresses(self):
+        v, x = self.pair()
+        out = self.targets(v, {v.peers[x.hid].addr})
+        t0 = self.clock.t
+        for burst in range(60):                     # 20 new addresses a second for a minute
+            for i in range(20):
+                self.intro(x, v, ("203.0.113.200", 1024 + burst * 20 + i))
+            self.advance(1.0)
+        windows = (self.clock.t - t0) / sb.VOUCH_S + 1
+        self.assertLessEqual(len(v.vouched), sb.MAX_PEERS)
+        self.assertLessEqual(len(out), windows * sb.INTROS_PER_PEER, "%d addresses were sent a HELLO" % len(out))
+
+    def test_an_introduction_to_no_real_helper_address_is_dropped(self):
+        v, x = self.pair()
+        out = self.targets(v, {v.peers[x.hid].addr})
+        for addr in (("203.0.113.9", 0), ("224.0.0.1", 20011), ("239.1.2.3", 20011), ("255.255.255.255", 20011),
+                     ("0.0.0.0", 20011), tuple(v.ext), tuple(v.sock.lan)):
+            self.intro(x, v, addr)
+            self.advance(1.0)
+            self.assertEqual(v.vouched, [], addr)
+        self.assertEqual(out, set())
+
+    def test_an_honest_introduction_is_still_taken(self):
+        v, x = self.pair()
+        self.intro(x, v, ("203.0.113.9", 20011))
+        self.advance(1.0)
+        self.assertEqual([w.addr for w in v.vouched], [("203.0.113.9", 20011)])
+
+    def test_a_game_list_is_sent_to_a_peer_only_so_often(self):
+        v, x = self.pair()
+        self.advance(sb.GAMES_ASK_S + 2)
+        sent, send = [], v._send
+
+        def spy(dtype, body, p):
+            if dtype == sb.D_GAMES:
+                sent.append(self.clock.t)
+            return send(dtype, body, p)
+        v._send = spy
+        for _ in range(50):
+            x._send(sb.D_GAMES_Q, b"\x00", x.peers[v.hid])
+        self.advance(0.5)
+        self.assertEqual(len(sent), 1)
+        self.advance(sb.GAMES_ANSWER_S)
+        x._send(sb.D_GAMES_Q, b"\x00", x.peers[v.hid])                          # an honest re-ask is answered
+        self.advance(0.5)
+        self.assertEqual(len(sent), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

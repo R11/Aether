@@ -9,6 +9,7 @@ import socket
 import struct
 import tempfile
 import time
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -825,7 +826,8 @@ class Intro(LinkTest):
         sb.Links._send_intro(old, old.peers[a.hid], old.peers[a.hid], token)    # never played with A: ignored
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 0)
-        x._send_intro(x.peers[a.hid], x.peers[a.hid], os.urandom(sb.TOKEN_LEN))  # a lobby helper: accepted
+        ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, state="linked")
+        x._send_intro(x.peers[a.hid], ghost, os.urandom(sb.TOKEN_LEN))          # a lobby helper: accepted
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 1)
 

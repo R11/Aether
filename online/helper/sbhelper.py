@@ -157,6 +157,7 @@ TAG_LEN = 8                 # every datagram but HELLO: HMAC-SHA256 under the li
 REPLAY_WINDOW = 64
 INTRO_WINDOW_S = 30.0       # the helper a find reached may introduce us to its players for this long
 VOUCH_S = 30.0
+INTROS_PER_PEER = 19        # introductions taken from one peer per VOUCH_S (a full lobby's members); the rest are dropped
 PENDING_S = 30.0
 # RFC 3526 group 14: first contact agrees the pair's token without sending it
 DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD"
@@ -283,6 +284,7 @@ LAN_HELLO_TARGETS = 2       # introductions sending it at once
 LAN_HELLO_MAX = 15          # rounds per public port until one of its introductions links (carrier NAT, isolation)
 GAMES_ASK_S = 3.0
 GAMES_ROWS = 40             # entries per D_GAMES datagram
+GAMES_ANSWER_S = 1.0        # a peer's D_GAMES_Q is answered this often (it asks every GAMES_ASK_S at most)
 
 # lockstep sessions (patches/bomberman): every console is fed the same pads each frame
 LS_MAGIC = 0x4C53           # START's seed is LS_MAGIC << 16 | seats << 8 | wire when master is LS_MASTER
@@ -654,6 +656,15 @@ def _mac(key, *parts):
     return hmac.new(key, b"".join(parts), hashlib.sha256).digest()
 
 
+def _helper_addr(addr):
+    """False for an address no helper answers at: port 0, multicast, broadcast, unspecified."""
+    try:
+        ip = ipaddress.ip_address(addr[0])
+    except ValueError:
+        return False
+    return 0 < addr[1] < 65536 and not (ip.is_multicast or ip.is_unspecified or ip.is_reserved)
+
+
 def _private(ip):
     try:
         return ipaddress.ip_address(ip).is_private
@@ -821,6 +832,8 @@ class Peer:
         self.games_gen = self.games_have = None
         self.games_part = {}
         self.games_asked = 0.0
+        self.games_answered = -1e9      # when we last sent it our list
+        self.intros = []                # when each introduction we took from it came, the last VOUCH_S
         self.declined_until = 0.0       # it declined our ask: shown this long
         self.hide_ask = False           # we declined its ask: not shown again until it asks anew
         self.rtt = None                 # the round trip to its helper, s, smoothed; None: not measured
@@ -2194,6 +2207,10 @@ class Links:
         name, _ = _lenstr(body, 46, 12)
         if name is None or any(v.token == token for v in self.vouched):
             return
+        if not _helper_addr(addr) or addr in (tuple(self.ext or ()), self._bound()):
+            if self._log_once(("intro to", addr), now, INTRO_LOG_S):
+                log.info("introduction from %s to %s:%d ignored: no helper's address", p.label(), addr[0], addr[1])
+            return
         owner = next((q for q in self.peers.values() if q.addr == addr and q.state == "linked"), None)
         if owner is not None:
             key = ("intro of " + _ascii(name), addr)        # two helpers behind one public address on one port
@@ -2207,6 +2224,12 @@ class Links:
         if self.full():
             log.info("introduction from %s to %s ignored: %d peers already", p.label(), _ascii(name), MAX_PEERS)
             return
+        p.intros = [t for t in p.intros if now - t < VOUCH_S]
+        if len(p.intros) >= INTROS_PER_PEER:
+            if self._log_once(("intros from", p.hid), now, INTRO_LOG_S):
+                log.info("introductions from %s ignored: %d in %.0f s", p.label(), INTROS_PER_PEER, VOUCH_S)
+            return
+        p.intros.append(now)
         self.stats["intro_rx"] += 1
         self.vouched = [v for v in self.vouched if now < v.until][-(MAX_PEERS - 1):] + [
             Vouch(token, addr, _ascii(name), p.hid, now)]
@@ -2214,6 +2237,12 @@ class Links:
         self.cands = [c for c in self.cands if not (c.lobby and c.addr == addr)]
         if self.phase == "look" and self.look_cand == addr:
             self.look_cand, self.look_next = None, now      # a member after all: the look goes on past it
+
+    def _bound(self):
+        try:
+            return tuple(self.udp.getsockname()[:2])
+        except OSError:
+            return None
 
     def _new_idx(self):
         used = {p.idx for p in self.peers.values()}
@@ -2308,6 +2337,9 @@ class Links:
     # -- game lists between peers: the online folder's, asked for when INFO shows a new one --
 
     def _on_games_q(self, p, body):
+        if self.clock() - p.games_answered < GAMES_ANSWER_S:
+            return
+        p.games_answered = self.clock()
         gen, games, plain = self.games_source()
         games = [] if plain else list(games)
         for start in range(0, max(1, len(games)), GAMES_ROWS):
