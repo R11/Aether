@@ -66,9 +66,7 @@ class Handlers(unittest.TestCase):
         self.assertEqual(len(logs.records), 1)
 
 
-class Reflection(test_lobby.Lobby):
-    """A linked helper's introductions and game list queries make us send: to few addresses, real ones, not often."""
-
+class Pair(test_lobby.Lobby):
     def pair(self):
         v, x = self.make("V", hid=0x30), self.make("X", hid=1)
         self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
@@ -81,6 +79,10 @@ class Reflection(test_lobby.Lobby):
         body = (salt + bytes(a ^ b for a, b in zip(os.urandom(sb.TOKEN_LEN), pad)) + socket.inet_aton(addr[0]) +
                 struct.pack(">H", addr[1]) + bytes([len(name)]) + name)
         by._send(sb.D_INTRO, body, p)
+
+
+class Reflection(Pair):
+    """A linked helper's introductions and game list queries make us send: to few addresses, real ones, not often."""
 
     def targets(self, l, known):
         """The addresses l sends to that are not known ones, as they come."""
@@ -174,6 +176,47 @@ class Refusals(test_rooms.Rooms):
         c.rooms._req(self.room_of(c, a), sb.RQ_JOIN)
         self.advance(1.0)
         self.assertEqual(c.rooms.note[0], sb.E_PRIVATE)
+
+
+class Text(unittest.TestCase):
+    """Names, titles and room news from a peer are shown and logged: printable ASCII only, so no line is forged."""
+
+    BAD = b"A\nB\r\x1b[31mC\x00\x7f\xff"
+
+    def clean(self, s):
+        self.assertTrue(all(" " <= ch <= "~" for ch in s), repr(s))
+
+    def test_text_from_the_wire_keeps_no_control_character(self):
+        got = sb._shown(self.BAD)
+        self.clean(got)
+        self.assertEqual(got, "A?B??[31mC???")
+        self.assertEqual(sb._shown(b"SATURN BOMBERMAN ~!"), "SATURN BOMBERMAN ~!")
+
+    def test_a_rooms_title_names_and_news_are_clean(self):
+        now = 1000.0
+        host = b"\x01" * 8
+        r = sb.Room(7, host, now)
+        r.ver, r.members, r.seats = 1, [host], [(host, 0)] + [None] * (sb.ROOM_SEATS_MAX - 1)
+        r.title, r.names, r.news = "T", {host: "N"}, (1, "W")
+        body = sb.room_pack(r, now)
+        for text in (b"\x01T", b"\x01N", b"\x01W"):
+            self.assertEqual(body.count(text), 1, text)
+            body = body.replace(text, bytes([10]) + self.BAD[:10])
+        got = sb.room_unpack(body, now)
+        for s in (got.title, got.names[host], got.news[1]):
+            self.assertEqual(s, "A?B??[31mC")
+
+
+class TextOnLinks(Pair):
+    def test_an_introduced_name_reaches_the_log_on_one_line(self):
+        v, x = self.pair()
+        with self.assertLogs(sb.log, "INFO") as got:
+            self.intro(x, v, ("203.0.113.9", 20011), name=b"A\nB\x1b[0m")
+            self.advance(1.0)
+        line = [m for m in got.output if "introduced" in m]
+        self.assertEqual(len(line), 1, got.output)
+        self.assertNotIn("\n", line[0])
+        self.assertNotIn("\x1b", line[0])
 
 
 if __name__ == "__main__":

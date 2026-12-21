@@ -652,6 +652,11 @@ def _ascii(raw):
     return raw.decode("ascii", "replace")
 
 
+def _shown(raw):
+    """A peer's text (a name, a title, news): printable ASCII, a ? for anything else. It is shown and logged."""
+    return "".join(chr(c) if 0x20 <= c <= 0x7E else "?" for c in raw)
+
+
 def _mac(key, *parts):
     return hmac.new(key, b"".join(parts), hashlib.sha256).digest()
 
@@ -2213,16 +2218,16 @@ class Links:
             return
         owner = next((q for q in self.peers.values() if q.addr == addr and q.state == "linked"), None)
         if owner is not None:
-            key = ("intro of " + _ascii(name), addr)        # two helpers behind one public address on one port
-            shown = _ascii(name).upper()
+            key = ("intro of " + _shown(name), addr)        # two helpers behind one public address on one port
+            shown = _shown(name).upper()
             same = owner.name and (shown == owner.name.upper() or shown.startswith(owner.name.upper() + "-"))
             if not same and self._log_once(key, now, INTRO_LOG_S):               # re-sent: once
                 log.info("introduction of %s at %s:%d ignored: that address is already %s's (two helpers behind one "
                          "public address on one UDP port? give one its own --udp-port and forward it)",
-                         _ascii(name), addr[0], addr[1], owner.label())
+                         _shown(name), addr[0], addr[1], owner.label())
             return
         if self.full():
-            log.info("introduction from %s to %s ignored: %d peers already", p.label(), _ascii(name), MAX_PEERS)
+            log.info("introduction from %s to %s ignored: %d peers already", p.label(), _shown(name), MAX_PEERS)
             return
         p.intros = [t for t in p.intros if now - t < VOUCH_S]
         if len(p.intros) >= INTROS_PER_PEER:
@@ -2232,8 +2237,8 @@ class Links:
         p.intros.append(now)
         self.stats["intro_rx"] += 1
         self.vouched = [v for v in self.vouched if now < v.until][-(MAX_PEERS - 1):] + [
-            Vouch(token, addr, _ascii(name), p.hid, now)]
-        log.info("%s introduced %s at %s:%d", p.label(), _ascii(name), addr[0], addr[1])
+            Vouch(token, addr, _shown(name), p.hid, now)]
+        log.info("%s introduced %s at %s:%d", p.label(), _shown(name), addr[0], addr[1])
         self.cands = [c for c in self.cands if not (c.lobby and c.addr == addr)]
         if self.phase == "look" and self.look_cand == addr:
             self.look_cand, self.look_next = None, now      # a member after all: the look goes on past it
@@ -2300,7 +2305,7 @@ class Links:
         if p.ask != self.hid:
             p.hide_ask = False
         self.stats["info_rx"] += 1
-        name, title = _ascii(name), _ascii(title)
+        name, title = _shown(name), _shown(title)
         they = self.hid in ready
         if (name, where, game, title, partner, they, pick) != (p.name, p.where, p.game, p.title, p.partner,
                                                                self.hid in p.ready_for, p.pick):
@@ -2359,7 +2364,7 @@ class Links:
             t, off = _lenstr(body, off + 4, TITLE_MAX)
             if t is None:
                 return
-            part.append((g, _ascii(t)))
+            part.append((g, _shown(t)))
         if p.games_part.get("gen") != gen:
             p.games_part = {"gen": gen}
         p.games_part[start] = part
@@ -6736,7 +6741,7 @@ def room_unpack(body, now):
         t, off = _lenstr(body, 21, TITLE_MAX)
         if t is None:
             return None
-        r.title = _ascii(t)
+        r.title = _shown(t)
         n, off = body[off], off + 1
         r.seats = []
         for _ in range(n):
@@ -6751,7 +6756,7 @@ def room_unpack(body, now):
             nm, off = _lenstr(body, off + 10, 12)
             if nm is None:
                 return None
-            r.names[h] = _ascii(nm)
+            r.names[h] = _shown(nm)
         n = body[off]
         r.invites, off = _hids(body, off + 1, n)
         n, off = body[off], off + 1
@@ -6784,7 +6789,7 @@ def room_unpack(body, now):
             if off + 11 <= len(body):
                 seq, r.ended = struct.unpack(">BI", body[off + 6:off + 11])
                 t, end = _lenstr(body, off + 11, NEWS_MAX)
-                r.news = (seq, _ascii(t) if t is not None else "")
+                r.news = (seq, _shown(t) if t is not None else "")
                 if t is not None and end < len(body) and body[end] < len(DELAY_MODES):
                     r.dmode = body[end]
                 if t is not None and end + 1 < len(body):
