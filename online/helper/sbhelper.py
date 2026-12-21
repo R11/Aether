@@ -68,6 +68,7 @@ CAP_DEBUG = 0x10000         # WELCOME: --debug-remote, PAD may come; HELLO: the 
 CAP_KEEP_LINE = 0x20000     # WELCOME only: --keep-line, BYE_KEEP keeps the call for the menu's re-attach
 CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a test card driven remotely): never idle
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
+CAP_DM_EDGE = 0x100000      # HELLO only: its ROOM screen has a name for DM_EDGE (Per player); without it: DM_ADAPTIVE
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER)
 
@@ -358,7 +359,7 @@ LS_SLOW_SAMPLES = 3         # round trips in a row past LS_SLOW_RTT before a lin
 LS_FAST_SAMPLES = 5         # ... and in a row under LS_FAST_RTT before it counts as fast again
 DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input delay mode (the lockstep host acts on it)
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
-DM_SATURN = 3               # a Saturn's ROOM knows modes under this: DM_EDGE reaches it as DM_ADAPTIVE
+DM_SATURN = 3               # a Saturn without CAP_DM_EDGE knows modes under this: DM_EDGE reaches it as DM_ADAPTIVE
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
@@ -1048,6 +1049,7 @@ class Links:
         self.rooms_client = False       # our Saturn's program shows rooms
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
+        self.dm_edge_client = False     # our Saturn says CAP_DM_EDGE: ROOM's delay mode may be DM_EDGE
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
         self.rooms.restarted(self.was_in_room)
@@ -8329,7 +8331,8 @@ class Rooms:
         nxt = self.next_host(r)
         nxt = self._idx(nxt) if nxt is not None else None
         tail = (bytes([r.phase, self.used(r) if r.game else ROOM_SEATS_MAX]) + news +
-                bytes([0xFF if nxt is None else nxt, r.dmode if r.dmode < DM_SATURN else DM_ADAPTIVE]))
+                bytes([0xFF if nxt is None else nxt,
+                       r.dmode if r.dmode < DM_SATURN or self.L.dm_edge_client else DM_ADAPTIVE]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail
         # then each member row's place in the wait line, 0: not waiting, in the rows' order (an older client stops
@@ -10294,6 +10297,7 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
+                self.links.dm_edge_client = bool(caps & CAP_DM_EDGE)
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0

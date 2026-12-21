@@ -730,10 +730,12 @@ static void room_rows(panel_t* p)
     line(p, R_INFO, 0, r->flags & SB_RF_PRIVATE ? "  Only invited players join" : "  Anyone in the lobby can join");
     grey_last(p);
     if (r->dmode < SB_DM_COUNT) {
-        static const char* const name[SB_DM_COUNT] = { "Delay: Adaptive", "Delay: Fixed", "Delay: At breaks" };
+        static const char* const name[SB_DM_COUNT] = { "Delay: Adaptive", "Delay: Fixed", "Delay: At breaks",
+                                                       "Delay: Per player" };
         static const char* const help[SB_DM_COUNT] = { "  Follows the line up and down",
                                                        "  Set at start; may slow down",
-                                                       "  Changes only in pauses" };
+                                                       "  Changes only in pauses",
+                                                       "  Each player has their own" };
         line(p, host ? R_RDELAY : R_INFO, 0, name[r->dmode]);
         if (!host) grey_last(p);
         line(p, R_INFO, 0, help[r->dmode]);
@@ -916,7 +918,8 @@ static void lite_room_rows(panel_t* p)
     if (i_host(p)) {
         line(p, R_RPRIV, 0, r->flags & SB_RF_PRIVATE ? "ROOM Private" : "ROOM Public");
         if (r->dmode < SB_DM_COUNT) {
-            static const char* const name[SB_DM_COUNT] = { "DELAY Adaptive", "DELAY Fixed", "DELAY At breaks" };
+            static const char* const name[SB_DM_COUNT] = { "DELAY Adaptive", "DELAY Fixed", "DELAY At breaks",
+                                                           "DELAY Per player" };
             line(p, R_RDELAY, 0, name[r->dmode]);
         }
     }
@@ -1786,7 +1789,7 @@ static int room_select(panel_t* p, const panel_row_t* r)
         return PANEL_EV_POLL;
     case R_RDELAY:
         if (i_host(p) && p->room.dmode < SB_DM_COUNT)
-            (void)room_do(p, SB_RO_DELAY, (uint8_t)((p->room.dmode + 1) % SB_DM_COUNT), 0);
+            (void)room_do(p, SB_RO_DELAY, (uint8_t)(p->room.dmode + 1 < SB_DM_EDGE ? p->room.dmode + 1 : 0), 0);   /* Per player: the page's */
         return PANEL_EV_POLL;
     case R_SEAT: {
         const sb_member_t* m = seated(p, (int)r->arg);

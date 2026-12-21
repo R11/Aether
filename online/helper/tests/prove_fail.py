@@ -1109,7 +1109,7 @@ MUTATIONS = [
     (PY, "live delay: the upper median", "known[(len(known) - 1) // 2] + self.cap", "known[len(known) // 2] + self.cap"),
     (PY, "live delay: no hold before a lowering", "if now - self.below[s] >= self.v2[\"edge_hold\"]:", "if True:"),
     (PY, "live delay: no start at the last path", "        self._edge_start(c[\"delay\"])\n", ""),
-    (PY, "live delay: a Saturn reads mode 3", "r.dmode if r.dmode < DM_SATURN else DM_ADAPTIVE", "r.dmode"),
+    (PY, "live delay: a Saturn reads mode 3", "r.dmode if r.dmode < DM_SATURN or self.L.dm_edge_client else DM_ADAPTIVE", "r.dmode"),
     (PY, "live delay: no X_LIVE announced", "X_PADW4 | X_LIVE   #", "X_PADW4   #"),
     (PY, "live delay: no gate", "        return all(h == self.L.hid or (h in peers and bool(peers[h].xflags & X_LIVE)) for h in r.members)",
      "        return True"),

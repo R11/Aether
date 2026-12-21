@@ -139,7 +139,8 @@ static void invite(om_onui *u, const om_onhl *p)
 }
 
 static const char *const k_dm[OM_DM_COUNT][2] = { { "Adaptive", "Adaptive delay" }, { "Fixed", "Fixed delay" },
-                                                     { "At breaks", "Delay at breaks" } };
+                                                     { "At breaks", "Delay at breaks" },
+                                                     { "Per player", "Input delay" } };
 const char *om_onui_dmode_name(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][0]; }
 const char *om_onui_dmode_term(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][1]; }
 
@@ -490,7 +491,9 @@ static void room_setting(om_onui *u, uint16_t pk)
         u->room.priv ^= 1u;
         request(u, OM_LA_PRIVATE, u->room.priv, 0);
     } else {
-        u->room.dmode = (uint8_t)((u->room.dmode + ((pk & OM_PK_LEFT) ? OM_DM_COUNT - 1u : 1u)) % OM_DM_COUNT);
+        /* Per player is chosen on the helper's page (it needs every helper to take it): from it, A is Adaptive */
+        if (u->room.dmode >= OM_DM_EDGE) u->room.dmode = (pk & OM_PK_LEFT) ? OM_DM_ADAPTIVE : OM_DM_BREAKS;
+        u->room.dmode = (uint8_t)((u->room.dmode + ((pk & OM_PK_LEFT) ? OM_DM_EDGE - 1u : 1u)) % OM_DM_EDGE);
         request(u, OM_LA_DELAY, u->room.dmode, 0);
     }
 }

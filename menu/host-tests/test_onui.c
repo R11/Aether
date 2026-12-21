@@ -362,6 +362,11 @@ static void editor(void)
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
     om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     act_is(&u, OM_LA_DELAY, OM_DM_BREAKS, 0);
+    u.room.dmode = OM_DM_EDGE;                                     /* set on the helper's page: named, never asked for */
+    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player"); CHECK_STR(om_onui_term(&u), "Input delay");
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
+    u.room.dmode = OM_DM_EDGE;
+    om_onui_press(&u, OM_PK_LEFT); act_is(&u, OM_LA_DELAY, OM_DM_BREAKS, 0);
     CHECK_STR(om_onui_term(&u), "Delay at breaks");               /* R on it: its mode's term */
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);   /* B there leaves, as anywhere in the room */
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_NONE);

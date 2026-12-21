@@ -127,7 +127,10 @@ class PerPlayer(Live):
         for l in ls:
             self.assertEqual(l.sync, "host", l.name)
             self.until(lambda: l.rooms.room().dmode == sb.DM_EDGE, 5, "every copy of the room says Per player")
-            self.assertEqual(l.rooms.room_tail()[-1], sb.DM_ADAPTIVE, l.name)    # what its Saturn's ROOM reads
+            self.assertEqual(l.rooms.room_tail()[-1], sb.DM_ADAPTIVE, l.name)    # what an older Saturn's ROOM reads
+            l.dm_edge_client = True
+            self.assertEqual(l.rooms.room_tail()[-1], sb.DM_EDGE, l.name)        # and one whose HELLO has CAP_DM_EDGE
+            l.dm_edge_client = False
         self.assertEqual(self.get(ws[0])["room"]["delay_mode"], "edge")
         self.start(ls, ws)
         for l in ls:
