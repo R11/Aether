@@ -6633,6 +6633,7 @@ class Rooms:
         self.switching = None           # (rid, game): we host it and every console is leaving its game for this one
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
+        self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
         self.gen = Generations()
         self.on_start = lambda game: None
         self.on_unstart = lambda game: None
@@ -7270,14 +7271,21 @@ class Rooms:
         if r is None:
             return
         old = self.rooms.get(r.rid)
+        me = self.L.hid
         if r.host != p.hid and (old is None or old.host != p.hid):
             return                      # only the host sends its room (or hands it on)
-        if old is not None and p.hid != old.host and r.ver <= old.ver:
+        if old is not None and p.hid != old.host and (r.ver <= old.ver or not self._follows(old, p.hid, now)):
             return
         if old is not None and r.host == old.host and r.ver < old.ver:
             old.heard = now             # an older copy that arrived late (a switch sends several at once)
             return
-        me = self.L.hid
+        if r.host != p.hid and not r.closed and not (r.host in r.members and r.host in old.members and
+                                                     self._linked(r.host)):
+            return                      # handed on only to a member we could hear it from
+        if r.host == me and self.mine != r.rid:
+            return
+        if me in r.members and self.mine != r.rid and not self._asked_in(r.rid, now):
+            self._not_in(r, p, old)
         if self.mine == r.rid and old is not None:
             if r.news[0] != old.news[0] and r.news[1]:
                 self._tell(r.news[1])
@@ -7310,7 +7318,7 @@ class Rooms:
                 self.leave()
             if self.mine != r.rid:
                 log.info("in room %08X (host %s)", r.rid, p.label())
-            self.mine = r.rid
+            self.mine, self.joining = r.rid, None
         elif self.mine == r.rid:
             self.mine = None
             log.info("no longer in room %08X", r.rid)
@@ -7326,9 +7334,37 @@ class Rooms:
                 self._sync_ls(st)
         self._maybe_start(r)
 
+    def _follows(self, old, hid, now):
+        """hid may say it hosts old now: old's host is gone for us too (as tick judges it) and hid is next in line."""
+        hp = self.L.peers.get(old.host)
+        here = old.host == self.L.hid or (now - old.heard < ROOM_LOST_S and hp is not None and hp.state == "linked")
+        return not here and self.next_host(old) == hid
+
+    def _asked_in(self, rid, now):
+        return self.joining is not None and self.joining[0] == rid and now < self.joining[1]
+
+    def _not_in(self, r, p, old):
+        """A room that lists us though we never asked: it is kept for the list without us, and its host is told."""
+        me = self.L.hid
+        r.members = [h for h in r.members if h != me]
+        r.seats = [s if not s or s[0] != me else None for s in r.seats]
+        r.line = [h for h in r.line if h != me]
+        r.ready = [h for h in r.ready if h != me]
+        r.requests.pop(me, None)
+        for d in (r.names, r.mflags, r.pads):
+            d.pop(me, None)
+        if r.start:
+            r.start["plays"] = [h if h != me else None for h in r.start["plays"]]
+            r.start["watchers"] = [h for h in r.start["watchers"] if h != me]
+        if r.host == p.hid and (old is None or old.ver != r.ver):
+            self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
+
     def _on_no(self, p, body):
         if len(body) >= 6:
             rid, op, code = struct.unpack(">IBB", body[:6])
+            r = self.rooms.get(rid)
+            if op == RQ_JOIN and self.joining and self.joining[0] == rid and r is not None and r.host == p.hid:
+                self.joining = None
             self.note = (code, self.L.clock() + ROOM_NOTE_S)
             log.info("room %08X: %s refused request %d (error %d)", rid, p.label(), op, code)
 
@@ -7460,7 +7496,7 @@ class Rooms:
         r = Room(rid, self.L.hid, now)
         r.private = private
         self.rooms[rid] = r
-        self.mine = rid
+        self.mine, self.joining = rid, None
         self._add(r, self.L.hid)
         self._changed(r, "created (%s)" % ("private" if private else "public"))
         return 0, self.handle(rid)
@@ -7479,10 +7515,12 @@ class Rooms:
             self.leave()
         self.declined.discard(rid)
         log.info("room %08X: asking %s to join", rid, self.name_of(r.host, r))
+        self.joining = (rid, self.L.clock() + ROOM_LOST_S)
         return self._req(r, RQ_JOIN, int(watch)), 0
 
     def leave(self):
         r = self.room()
+        self.joining = None
         if r is None:
             return E_NO_ROOM, 0
         self._unstart("we left the room")
