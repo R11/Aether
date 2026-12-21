@@ -103,6 +103,25 @@ static void rooms(void)
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 0);
 }
 
+/* the invite toast: a 12-character name fits whole (40 bytes took 11 and 12 a byte or two past the end) */
+static void invite_toast(void)
+{
+    om_onui u;
+    char t[OM_INVITE_TOAST + 4];
+    om_onui_init(&u, "GARY");
+    strcpy(u.inv, "ABCDEFGHIJKL");
+    memset(t, 0x55, sizeof t);
+    om_onui_invite_toast(&u, t, OM_INVITE_TOAST);
+    CHECK_STR(t, "ABCDEFGHIJKL invites you \xC2\xB7 Aether Online");
+    CHECK_INT(t[OM_INVITE_TOAST], 0x55);
+    memset(t, 0x55, sizeof t);
+    om_onui_invite_toast(&u, t, 40);                               /* the old buffer: cut, never past it */
+    CHECK_INT(strlen(t), 39); CHECK_INT(t[40], 0x55);
+    memset(u.inv, 'Z', sizeof u.inv);                              /* no terminator: the name's 12 only */
+    om_onui_invite_toast(&u, t, OM_INVITE_TOAST);
+    CHECK_INT(strlen(t), OM_NAME_MAX + 29);
+}
+
 static void events(void)
 {
     om_onui u;
@@ -749,6 +768,7 @@ static void list_step(void)
 
 int main(void)
 {
+    invite_toast();
     host_online();
     no_ready();
     list_step();
