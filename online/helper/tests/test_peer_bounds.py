@@ -141,5 +141,40 @@ class Reflection(test_lobby.Lobby):
         self.assertEqual(len(sent), 2)
 
 
+class Refusals(test_rooms.Rooms):
+    """D_ROOM_NO sets the refusal our player reads: only a host we sent a request to may."""
+
+    def no(self, frm, to, rid, op=sb.RQ_JOIN, code=sb.E_PRIVATE):
+        frm._send(sb.D_ROOM_NO, struct.pack(">IBB", rid, op, code), frm.peers[to.hid])
+
+    def test_a_refusal_from_a_helper_we_asked_nothing_is_ignored(self):
+        a, b, c = self.group("A", "B", "C")
+        a.rooms.create()
+        self.until(lambda: self.room_of(c, a) is not None, 5, "C lists A's room")
+        self.no(a, c, self.room_of(c, a).rid)
+        self.no(b, c, 0x1234)
+        self.advance(1.0)
+        self.assertEqual(c.rooms.note, (0, 0.0))
+
+    def test_a_refusal_from_another_helper_does_not_end_our_join(self):
+        a, b, c = self.group("A", "B", "C")
+        a.rooms.create()
+        self.until(lambda: self.room_of(c, a) is not None, 5, "C lists A's room")
+        rid = self.room_of(c, a).rid
+        a.sock.inbox.clear()
+        c.rooms.joining = (rid, self.clock.t + sb.ROOM_LOST_S)      # asked, the host's answer not here yet
+        self.no(b, c, rid)
+        self.step(0.25, skip=(a,))
+        self.assertEqual((c.rooms.joining[0], c.rooms.note), (rid, (0, 0.0)))
+
+    def test_the_host_we_asked_still_refuses_us(self):
+        a, b, c = self.group("A", "B", "C")
+        a.rooms.invite(b.hid)                                       # a private room
+        self.until(lambda: self.room_of(c, a) is not None, 5, "C lists it")
+        c.rooms._req(self.room_of(c, a), sb.RQ_JOIN)
+        self.advance(1.0)
+        self.assertEqual(c.rooms.note[0], sb.E_PRIVATE)
+
+
 if __name__ == "__main__":
     unittest.main()

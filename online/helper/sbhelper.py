@@ -6827,6 +6827,7 @@ class Rooms:
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
         self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
+        self.req_to = {}                # helper id -> until when its D_ROOM_NO answers a request of ours
         self.kept = (False, 0.0)        # (the state file says we are in a room, when it last said so)
         self.gen = Generations()
         self.on_start = lambda game: None
@@ -7490,6 +7491,9 @@ class Rooms:
             return E_NO_PEER
         for _ in range(3):
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, op, a), p)
+        now = self.L.clock()
+        self.req_to = {h: t for h, t in self.req_to.items() if t > now}
+        self.req_to[p.hid] = now + ROOM_NOTE_S
         return 0
 
     def _on_room(self, p, body):
@@ -7589,7 +7593,7 @@ class Rooms:
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
 
     def _on_no(self, p, body):
-        if len(body) >= 6:
+        if len(body) >= 6 and self.L.clock() < self.req_to.get(p.hid, 0.0):
             rid, op, code = struct.unpack(">IBB", body[:6])
             r = self.rooms.get(rid)
             if op == RQ_JOIN and self.joining and self.joining[0] == rid and r is not None and r.host == p.hid:
