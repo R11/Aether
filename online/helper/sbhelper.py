@@ -169,6 +169,7 @@ STRIKE_ADDRS_MAX = 4096     # IPs tracked at once; full: down to 3/4 in one pass
 # a refused HELLO's log line is held per (reason, IP) for REFUSED_LOG_S (an introduction's, INTRO_LOG_S); at most
 # REFUSED_LOG_MAX held at once: full, the expired go first, then the least recently logged down to three quarters full
 REFUSED_LOG_MAX, REFUSED_LOG_S, INTRO_LOG_S = 4096, 10.0, 300.0
+TICK_ERROR_LOG_S = 60.0     # a tick that keeps raising is logged this often
 DGRAM_ERROR_LOG_S = 10.0    # a datagram that raises is logged with its traceback at most this often
 
 DEFAULT_UDP_PORT = 20011
@@ -413,6 +414,7 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 ROOM_S = 2.0
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
 ROOM_MEMBERS = 16
+ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
 ROOM_OVER_S = 2.0           # a room's lockstep host seen out of its session this long: the game is over
 ROOM_NOTE_S = 10.0
@@ -687,6 +689,15 @@ def stun_parse(data):
 
 # ---- matchmaker clients: saturn.dreampipe.net through netlink.py, or a URL speaking the same API ----
 
+def _mm_opp(ip, port):
+    """A matchmaker row's opponent, or None when its port is not one a datagram can be sent to."""
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return None
+    return (ip, port) if 0 < port < 65536 else None
+
+
 class NetlinkMatchmaker:
     """Calls the installed netlink.py's own register/get_status/get_match/timed_out."""
 
@@ -704,11 +715,11 @@ class NetlinkMatchmaker:
 
     def status(self, room, ip):
         ok, opp = self.N.get_status(self.shim, room, ip12(ip))
-        return opp if ok else None
+        return _mm_opp(*opp) if ok else None
 
     def match(self, room, ip, port):
         ok, opp = self.N.get_match(self.shim, room, ip12(ip), port)
-        return opp if ok else None
+        return _mm_opp(*opp) if ok else None
 
     def timeout(self, room, ip):
         self.N.timed_out(self.shim, room, ip12(ip))
@@ -738,7 +749,7 @@ class HttpMatchmaker:
         if r.get("status") != want:
             return None
         addr, port = r["opponent ip_address"]
-        return ip_from12(addr), int(port)
+        return _mm_opp(ip_from12(addr), port)
 
     def wait(self, room, ip, port):
         r = self._get(action="wait", gameID=room, client_ip=ip12(ip), port=port)
@@ -6583,6 +6594,8 @@ def room_unpack(body, now):
         else:
             off += 4
         if off + 6 <= len(body):
+            if body[off] > PH_PLAYING:
+                return None
             r.phase = body[off]
             dl, ex = struct.unpack(">HH", body[off + 1:off + 5])
             r.deadline, r.expires = (None if dl == 0xFFFF else now + dl), (None if ex == 0xFFFF else now + ex)
@@ -6685,11 +6698,26 @@ class Rooms:
     def handle(self, rid):
         if rid not in self.handles:
             used = set(self.handles.values())
+            if len(used) >= 254:
+                return 0                # none left: 0 is no room's handle
             while self.next_handle in used or self.next_handle in (0, 0xFF):
                 self.next_handle = self.next_handle % 254 + 1
             self.handles[rid] = self.next_handle
             self.next_handle = self.next_handle % 254 + 1
         return self.handles[rid]
+
+    def _forget(self, rid):
+        """The room is gone from our list: its handle and the start we acted on go with it."""
+        self.rooms.pop(rid, None)
+        self.handles.pop(rid, None)
+        self.done.pop(rid, None)
+
+    def _cap(self, hid, rid):
+        """Before rid becomes hid's room here: hid's rooms heard longest ago go, down to ROOMS_PER_HOST with it."""
+        keep = (rid, self.mine, self.joining[0] if self.joining else None)
+        theirs = sorted((r for r in self.rooms.values() if r.host == hid and r.rid not in keep), key=lambda r: r.heard)
+        for r in theirs[:max(0, len(theirs) - (ROOMS_PER_HOST - 1))]:
+            self._forget(r.rid)
 
     def by_handle(self, h):
         return next((rid for rid, x in self.handles.items() if x == h and rid in self.rooms), None)
@@ -7108,7 +7136,7 @@ class Rooms:
         if r.closed:
             for _ in range(2):
                 self._send_room(r)
-            self.rooms.pop(r.rid, None)
+            self._forget(r.rid)
 
     def _move(self, r, hid, seat):
         """Host: put hid in seat (swapping with whoever is there), or make it watch (seat None)."""
@@ -7297,7 +7325,7 @@ class Rooms:
         if old is not None and old.host == me and p.hid != me:
             log.info("room %08X: %s holds it now", r.rid, p.label())
         if r.closed:
-            self.rooms.pop(r.rid, None)
+            self._forget(r.rid)
             if self.mine == r.rid:
                 self.mine = None
                 self.note = (E_NO_ROOM, now + ROOM_NOTE_S)
@@ -7310,6 +7338,8 @@ class Rooms:
             r.start_t = old.start_t if old.stamp == r.stamp else now
         elif r.start:
             r.start_t = now
+        if old is None or old.host != r.host:
+            self._cap(r.host, r.rid)
         self.rooms[r.rid] = r
         if me not in r.invites:
             self.declined.discard(r.rid)
@@ -7443,11 +7473,11 @@ class Rooms:
             if now - r.heard < ROOM_LOST_S and hp is not None and hp.state == "linked":
                 continue
             if r.rid != self.mine:
-                self.rooms.pop(r.rid, None)
+                self._forget(r.rid)
                 continue
             nxt = self.next_host(r)
             if nxt is None:
-                self.rooms.pop(r.rid, None)
+                self._forget(r.rid)
                 self.mine = None
                 if self.cur and self.cur[0] == r.rid:
                     self._unstart("the room's host is gone")
@@ -11892,6 +11922,8 @@ class Server:
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
         self.status_file, self.status = None, None     # STATUS_FILE's path (main), what it says
+        self.keep_running = False       # main: a tick that raises is logged, not the end of the process
+        self.tick_errors = {}           # part -> (logged again from, failures since the last log)
         self._keep_line_s = 0.0         # --keep-line: after LOADING or a return keep the call this long (0: off)
         self.keep_line_bytes = False    # --debug-keep-line-bytes: log our Saturn's bytes during a keep-line wait
         self.debug = None               # --debug-remote: a DebugRemote
@@ -12367,12 +12399,26 @@ class Server:
                                        self.clock() - c["last_frame"] < PRESENT_S)))
         self._write_status(c)
         if self.links:
-            self.links.tick()
-        self.helper.tick()
+            self._tick("links", self.links.tick)
+        self._tick("helper", self.helper.tick)
         if self.web:
-            self.web.tick()
+            self._tick("web", self.web.tick)
         if self.debug:
             self.debug.pump()
+
+    def _tick(self, name, fn):
+        """One part's tick. Only the running helper (main sets keep_running) outlives one that raises."""
+        try:
+            fn()
+        except Exception:
+            if not self.keep_running:
+                raise
+            until, more = self.tick_errors.get(name, (0.0, 0))
+            if self.clock() < until:
+                self.tick_errors[name] = (until, more + 1)
+                return
+            self.tick_errors[name] = (self.clock() + TICK_ERROR_LOG_S, 0)
+            log.exception("the %s tick failed%s; the helper runs on", name, " (and %d more times)" % more if more else "")
 
     def _write_status(self, c):
         """STATUS_FILE says idle, in call or in game when that changes: a service that updates the helper restarts it
@@ -12555,6 +12601,7 @@ def main(argv=None):
         log.error("cannot listen on %s:%d / UDP %d: %s", a.host, a.port, a.udp_port, e)
         return 1
     srv.status_file = os.path.join(os.path.dirname(os.path.abspath(state)), STATUS_FILE)
+    srv.keep_running = True
     srv.keep_line_s = max(0.0, a.keep_line)
     if srv.keep_line_s:
         log.info("keep-line: on, %.0f s: after LOADING the call waits for the disc to reattach, after a return to the "
