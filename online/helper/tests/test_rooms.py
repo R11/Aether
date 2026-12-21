@@ -1357,6 +1357,21 @@ class RoomsC(Rooms):
         self.assertEqual(c("poll")[0], "1")
         self.assertEqual(c("dmode"), str(sb.DM_EDGE))
 
+    def test_the_hosts_saturn_steps_the_delay_row_through_every_method_per_player_too(self):
+        a, b = self.group("A", "B")
+        ha, c = self.client(a)
+        self.assertEqual(c("hello %X 4 0 SATURN ONLINE" % (0x25F | sb.CAP_DM_EDGE))[:2], "ok")
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(a.rooms.room().rid)
+        self.until(lambda: b.rooms.room() is not None, 5, "B in")
+        for m in (sb.DM_FIXED, sb.DM_BREAKS, sb.DM_EDGE, sb.DM_ADAPTIVE, sb.DM_EDGE):
+            self.assertEqual(c("do %d %d 0" % (sb.RO_DELAY, m)), str(m))
+            self.assertEqual(c("dmode"), str(m))
+            self.until(lambda: b.rooms.room().dmode == m, 5, "B's copy of the room")
+        self.assertEqual(c("do %d %d 0" % (sb.RO_DELAY, len(sb.DELAY_MODES))), "-1")
+
     def test_rooms_and_a_long_room_come_in_every_page(self):
         a, b = self.group("A", "B")
         hb, c = self.client(b)

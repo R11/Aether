@@ -491,9 +491,7 @@ static void room_setting(om_onui *u, uint16_t pk)
         u->room.priv ^= 1u;
         request(u, OM_LA_PRIVATE, u->room.priv, 0);
     } else {
-        /* Per player is chosen on the helper's page (it needs every helper to take it): from it, A is Adaptive */
-        if (u->room.dmode >= OM_DM_EDGE) u->room.dmode = (pk & OM_PK_LEFT) ? OM_DM_ADAPTIVE : OM_DM_BREAKS;
-        u->room.dmode = (uint8_t)((u->room.dmode + ((pk & OM_PK_LEFT) ? OM_DM_EDGE - 1u : 1u)) % OM_DM_EDGE);
+        u->room.dmode = (uint8_t)((u->room.dmode + ((pk & OM_PK_LEFT) ? OM_DM_COUNT - 1u : 1u)) % OM_DM_COUNT);
         request(u, OM_LA_DELAY, u->room.dmode, 0);
     }
 }

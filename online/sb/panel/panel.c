@@ -1789,7 +1789,7 @@ static int room_select(panel_t* p, const panel_row_t* r)
         return PANEL_EV_POLL;
     case R_RDELAY:
         if (i_host(p) && p->room.dmode < SB_DM_COUNT)
-            (void)room_do(p, SB_RO_DELAY, (uint8_t)(p->room.dmode + 1 < SB_DM_EDGE ? p->room.dmode + 1 : 0), 0);   /* Per player: the page's */
+            (void)room_do(p, SB_RO_DELAY, (uint8_t)((p->room.dmode + 1) % SB_DM_COUNT), 0);
         return PANEL_EV_POLL;
     case R_SEAT: {
         const sb_member_t* m = seated(p, (int)r->arg);

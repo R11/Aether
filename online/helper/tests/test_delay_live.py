@@ -258,6 +258,11 @@ class Switch(Live):
         self.assertEqual((a.ls.delay_mode(), a.ls.relay.delay + a.ls.relay.shift), (sb.DM_FIXED, 10))
         self.assertEqual(self.do(wa, op="delay", mode="breaks")[0], 200)     # the room's mode again: it plays
         self.assertEqual(a.ls.delay_mode(), sb.DM_BREAKS)
+        self.assertEqual(a.rooms.set_delay_mode(sb.DM_EDGE), (0, sb.DM_EDGE))    # a Saturn's ROOM_DO: as the page's
+        self.runs(20)
+        self.assertEqual((a.rooms.room().dmode, a.ls.delay_mode()), (sb.DM_EDGE, sb.DM_BREAKS))
+        self.assertIsNone(a.ls.edge)
+        self.same(ls, 2)
 
 
 if __name__ == "__main__":
