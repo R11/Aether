@@ -96,7 +96,7 @@ E_OTHER_GAME, E_BUSY, E_NO_MATCH, E_LAUNCH, E_NOT_PARTNER, E_NOT_PLAYABLE = 9, 1
 E_NOT_HOST, E_NO_ROOM, E_PRIVATE, E_PLAYING, E_NO_GAME, E_NOBODY, E_SEAT = 15, 16, 17, 18, 19, 20, 21
 E_STARTING = 22             # the room's game is starting: cancel the start first
 E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run this game; no pad in that port
-E_LIVE_SEATS, E_LIVE_WATCHER = 25, 26  # ... Per player: a helper in the game lacks X_SWAP; a watcher since the start
+E_LIVE_SEATS, E_LIVE_WATCHER = 25, 26  # ... Per player: a helper in the game lacks X_SWAP; X_SEAT, for a watcher
 
 # STATE flags: a find in progress, and how the last one ended
 F_FINDING, F_ROOM_BUSY, F_FIND_NONE, F_FIND_ERROR, F_FIND_KNOWN, F_FIND_FOUND = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -142,6 +142,7 @@ X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host ma
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
 X_LIVE = 0x10               # ... it plays a Per player (DM_EDGE) session whatever its --sync, and takes a live switch
 X_SWAP = 0x20               # ... it takes an edge session's port entries (EDGE_PORT): seats may change while it plays
+X_SEAT = 0x40               # ... it takes an edge session's watching sources: a watcher may take a seat while it plays
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -964,7 +965,7 @@ class Links:
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
         self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
-        self.xcaps = X_PADW4 | X_LIVE | X_SWAP      # INFO's capability bits we always announce
+        self.xcaps = X_PADW4 | X_LIVE | X_SWAP | X_SEAT     # INFO's capability bits we always announce
         self.edge_paths = {}            # Per player, as lockstep host: a seat's helper -> (when, its last budget)
         self.sync = "host"              # --sync: "edge" starts a lockstep session edge-decided when every helper can
         self.returning_until = None
@@ -4354,14 +4355,17 @@ class EdgeSession:
     released once every seat's pad for it is in and it is under the lockstep host's horizon (its run + EDGE_AHEAD).
     The host alone adds schedule entries (frame, seat, delay): a change lands at or past its horizon; EDGE_DROP plays
     the seat as an idle pad from the frame; a later delay entry for it is its join. A port entry (EDGE_PORT | port,
-    source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them."""
+    source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them.
+    Sources seats..nsrc-1 are the watching consoles (X_SEAT sessions): dropped from frame 0 until a port takes one."""
 
-    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0):
+    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
+        self.nsrc = min(EDGE_PORT - 1, max(seats, nsrc or 0))   # sources that may decide pads: D_LS_EDGE's `have` count
+        self.base = delay
         self.sched = [(0, s, delay) for s in range(seats)]
         self._tl, self._tl_n = None, -1
-        self.pads = [{} for _ in range(seats)]      # seat -> frame -> decided pad
-        self.have = [-1] * seats                    # the highest frame held of each seat with every one before it
+        self.pads = [{} for _ in range(self.nsrc)]  # source -> frame -> decided pad
+        self.have = [-1] * self.nsrc                # the highest frame held of each source with every one before it
         self.peer_have = {}                         # helper seat -> its have list
         self.peer_nsched = {}                       # helper seat -> schedule entries it holds
         self.heard = {}                             # helper seat -> when its last D_LS_EDGE came
@@ -4382,12 +4386,12 @@ class EdgeSession:
     def _timeline(self, s):
         """Seat s's [(frame, delay)] in frame order: a drop cuts every entry at or past its frame."""
         if self._tl_n != len(self.sched):
-            tl = [[] for _ in range(self.seats)]
+            tl = [[] if s < self.seats else [(0, EDGE_DROP)] for s in range(self.nsrc)]
             pm = [[(0, p)] for p in range(self.seats)]
             for g, x, d in self.sched:
                 if x & EDGE_PORT and x & ~EDGE_PORT < self.seats:
-                    pm[x & ~EDGE_PORT].append((g, d if d < self.seats else None))
-                if x >= self.seats:
+                    pm[x & ~EDGE_PORT].append((g, d if d < self.nsrc else None))
+                if x >= self.nsrc:
                     continue
                 if d == EDGE_DROP:
                     while tl[x] and tl[x][-1][0] >= g:
@@ -4401,15 +4405,20 @@ class EdgeSession:
         self._timeline(0)
         return [[s for g, s in m if f is None or g <= f][-1] for m in self._pm]
 
-    def remap(self, ports):
+    def remap(self, ports, delays=None):
         """The lockstep host: port p plays source ports[p] (None: an idle pad), every changed port from one frame at
-        or past its horizon. That frame; None when nothing changes or the session is stopping."""
-        ports = [s if s is not None and s < self.seats else None for s in ports[:self.seats]]
+        or past its horizon. A watching source that never decided a pad joins at that frame, at delays[source] (else
+        the session's). That frame; None when nothing changes or the session is stopping."""
+        ports = [s if s is not None and s < self.nsrc else None for s in ports[:self.seats]]
         ports += [None] * (self.seats - len(ports))
         now = self.ports_at()
         if ports == now or self.cap is not None:
             return None
+        new = [s for s in ports if s is not None and self.watching(s)]
         frame = max([self.horizon] + [m[-1][0] + 1 for m in self._pm])
+        for s in new:
+            d = (delays or {}).get(s, self.base)
+            self.sched.append((frame, s, min(EDGE_DELAY_MAX, max(LS_DELAY_MIN, d))))
         for p, s in enumerate(ports):
             if s != now[p]:
                 self.sched.append((frame, EDGE_PORT | p, EDGE_NO_SRC if s is None else s))
@@ -4470,20 +4479,27 @@ class EdgeSession:
         self.heard[seat] = now
         return self.schedule(self.horizon, seat, delay)
 
+    def watching(self, s):
+        """A watching console's source no port has taken yet: its helper is there, it decides no pad."""
+        return self.seats <= s < self.nsrc and self._timeline(s) == [(0, EDGE_DROP)]
+
     def gone(self, s):
-        return s < self.seats and self.dropped(max(self.horizon, self.next_rel), s)
+        return s < self.nsrc and self.dropped(max(self.horizon, self.next_rel), s) and not self.watching(s)
 
     # -- our console
     def own(self, run, pad):
-        if self.seat >= self.seats:     # a watcher: its pad is never played
-            return
-        self.mine[run] = pad
         self.own_next = max(self.own_next, run + 1)
-        if self.is_host:
+        if self.is_host:                # whether or not a port plays the host's console
             self.horizon = max(self.horizon, self.own_next + EDGE_AHEAD)
             if self.cap is not None:
                 self.horizon = min(self.horizon, self.cap)
             self._fill()
+        if self.seat >= self.nsrc:      # a watcher that is no source: its pad is never played
+            return
+        self.mine[run] = pad
+        if len(self.mine) > 4 * EDGE_DELAY_MAX:     # a watching source's: a join samples no run this far back
+            for k in [k for k in self.mine if k < run - 2 * EDGE_DELAY_MAX]:
+                del self.mine[k]
         self._decide()
 
     def hold(self, frame):
@@ -4493,7 +4509,7 @@ class EdgeSession:
 
     def _decide(self):
         """Our seat's pad for every frame under the horizon whose sample our console has sent."""
-        while self.seat < self.seats and self.decided + 1 < self.horizon:
+        while self.seat < self.nsrc and self.decided + 1 < self.horizon:
             f = self.decided + 1
             r = self.sample(f)
             if r is None:               # dropped: every helper plays it idle
@@ -4516,7 +4532,7 @@ class EdgeSession:
     def _fill(self):
         """Advance what we hold of each seat: its pads, and a dropped seat's frames under the horizon."""
         lim = max(self.horizon, self.next_rel)
-        for s in range(self.seats):
+        for s in range(self.nsrc):
             while True:
                 f = self.have[s] + 1
                 if f in self.pads[s] or (f < lim and self.dropped(f, s)):
@@ -4532,13 +4548,13 @@ class EdgeSession:
     def send(self, now):
         """D_LS_EDGE's body for every other helper, or None: our pads from the lowest frame one of them lacks."""
         live = self._live(now)
-        first = min(self.peer_have[s][self.seat] for s in live) + 1 if live and self.seat < self.seats else 0
+        first = min(self.peer_have[s][self.seat] for s in live) + 1 if live and self.seat < self.nsrc else 0
         fresh = self.decided > self.sent_upto or len(self.sched) != self.sent_sched
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
         first = max(0, min(first, self.decided + 1))
         pads = []
-        if self.seat < self.seats:      # a watcher sends what it holds, so every seat resends what it lacks
+        if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
             while first <= self.decided and first not in self.pads[self.seat]:
                 first += 1              # our dropped frames: every helper plays them idle
             f = first
@@ -4550,7 +4566,7 @@ class EdgeSession:
             s0 = min([self.peer_nsched.get(s, 0) for s in live] or [len(self.sched)])
         sched = self.sched[s0:s0 + 64] if self.is_host else []
         relay = []
-        for s in range(self.seats):     # a dropped seat's last pads, to whoever lacks them
+        for s in range(self.nsrc):      # a dropped seat's last pads, to whoever lacks them
             if s == self.seat or not self.gone(s):
                 continue
             x = self._timeline(s)[-1][0]
@@ -4569,14 +4585,14 @@ class EdgeSession:
 
     def receive(self, data, now):
         """A D_LS_EDGE of the helper seated at its `seat` byte: Lockstep._on_edge has checked who sent it."""
-        m = edge_unpack(data, self.seats, self.width)
+        m = edge_unpack(data, self.nsrc, self.width)
         s = m["seat"]
         self.heard[s] = now
         self.rx_size[s] = len(data)
-        old = self.peer_have.get(s, [-1] * self.seats)
+        old = self.peer_have.get(s, [-1] * self.nsrc)
         self.peer_have[s] = [max(a, b) for a, b in zip(old, m["have"])]
         self.peer_nsched[s] = max(self.peer_nsched.get(s, 0), m["nsched"])
-        if s < self.seats:
+        if s < self.nsrc:
             self.budgets[s] = None if m["budget"] is None else m["budget"] / 1000.0
         if s == self.host_seat and not self.is_host and m["s0"] <= len(self.sched):
             for i, e in enumerate(m["sched"]):
@@ -4586,10 +4602,10 @@ class EdgeSession:
             if len(self.sched) >= m["nsched"] and m["horizon"] > self.horizon:
                 self.horizon = m["horizon"]
         # after the schedule and horizon; of another seat only a dropped one's pads, under its drop frame, are relayed
-        for i, p in enumerate(m["pads"] if s < self.seats and s != self.seat else ()):
+        for i, p in enumerate(m["pads"] if s < self.nsrc and s != self.seat else ()):
             self._put(s, m["first"] + i, p)
         for rs, rf, rp in m["relay"]:
-            if rs < self.seats and rs != self.seat:
+            if rs < self.nsrc and rs != self.seat:
                 x = max([g for g, d in self._timeline(rs) if d == EDGE_DROP] or [0])
                 for i, p in enumerate(rp[:max(0, x - rf)]):
                     self._put(rs, rf + i, p)
@@ -4601,7 +4617,7 @@ class EdgeSession:
         lim = self.horizon if self.cap is None else min(self.horizon, self.cap)
         if f >= lim:
             return f, None
-        return f, [s for s in range(self.seats) if not self.dropped(f, s) and f not in self.pads[s]]
+        return f, [s for s in range(self.nsrc) if not self.dropped(f, s) and f not in self.pads[s]]
 
     # -- our Saturn
     def release(self):
@@ -4611,14 +4627,14 @@ class EdgeSession:
         while self.next_rel < self.horizon and (self.cap is None or self.next_rel < self.cap):
             f = self.next_rel
             src = []
-            for s in range(self.seats):
+            for s in range(self.nsrc):
                 if self.dropped(f, s):
                     src.append(None)
                 elif f in self.pads[s]:
                     src.append(self.pads[s][f])
                 else:
                     break
-            if len(src) < self.seats:
+            if len(src) < self.nsrc:
                 break
             ports = self.ports_at(f)
             row = [None if s is None else src[s] for s in ports]
@@ -4851,6 +4867,11 @@ class Lockstep:
             return struct.pack(">HI", LS_NO_SAVE, 0)
         return struct.pack(">HI", len(self.shared), zlib.crc32(self.shared) & 0xFFFFFFFF)
 
+    def _start_srcs(self):
+        """The LS_START tail after it: the watching consoles' helpers in source order (an X_SEAT edge session's)."""
+        w = self.srcs[self.seats:] if self.edge is not None and self.edge.nsrc > self.seats else []
+        return bytes([len(w)]) + b"".join(w) if w else b""
+
     def _send_save(self, p):
         for off in range(0, len(self.shared or b""), LS_SAVE_PIECE):
             self.L._send(D_LS_SAVE, struct.pack(">IHH", self.sid, len(self.shared), off) +
@@ -5000,7 +5021,7 @@ class Lockstep:
                 return p
         return None
 
-    def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0):
+    def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0, nsrc=None):
         self._reset()
         self.sid, self.game, self.seats, self.delay, self.src, self.width = sid, game, seats, delay, src, width
         self.srcs, self.ports = list(srcs), list(range(seats))
@@ -5017,10 +5038,11 @@ class Lockstep:
             now = self.L.clock()
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
             v2 = EDGE_V2 if self.edge_v2 else None
-            self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now)
+            self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
+                                    nsrc=nsrc)
             self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S)
             if self.host:
-                self.edge_seats = EdgeSeats(seats, now, v2=v2)
+                self.edge_seats = EdgeSeats(self.edge.nsrc, now, v2=v2)
                 for f, x, d in (self.cfg or {}).get("edge_sched", ()) if not self.rcfg else ():
                     log.info("lockstep %08X: --sync edge: seat %d at delay %d from frame %d (the session file)", sid,
                              x + 1, d, self.edge.schedule(f, x, d))
@@ -5599,7 +5621,7 @@ class Lockstep:
         sid, game, seats, delay, seat = struct.unpack(">IIBBB", body[:11])
         width = body[11] & 0x7F if len(body) > 11 else 1
         edge = len(body) > 11 and bool(body[11] & 0x80) and (self.L.sync == "edge" or bool(self.L.xcaps & X_LIVE))
-        srcs = ()
+        srcs, nsrc = (), None
         if self.rcfg:
             c, mine = self.rcfg, self.my_seat()
             # a watcher takes the source the host gave it: the watchers' order may still be settling here
@@ -5610,6 +5632,13 @@ class Lockstep:
                     log.info("lockstep: START from %s does not match our room's start; ignored", p.label())
                 return
             srcs = c["plays"] + list(c["watchers"])
+            # X_SEAT: the lockstep host's own list of the watching sources, the one every helper judges senders by
+            k = body[18] if edge and len(body) > 18 and self.L.xcaps & X_SEAT else 0
+            if k and len(body) >= 19 + 8 * k:
+                srcs = c["plays"] + _hids(body, 19, k)[0]
+                if self.L.hid not in srcs or srcs.index(self.L.hid) != seat:
+                    return
+                nsrc = len(srcs)
         elif p.name.upper() != self.cfg["seats"][0] or seat != self.my_seat() or seats != len(self.cfg["seats"]) or \
                 width != self.cfg["pad"]:
             log.info("lockstep: START from %s does not match our session file; ignored", p.label())
@@ -5621,7 +5650,7 @@ class Lockstep:
                 self.end("a new session", tell=False)
             hs = srcs.index(p.hid) if srcs and p.hid in srcs else 0
             self._begin(sid, game, seats, delay, seat, p.hid, width, srcs or self.cfg["seats"], edge=edge,
-                        host_seat=hs)
+                        host_seat=hs, nsrc=nsrc)
             if len(body) >= 18:
                 total, crc = struct.unpack(">HI", body[12:18])
                 if total == 0:
@@ -5658,6 +5687,22 @@ class Lockstep:
                 log.info("lockstep %08X: Per player: seat %d starts at delay %d (its last path %.0f ms)", self.sid,
                          s + 1, w, budgets[s] * 1000)
 
+    def _edge_budgets(self):
+        e = self.edge
+        return [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.nsrc)]
+
+    def _edge_join_delays(self, ports):
+        """Host: the delay each watching source in `ports` starts deciding at. Per player: what its own path asks, as a
+        seat's (EdgeSeats' cap); its path unknown, or the delay not ours to move: the highest a playing seat has."""
+        e = self.edge
+        new = [s for s in ports if s is not None and e.watching(s)]
+        now = [e.delay_at(e.horizon, s) for s in range(e.nsrc)]
+        top = max([d for d in now if d != EDGE_DROP] or [self.delay])
+        want = [None] * e.nsrc
+        if self.edge_v2 and self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
+            want = self.edge_seats.capped(self._edge_budgets(), [top if s in new else d for s, d in enumerate(now)])
+        return {s: top if want[s] is None else want[s] for s in new}
+
     def _edge_measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
         e, ed, f = self.edge, self.edge_delay, self.feed
@@ -5673,23 +5718,24 @@ class Lockstep:
                 ed.internet(*p.rtt_samples.popleft())
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
-            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat)) if e.seat < e.seats else None
+            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat)) if e.seat < e.nsrc else None
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
-            budgets = [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.seats)]
+            budgets = self._edge_budgets()
             if self.edge_v2 and e.cap is None and f.fps >= 30:    # a path only while the game runs
                 for s, b in enumerate(budgets):
                     if b is not None and s < len(self.srcs) and self.srcs[s]:
                         self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
-                                                 [e.delay_at(e.horizon, s) for s in range(e.seats)]):
+                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)]):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s)", self.sid,
                          s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
                          "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000))
-        for s in range(e.seats):
+        for s in range(e.nsrc):
             heard = e.heard.get(s)
-            if s == e.seat or e.gone(s) or now - (e.t0 + LS_NO_SHOW_S if heard is None else heard) < LS_LOST_S:
+            if s == e.seat or e.gone(s) or e.watching(s) or \
+                    now - (e.t0 + LS_NO_SHOW_S if heard is None else heard) < LS_LOST_S:
                 continue
             x = e.drop(s)
             name = self._src_name(s)
@@ -5773,7 +5819,7 @@ class Lockstep:
             return self.recv.get(p.hid) == s
         mine = [i for i, h in enumerate(self.srcs)
                 if i != self.src and (h == p.hid or (isinstance(h, str) and self._peer(h) is p))]
-        if s < self.seats or s == self.edge.host_seat:
+        if s < self.seats or s == self.edge.host_seat or self.edge.nsrc > self.seats:
             return s in mine
         # a watcher: its place in our list may not be the host's (the list was still settling at START)
         return not any(i < self.seats for i in mine) and \
@@ -6025,7 +6071,7 @@ class Lockstep:
     def method_view(self):
         """Host: the method in play, each seat's delay and the switches, for the page."""
         e = self.edge
-        seats = [e.delay_at(e.horizon, s) for s in range(e.seats)] if e is not None else \
+        seats = [EDGE_DROP if s is None else e.delay_at(e.horizon, s) for s in e.ports_at()] if e is not None else \
             [self.relay.delay_now()] * self.seats if self.relay is not None else []
         lv = self.live or {}
         return dict(mode="edge" if e is not None else DELAY_MODES[self.delay_mode()], n=lv.get("n", self.fixed),
@@ -6130,10 +6176,14 @@ class Lockstep:
         if f is None:
             return None
         if self.edge is not None:       # edge: the schedule carries the ports, and names the frame every console takes
-            f = self.edge.remap(r.ports)
+            delays = self._edge_join_delays(r.ports)
+            f = self.edge.remap(r.ports, delays)
             if f is None:
                 return None
             r.map_from = f
+            for s, d in sorted(delays.items()):
+                log.info("lockstep %08X: Per player: %s, watching until now, decides its pads from frame %d at delay "
+                         "%d", self.sid, self._src_name(s), f, d)
         log.info("lockstep %08X: ports from frame %d: %s", self.sid, f, ", ".join(
             "P%d %s" % (p + 1, "-" if s is None else self._src_name(s)) for p, s in enumerate(r.ports) if p not in r.absent))
         if self.edge is not None:
@@ -6146,10 +6196,10 @@ class Lockstep:
 
     def live_error(self, hids):
         """Why an edge session cannot take these ports (E_*), or 0: every console's helper must take port entries
-        (X_SWAP), and a watcher since the start decides no pads."""
+        (X_SWAP), and a watcher is a source only in a session every helper started with X_SEAT."""
         if self.edge is None:
             return 0
-        if any(h is not None and h in self.srcs and self.srcs.index(h) >= self.seats for h in hids):
+        if any(h is not None and h in self.srcs and self.srcs.index(h) >= self.edge.nsrc for h in hids):
             return E_LIVE_WATCHER
         peers = [self.L.peers.get(h) for h in self.srcs if isinstance(h, bytes) and h != self.L.hid]
         if not self.L.xcaps & X_SWAP or any(p is not None and not p.xflags & X_SWAP for p in peers):
@@ -6243,8 +6293,9 @@ class Lockstep:
                 why.append(("no Per player on " if per else "no --sync edge on ") + ", ".join(plain))
             log.info("lockstep: room session %08X %s off (%s): the host bundles", c["sid"],
                      "Per player" if per else "--sync edge", "; ".join(why))
+        seatw = edge and bool(L.xcaps & X_SEAT) and all(bool(L.peers[h].xflags & X_SEAT) for h in ready)
         self._begin(c["sid"], c["game"], len(c["plays"]), c["delay"], self.my_src(), L.hid, c["pad"], srcs,
-                    edge=edge, host_seat=self.my_src())
+                    edge=edge, host_seat=self.my_src(), nsrc=len(srcs) if seatw else None)
         self.recv = ready
         if fixed is not None:
             self.game_fixed = fixed
@@ -6326,7 +6377,7 @@ class Lockstep:
                     p = self.L.peers.get(hid)
                     if hid not in self.acked and p and p.sess:
                         wb = self.width | (0x80 if self.edge is not None else 0)     # 0x80: --sync edge
-                        self.L._send(D_LS_START, body + bytes([seat, wb]) + self.save_start(), p)
+                        self.L._send(D_LS_START, body + bytes([seat, wb]) + self.save_start() + self._start_srcs(), p)
                         self._send_save(p)
             if self.edge is not None:
                 self._edge_tick(now)
@@ -7294,9 +7345,10 @@ class Rooms:
             return L.ls.live_error(hids)
         if st.get("dmode") != DM_EDGE:
             return 0
-        if any(h is not None and h not in st["plays"] for h in hids):
-            return E_LIVE_WATCHER
         peers = [L.peers.get(h) for h in st["plays"] + list(st["watchers"]) if h]
+        if any(h is not None and h not in st["plays"] for h in hids) and \
+                any(p is not None and not p.xflags & X_SEAT for p in peers):
+            return E_LIVE_WATCHER
         return E_LIVE_SEATS if any(p is not None and not p.xflags & X_SWAP for p in peers) else 0
 
     def _send_ports(self, st, hids):
@@ -10476,7 +10528,8 @@ WEB_ERRORS = {E_NOT_HOST: "Only the host can do that.", E_NO_ROOM: "That room is
               E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it).",
               E_LIVE_SEATS: "Seats cannot change during a Per player game until every player's helper is updated: "
                             "change them between games.",
-              E_LIVE_WATCHER: "In a Per player game, someone watching since the start can play from the next one."}
+              E_LIVE_WATCHER: "A watcher can take a seat during a Per player game once every player's helper is "
+                              "updated: until then, from the next game."}
 WHERE_TEXT = {W_WITH_ME: "Playing with you", W_AWAY: "Off", W_IDLE: "Idle", W_LOST: "Lost", W_GONE: "Gone",
               W_RETURNING: "Returning", W_RECONNECTING: "Reconnecting"}
 MEMBER_FLAGS = ((M_HOST, "HOST"), (M_NO_GAME, "NO GAME"), (M_LOST, "LOST"), (M_OLD, "NO ROOMS ON ITS MENU"),

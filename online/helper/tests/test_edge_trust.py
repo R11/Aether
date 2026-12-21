@@ -18,8 +18,9 @@ FORGED = 0x40           # a pad pad_of() never gives
 class Edge(test_web.Page):
     """A room's edge game on A (the lockstep host), B, C ...; `out` are linked helpers that stay in the lobby."""
 
-    def playing(self, names, out=(), sit_out=(), sync="edge"):
-        ls, ws = self.pages(*names)
+    def playing(self, names, out=(), sit_out=(), sync="edge", pages=None, before_go=None):
+        ls, ws = pages or self.pages(*names)
+        self.ws = ws
         self.out = {}
         for l in ls:
             l.sync = sync
@@ -43,6 +44,9 @@ class Edge(test_web.Page):
             self.assertEqual(self.do(wa, op="seat", player=l.hid.hex(), seat=seat)[0], 200)
         self.assertEqual(self.do(wa, op="start")[0], 200)
         self.on = [l for l, _ in room]
+        if before_go:                   # the room's start has reached every helper; the lockstep START has not
+            self.advance(0.5)
+            before_go(ls)
         for l in self.on:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
@@ -66,7 +70,7 @@ class Edge(test_web.Page):
     def forge(self, frm, to, **fields):
         """frm sends `to` a D_LS_EDGE of to's session over their link, as any linked helper that heard the sid can."""
         e = to.ls.edge
-        m = dict(seat=0, first=0, pads=[], have=[-1] * e.seats, horizon=0, budget=None, nsched=0, s0=0, sched=[],
+        m = dict(seat=0, first=0, pads=[], have=[-1] * e.nsrc, horizon=0, budget=None, nsched=0, s0=0, sched=[],
                  relay=[])
         m.update(fields)
         frm._send(sb.D_LS_EDGE, struct.pack(">I", to.ls.sid) + sb.edge_pack(m, e.width), frm.peers[to.hid])
@@ -82,7 +86,7 @@ class Edge(test_web.Page):
         for r in rows[1:]:
             self.assertEqual(r[:k], rows[0][:k])
         for l in self.on:
-            for s in range(l.ls.edge.seats):
+            for s in range(l.ls.edge.nsrc):
                 self.assertNotIn(FORGED, l.ls.edge.pads[s].values(), "%s holds a forged pad of seat %d" % (l.name, s + 1))
 
 
@@ -181,7 +185,8 @@ class Swap(Edge):
         """Per frame released to l's console: the source whose pad each port plays (None: an idle pad)."""
         e, out = l.ls.edge, []
         for f, row in enumerate(self.bundles(l)):
-            want = {s: pad_of(s)(e.sample(f, s)) if e.sample(f, s) >= 0 else 0 for s in range(e.seats)}
+            want = {s: pad_of(s)(e.sample(f, s)) if e.sample(f, s) >= 0 else 0 for s in range(e.nsrc)
+                    if e.sample(f, s) is not None}
             srcs = []
             for p in range(e.seats):
                 hit = [s for s in want if want[s] == row[p]] + ([None] if row[p] == 0 else [])
@@ -246,14 +251,131 @@ class Swap(Edge):
             self.assertEqual(self.seat_names(w)[:3], ["A", "B", "C"], l.name)
         self.assertEqual([e for e in a.ls.edge.sched[nsched:] if e[1] & sb.EDGE_PORT], [])
 
-    def test_a_watcher_from_the_start_takes_no_seat_in_a_per_player_game(self):
-        (a, b, c, d), (wa, wb, wc, wd) = self.playing(("A", "B", "C", "D"), sit_out=(("D", 11),))
+    def test_a_watcher_from_the_start_takes_a_seat_plays_and_gives_it_back(self):
+        (a, b, c, d, e), (wa, wb, wc, wd, we) = self.playing(("A", "B", "C", "D", "E"), sit_out=(("D", 11), ("E", 12)))
+        for l in self.on:
+            self.assertEqual((l.ls.srcs, l.ls.edge.nsrc), (a.ls.srcs, 5), l.name)
+        w = a.ls.srcs.index(d.hid)
+        self.lossy(a)
         self.runs(30)
+        self.assertEqual(self.do(wa, op="seat", player=d.hid.hex(), seat=2)[0], 200)     # D to P2: B watches
+        self.assertEqual(self.seat_names(wa)[:3], ["A", "D", "C"])
+        self.runs(200)
+        self.assertEqual(self.do(wa, op="seat", player=b.hid.hex(), seat=2)[0], 200)     # and B back
+        self.assertEqual(self.seat_names(wa)[:3], ["A", "B", "C"])
+        self.runs(200)
+        self.one_game(100)
+        got = self.changes(a)
+        self.assertEqual([x for _, x in got], [[0, 1, 2], [0, w, 2], [0, 1, 2]])
+        f, g = got[1][0], got[2][0]
+        self.assertGreater(g - f, 100)
+        rows, ed = self.bundles(a), a.ls.edge
+        self.assertGreaterEqual(ed.delay_at(f, w), a.ls.delay)
+        self.assertEqual((ed.sample(f - 1, w), ed.sample(f, w)), (None, f - ed.delay_at(f, w)))
+        self.assertEqual([r[1] for r in rows[f:g]], [pad_of(w)(ed.sample(x, w)) for x in range(f, g)])
+        self.assertNotEqual([r[1] for r in rows[f:g]], [pad_of(1)(ed.sample(x, 1)) for x in range(f, g)])
+        for l in (b, c, d, e):
+            n = len(self.bundles(l))
+            self.assertEqual(self.changes(l), [x for x in got if x[0] < n], l.name)
+            self.assertGreater(n, g + 100, l.name)
+            self.assertEqual(l.ls.edge.sched, ed.sched, l.name)
+        for l in self.on:
+            self.assertEqual((l.ls.port_of(b.hid), l.ls.port_of(d.hid)), (1, None), l.name)
+            self.assertEqual(l.ls.edge_drops, {}, l.name)
+
+    def test_a_seated_watcher_starts_at_what_its_own_path_asks_as_a_seat_does(self):
+        (a, b, c, d), _ = self.playing(("A", "B", "C", "D"), sit_out=(("D", 11),))
+        w, e, ls = a.ls.srcs.index(d.hid), a.ls.edge, a.ls
+        self.runs(30)
+        self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ls.delay})      # not Per player: the playing seats' delay
+        ls.edge_v2, ls.edge_seats.v2 = True, sb.EDGE_V2                       # Per player
+        self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ls.delay})      # its path unknown
+        ask = lambda s: sb.EdgeDelay.fields(s)      # noqa: E731
+        e.budget = 0.100
+        e.budgets.update({1: 0.100, 2: 0.100, w: 0.130})
+        self.assertGreater(ask(0.130), ask(0.100))
+        self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ask(0.130)})
+        e.budgets[w] = 0.900                                                  # a bad line: the median seat's ask + 2
+        self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ask(0.100) + sb.EDGE_SEAT_CAP})
+        self.assertEqual(ls._edge_join_delays([0, 1, 2]), {})                 # no watcher among them
+
+    def test_a_host_that_watches_seats_itself_mid_game(self):
+        (a, b, c, d), (wa, wb, wc, wd) = self.playing(("A", "B", "C", "D"), sit_out=(("A", 11), ("D", 1)))
+        self.assertTrue(a.ls.host)
+        w = a.ls.srcs.index(a.hid)
+        self.assertGreaterEqual(w, a.ls.seats)
+        self.runs(60)
+        self.assertEqual(self.do(wa, op="seat", player=a.hid.hex(), seat=1)[0], 200)
+        self.runs(200)
+        self.one_game(100)
+        got = self.changes(b)
+        self.assertEqual([x[0] for _, x in got], [0, w])
+        for l in (a, c, d):
+            self.assertEqual(self.changes(l), got, l.name)
+
+    def test_a_game_whose_lockstep_host_watches_plays_on_with_a_helper_that_is_not_updated(self):
+        ls, ws = self.pages("A", "B", "C", "D")
+        ls[2].xcaps &= ~sb.X_SEAT
+        (a, b, c, d), _ = self.playing(("A", "B", "C", "D"), sit_out=(("A", 11), ("D", 1)), pages=(ls, ws))
+        self.assertEqual((a.ls.host, a.ls.src, a.ls.edge.nsrc), (True, 3, 3))
+        self.runs(200)
+        self.one_game(100)
+        self.assertGreater(min(len(self.bundles(l)) for l in self.on), 200)
+
+    def test_a_watcher_takes_no_seat_while_a_helper_in_the_game_is_not_updated(self):
+        ls, ws = self.pages("A", "B", "C", "D")
+        ls[2].xcaps &= ~sb.X_SEAT       # as a helper from before this
+        (a, b, c, d), (wa, wb, wc, wd) = self.playing(("A", "B", "C", "D"), sit_out=(("D", 11),), pages=(ls, ws))
+        self.assertEqual([l.ls.edge.nsrc for l in self.on], [3] * 4)
+        self.runs(30)
+        nsched = len(a.ls.edge.sched)
         st, err = self.do(wa, op="seat", player=d.hid.hex(), seat=1)
         self.assertEqual((st, err["error"]), (409, sb.WEB_ERRORS[sb.E_LIVE_WATCHER]))
         self.assertEqual(self.seat_names(wa)[:3], ["A", "B", "C"])
+        self.assertEqual(self.do(wa, op="seat", player=b.hid.hex(), seat=1)[0], 200)     # two players still swap
+        self.runs(100)
         self.one_game(60)
-        self.assertEqual(self.changes(a), [(0, [0, 1, 2])])
+        self.assertEqual([x for _, x in self.changes(a)], [[0, 1, 2], [1, 0, 2]])
+        self.assertEqual(len([e for e in a.ls.edge.sched[nsched:] if not e[1] & sb.EDGE_PORT]), 0)
+
+    def test_every_helper_takes_the_hosts_order_of_the_watchers_whatever_its_own(self):
+        class Other(dict):              # this helper's room start lists the watchers the other way round
+            def update(self, *a, **kw):
+                dict.update(self, *a, **kw)
+                self["watchers"] = sorted(self["watchers"], reverse=self["rev"])
+
+        def turned(ls):
+            for l, rev in ((ls[1], True), (ls[3], False), (ls[4], True)):
+                self.assertEqual(len(l.ls.rcfg["watchers"]), 2)
+                l.ls.rcfg = Other(l.ls.rcfg, rev=rev)
+                l.ls.rcfg.update()
+        (a, b, c, d, e), _ = self.playing(("A", "B", "C", "D", "E"), sit_out=(("D", 11), ("E", 12)), before_go=turned)
+        self.assertNotEqual(b.ls.rcfg["watchers"], d.ls.rcfg["watchers"])
+        for l in self.on:
+            self.assertEqual(l.ls.srcs, a.ls.srcs, l.name)
+            self.assertEqual(l.ls.src, a.ls.srcs.index(l.hid), l.name)
+        w = a.ls.srcs.index(e.hid)
+        self.runs(30)
+        self.assertEqual(self.do(self.ws[0], op="seat", player=e.hid.hex(), seat=3)[0], 200)
+        self.runs(150)
+        self.one_game(100)
+        for l in self.on:
+            self.assertEqual([x for _, x in self.changes(l)], [[0, 1, 2], [0, 1, w]], l.name)
+            self.assertEqual(l.ls.edge_drops, {}, l.name)
+
+    def test_another_watchers_helper_cannot_send_a_seated_watchers_pads(self):
+        (a, b, c, d, e), _ = self.playing(("A", "B", "C", "D", "E"), sit_out=(("D", 11), ("E", 12)))
+        wa = self.ws[0]
+        w = a.ls.srcs.index(d.hid)
+        self.runs(30)
+        self.assertEqual(self.do(wa, op="seat", player=d.hid.hex(), seat=2)[0], 200)
+        self.runs(100)
+        f = b.ls.edge.have[w] + 1
+        for to in (a, b, c):
+            self.forge(e, to, seat=w, first=f, pads=[FORGED] * 8, have=[-1] * 5)
+            self.assertEqual(to.ls.edge_drops[e.name][2], 1, to.name)
+        self.one_game(100)
+        self.assertEqual([x for _, x in self.changes(b)], [[0, 1, 2], [0, w, 2]])
 
     def test_the_host_bundled_swap_is_as_it_was(self):
         (a, b, c), (wa, wb, wc) = self.playing(("A", "B", "C"), sync="host")
