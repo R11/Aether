@@ -12562,19 +12562,31 @@ class Server:
             due = max(0.0, c["kb"]["line"][0] + KEEP_BYTES_WIN_S - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         for key, mask in self.sel.select(timeout):
-            if key.data and key.data[0] == "linger":
-                self._linger_read(key.fileobj)
-            elif key.data and key.data[0] == "web":
-                self.web.on_event(key, mask)
-            elif key.data and key.data[0] == "ctl":
-                self.debug.on_event(key)
+            self._tick("handler", self._handle, key, mask)
+        self._tick("line upkeep", self._line_chores)
+        if self.links:
+            self._tick("links tick", self.links.tick)
+        self._tick("helper tick", self.helper.tick)
+        if self.web:
+            self._tick("web tick", self.web.tick)
+        if self.debug:
+            self.debug.pump()
 
-            elif key.fileobj is self.lsock:
-                self._accept()
-            elif self.conn and key.fileobj is self.conn["sock"]:
-                self._read()
-            elif self.links and key.fileobj in (self.links.udp, self.links.wake_r):
-                self.links.on_readable(key.fileobj)
+    def _handle(self, key, mask):
+        if key.data and key.data[0] == "linger":
+            self._linger_read(key.fileobj)
+        elif key.data and key.data[0] == "web":
+            self.web.on_event(key, mask)
+        elif key.data and key.data[0] == "ctl":
+            self.debug.on_event(key)
+        elif key.fileobj is self.lsock:
+            self._accept()
+        elif self.conn and key.fileobj is self.conn["sock"]:
+            self._read()
+        elif self.links and key.fileobj in (self.links.udp, self.links.wake_r):
+            self.links.on_readable(key.fileobj)
+
+    def _line_chores(self):
         for sock in [k for k, t in self.lingering.items() if self.clock() >= t]:
             self._linger_end(sock)
         c = self.conn
@@ -12603,18 +12615,11 @@ class Server:
                                       (c["mode"] in ("relay", "lockstep", "linktest") or
                                        self.clock() - c["last_frame"] < PRESENT_S)))
         self._write_status(c)
-        if self.links:
-            self._tick("links", self.links.tick)
-        self._tick("helper", self.helper.tick)
-        if self.web:
-            self._tick("web", self.web.tick)
-        if self.debug:
-            self.debug.pump()
 
-    def _tick(self, name, fn):
-        """One part's tick. Only the running helper (main sets keep_running) outlives one that raises."""
+    def _tick(self, name, fn, *args):
+        """One part's tick or handler. Only the running helper (main sets keep_running) outlives one that raises."""
         try:
-            fn()
+            fn(*args)
         except Exception:
             if not self.keep_running:
                 raise
@@ -12623,7 +12628,7 @@ class Server:
                 self.tick_errors[name] = (until, more + 1)
                 return
             self.tick_errors[name] = (self.clock() + TICK_ERROR_LOG_S, 0)
-            log.exception("the %s tick failed%s; the helper runs on", name, " (and %d more times)" % more if more else "")
+            log.exception("the %s failed%s; the helper runs on", name, " (and %d more times)" % more if more else "")
 
     def _write_status(self, c):
         """STATUS_FILE says idle, in call or in game when that changes: a service that updates the helper restarts it
