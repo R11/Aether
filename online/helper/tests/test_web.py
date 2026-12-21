@@ -1064,5 +1064,88 @@ class Theme(Page):
         self.assertEqual(sb.build_parser().parse_args(["--page-theme", "aether"]).page_theme, "aether")
 
 
+class Restarted(Page):
+    """A helper that starts again while its player was in a room: the room does not come with it, and they are told."""
+
+    LONG, SHORT = "This helper restarted, so you are no longer in your room.", b"Helper restarted: join the room again"
+
+    def in_a_room(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        a.state_file = os.path.join(self.dir, "A-state.json")
+        self.do(wb, op="create")
+        self.advance(2.5)
+        self.assertEqual(self.do(wa, op="join", room=self.get(wa)["rooms"][0]["id"])[0], 200)
+        self.until(lambda: self.seat_names(wb)[:2] == ["B", "A"], 5, "A in B's room")
+        self.advance(1.0)
+        return a, b, wa, wb
+
+    def kept(self, l):
+        with open(l.state_file) as f:
+            return "room" in json.load(f)
+
+    def again(self, old):
+        """old's helper as a new process on the same state file and address."""
+        self.all.remove(old)
+        l = sb.Links(port=20011, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
+                     udp=old.sock, mm_sync=True, matchmaker=self.mm, stun=None, state_file=old.state_file)
+        l.stun_host, l.ext, l.sock, l.name = None, old.ext, old.sock, old.name
+        self.assertEqual(l.hid, old.hid)
+        l.set_local(name=old.name, game=0, title="SATURN ONLINE", where=sb.W_SWITCHBOARD)
+        self.all.append(l)
+        return l, self.page(l)
+
+    def test_the_page_the_room_program_and_the_menu_are_told_once_the_saturn_is_back(self):
+        a, b, wa, wb = self.in_a_room()
+        self.assertTrue(self.kept(a))
+        n, wn = self.again(a)
+        self.advance(60.0)                      # its Saturn is still dialling: what it must hear waits for it
+        st = self.get(wn)
+        self.assertTrue(st["news"].startswith(self.LONG), st["news"])
+        self.assertEqual((st["room"], st["note"]), (None, None))
+        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)          # the menu: "You're no longer in the room"
+        self.assertIn(self.SHORT, n.rooms.room_tail())                    # the room program's news rows
+        n.set_present(True)
+        n.rooms.room_body(0)                    # the Saturn's first ROOM?
+        self.advance(sb.ROOM_NOTE_S - 2)
+        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
+        self.assertIn(self.SHORT, n.rooms.room_tail())
+        self.advance(sb.NEWS_S)
+        self.assertEqual((n.rooms.room_head()[-1], self.get(wn)["news"]), (0, None))
+        self.assertNotIn(self.SHORT, n.rooms.room_tail())
+        self.assertFalse(self.kept(n))          # said once: the next start says nothing
+        self.assertEqual(self.seat_names(wb)[:2], ["B", None])
+        n2, wn2 = self.again(n)
+        self.assertEqual((self.get(wn2)["news"], n2.rooms.room_head()[-1]), (None, 0))
+
+    def test_a_helper_stopped_in_the_usual_way_tells_its_player_too(self):
+        a, b, wa, wb = self.in_a_room()
+        a.shutdown()                            # SIGTERM: it leaves its room and says goodbye
+        self.assertTrue(self.kept(a))
+        n, wn = self.again(a)
+        self.assertTrue(self.get(wn)["news"].startswith(self.LONG))
+        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
+
+    def test_a_helper_whose_player_left_the_room_says_nothing(self):
+        a, b, wa, wb = self.in_a_room()
+        self.assertEqual(self.do(wa, op="leave")[0], 200)
+        self.advance(1.0)
+        self.assertFalse(self.kept(a))
+        a.shutdown()
+        self.assertFalse(self.kept(a))
+        n, wn = self.again(a)
+        self.assertEqual((self.get(wn)["news"], n.rooms.room_head()[-1]), (None, 0))
+
+    def test_a_helper_started_long_after_says_nothing(self):
+        a, b, wa, wb = self.in_a_room()
+        self.advance(sb.ROOM_KEEP_S + 5, dt=5.0)        # the file is kept current while the room lasts
+        with open(a.state_file) as f:
+            self.assertGreater(json.load(f)["room"]["t"], self.wall() - 10)
+        self.all.remove(a)                               # the helper stops; nothing starts it for a long time
+        self.advance(sb.RESTART_SAY_S + 5, dt=5.0)
+        self.all.append(a)
+        n, wn = self.again(a)
+        self.assertEqual((self.get(wn)["news"], n.rooms.room_head()[-1]), (None, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -97,6 +97,7 @@ E_NOT_HOST, E_NO_ROOM, E_PRIVATE, E_PLAYING, E_NO_GAME, E_NOBODY, E_SEAT = 15, 1
 E_STARTING = 22             # the room's game is starting: cancel the start first
 E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run this game; no pad in that port
 E_LIVE_SEATS, E_LIVE_WATCHER = 25, 26  # ... Per player: a helper in the game lacks X_SWAP; X_SEAT, for a watcher
+E_RESTARTED = 27            # ROOM's note, from our own helper: it started again and the room we were in did not come with it
 
 # STATE flags: a find in progress, and how the last one ended
 F_FINDING, F_ROOM_BUSY, F_FIND_NONE, F_FIND_ERROR, F_FIND_KNOWN, F_FIND_FOUND = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -425,6 +426,8 @@ ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
 ROOM_OVER_S = 2.0           # a room's lockstep host seen out of its session this long: the game is over
 ROOM_NOTE_S = 10.0
+ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often (a restart tells its player it left one)
+RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
 ROOM_PAGE = 6               # ROOM rows per frame
@@ -911,6 +914,7 @@ class Links:
         self.port = self.udp.getsockname()[1]
         self.state_file = state_file
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
+        self.was_in_room = None         # when the state file last said we were in a room (wall clock)
         self.hid = self._load_state()
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
@@ -1028,6 +1032,7 @@ class Links:
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
+        self.rooms.restarted(self.was_in_room)
         self.disc = None                # (game, (files, whole) our Saturn sent, (files, whole) of its file here)
         self.discs = DiscCheck(self)
 
@@ -1048,6 +1053,9 @@ class Links:
                                                  "name": str(v.get("name", "")), "seen": float(v["seen"]),
                                                  "token": token, "played": bool(v.get("played"))}
             log.info("identity %s from %s; %d recent peers", hid.hex(), self.state_file, len(self.recent))
+            room = d.get("room")
+            if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
+                self.was_in_room = float(room["t"])
             return hid
         except (OSError, TypeError, ValueError, KeyError, IndexError) as e:
             hid = os.urandom(8)
@@ -1057,7 +1065,7 @@ class Links:
             self._save_state()
             return hid
 
-    def _save_state(self):
+    def _save_state(self, in_room=None):
         now = self.wall()
         for p in self.peers.values() if hasattr(self, "peers") else ():
             if p.state == "linked":
@@ -1070,6 +1078,10 @@ class Links:
         d = {"id": self.hid.hex(), "peers": {k.hex(): {"addr": list(v["addr"]), "name": v["name"], "seen": v["seen"],
                                                        "token": v["token"].hex(), "played": v["played"]}
                                              for k, v in self.recent.items()}}
+        if in_room is None:
+            in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
+        if in_room:
+            d["room"] = {"t": now}
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
@@ -1590,8 +1602,9 @@ class Links:
         if self.find:
             self.find.stop.set()
         self.end_patch("helper stopping")
+        in_room = self.rooms.room() is not None
         self.rooms.leave_all("helper stopping")
-        self._save_state()
+        self._save_state(in_room)       # the next start tells its player the room did not come with it
         for p in self.peers.values():
             if p.state != "gone":
                 self._bye(p, BYE_STOPPING)
@@ -6782,6 +6795,7 @@ class Rooms:
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
         self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
+        self.kept = (False, 0.0)        # (the state file says we are in a room, when it last said so)
         self.gen = Generations()
         self.on_start = lambda game: None
         self.on_unstart = lambda game: None
@@ -7666,6 +7680,21 @@ class Rooms:
             self.mate = None
         if self.asked:
             self._watch_ask(now)
+        kept, t = self.kept
+        if (self.room() is not None) != kept or (kept and self.L.wall() - t >= ROOM_KEEP_S):
+            self.kept = (self.room() is not None, self.L.wall())
+            self.L._save_state()
+
+    def restarted(self, was):
+        """This helper started while its state file says its player was in a room: the room did not come with it
+        (234599a69). They are told on the page, by the room program's news and by the menu's note."""
+        if was is None or not 0 <= self.L.wall() - was <= RESTART_SAY_S:
+            return
+        self.kept = (True, was)         # the next tick writes the file without the room
+        self.news_held = True
+        self.note = (E_RESTARTED, float("inf"))
+        self._tell("This helper restarted, so you are no longer in your room. Join it again from the rooms list.",
+                   "Helper restarted: join the room again")
 
     # -- this helper's player's actions --
 
@@ -8283,6 +8312,8 @@ class Rooms:
         self.news_held = False
         if self.news[2] == float("inf"):
             self.news = self.news[:2] + (self.L.clock() + NEWS_S,) + self.news[3:]
+        if self.note[1] == float("inf"):
+            self.note = (self.note[0], self.L.clock() + ROOM_NOTE_S)
         if start:
             tail = tail[:2]
         room = MAX_LEN - 2 - 1 - len(head) - 3 - len(tail)
@@ -10782,7 +10813,8 @@ class Companion:
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
               "linktest": self.H.lt.view(),
-              "note": WEB_ERRORS.get(code, "Refused (error %d)." % code) if code and L.clock() < until else None}
+              "note": WEB_ERRORS.get(code, "Refused (error %d)." % code)
+              if code not in (0, E_RESTARTED) and L.clock() < until else None}
         st.update(L.notes.view())
         self.cost_s += time.perf_counter() - t0
         self.builds += 1
