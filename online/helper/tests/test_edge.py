@@ -306,7 +306,7 @@ class Mesh(unittest.TestCase):
     T = sb.EDGE_FIELD_S
 
     def mesh(self, n, frames, delay=8, loss=0.0, seed=1, lat=0.010, cut=None, pause=None, die=None, revive=None,
-             plan=(), watchers=0, pads=None, drop_lost=True, width=1, limit_s=None):
+             plan=(), watchers=0, pads=None, drop_lost=True, width=1, limit_s=None, jitter=0.0):
         rng = random.Random(seed)
         T = self.T
         hs = [sb.EdgeSession(s, n, delay, host=(s == 0), width=width) for s in range(n + watchers)]
@@ -359,7 +359,7 @@ class Mesh(unittest.TestCase):
                 for o in range(len(hs)):
                     if o == s or rng.random() < loss or (cut and cut(t, s, o)):
                         continue
-                    wire.append((t + lat, s, o, data))
+                    wire.append((t + lat + (rng.random() * jitter if jitter else 0.0), s, o, data))
             if drop_lost:
                 host = hs[0]
                 for s in range(1, n):
@@ -473,6 +473,58 @@ class Mesh(unittest.TestCase):
         self.assertLess(x, 500)
         self.played(rows, pads, hs[0], range(3), sync=sync)
         self.assertTrue(any(row == (sync, sync, sync) for _, row in rows))
+
+    def ported(self, rows, pads, host, n):
+        """Port p of every row is the pad of the source the host's map gives it at that frame (None: idle)."""
+        for f, row in rows:
+            for p, s in enumerate(host.ports_at(f)):
+                r = None if s is None else host.sample(f, s)
+                self.assertEqual(row[p], 0 if r is None or r < 0 else pads[s][r], "frame %d port %d" % (f, p))
+
+    def test_a_port_swap_lands_at_one_frame_on_every_console_through_loss_and_reordering(self):
+        def to(ports):
+            return lambda hs, t: self.at.append((hs[0].remap(ports), ports))
+        self.at = []
+        plan = [(3.0, to([1, 0, 2])), (6.0, to([1, None, 0])), (9.0, to([0, 1, 2]))]
+        rel, pads, hs, _ = self.mesh(3, 1200, loss=0.15, jitter=0.08, seed=5, plan=plan, watchers=1, drop_lost=False)
+        rows = self.same(rel, range(4), 1200)           # the watcher's console too
+        self.ported(rows, pads, hs[0], 3)
+        self.assertEqual(len(self.at), 3)
+        was = [0, 1, 2]
+        for f, ports in self.at:
+            self.assertTrue(0 < f < 1200)
+            for h in hs:                                # every helper: the old ports up to f - 1, the new from f
+                self.assertEqual((h.ports_at(f - 1), h.ports_at(f)), (was, ports))
+            was = ports
+        f = self.at[0][0]                               # the swap is in the pads played, not only in the table
+        self.assertTrue(any(row[0] != pads[0][hs[0].sample(g, 0)] for g, row in rows if f <= g < f + 300))
+        self.assertTrue(all(row[1] == 0 for g, row in rows if self.at[1][0] <= g < self.at[2][0]))
+
+    def test_a_helper_without_the_new_ports_releases_no_frame_they_start_at(self):
+        host = sb.EdgeSession(0, 2, 8, host=True)
+        peer = sb.EdgeSession(1, 2, 8, host_seat=0)
+        for r in range(100):
+            host.own(r, 1)
+            peer.own(r, 2)
+        peer.receive(host.send(0.0), 0.0)
+        host.receive(peer.send(0.0), 0.0)
+        f = host.remap([1, 0])
+        self.assertEqual(f, host.horizon)
+        self.assertIsNone(host.remap([1, 0]))               # nothing changes: no entry
+        late = host.send(1.0)
+        for r in range(100, 200):
+            host.own(r, 1)
+            peer.own(r, 2)
+        m = sb.edge_unpack(host.send(2.0), 2, 1)
+        m["sched"], m["s0"] = [], len(peer.sched)           # the entries lost: only the count and the horizon came
+        peer.receive(sb.edge_pack(m, 1), 2.0)
+        self.assertEqual([g for g, _ in peer.release()][-1], f - 1)
+        self.assertEqual(peer.horizon, f)
+        peer.receive(late, 2.1)                             # out of order: the entries, with an older horizon
+        host.receive(peer.send(2.2), 2.2)
+        peer.receive(host.send(3.3), 3.3)
+        rows = dict(peer.release())
+        self.assertEqual((rows[f], peer.ports_at(f - 1), peer.ports_at(f)), ((2, 1), [0, 1], [1, 0]))
 
     def test_a_helper_that_missed_entries_takes_no_horizon_until_it_holds_them_all(self):
         host = sb.EdgeSession(0, 2, 8, host=True)

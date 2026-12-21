@@ -96,6 +96,7 @@ E_OTHER_GAME, E_BUSY, E_NO_MATCH, E_LAUNCH, E_NOT_PARTNER, E_NOT_PLAYABLE = 9, 1
 E_NOT_HOST, E_NO_ROOM, E_PRIVATE, E_PLAYING, E_NO_GAME, E_NOBODY, E_SEAT = 15, 16, 17, 18, 19, 20, 21
 E_STARTING = 22             # the room's game is starting: cancel the start first
 E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run this game; no pad in that port
+E_LIVE_SEATS, E_LIVE_WATCHER = 25, 26  # ... Per player: a helper in the game lacks X_SWAP; a watcher since the start
 
 # STATE flags: a find in progress, and how the last one ended
 F_FINDING, F_ROOM_BUSY, F_FIND_NONE, F_FIND_ERROR, F_FIND_KNOWN, F_FIND_FOUND = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -140,6 +141,7 @@ X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the r
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
 X_LIVE = 0x10               # ... it plays a Per player (DM_EDGE) session whatever its --sync, and takes a live switch
+X_SWAP = 0x20               # ... it takes an edge session's port entries (EDGE_PORT): seats may change while it plays
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -374,6 +376,8 @@ EDGE_MIN_SAMPLES = 30       # ... a seat's budget is unknown (its delay kept) wi
 EDGE_LOWER_SAMPLES = 200    # ... and asks no lowering with fewer than this (1 / (1 - EDGE_Q): a thinner tail understates)
 EDGE_DELAY_MAX = 60         # ... a schedule entry's delay, at most (a session file's cap)
 EDGE_DROP = 0xFF            # ... a schedule entry's delay: its seat plays as an idle pad from the entry's frame
+EDGE_PORT = 0x80            # ... a schedule entry's seat byte with this bit: its port plays source `delay` from the frame
+EDGE_NO_SRC = 0xFF          # ... such an entry's source: the port plays an idle pad
 EDGE_NO_BUDGET = 0xFFFF     # ... D_LS_EDGE's budget: not known
 EDGE_FAR = 600              # ... a pad this many frames past our horizon is not kept (its sender repeats what we lack)
 EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
@@ -960,7 +964,7 @@ class Links:
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
         self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
-        self.xcaps = X_PADW4 | X_LIVE   # INFO's capability bits we always announce
+        self.xcaps = X_PADW4 | X_LIVE | X_SWAP      # INFO's capability bits we always announce
         self.edge_paths = {}            # Per player, as lockstep host: a seat's helper -> (when, its last budget)
         self.sync = "host"              # --sync: "edge" starts a lockstep session edge-decided when every helper can
         self.returning_until = None
@@ -4349,7 +4353,8 @@ class EdgeSession:
     seat's pad for frame f from its console's run sample(f) and sends it to every other helper (D_LS_EDGE); a frame is
     released once every seat's pad for it is in and it is under the lockstep host's horizon (its run + EDGE_AHEAD).
     The host alone adds schedule entries (frame, seat, delay): a change lands at or past its horizon; EDGE_DROP plays
-    the seat as an idle pad from the frame; a later delay entry for it is its join."""
+    the seat as an idle pad from the frame; a later delay entry for it is its join. A port entry (EDGE_PORT | port,
+    source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them."""
 
     def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
@@ -4378,15 +4383,37 @@ class EdgeSession:
         """Seat s's [(frame, delay)] in frame order: a drop cuts every entry at or past its frame."""
         if self._tl_n != len(self.sched):
             tl = [[] for _ in range(self.seats)]
+            pm = [[(0, p)] for p in range(self.seats)]
             for g, x, d in self.sched:
+                if x & EDGE_PORT and x & ~EDGE_PORT < self.seats:
+                    pm[x & ~EDGE_PORT].append((g, d if d < self.seats else None))
                 if x >= self.seats:
                     continue
                 if d == EDGE_DROP:
                     while tl[x] and tl[x][-1][0] >= g:
                         tl[x].pop()
                 tl[x].append((g, d))
-            self._tl, self._tl_n = tl, len(self.sched)
+            self._tl, self._pm, self._tl_n = tl, pm, len(self.sched)
         return self._tl[s]
+
+    def ports_at(self, f=None):
+        """The source each port plays at frame f (None: an idle pad); f None: by the last entry we hold."""
+        self._timeline(0)
+        return [[s for g, s in m if f is None or g <= f][-1] for m in self._pm]
+
+    def remap(self, ports):
+        """The lockstep host: port p plays source ports[p] (None: an idle pad), every changed port from one frame at
+        or past its horizon. That frame; None when nothing changes or the session is stopping."""
+        ports = [s if s is not None and s < self.seats else None for s in ports[:self.seats]]
+        ports += [None] * (self.seats - len(ports))
+        now = self.ports_at()
+        if ports == now or self.cap is not None:
+            return None
+        frame = max([self.horizon] + [m[-1][0] + 1 for m in self._pm])
+        for p, s in enumerate(ports):
+            if s != now[p]:
+                self.sched.append((frame, EDGE_PORT | p, EDGE_NO_SRC if s is None else s))
+        return frame
 
     def _at(self, f, s):
         tl = self._timeline(s)
@@ -4583,19 +4610,25 @@ class EdgeSession:
         sync = LS_SYNC[self.width]
         while self.next_rel < self.horizon and (self.cap is None or self.next_rel < self.cap):
             f = self.next_rel
-            row = []
+            src = []
             for s in range(self.seats):
                 if self.dropped(f, s):
-                    row.append(None)
+                    src.append(None)
                 elif f in self.pads[s]:
-                    row.append(self.pads[s][f])
+                    src.append(self.pads[s][f])
                 else:
                     break
-            if len(row) < self.seats:
+            if len(src) < self.seats:
                 break
-            # a dropped seat waits at a sync point with the rest (as LsRelay's dead seats), else it is idle
+            ports = self.ports_at(f)
+            row = [None if s is None else src[s] for s in ports]
+            # a port with no console waits at a sync point with the rest (as LsRelay's dead seats), else it is idle
             idle = sync if any(p == sync for p in row) else 0
-            out.append((f, tuple(idle if p is None else p for p in row)))
+            row = [idle if p is None else p for p in row]
+            if idle and all(p == sync for p in row) and \
+                    any(p not in (None, sync) for s, p in enumerate(src) if s not in ports):
+                row[0] = 0              # a console that plays no port is not there yet: the wait goes on (as LsRelay)
+            out.append((f, tuple(row)))
             self.next_rel += 1
         # keep what a live peer may still ask for (it says what it holds) and LS_KEEP frames for the rest
         live = [s for s in self.peer_have if not self.gone(s)]
@@ -5674,6 +5707,10 @@ class Lockstep:
                 self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + body, p)
         for f, row in e.release():
             self.feed.add(f, ls_row(list(row), self.width), f)
+        if not self.host and e.ports_at() != self.ports:
+            self.ports = e.ports_at()
+            log.info("lockstep %08X: the host's ports: %s", self.sid,
+                     " ".join("-" if s is None else str(s) for s in self.ports))
         self.pump()
         self._edge_watch(now)
         if now >= self.next_edge_report:
@@ -6083,15 +6120,41 @@ class Lockstep:
         r = self.relay
         if r is None:
             return None
+        if self.edge is not None:
+            err = self.live_error(hids)
+            if err or self.edge.cap is not None:
+                log.info("lockstep %08X: Per player: the ports stay as they are (%s)", self.sid,
+                         WEB_ERRORS[err] if err else "the game is stopping")
+                return None
         f = r.remap([self.srcs.index(h) if h is not None and h in self.srcs else None for h in hids])
         if f is None:
             return None
+        if self.edge is not None:       # edge: the schedule carries the ports, and names the frame every console takes
+            f = self.edge.remap(r.ports)
+            if f is None:
+                return None
+            r.map_from = f
         log.info("lockstep %08X: ports from frame %d: %s", self.sid, f, ", ".join(
             "P%d %s" % (p + 1, "-" if s is None else self._src_name(s)) for p, s in enumerate(r.ports) if p not in r.absent))
+        if self.edge is not None:
+            self._edge_tick(self.L.clock())
+            return f
         for _ in range(3):
             self._send_map()
         self._emit()
         return f
+
+    def live_error(self, hids):
+        """Why an edge session cannot take these ports (E_*), or 0: every console's helper must take port entries
+        (X_SWAP), and a watcher since the start decides no pads."""
+        if self.edge is None:
+            return 0
+        if any(h is not None and h in self.srcs and self.srcs.index(h) >= self.seats for h in hids):
+            return E_LIVE_WATCHER
+        peers = [self.L.peers.get(h) for h in self.srcs if isinstance(h, bytes) and h != self.L.hid]
+        if not self.L.xcaps & X_SWAP or any(p is not None and not p.xflags & X_SWAP for p in peers):
+            return E_LIVE_SEATS
+        return 0
 
     def _send_map(self):
         r = self.relay
@@ -6102,7 +6165,7 @@ class Lockstep:
                 self.L._send(D_LS_MAP, body, p)
 
     def _on_map(self, p, body):
-        if self.host or p.hid != self.host_hid or len(body) < 9:
+        if self.host or p.hid != self.host_hid or len(body) < 9 or self.edge is not None:
             return
         sid, frame, n = struct.unpack(">IIB", body[:9])
         if sid != self.sid or n != self.seats or len(body) < 9 + n:
@@ -7207,6 +7270,10 @@ class Rooms:
         if any(h is not None and h not in ingame and h != before[p] for p, h in enumerate(after)):
             r.seats, r.mflags = saved
             return E_NOT_IN_GAME, 0
+        err = self._live_error(st, after) if after != before else 0
+        if err:
+            r.seats, r.mflags = saved
+            return err, 0
         r.requests.pop(hid, None)
         moves = []
         for h in set(x for x in before + after if x):
@@ -7218,6 +7285,19 @@ class Rooms:
             self._say(r, "Now: " + ", ".join(t for _, t in sorted(moves)))
         self._changed(r, "live: %s %s" % (self.name_of(hid, r), "to P%d" % (seat + 1) if seat is not None else "watches"))
         return 0, 0
+
+    def _live_error(self, st, hids):
+        """Why a Per player game cannot take these ports (E_*), or 0. Our own session knows; a host outside the game
+        goes by the mode the room started it in."""
+        L = self.L
+        if L.ls is not None and L.ls.sid == st["sid"]:
+            return L.ls.live_error(hids)
+        if st.get("dmode") != DM_EDGE:
+            return 0
+        if any(h is not None and h not in st["plays"] for h in hids):
+            return E_LIVE_WATCHER
+        peers = [L.peers.get(h) for h in st["plays"] + list(st["watchers"]) if h]
+        return E_LIVE_SEATS if any(p is not None and not p.xflags & X_SWAP for p in peers) else 0
 
     def _send_ports(self, st, hids):
         L = self.L
@@ -7795,7 +7875,7 @@ class Rooms:
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=me if me in plays or me in watchers else players[0],
-                       plays=plays, watchers=watchers, go=False)
+                       plays=plays, watchers=watchers, go=False, dmode=r.dmode)
         now = self.L.clock()
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
         r.ready = []                    # said for this game: the next one is asked afresh
@@ -10393,7 +10473,10 @@ WEB_ERRORS = {E_NOT_HOST: "Only the host can do that.", E_NO_ROOM: "That room is
               E_SEAT: "That seat is taken.", E_NO_PEER: "That player is not linked.", E_FULL: "That room is full.",
               E_BUSY: "You are in a game.", E_STARTING: "The game is starting: cancel the start first.",
               E_NOT_IN_GAME: "They are not in this game: they can play from the next one.",
-              E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it)."}
+              E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it).",
+              E_LIVE_SEATS: "Seats cannot change during a Per player game until every player's helper is updated: "
+                            "change them between games.",
+              E_LIVE_WATCHER: "In a Per player game, someone watching since the start can play from the next one."}
 WHERE_TEXT = {W_WITH_ME: "Playing with you", W_AWAY: "Off", W_IDLE: "Idle", W_LOST: "Lost", W_GONE: "Gone",
               W_RETURNING: "Returning", W_RECONNECTING: "Reconnecting"}
 MEMBER_FLAGS = ((M_HOST, "HOST"), (M_NO_GAME, "NO GAME"), (M_LOST, "LOST"), (M_OLD, "NO ROOMS ON ITS MENU"),
