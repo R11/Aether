@@ -1338,12 +1338,12 @@ class RoomsC(Rooms):
         self.assertEqual(c("hello 25F 4 0 SATURN ONLINE")[:4], "ok " + l.name[0])
         return h, c
 
-    def test_per_player_reaches_a_saturn_that_names_it_and_an_older_one_reads_adaptive(self):
+    def test_per_player_reaches_the_saturn(self):
         a, b = self.group("A", "B")
         a.rooms.create()
         a.rooms.set_game(BM)
         self.advance(2.5)
-        hb, c = self.client(b)                  # HELLO 25F: no CAP_DM_EDGE
+        hb, c = self.client(b)
         self.assertEqual(c("poll")[0], "1")
         self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "B in")
@@ -1352,15 +1352,11 @@ class RoomsC(Rooms):
         a.rooms._changed(r, "input delay edge")
         self.until(lambda: b.rooms.room().dmode == sb.DM_EDGE, 5, "B's helper has Per player")
         self.assertEqual(c("poll")[0], "1")
-        self.assertEqual(c("dmode"), str(sb.DM_ADAPTIVE))
-        self.assertEqual(c("hello %X 4 0 SATURN ONLINE" % (0x25F | sb.CAP_DM_EDGE))[:2], "ok")
-        self.assertEqual(c("poll")[0], "1")
         self.assertEqual(c("dmode"), str(sb.DM_EDGE))
 
     def test_the_hosts_saturn_steps_the_delay_row_through_every_method_per_player_too(self):
         a, b = self.group("A", "B")
         ha, c = self.client(a)
-        self.assertEqual(c("hello %X 4 0 SATURN ONLINE" % (0x25F | sb.CAP_DM_EDGE))[:2], "ok")
         a.rooms.create()
         a.rooms.set_game(BM)
         self.advance(2.5)

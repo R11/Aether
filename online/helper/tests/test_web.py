@@ -662,6 +662,52 @@ class DelayModePage(Page):
         for m in sb.DELAY_MODES:
             self.assertIn("%s:" % m, page)                                   # a name and one line for each
 
+class OutOfDate(Page):
+    def test_an_older_helper_is_named_once_to_every_player_and_told_its_own_is_old_and_nothing_else_changes(self):
+        make, tells, tails = self.make, {}, {}
+
+        def made(n, *a, **k):
+            l = make(n, *a, **k)
+            if n == "C":
+                l.version = sb.VERSION - 1
+            tell = l.rooms._tell
+
+            def told(text, short=None):
+                tell(text, short)
+                tells.setdefault(n, []).append(text)
+                tails[n] = l.rooms.room_tail()          # what our Saturn's ROOM carries just then
+            l.rooms._tell = told
+            return l
+        self.make = made
+        with self.assertLogs(sb.log, "WARNING") as logs:
+            (a, b, c), (wa, wb, wc) = ls, ws = self.pages("A", "B", "C")
+        self.assertEqual(tells, {"A": ["C's helper is out of date"], "B": ["C's helper is out of date"],
+                                 "C": ["Your helper is out of date"]})
+        self.assertIn(b"C's helper is out of date", tails["A"])
+        self.assertIn(b"Your helper is out of date", tails["C"])
+        said = [m for m in logs.output if "out of date" in m]
+        self.assertEqual(len(said), 3, said)                                    # once per peer, on each helper
+        self.assertEqual([self.get(w)["out_of_date"] for w in ws],
+                         [["C's helper is out of date"], ["C's helper is out of date"], ["Your helper is out of date"]])
+        if NODE:
+            self.assertIn('<div class="news prompt">C&#39;s helper is out of date</div>',
+                          render_room(self.get(wa), "outOfDate(S)"))
+        self.assertEqual(self.do(wa, op="create")[0], 200)                      # and that is all: it plays as any other
+        self.assertEqual(self.do(wa, op="game", game="%08x" % BM)[0], 200)
+        self.advance(2.5)
+        self.assertEqual(self.do(wc, op="join", room=self.get(wc)["rooms"][0]["id"])[0], 200)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "C in")
+        self.assertEqual(self.do(wa, op="delay", mode="edge")[0], 200)
+        self.until(lambda: c.rooms.room().dmode == sb.DM_EDGE, 5, "Per player with the older helper in the room")
+        self.advance(sb.NEWS_S + 30)
+        self.assertEqual(sorted(t for v in tells.values() for t in v if "out of date" in t),
+                         ["C's helper is out of date"] * 2 + ["Your helper is out of date"])    # never said again
+
+    def test_helpers_of_one_version_say_nothing(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        self.assertEqual((a.out_of_date(), self.get(wa)["out_of_date"], self.get(wb)["out_of_date"]), ([], [], []))
+
+
 class Others(Page):
     def setUp(self):
         super().setUp()
@@ -847,13 +893,13 @@ class Live(test_e2e.LobbyE2E):
         self.assertEqual(seen["h2"][0]["you"]["seat"], 3)
 
 
-def render_room(state):
-    """The page's own renderRoom() run by node on a state the helper served: the room's HTML."""
+def render_room(state, call="renderRoom(S.room)"):
+    """The page's own renderRoom() (or another of its functions) run by node on a state the helper served: its HTML."""
     page = sb.COMPANION_HTML
     js = page[page.index("<script>") + 8:page.rindex("</script>")]
     stub = ("const document = {getElementById: () => ({addEventListener() {}}), addEventListener() {}};" + chr(10) +
             "const window = {scrollTo() {}}; const fetch = () => new Promise(() => {});" + chr(10))
-    run = chr(10) + "S = %s; process.stdout.write(renderRoom(S.room));" % json.dumps(state) + chr(10)
+    run = chr(10) + "S = %s; process.stdout.write(%s);" % (json.dumps(state), call) + chr(10)
     d = tempfile.mkdtemp()
     try:
         f = os.path.join(d, "page.js")

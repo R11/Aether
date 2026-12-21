@@ -628,7 +628,7 @@ class Mesh(unittest.TestCase):
         self.assertLessEqual(len(w.mine), 4 * sb.EDGE_DELAY_MAX)
 
     def test_a_lockstep_host_that_watches_moves_the_horizon(self):
-        for nsrc in (3, None):          # None: a session with a helper from before X_SEAT
+        for nsrc in (3, None):          # None: a session with no watching sources
             host = sb.EdgeSession(2, 2, 8, host=True, host_seat=2, nsrc=nsrc)
             for r in range(50):
                 host.own(r, 0)

@@ -6,7 +6,7 @@
 #include "onui.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
-#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS | SB_CAP_DM_EDGE)   /* 0x18435F: a menu client that
+#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS)   /* 0x8435F: a menu client that
                                              * shows rooms, ROOM with pings, Ready and the start's ms, and is sent
                                              * the lobby's rows only when they change */
 #define OM_GLUE_TITLE  "AETHER"

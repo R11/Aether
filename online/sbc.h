@@ -25,7 +25,6 @@
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
-#define SB_CAP_DM_EDGE 0x00100000u    /* client: ROOM's delay mode may be SB_DM_EDGE (it has a name for it) */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER)
@@ -133,7 +132,6 @@ enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_R
        SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18,
        SB_RO_READY = 19, SB_RO_UNREADY = 20 };   /* (Aether) Ready shows only: Start does not wait for it */
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
-/* SB_DM_EDGE (Per player) is sent only to a client whose HELLO has SB_CAP_DM_EDGE; an older one reads Adaptive. */
 enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_EDGE = 3, SB_DM_COUNT = 4, SB_DM_NONE = 0xFF };
 /* SB_RO_DECIDE's a, while the start waits for consoles that did not load. */
 enum { SB_DEC_GO = 1, SB_DEC_WAIT = 2, SB_DEC_CANCEL = 3 };

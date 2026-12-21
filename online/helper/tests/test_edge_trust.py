@@ -234,23 +234,6 @@ class Swap(Edge):
         for l in (b, c):
             self.assertEqual(self.changes(l), got, l.name)
 
-    def test_a_helper_that_cannot_take_new_ports_refuses_the_swap_and_the_page_keeps_its_seats(self):
-        (a, b, c), (wa, wb, wc) = self.playing(("A", "B", "C"))
-        c.xcaps &= ~sb.X_SWAP           # as a helper from before this
-        c._info_all()
-        self.runs(30)
-        nsched = len(a.ls.edge.sched)
-        st, err = self.do(wa, op="seat", player=b.hid.hex(), seat=1)
-        self.assertEqual((st, err["error"]), (409, sb.WEB_ERRORS[sb.E_LIVE_SEATS]))
-        self.assertEqual(self.seat_names(wa)[:3], ["A", "B", "C"])
-        self.runs(100)
-        self.one_game(60)
-        for l, w in ((a, wa), (b, wb), (c, wc)):
-            self.assertEqual(self.changes(l), [(0, [0, 1, 2])], l.name)
-            self.assertEqual((l.ls.port_of(a.hid), l.ls.port_of(b.hid)), (0, 1), l.name)
-            self.assertEqual(self.seat_names(w)[:3], ["A", "B", "C"], l.name)
-        self.assertEqual([e for e in a.ls.edge.sched[nsched:] if e[1] & sb.EDGE_PORT], [])
-
     def test_a_watcher_from_the_start_takes_a_seat_plays_and_gives_it_back(self):
         (a, b, c, d, e), (wa, wb, wc, wd, we) = self.playing(("A", "B", "C", "D", "E"), sit_out=(("D", 11), ("E", 12)))
         for l in self.on:
@@ -313,31 +296,6 @@ class Swap(Edge):
         for l in (a, c, d):
             self.assertEqual(self.changes(l), got, l.name)
 
-    def test_a_game_whose_lockstep_host_watches_plays_on_with_a_helper_that_is_not_updated(self):
-        ls, ws = self.pages("A", "B", "C", "D")
-        ls[2].xcaps &= ~sb.X_SEAT
-        (a, b, c, d), _ = self.playing(("A", "B", "C", "D"), sit_out=(("A", 11), ("D", 1)), pages=(ls, ws))
-        self.assertEqual((a.ls.host, a.ls.src, a.ls.edge.nsrc), (True, 3, 3))
-        self.runs(200)
-        self.one_game(100)
-        self.assertGreater(min(len(self.bundles(l)) for l in self.on), 200)
-
-    def test_a_watcher_takes_no_seat_while_a_helper_in_the_game_is_not_updated(self):
-        ls, ws = self.pages("A", "B", "C", "D")
-        ls[2].xcaps &= ~sb.X_SEAT       # as a helper from before this
-        (a, b, c, d), (wa, wb, wc, wd) = self.playing(("A", "B", "C", "D"), sit_out=(("D", 11),), pages=(ls, ws))
-        self.assertEqual([l.ls.edge.nsrc for l in self.on], [3] * 4)
-        self.runs(30)
-        nsched = len(a.ls.edge.sched)
-        st, err = self.do(wa, op="seat", player=d.hid.hex(), seat=1)
-        self.assertEqual((st, err["error"]), (409, sb.WEB_ERRORS[sb.E_LIVE_WATCHER]))
-        self.assertEqual(self.seat_names(wa)[:3], ["A", "B", "C"])
-        self.assertEqual(self.do(wa, op="seat", player=b.hid.hex(), seat=1)[0], 200)     # two players still swap
-        self.runs(100)
-        self.one_game(60)
-        self.assertEqual([x for _, x in self.changes(a)], [[0, 1, 2], [1, 0, 2]])
-        self.assertEqual(len([e for e in a.ls.edge.sched[nsched:] if not e[1] & sb.EDGE_PORT]), 0)
-
     def test_every_helper_takes_the_hosts_order_of_the_watchers_whatever_its_own(self):
         class Other(dict):              # this helper's room start lists the watchers the other way round
             def update(self, *a, **kw):
@@ -379,8 +337,6 @@ class Swap(Edge):
 
     def test_the_host_bundled_swap_is_as_it_was(self):
         (a, b, c), (wa, wb, wc) = self.playing(("A", "B", "C"), sync="host")
-        c.xcaps &= ~sb.X_SWAP           # no matter here
-        c._info_all()
         self.runs(30)
         self.assertEqual(self.do(wa, op="seat", player=b.hid.hex(), seat=1)[0], 200)
         self.runs(60)

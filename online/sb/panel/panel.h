@@ -171,7 +171,7 @@ enum { PANEL_S_LOBBY, PANEL_S_PLAYER, PANEL_S_ASK, PANEL_S_MESSAGE, PANEL_S_BUSY
 enum { PANEL_P_ASK, PANEL_P_INVITE, PANEL_P_REQUEST, PANEL_P_STUCK };
 
 /* A program whose panel shows rooms adds this to its HELLO caps (the helper also learns it from ROOMS?). */
-#define PANEL_CAPS (SB_CAP_ROOMS | SB_CAP_DM_EDGE)
+#define PANEL_CAPS SB_CAP_ROOMS
 
 /* panel_input's answer: what the program does next. */
 enum { PANEL_EV_NONE = 0,

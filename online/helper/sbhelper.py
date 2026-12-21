@@ -42,7 +42,7 @@ import types
 import unicodedata
 import zlib
 
-VERSION = 7
+VERSION = 8                 # 8: Per player's port and watcher entries, the ROOM's Per player mode
 AETHER_COMPAT = 1           # Aether's Card Manager requires this; bump when a change Aether must follow lands
 MIN_SATURN_VERSION = 1
 PICK_SATURN_VERSION = 4     # understands W_SWITCHING in STATE
@@ -68,7 +68,6 @@ CAP_DEBUG = 0x10000         # WELCOME: --debug-remote, PAD may come; HELLO: the 
 CAP_KEEP_LINE = 0x20000     # WELCOME only: --keep-line, BYE_KEEP keeps the call for the menu's re-attach
 CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a test card driven remotely): never idle
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
-CAP_DM_EDGE = 0x100000      # HELLO only: its ROOM screen has a name for DM_EDGE (Per player); without it: DM_ADAPTIVE
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER)
 
@@ -97,7 +96,6 @@ E_OTHER_GAME, E_BUSY, E_NO_MATCH, E_LAUNCH, E_NOT_PARTNER, E_NOT_PLAYABLE = 9, 1
 E_NOT_HOST, E_NO_ROOM, E_PRIVATE, E_PLAYING, E_NO_GAME, E_NOBODY, E_SEAT = 15, 16, 17, 18, 19, 20, 21
 E_STARTING = 22             # the room's game is starting: cancel the start first
 E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run this game; no pad in that port
-E_LIVE_SEATS, E_LIVE_WATCHER = 25, 26  # ... Per player: a helper in the game lacks X_SWAP; X_SEAT, for a watcher
 E_RESTARTED = 27            # ROOM's note, from our own helper: it started again and the room we were in did not come with it
 
 # STATE flags: a find in progress, and how the last one ended
@@ -142,9 +140,6 @@ ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on th
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
-X_LIVE = 0x10               # ... it plays a Per player (DM_EDGE) session whatever its --sync, and takes a live switch
-X_SWAP = 0x20               # ... it takes an edge session's port entries (EDGE_PORT): seats may change while it plays
-X_SEAT = 0x40               # ... it takes an edge session's watching sources: a watcher may take a seat while it plays
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -359,7 +354,6 @@ LS_SLOW_SAMPLES = 3         # round trips in a row past LS_SLOW_RTT before a lin
 LS_FAST_SAMPLES = 5         # ... and in a row under LS_FAST_RTT before it counts as fast again
 DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input delay mode (the lockstep host acts on it)
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
-DM_SATURN = 3               # a Saturn without CAP_DM_EDGE knows modes under this: DM_EDGE reaches it as DM_ADAPTIVE
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
@@ -988,7 +982,9 @@ class Links:
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
         self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
-        self.xcaps = X_PADW4 | X_LIVE | X_SWAP | X_SEAT     # INFO's capability bits we always announce
+        self.xcaps = X_PADW4            # INFO's capability bits we always announce
+        self.version = VERSION          # the helper version our HELLO announces
+        self.old_told = set()           # the helpers out_of_date() has named to our player
         self.edge_paths = {}            # Per player, as lockstep host: a seat's helper -> (when, its last budget)
         self.sync = "host"              # --sync: "edge" starts a lockstep session edge-decided when every helper can
         self.returning_until = None
@@ -1049,7 +1045,6 @@ class Links:
         self.rooms_client = False       # our Saturn's program shows rooms
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
-        self.dm_edge_client = False     # our Saturn says CAP_DM_EDGE: ROOM's delay mode may be DM_EDGE
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
         self.rooms.restarted(self.was_in_room)
@@ -1193,7 +1188,7 @@ class Links:
     def _hello(self, addr, n, echo=NO_NONCE, key=None, first=False, reply=False, target=0, lan=False):
         ext = self.ext[1] if self.ext else 0
         flags = (HELLO_REPLY if reply else 0) | (HELLO_FIRST if first else 0) | (HELLO_LAN if lan else 0)
-        head = struct.pack(">BBHH", VERSION, flags, target, ext) + n + echo + (self.dh_pub if first else b"")
+        head = struct.pack(">BBHH", self.version, flags, target, ext) + n + echo + (self.dh_pub if first else b"")
         mac = _mac(key, b"hello", self.hid, head)[:HELLO_MAC] if key else bytes(HELLO_MAC)
         self._sendto(DGRAM + bytes([D_HELLO]) + self.hid + head + mac, addr)
         self.stats["hello_tx"] += 1
@@ -1360,6 +1355,22 @@ class Links:
         if (p.hid not in self.suffixes and base and 2 <= len(sfx) <= 6 and len(sfx) % 2 == 0 and
                 sfx == p.hid[:len(sfx) // 2].hex().upper() and _suffixed(name, sfx) == shown):
             self.suffixes[p.hid], p.name = sfx, name
+
+    def out_of_date(self):
+        """[(helper, line for our player)]: each shown player whose helper announces an older version than ours, and
+        ours when a newer one is there. It is only said: nothing is refused or played differently."""
+        ps = [p for p in self.shown() if p.state == "linked" and p.name]
+        out = [(p.hid, "%s's helper is out of date" % self.shown_name(p)) for p in ps if p.ver < self.version]
+        if any(p.ver > self.version for p in ps):
+            out.append((self.hid, "Your helper is out of date"))
+        return out
+
+    def _warn_out_of_date(self):
+        for h, text in self.out_of_date():
+            if h not in self.old_told:
+                self.old_told.add(h)
+                log.warning("%s (ours is version %d)", text, self.version)
+                self.rooms._tell(text)
 
     def shown(self):
         """The peers a player sees: not one that left the lobby and kept only the household link."""
@@ -2723,6 +2734,7 @@ class Links:
         self._lobby_tick(now)
         self._mesh(now)
         self.rooms.tick(now)
+        self._warn_out_of_date()
         self._try_match()
         if self.ls:
             self.ls.tick()
@@ -4408,7 +4420,7 @@ class EdgeSession:
     The host alone adds schedule entries (frame, seat, delay): a change lands at or past its horizon; EDGE_DROP plays
     the seat as an idle pad from the frame; a later delay entry for it is its join. A port entry (EDGE_PORT | port,
     source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them.
-    Sources seats..nsrc-1 are the watching consoles (X_SEAT sessions): dropped from frame 0 until a port takes one."""
+    Sources seats..nsrc-1 are the watching consoles: dropped from frame 0 until a port takes one."""
 
     def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
@@ -4920,7 +4932,7 @@ class Lockstep:
         return struct.pack(">HI", len(self.shared), zlib.crc32(self.shared) & 0xFFFFFFFF)
 
     def _start_srcs(self):
-        """The LS_START tail after it: the watching consoles' helpers in source order (an X_SEAT edge session's)."""
+        """The LS_START tail after it: the watching consoles' helpers in source order (an edge session's)."""
         w = self.srcs[self.seats:] if self.edge is not None and self.edge.nsrc > self.seats else []
         return bytes([len(w)]) + b"".join(w) if w else b""
 
@@ -5672,7 +5684,7 @@ class Lockstep:
             return
         sid, game, seats, delay, seat = struct.unpack(">IIBBB", body[:11])
         width = body[11] & 0x7F if len(body) > 11 else 1
-        edge = len(body) > 11 and bool(body[11] & 0x80) and (self.L.sync == "edge" or bool(self.L.xcaps & X_LIVE))
+        edge = len(body) > 11 and bool(body[11] & 0x80)
         srcs, nsrc = (), None
         if self.rcfg:
             c, mine = self.rcfg, self.my_seat()
@@ -5684,8 +5696,8 @@ class Lockstep:
                     log.info("lockstep: START from %s does not match our room's start; ignored", p.label())
                 return
             srcs = c["plays"] + list(c["watchers"])
-            # X_SEAT: the lockstep host's own list of the watching sources, the one every helper judges senders by
-            k = body[18] if edge and len(body) > 18 and self.L.xcaps & X_SEAT else 0
+            # the lockstep host's own list of the watching sources, the one every helper judges senders by
+            k = body[18] if edge and len(body) > 18 else 0
             if k and len(body) >= 19 + 8 * k:
                 srcs = c["plays"] + _hids(body, 19, k)[0]
                 if self.L.hid not in srcs or srcs.index(self.L.hid) != seat:
@@ -6127,7 +6139,7 @@ class Lockstep:
             [self.relay.delay_now()] * self.seats if self.relay is not None else []
         lv = self.live or {}
         return dict(mode="edge" if e is not None else DELAY_MODES[self.delay_mode()], n=lv.get("n", self.fixed),
-                    game_fixed=self.game_fixed, switches=self.switches[-10:], live_ok=self.L.rooms.live_ok(),
+                    game_fixed=self.game_fixed, switches=self.switches[-10:],
                     seat_delays=[None if d == EDGE_DROP else d for d in seats])
 
     def _console_links(self):
@@ -6218,12 +6230,9 @@ class Lockstep:
         r = self.relay
         if r is None:
             return None
-        if self.edge is not None:
-            err = self.live_error(hids)
-            if err or self.edge.cap is not None:
-                log.info("lockstep %08X: Per player: the ports stay as they are (%s)", self.sid,
-                         WEB_ERRORS[err] if err else "the game is stopping")
-                return None
+        if self.edge is not None and self.edge.cap is not None:
+            log.info("lockstep %08X: Per player: the ports stay as they are (the game is stopping)", self.sid)
+            return None
         f = r.remap([self.srcs.index(h) if h is not None and h in self.srcs else None for h in hids])
         if f is None:
             return None
@@ -6245,18 +6254,6 @@ class Lockstep:
             self._send_map()
         self._emit()
         return f
-
-    def live_error(self, hids):
-        """Why an edge session cannot take these ports (E_*), or 0: every console's helper must take port entries
-        (X_SWAP), and a watcher is a source only in a session every helper started with X_SEAT."""
-        if self.edge is None:
-            return 0
-        if any(h is not None and h in self.srcs and self.srcs.index(h) >= self.edge.nsrc for h in hids):
-            return E_LIVE_WATCHER
-        peers = [self.L.peers.get(h) for h in self.srcs if isinstance(h, bytes) and h != self.L.hid]
-        if not self.L.xcaps & X_SWAP or any(p is not None and not p.xflags & X_SWAP for p in peers):
-            return E_LIVE_SEATS
-        return 0
 
     def _send_map(self):
         r = self.relay
@@ -6327,12 +6324,11 @@ class Lockstep:
                      ", ".join(L.rooms.name_of(h) for h in waiting))
         r = L.rooms.room()
         fixed = game_fixed_delay(r.title if r is not None and r.game == c["game"] else "", c["game"])
-        # --sync edge or Per player: only when every console's helper takes it and every seat is there (an empty seat
-        # never decides a pad); else the host bundles, as ever
+        # Per player, or --sync edge when every console's helper runs it: only when every seat is there (an empty
+        # seat never decides a pad); else the host bundles, as ever
         per = c.get("dmode") == DM_EDGE
-        flag = X_LIVE if per else X_EDGE
-        edge = (per or L.sync == "edge") and not waiting and all(h is not None for h in c["plays"]) and \
-            all(bool(L.peers[h].xflags & flag) for h in ready)
+        plain = [] if per else [L.rooms.name_of(h) for h in ready if not L.peers[h].xflags & X_EDGE]
+        edge = (per or L.sync == "edge") and not waiting and all(h is not None for h in c["plays"]) and not plain
         if (per or L.sync == "edge") and not edge:    # say why
             why = []
             if waiting:
@@ -6340,14 +6336,12 @@ class Lockstep:
             empty = [str(i + 1) for i, h in enumerate(c["plays"]) if h is None]
             if empty:
                 why.append("empty seat " + ", ".join(empty))
-            plain = [L.rooms.name_of(h) for h in ready if not L.peers[h].xflags & flag]
             if plain:
-                why.append(("no Per player on " if per else "no --sync edge on ") + ", ".join(plain))
+                why.append("no --sync edge on " + ", ".join(plain))
             log.info("lockstep: room session %08X %s off (%s): the host bundles", c["sid"],
                      "Per player" if per else "--sync edge", "; ".join(why))
-        seatw = edge and bool(L.xcaps & X_SEAT) and all(bool(L.peers[h].xflags & X_SEAT) for h in ready)
         self._begin(c["sid"], c["game"], len(c["plays"]), c["delay"], self.my_src(), L.hid, c["pad"], srcs,
-                    edge=edge, host_seat=self.my_src(), nsrc=len(srcs) if seatw else None)
+                    edge=edge, host_seat=self.my_src(), nsrc=len(srcs) if edge else None)
         self.recv = ready
         if fixed is not None:
             self.game_fixed = fixed
@@ -7377,10 +7371,6 @@ class Rooms:
         if any(h is not None and h not in ingame and h != before[p] for p, h in enumerate(after)):
             r.seats, r.mflags = saved
             return E_NOT_IN_GAME, 0
-        err = self._live_error(st, after) if after != before else 0
-        if err:
-            r.seats, r.mflags = saved
-            return err, 0
         r.requests.pop(hid, None)
         moves = []
         for h in set(x for x in before + after if x):
@@ -7392,20 +7382,6 @@ class Rooms:
             self._say(r, "Now: " + ", ".join(t for _, t in sorted(moves)))
         self._changed(r, "live: %s %s" % (self.name_of(hid, r), "to P%d" % (seat + 1) if seat is not None else "watches"))
         return 0, 0
-
-    def _live_error(self, st, hids):
-        """Why a Per player game cannot take these ports (E_*), or 0. Our own session knows; a host outside the game
-        goes by the mode the room started it in."""
-        L = self.L
-        if L.ls is not None and L.ls.sid == st["sid"]:
-            return L.ls.live_error(hids)
-        if st.get("dmode") != DM_EDGE:
-            return 0
-        peers = [L.peers.get(h) for h in st["plays"] + list(st["watchers"]) if h]
-        if any(h is not None and h not in st["plays"] for h in hids) and \
-                any(p is not None and not p.xflags & X_SEAT for p in peers):
-            return E_LIVE_WATCHER
-        return E_LIVE_SEATS if any(p is not None and not p.xflags & X_SWAP for p in peers) else 0
 
     def _send_ports(self, st, hids):
         L = self.L
@@ -7857,7 +7833,7 @@ class Rooms:
         r, err = self._host_room()
         if err:
             return err, 0
-        if not 0 <= mode < len(DELAY_MODES) or (mode == DM_EDGE and not self.live_ok(r)):
+        if not 0 <= mode < len(DELAY_MODES):
             return E_BAD_BODY, 0
         ls = self.L.ls
         if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
@@ -7868,14 +7844,6 @@ class Rooms:
             r.dmode = mode
             self._changed(r, "input delay %s" % DELAY_MODES[mode])
         return 0, mode
-
-    def live_ok(self, r=None):
-        """Every member's helper takes Per player and a live switch (X_LIVE), ours included."""
-        r = r or self.room()
-        if r is None or not self.L.xcaps & X_LIVE:
-            return False
-        peers = self.L.peers
-        return all(h == self.L.hid or (h in peers and bool(peers[h].xflags & X_LIVE)) for h in r.members)
 
     def set_private(self, private):
         r, err = self._host_room()
@@ -8011,10 +7979,6 @@ class Rooms:
         if lack:
             self._say(r, "%s %s have %s" % (", ".join(lack), "doesn't" if len(lack) == 1 else "don't",
                                             r.title or "the game"))
-        if kind == K_LOCKSTEP and r.dmode == DM_EDGE and not self.live_ok(r):
-            plain = [self.name_of(h, r) for h in players + watchers if h != me and
-                     not (h in self.L.peers and self.L.peers[h].xflags & X_LIVE)]
-            self._say(r, "%s can't play Per player delay: Adaptive instead" % ", ".join(plain or ["A helper"]))
         self._changed(r, "start %08X %s: %d playing, %d watching%s" % (
             r.game, r.title, len(players), len(watchers),
             "; left out: " + ", ".join(self.name_of(h, r) for h in left) if left else ""))
@@ -8321,8 +8285,7 @@ class Rooms:
                            0xFF if host is None else host, code)
 
     def room_tail(self):
-        """After the rows: the start's phase, the seats the game uses, the news, the next host and the delay mode (an
-        older Saturn stops before them)."""
+        """After the rows: the start's phase, the seats the game uses, the news, the next host and the delay mode."""
         r = self.room()
         seq, text = self.news_now(short=True)
         news = bytes([seq]) + _pack_str(text, NEWS_MAX)
@@ -8331,8 +8294,7 @@ class Rooms:
         nxt = self.next_host(r)
         nxt = self._idx(nxt) if nxt is not None else None
         tail = (bytes([r.phase, self.used(r) if r.game else ROOM_SEATS_MAX]) + news +
-                bytes([0xFF if nxt is None else nxt,
-                       r.dmode if r.dmode < DM_SATURN or self.L.dm_edge_client else DM_ADAPTIVE]))
+                bytes([0xFF if nxt is None else nxt, r.dmode]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail
         # then each member row's place in the wait line, 0: not waiting, in the rows' order (an older client stops
@@ -10297,7 +10259,6 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
-                self.links.dm_edge_client = bool(caps & CAP_DM_EDGE)
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -10603,11 +10564,7 @@ WEB_ERRORS = {E_NOT_HOST: "Only the host can do that.", E_NO_ROOM: "That room is
               E_SEAT: "That seat is taken.", E_NO_PEER: "That player is not linked.", E_FULL: "That room is full.",
               E_BUSY: "You are in a game.", E_STARTING: "The game is starting: cancel the start first.",
               E_NOT_IN_GAME: "They are not in this game: they can play from the next one.",
-              E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it).",
-              E_LIVE_SEATS: "Seats cannot change during a Per player game until every player's helper is updated: "
-                            "change them between games.",
-              E_LIVE_WATCHER: "A watcher can take a seat during a Per player game once every player's helper is "
-                              "updated: until then, from the next game."}
+              E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it)."}
 WHERE_TEXT = {W_WITH_ME: "Playing with you", W_AWAY: "Off", W_IDLE: "Idle", W_LOST: "Lost", W_GONE: "Gone",
               W_RETURNING: "Returning", W_RECONNECTING: "Reconnecting"}
 MEMBER_FLAGS = ((M_HOST, "HOST"), (M_NO_GAME, "NO GAME"), (M_LOST, "LOST"), (M_OLD, "NO ROOMS ON ITS MENU"),
@@ -10673,7 +10630,6 @@ class Companion:
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
            "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "method")
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
-    NEEDS_LIVE = "Every player's helper must be updated first."
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
     def __init__(self, helper):
@@ -10757,7 +10713,7 @@ class Companion:
                 seats[-1]["port"] = "now" if i < live[1] and i not in live[2] else "off" if i < live[1] else "out"
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
-               "delay_mode": DELAY_MODES[r.dmode], "live_ok": bool(host and R.live_ok(r)),
+               "delay_mode": DELAY_MODES[r.dmode],
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
@@ -10856,7 +10812,7 @@ class Companion:
         st = {"me": dict(self._who(me), status=players[0]["status"]), "lobby": L.lobby_state(), "players": players,
               "prompt": prompt,
               "mister": bool(self.H.launcher and self.H.launcher.available()),
-              "where": where, "news": R.news_now()[1] or None,
+              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t in L.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
               "linktest": self.H.lt.view(),
@@ -10875,8 +10831,6 @@ class Companion:
         r, ls = R.room(), L.ls
         if r is None or r.host != L.hid:
             return 403, {"ok": False, "error": WEB_ERRORS[E_NOT_HOST]}
-        if not R.live_ok(r):
-            return 409, {"ok": False, "error": self.NEEDS_LIVE}
         mode, n = req.get("mode"), req.get("n")
         try:
             n = None if n is None else int(n)
@@ -10909,9 +10863,6 @@ class Companion:
             return self.H.lt.set_from_page(req)
         if op == "method":
             return self.method(req)
-        if op == "delay" and req.get("mode") == "edge" and R.room() is not None and R.room().host == me and \
-                not R.live_ok():
-            return 409, {"ok": False, "error": self.NEEDS_LIVE}
         try:
             kw = {}
             if op in ("invite", "seat", "grant", "kick"):
@@ -11368,7 +11319,7 @@ const DELAY_HELP = {
   adaptive: "The delay goes up when the line slows down and comes back down after.",
   fixed: "Measured in the first minute of the game, then kept: on a slow line the game slows down instead.",
   breaks: "Like Adaptive, but it only changes in a pause: no pad changes for a second, or a loading wait.",
-  edge: "Each player's own delay, from their own line, from the next game's start. Players' Saturn menus show Adaptive."};
+  edge: "Each player's own delay, from their own line, from the next game's start."};
 
 function renderRoom(r) {
   const me = S.me.id, host = r.i_host, counting = r.phase === "idle" && r.secs != null;
@@ -11440,8 +11391,7 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") +
-      (r.live_ok ? btn(DELAY_NAME.edge, {op: "delay", mode: "edge"}, r.delay_mode === "edge" ? "pri" : "") : `<button disabled>${DELAY_NAME.edge}</button><span class="sub">Every player's helper must be updated first.</span>`) + `</div>`;
+    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;
@@ -11468,7 +11418,6 @@ function renderHealth(x, live) {
     const cur = (k, n) => m.mode === k && (n == null || m.n === n) ? "pri fit" : "fit";
     if (m.mode === "edge") h += `<div class="sub">Per player can't be switched while it plays: pick the room's Input delay for the next game.</div>`;
     else if (m.game_fixed != null) h += `<div class="sub">This game keeps its own delay.</div>`;
-    else if (!m.live_ok) h += `<div class="bar"><button class="fit" disabled>Adaptive</button><button class="fit" disabled>Fixed</button><span class="sub">Every player's helper must be updated first.</span></div>`;
     else h += `<div class="bar">` + btn("Adaptive", {op: "method", mode: "adaptive"}, cur("adaptive")) + [6, 8, 10, 12, 14, 16, 20].map((n) => btn("Fixed " + n, {op: "method", mode: "fixed", n: n}, cur("fixed", n))).join("") + `</div>`;
   }
   const rep = x.report;
@@ -11534,6 +11483,7 @@ function renderLinkTest(x) {
   return t + `</section>`;
 }
 
+function outOfDate(st) { return (st.out_of_date || []).map((t) => `<div class="news prompt">${esc(t)}</div>`).join(""); }
 function render(live) {
   const st = S;
   renderNotes(st);
@@ -11542,6 +11492,7 @@ function render(live) {
   let h = "";
   if (st.prompt) h += `<div class="news prompt">${esc(st.prompt)}</div>`;
   if (st.news) h += `<div class="news">${esc(st.news)}</div>`;
+  h += outOfDate(st);
   if (st.todo) h += `<div class="news prompt">${esc(st.todo)}</div>`;
   if (st.note) h += `<section style="border-color:var(--warn)">${esc(st.note)}</section>`;
   const inv = st.rooms.filter((r) => r.invited);

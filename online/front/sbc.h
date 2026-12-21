@@ -21,7 +21,6 @@
 #define SB_CAP_LOBBY_DISC 0x00000400u /* helper: PICK of SB_PICK_LOBBY loads the lobby disc here */
 #define SB_CAP_SAVE    0x00000800u    /* SAVE_PUT and SAVE? (a lockstep session's shared save); client: it sends one */
 #define SB_CAP_MENU_RETURN 0x00002000u /* client: a game disc that takes LOAD of SB_PICK_LOBBY (back to its menu) */
-#define SB_CAP_DM_EDGE 0x00100000u    /* client: ROOM's delay mode may be SB_DM_EDGE (it has a name for it) */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY)
 
@@ -122,7 +121,6 @@ enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_R
        SB_RO_PRIVATE = 7, SB_RO_SEAT = 8, SB_RO_REQUEST = 9, SB_RO_GRANT = 10, SB_RO_START = 11, SB_RO_DECIDE = 12,
        SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16 };
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
-/* SB_DM_EDGE (Per player) is sent only to a client whose HELLO has SB_CAP_DM_EDGE; an older one reads Adaptive. */
 enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_EDGE = 3, SB_DM_COUNT = 4, SB_DM_NONE = 0xFF };
 /* SB_RO_DECIDE's a, while the start waits for consoles that did not load. */
 enum { SB_DEC_GO = 1, SB_DEC_WAIT = 2, SB_DEC_CANCEL = 3 };
