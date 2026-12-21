@@ -375,6 +375,8 @@ EDGE_LOWER_SAMPLES = 200    # ... and asks no lowering with fewer than this (1 /
 EDGE_DELAY_MAX = 60         # ... a schedule entry's delay, at most (a session file's cap)
 EDGE_DROP = 0xFF            # ... a schedule entry's delay: its seat plays as an idle pad from the entry's frame
 EDGE_NO_BUDGET = 0xFFFF     # ... D_LS_EDGE's budget: not known
+EDGE_FAR = 600              # ... a pad this many frames past our horizon is not kept (its sender repeats what we lack)
+EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
 EDGE_V2_STEP_S = 1.0
 EDGE_PATH_KEEP_S = 600.0    # ... a seat's last budget starts its next session (as host) within this long
@@ -4481,7 +4483,7 @@ class EdgeSession:
         self._fill()
 
     def _put(self, s, f, pad):
-        if f > self.have[s]:
+        if self.have[s] < f < max(self.horizon, self.next_rel) + EDGE_FAR:
             self.pads[s].setdefault(f, pad)
 
     def _fill(self):
@@ -4539,16 +4541,11 @@ class EdgeSession:
                               s0=s0, sched=sched, relay=relay), self.width)
 
     def receive(self, data, now):
+        """A D_LS_EDGE of the helper seated at its `seat` byte: Lockstep._on_edge has checked who sent it."""
         m = edge_unpack(data, self.seats, self.width)
         s = m["seat"]
         self.heard[s] = now
         self.rx_size[s] = len(data)
-        for i, p in enumerate(m["pads"] if s < self.seats else ()):
-            self._put(s, m["first"] + i, p)
-        for rs, rf, rp in m["relay"]:
-            if rs < self.seats and rs != self.seat:
-                for i, p in enumerate(rp):
-                    self._put(rs, rf + i, p)
         old = self.peer_have.get(s, [-1] * self.seats)
         self.peer_have[s] = [max(a, b) for a, b in zip(old, m["have"])]
         self.peer_nsched[s] = max(self.peer_nsched.get(s, 0), m["nsched"])
@@ -4556,11 +4553,19 @@ class EdgeSession:
             self.budgets[s] = None if m["budget"] is None else m["budget"] / 1000.0
         if s == self.host_seat and not self.is_host and m["s0"] <= len(self.sched):
             for i, e in enumerate(m["sched"]):
-                if m["s0"] + i >= len(self.sched):
+                if m["s0"] + i >= len(self.sched) and len(self.sched) < EDGE_SCHED_MAX:
                     self.sched.append(tuple(e))
             # the horizon only with every entry the host had: none of them can land under it
             if len(self.sched) >= m["nsched"] and m["horizon"] > self.horizon:
                 self.horizon = m["horizon"]
+        # after the schedule and horizon; of another seat only a dropped one's pads, under its drop frame, are relayed
+        for i, p in enumerate(m["pads"] if s < self.seats and s != self.seat else ()):
+            self._put(s, m["first"] + i, p)
+        for rs, rf, rp in m["relay"]:
+            if rs < self.seats and rs != self.seat:
+                x = max([g for g, d in self._timeline(rs) if d == EDGE_DROP] or [0])
+                for i, p in enumerate(rp[:max(0, x - rf)]):
+                    self._put(rs, rf + i, p)
         self._decide()
 
     def waiting(self):
@@ -5724,8 +5729,24 @@ class Lockstep:
         log.info("lockstep %08X: dropped a D_LS_EDGE from %s: %s %s (%d B, first %s)%s", self.sid, name,
                  type(err).__name__, err, len(body) - 4, body[4:20].hex(), more)
 
+    def _edge_from(self, p, s):
+        """Is s the source this session gave linked helper p? p's id is the link's; s is only what its datagram says.
+        The sources (srcs, recv) are fixed at START: a live swap moves ports, never a helper's source."""
+        if self.host:
+            return self.recv.get(p.hid) == s
+        mine = [i for i, h in enumerate(self.srcs)
+                if i != self.src and (h == p.hid or (isinstance(h, str) and self._peer(h) is p))]
+        if s < self.seats or s == self.edge.host_seat:
+            return s in mine
+        # a watcher: its place in our list may not be the host's (the list was still settling at START)
+        return not any(i < self.seats for i in mine) and \
+            (bool(mine) or (self.rcfg is not None and p.hid in self.rcfg["watchers"]))
+
     def _on_edge(self, p, body):
         if self.edge is None or len(body) < 4 or struct.unpack(">I", body[:4])[0] != self.sid:
+            return
+        if len(body) > 4 and not self._edge_from(p, body[4]):
+            self._edge_dropped(p, body, ValueError("its helper is not seat %d's" % (body[4] + 1)))
             return
         if self.host:
             self.acked.add(p.hid)       # it took our START
